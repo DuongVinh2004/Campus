@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -16,6 +17,8 @@ class LectureEmbedder:
     def __init__(self, adapter, cache_dir: Path | None = None, *, pause_seconds: float = 0.02):
         self.adapter, self.cache_dir, self.pause = adapter, cache_dir, pause_seconds
         self.lock = asyncio.Lock()
+        # Of its own: a query given up on keeps its thread until the server answers, and must not take one the store needs.
+        self.threads = ThreadPoolExecutor(max_workers=4, thread_name_prefix="lecture-query")
 
     def _path(self, digest: str, texts: list[str]) -> Path | None:
         if self.cache_dir is None:
@@ -31,6 +34,10 @@ class LectureEmbedder:
             if isinstance(rows, list) and len(rows) == len(texts):
                 return rows
         async with self.lock:
+            if path is not None and path.is_file():  # somebody else, or the other API process, wrote it while this one waited
+                rows = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(rows, list) and len(rows) == len(texts):
+                    return rows
             rows = []
             for text in texts:
                 batch = await asyncio.to_thread(self.adapter.embed_documents, (text,))
@@ -44,5 +51,5 @@ class LectureEmbedder:
         return rows
 
     async def query(self, text: str) -> list[float]:
-        vector = await asyncio.to_thread(self.adapter.embed_query, text[:2000])
+        vector = await asyncio.get_running_loop().run_in_executor(self.threads, self.adapter.embed_query, text[:2000])
         return list(vector.values)

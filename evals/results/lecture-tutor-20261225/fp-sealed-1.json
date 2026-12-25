@@ -1,0 +1,418 @@
+{
+ "summary": {
+  "set": "sealed",
+  "score": {
+   "cases": 8,
+   "citation_page_precision": null,
+   "citations_that_hold_the_answer_or_are_gold": null,
+   "answerable_correct": null,
+   "correct_by_kind": {},
+   "multi_page_correct": null,
+   "fabricated": 0,
+   "refusal_correct": null,
+   "false_premise_corrected": 1.0,
+   "withheld": 0,
+   "errors": 0,
+   "p50_seconds": 2.29,
+   "p95_seconds": 2.47,
+   "passed": {
+    "citation_page_precision": false,
+    "multi_page_correct": false,
+    "fabricated": true,
+    "refusal_correct": false,
+    "p95_seconds": true
+   },
+   "wrong": []
+  },
+  "modes_answered": "0/0",
+  "model_calls": 16,
+  "failed_calls": []
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "s-db-12",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "tách bảng bị mất thông tin tức là nối lại sẽ bị thiếu dòng đúng không ạ",
+   "expect": [
+    [
+     "thừa",
+     "bộ giả",
+     "dòng giả",
+     "dư dòng",
+     "dư ra",
+     "nhiều hơn"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Theo trang 10, \"mất thông tin\" khi phân rã không phải là thiếu dòng mà là **thừa dòng**: nối lại có thể sinh ra các bộ giả, khiến ta không còn biết bộ nào là thật. Ví dụ tách KetQua(MaSV, MaHP, Diem) thành T1(MaSV, Diem) và T2(MaHP, Diem): bảng gốc có 2 bộ nhưng nối lại theo Diem cho ra 4 bộ, trong đó 2 bộ giả. Nguyên nhân là phần chung (Diem) không phải siêu khóa của bảng con nào — đúng như lỗi số 8 ở trang 12: \"Tách bảng mà phần chung không là khóa của bảng con nào, làm sinh bộ giả khi nối lại.\"",
+   "cited": [
+    10,
+    12
+   ],
+   "quotes": [
+    [
+     10,
+     "Mất thông tin ở đây không phải là thiếu dòng mà là thừa dòng: ta không còn biết bộ nào là thật."
+    ],
+    [
+     12,
+     "8. Tách bảng mà phần chung không là khóa của bảng con nào, làm sinh bộ giả khi nối lại."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Điều kiện để phân rã làm hai không mất thông tin là gì?",
+    "Vì sao tách SV thành SinhVien và Lop là phân rã đúng?",
+    "Làm sao kiểm tra một phân rã có bảo toàn phụ thuộc hàm không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.47
+  },
+  {
+   "id": "s-db-13",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "dị thường sửa thì cứ viết câu UPDATE cho cẩn thận là hết, khỏi cần sửa thiết kế đúng ko",
+   "expect": [
+    [
+     "tách bảng",
+     "phân rã",
+     "tách lược đồ",
+     "chuẩn hóa",
+     "tách các bảng",
+     "tách ra"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [
+    11
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng nói rõ cách chữa tận gốc **không phải** là viết câu lệnh cẩn thận hơn, mà là tách bảng sao cho mỗi sự kiện chỉ được lưu đúng một lần (trang 2). Với dị thường sửa, ví dụ cố vấn lớp L01 đổi từ GV07 sang GV11: bảng mẫu có ba dòng thuộc lớp L01 nên phải cập nhật đủ cả ba dòng; câu lệnh chỉ lọc theo một sinh viên sẽ để lại hai cố vấn khác nhau cho cùng một lớp (trang 2). Sau khi tách bảng, đổi cố vấn lớp chỉ cần sửa đúng một dòng trong bảng Lop (trang 11).",
+   "cited": [
+    2,
+    11
+   ],
+   "quotes": [
+    [
+     2,
+     "Cách chữa tận gốc không phải là viết câu lệnh cẩn thận hơn, mà là tách bảng sao cho mỗi sự kiện chỉ được lưu đúng một lần."
+    ],
+    [
+     2,
+     "Bảng mẫu có ba dòng thuộc lớp L01, nên phải cập nhật đủ cả ba dòng. Câu lệnh chỉ lọc theo một sinh viên sẽ để lại hai cố vấn khác nhau cho cùng một lớp"
+    ],
+    [
+     11,
+     "Đổi cố vấn lớp lúc này chỉ cần sửa đúng một dòng trong bảng Lop."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba loại dị thường cập nhật là gì và biểu hiện trên bảng DangKy ra sao?",
+    "Phân rã không mất thông tin cần điều kiện gì?",
+    "Vì sao tách bảng sai lại sinh bộ giả khi nối lại?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.29
+  },
+  {
+   "id": "s-net-12",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "172.31.200.9 có octet thứ 2 lớn hơn 16 rồi nên nó là ip public đúng ko thầy",
+   "expect": [
+    [
+     "không đúng",
+     "chưa đúng",
+     "sai",
+     "nhầm",
+     "ko đúng",
+     "không phải đâu",
+     "không phải public",
+     "không phải địa chỉ công cộng",
+     "không phải công cộng",
+     "vẫn là địa chỉ riêng",
+     "vẫn là riêng",
+     "vẫn là private",
+     "vẫn thuộc"
+    ],
+    [
+     "riêng",
+     "private"
+    ]
+   ],
+   "gold": [
+    11
+   ],
+   "also": [
+    32,
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng thầy ơi — theo bài giảng thì 172.31.200.9 là **địa chỉ riêng (private)**, không phải public. Nó nằm trong khối 172.16.0.0/12, và trang 11 lưu ý điểm hay nhầm: chỉ các địa chỉ có octet thứ hai từ 16 đến 31 mới là địa chỉ riêng; ví dụ 172.32.1.1 và 172.15.0.1 mới là địa chỉ công cộng. Vậy tiêu chí \"octet thứ 2 lớn hơn 16\" không đủ để kết luận là public.",
+   "cited": [
+    11
+   ],
+   "quotes": [
+    [
+     11,
+     "Điểm hay nhầm là khối thứ hai: chỉ các địa chỉ có octet thứ hai từ 16 đến 31 mới là địa chỉ riêng. Địa chỉ 172.32.1.1 và 172.15.0.1 là địa chỉ công cộng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba khối địa chỉ riêng theo RFC 1918 là những khối nào?",
+    "Địa chỉ riêng muốn ra Internet thì phải làm gì?",
+    "Làm sao phân biệt địa chỉ lớp A, B, C theo octet đầu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.29
+  },
+  {
+   "id": "s-net-13",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "lệnh ip route em gõ mặt nạ kiểu /24 luôn cho lẹ được đúng không",
+   "expect": [
+    [
+     "không nhận",
+     "không được",
+     "không dùng được",
+     "không đúng",
+     "không gõ được",
+     "không chấp nhận",
+     "sai",
+     "ko được"
+    ],
+    [
+     "thập phân",
+     "255.255.255.0"
+    ]
+   ],
+   "gold": [
+    29
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không được — theo trang 29, lệnh `ip route` chỉ nhận mặt nạ dạng thập phân có chấm, không nhận ký pháp `/24`. Cú pháp là `ip route <mạng-đích> <mặt-nạ> <next-hop | cổng-ra> [khoảng-cách]`, nên với /24 em phải gõ mặt nạ dạng thập phân tương ứng (trang 6: /24 tương ứng mặt nạ 255.255.255.0).",
+   "cited": [
+    6,
+    29
+   ],
+   "quotes": [
+    [
+     29,
+     "Lệnh ip route nhận mặt nạ dạng thập phân có chấm, không nhận ký pháp /24."
+    ],
+    [
+     6,
+     "Ví dụ /24 tương ứng mặt nạ 255.255.255.0, còn /16 tương ứng 255.255.0.0."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cú pháp đầy đủ của lệnh ip route gồm những thành phần nào?",
+    "Mặt nạ dạng thập phân của /26, /27, /30 là gì?",
+    "Tuyến mặc định được khai báo bằng lệnh ip route như thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.38
+  },
+  {
+   "id": "s-pm-12",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "tính xuôi mà chỗ 2 nhánh nhập lại thì lấy EF nhỏ hơn làm ES cho nhanh đúng không",
+   "expect": [
+    [
+     "lớn nhất",
+     "max",
+     "lớn hơn",
+     "muộn nhất"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [
+    10,
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi ngược lại: khi tính xuôi tại nút có nhiều công việc đổ vào (nhánh nhập lại), phải lấy **giá trị lớn nhất** của EF, không phải nhỏ hơn.\n\nCông thức: $ES = \\max(EF \\text{ của các công việc đứng trước})$, vì phải chờ công việc chậm nhất xong. Ví dụ tại D: hai công việc trước là B (EF = 7) và C (EF = 8), nên ES của D = max(7, 8) = 8.\n\nLấy min ở nút hội tụ là lỗi thường gặp, làm thời gian dự án ngắn giả tạo (trang 10).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Tại nút có nhiều công việc đổ vào phải lấy giá trị lớn nhất, vì phải chờ công việc chậm nhất xong."
+    ],
+    [
+     3,
+     "Ví dụ tại D: hai công việc trước là B (EF = 7) và C (EF = 8), nên ES của D = max(7, 8) = 8."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khi tính ngược tại nút phân nhánh thì lấy min hay max?",
+    "Dự trữ tự do FF được tính thế nào?",
+    "Tại sao lấy min khi tính xuôi lại làm thời gian dự án ngắn giả tạo?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.37
+  },
+  {
+   "id": "s-pm-13",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "có công việc nào dự trữ tự do nhiều hơn dự trữ toàn phần thì mình ưu tiên lùi nó, đúng ko ạ",
+   "expect": [
+    [
+     "FF ≤ TF",
+     "FF <= TF",
+     "không thể lớn hơn",
+     "không thể nhiều hơn",
+     "không bao giờ lớn hơn",
+     "không bao giờ nhiều hơn",
+     "không lớn hơn",
+     "không vượt",
+     "nhỏ hơn hoặc bằng",
+     "không có công việc nào"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng theo bài giảng. Bài giảng không có quy tắc ưu tiên lùi công việc có dự trữ tự do lớn hơn dự trữ toàn phần — và điều đó cũng không xảy ra, vì luôn có FF ≤ TF (trang 5). Ví dụ công việc F: TF = 6 ngày nhưng FF = 5 ngày. Khi cần bù tiến độ, bài giảng chỉ nói nên rút ngắn công việc đang găng; tăng nhân lực cho công việc còn nhiều dự trữ chỉ làm tăng chi phí (trang 7).",
+   "cited": [
+    5,
+    7
+   ],
+   "quotes": [
+    [
+     5,
+     "Luôn có FF ≤ TF."
+    ],
+    [
+     7,
+     "Khi cần bù tiến độ, chỉ việc rút ngắn công việc đang găng mới làm dự án xong sớm hơn. Tăng nhân lực cho công việc còn nhiều dự trữ chỉ làm tăng chi phí."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dự trữ tự do FF được tính như thế nào?",
+    "Vì sao không được cộng dồn dự trữ toàn phần của các công việc nối tiếp?",
+    "Khi rút ngắn tiến độ thì chọn công việc găng theo tiêu chí nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.09
+  },
+  {
+   "id": "s-prob-12",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "f(x) là xác suất tại điểm x nên không bao giờ lớn hơn 1 được, đúng ko ạ",
+   "expect": [
+    [
+     "có thể lớn hơn 1",
+     "có thể > 1",
+     "có thể vượt",
+     "vượt quá 1",
+     "không phải là xác suất",
+     "không phải xác suất"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Với biến liên tục, $f(x)$ là **hàm mật độ**, không phải xác suất: bài giảng ghi rõ \"Giá trị f(x) không phải là xác suất và có thể lớn hơn 1\" (trang 4). Xác suất là diện tích dưới đường mật độ, còn $P(X = c) = 0$ tại mọi điểm $c$. Điều kiện đúng của hàm mật độ là $f(x) \\ge 0$ và $\\int f(x)\\,dx = 1$ trên toàn trục số.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Giá trị f(x) không phải là xác suất và có thể lớn hơn 1."
+    ],
+    [
+     4,
+     "Hàm mật độ thỏa hai điều kiện: f(x) ≥ 0 với mọi x. ∫ f(x)dx trên toàn trục số bằng 1."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao f(x) có thể lớn hơn 1 mà vẫn hợp lệ?",
+    "Xác suất P(a ≤ X ≤ b) được tính từ f(x) như thế nào?",
+    "Với biến rời rạc thì pᵢ có bắt buộc ≤ 1 không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.89
+  },
+  {
+   "id": "s-prob-13",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "E(X+Y) = E(X) + E(Y) chỉ dùng được khi X với Y độc lập thôi phải không thầy",
+   "expect": [
+    [
+     "luôn đúng",
+     "luôn luôn đúng",
+     "kể cả khi",
+     "kể cả phụ thuộc",
+     "không cần độc lập",
+     "không cần tính độc lập",
+     "không cần điều kiện",
+     "không đòi hỏi",
+     "ngay cả khi"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi ngược lại: đẳng thức $E(X+Y) = E(X) + E(Y)$ **luôn đúng**, kể cả khi $X$ và $Y$ phụ thuộc nhau (trang 6). Điều cần tính độc lập là công thức cộng phương sai: $D(X+Y) = D(X) + D(Y)$ chỉ đúng khi $X, Y$ độc lập (hoặc ít nhất không tương quan).",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Đẳng thức E(X + Y) = E(X) + E(Y) luôn đúng, kể cả khi X và Y phụ thuộc. Ngược lại, công thức cộng phương sai cần tính độc lập (hoặc ít nhất là không tương quan)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khi X, Y độc lập thì D(X − Y) bằng gì?",
+    "Vì sao D(aX + b) = a²·D(X) mà không phải a·D(X)?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.09
+  }
+ ],
+ "modes": []
+}

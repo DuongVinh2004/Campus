@@ -20,6 +20,28 @@ _WD = r"(?:thu ?(?P<wd>[2-7]|hai|ba|tu|nam|sau|bay)|(?P<cn>chu nhat))"
 _COUNTED = frozenset({"mon", "lop", "buoi", "tiet", "tin", "ngay", "gio", "tuan", "ky", "ca", "hoc"})
 _NEXT_WEEK = r"tuan (?:sau|toi|ke tiep|tiep theo)"
 _LAST_WEEK = r"tuan (?:truoc|vua roi|vua qua|roi)"
+_WEEK = rf"(?:(?:trong )?(?:ca )?tuan nay|(?:{_NEXT_WEEK}|{_LAST_WEEK})(?: nua)?)"
+# One end of a range "từ … đến …": a date, a day of the month, a weekday (of a named week) or a word such as "mai".
+_DATE = r"\d{1,2}[/.]\d{1,2}(?:[/.]\d{4}| nam \d{4})?"
+_WORDED = r"\d{1,2} thang \d{1,2}(?: nam \d{4})?"
+_DAY = r"(?:thu ?(?:[2-7]|hai|ba|tu|nam|sau|bay)|chu nhat)"
+_NEAR_DAY = r"(?:hom|bua) nay|hnay|nay|(?:ngay )?mai|ngay (?:kia|mot)|(?:ngay )?hom qua"
+_END = rf"(?:(?:ngay |hom |mung )?(?:{_DATE}|{_WORDED})|(?:ngay |hom |mung )\d{{1,2}}|{_DAY}(?: {_WEEK})?|{_NEAR_DAY})"
+# "Đến 5 giờ", "đến 2 tiết": an hour or a count, not the fifth or the second of the month.
+_NOT_COUNTED = r"(?! ?(?:gio|h|g|phut|ruoi|tiet|ngay|tuan|thang|mon|buoi|lop|ca|nam)(?![a-z]))"
+_LAST_END = rf"(?:{_END}|\d{{1,2}}{_NOT_COUNTED}|cuoi tuan|cuoi thang(?: nay)?|(?:het )?tuan(?: nay| sau)?|(?:het )?thang(?: nay)?(?! \d))"
+_TO = r"(?: ?- ?| (?:cho )?(?:den|toi) (?:het )?)"
+_RANGE = re.compile(rf"(?<![a-z0-9/.\-])(?:tu (?:ngay )?(?P<only>\d{{1,2}})|tu (?P<now>(?:bay )?gio|day)|(?:tu )?(?P<a>{_END})){_TO}(?P<b>{_LAST_END})(?P<w> {_WEEK})?(?![a-z0-9/])")
+_FROM = rf"(?:(?:ngay |hom |mung )?\d{{1,2}}{_NOT_COUNTED}|thu ?(?:[2-7]|hai|ba|tu|nam|sau|bay)(?![a-z0-9])|chu nhat|thang \d|tuan |nay |mai |(?:bay )?gio |dau (?:tuan|thang|ky|hoc ky)|giua (?:tuan|thang|ky|hoc ky))"
+_HALF_RANGE = re.compile(rf"(?<![a-z0-9])(?:tu {_FROM}[a-z0-9/.\- ]{{0,40}}? ?(?:den|toi) |{_END} (?:cho )?(?:den|toi) (?:het|cuoi|khi|ngay \d|thang|tuan|\d{{1,2}}{_NOT_COUNTED})(?![a-z0-9]))")
+MAX_RANGE_DAYS = 366
+
+
+def _week_shift(words: str | None) -> int | None:
+    if not words:
+        return None
+    ahead = 1 if re.search(_NEXT_WEEK, words) else -1 if re.search(_LAST_WEEK, words) else 0
+    return ahead * (2 if words.endswith(" nua") else 1)
 
 
 @dataclass(frozen=True)
@@ -32,7 +54,8 @@ class Period:
     part: str | None = None
     weekdays: tuple[int, ...] = ()
     term: str | None = None
-    pattern: bool = False  # a bare weekday ("thứ 3"): it may mean every Tuesday as well as the next one
+    pattern: bool = False  # bare weekdays ("thứ 3", "thứ 2 đến thứ 6"): they may mean every week as well as the next ones
+    school_year: int | None = None  # a TERM asked for with its school year: 2027 of "học kỳ 1 năm học 2027-2028"
 
 
 def plain(question: str) -> str:
@@ -79,6 +102,88 @@ def _near(day: int, month: int, today: date) -> date | None:
     return min(found, key=lambda d: (abs((d - today).days), d < today), default=None)
 
 
+def _range_end(words: str, today: date, monday: date, *, after: date | None = None) -> date | None:
+    """The date one end of a range names; `after` is the other end when this is the last one."""
+    words = words.removeprefix("het ").strip()
+    m = re.fullmatch(r"(?:ngay |hom |mung )?(\d{1,2})(?:[/.]| thang )(\d{1,2})(?:(?:[/.]| nam )(\d{4}))?", words)
+    if m:
+        day, month = int(m.group(1)), int(m.group(2))
+        try:
+            if m.group(3):
+                return date(int(m.group(3)), month, day)
+            if after is None:
+                return _near(day, month, today)
+            found = date(after.year, month, day)  # "28/12 đến 05/01": the first such day after the beginning
+            return found if found >= after else date(after.year + 1, month, day)
+        except ValueError:
+            return None
+    m = re.fullmatch(r"(?:ngay |hom |mung )?(\d{1,2})", words)
+    if m:
+        start = after or today
+        return next((d for d in (start + timedelta(days=n) for n in range(62)) if d.day == int(m.group(1))), None)
+    m = re.fullmatch(rf"thu ?([2-7]|hai|ba|tu|nam|sau|bay)(?: ({_WEEK}))?|(chu nhat)(?: ({_WEEK}))?", words)
+    if m:
+        number = 6 if m.group(3) else _WEEKDAY[m.group(1)]
+        shift = _week_shift(m.group(2) or m.group(4))
+        if shift is not None:
+            return monday + timedelta(days=7 * shift + number)
+        start = after or today
+        return start + timedelta(days=(number - start.weekday()) % 7)
+    if words in {"tuan", "tuan nay", "cuoi tuan", "tuan sau"}:
+        return monday + timedelta(days=13 if words == "tuan sau" else 6)
+    if words in {"thang", "thang nay", "cuoi thang", "cuoi thang nay"}:
+        first = after or today
+        return date(first.year + first.month // 12, first.month % 12 + 1, 1) - timedelta(days=1)
+    return today + timedelta(days=-1 if words.endswith("qua") else 1 if words.endswith("mai") else 2 if words.endswith(("kia", "mot")) else 0)
+
+
+def _range(m: re.Match, today: date, term: str | None, part: str | None, week_said: str | None = None) -> Period | None:
+    """The period of "từ … đến …"; None when the two ends do not make one. `week_said`: a week named elsewhere in the question
+    ("tuần sau từ thứ 2 đến thứ 4")."""
+    monday = today - timedelta(days=today.weekday())
+    first, last, week = "nay" if m.group("now") else m.group("a"), m.group("b"), _week_shift(m.group("w") or week_said)
+    if re.fullmatch(r"\d{1,2}", last) and first is not None and not re.fullmatch(r"(?:ngay |hom |mung )\d{1,2}|.*[/.].*|.* thang .*", first):
+        if not (re.fullmatch(_DAY, first) and re.fullmatch(r"[2-7]", last)):
+            return None
+        last = f"thu {last}"   # "thứ 5-6"
+    named_week = re.fullmatch(rf"({_DAY}) ({_WEEK})", last)
+    if named_week and re.fullmatch(_DAY, first or ""):  # "thứ 2 đến thứ 4 tuần sau": both days are in that week
+        last, week = named_week.group(1), _week_shift(named_week.group(2))
+    said = f"{PARTS[part]} " if part else ""
+    bare = [words for words in (first, last) if re.fullmatch(_DAY, words or "")]
+    days_of = [6 if w == "chu nhat" else _WEEKDAY[w.split()[-1].removeprefix("thu")] for w in bare]
+    if len(bare) == 2 and days_of[0] <= days_of[1]:  # "thứ 2 đến thứ 6": days of one week, of a term, or of the week that is not over yet
+        a, b = days_of
+        days = tuple(range(a, b + 1))
+        if term and week is None:
+            return Period("TERM", f"{said}{WEEKDAYS[a]} đến {WEEKDAYS[b]}", part=part, weekdays=days, term=term)
+        base = monday + timedelta(days=7 * (week if week is not None else int(monday + timedelta(days=b) < today)))
+        opens, closes = base + timedelta(days=a), base + timedelta(days=b)
+        return Period("SPAN", f"{said}từ {day_label(opens)} đến {day_label(closes)}", opens, closes, part, days, pattern=week is None)
+    start: date | None
+    end: date | None
+    if week is not None:  # "thứ 2 tuần này đến thứ 3 tuần sau": the week belongs to the last day
+        last = f"{last} {(m.group('w') or week_said or (named_week.group(2) if named_week else '')).strip()}"
+    if m.group("only"):  # "từ 5 đến 10/1": the month is said once
+        end = _range_end(last, today, monday)
+        start = None
+        if end is not None:
+            day = int(m.group("only"))
+            month = end.replace(day=1) if day <= end.day else (end.replace(day=1) - timedelta(days=1)).replace(day=1)
+            start = month + timedelta(days=day - 1) if 1 <= day <= 31 and (month + timedelta(days=day - 1)).month == month.month else None
+        if re.fullmatch(r"\d{1,2}", last):  # no month at all
+            return None
+    elif re.fullmatch(r"(?:ngay |hom |mung )\d{1,2}", first) and re.search(r"[/.]| thang ", last):
+        again = _RANGE.match(f"tu {first.split()[-1]} den {last}")
+        return _range(again, today, term, part) if again else None
+    else:
+        start = _range_end(first, today, monday)
+        end = _range_end(last, today, monday, after=start) if start else None
+    if start is None or end is None or not 0 <= (end - start).days <= MAX_RANGE_DAYS:
+        return None
+    return Period("SPAN", f"{said}từ {start:%d/%m/%Y} đến {end:%d/%m/%Y}", start, end, part)
+
+
 def find(text: str, today: date) -> tuple[Period | None, str]:
     """(the period the text names, the text without the time phrases). `text` comes from `plain`."""
     rest = f" {text} "
@@ -93,15 +198,16 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
         return m
 
     # ---- term
-    term = None
+    term = school_year = None
     m = take(r"(?:hoc )?(?:ky|ki) (?:nay|hien tai)")
     if m:
         term = "CURRENT"
     elif take(r"(?:hoc )?(?:ky|ki) (?:sau|toi|ke tiep|tiep theo)"):
         term = "NEXT"
     else:
-        m = take(r"(?:hoc (?:ky|ki)|ky|ki|hk) ?(1|2|i|ii)(?: nam hoc \d{4} ?- ?\d{4}| nam nay)?")
+        m = take(r"(?:hoc (?:ky|ki)|ky|ki|hk) ?(1|2|i|ii)(?: (?:cua )?nam hoc (\d{4})(?: ?- ?\d{4})?| nam nay)?")
         if m:
+            school_year = int(m.group(2)) if m.group(2) else None
             term = "HK1" if m.group(1) in {"1", "i"} else "HK2"
 
     # ---- part of the day
@@ -113,17 +219,36 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
     elif take(r"(?:buoi )?(?:chieu|trua)"):
         part = "AFTERNOON"
 
+    # ---- a range of days; a range code cannot read is left to the caller, never answered for its first day
+    said = _RANGE.search(rest)
+    if said or _HALF_RANGE.search(rest):
+        other = rest[:said.start()] + " " + rest[said.end():] if said else ""
+        weeks = re.search(rf"(?<![a-z0-9]){_WEEK}(?![a-z0-9])", other) if said and not said.group("w") and re.fullmatch(_DAY, said.group("a") or "") and (
+            re.fullmatch(_DAY + r"|[2-7]", said.group("b"))) else None
+        span = _range(said, today, term, part, weeks.group(0) if weeks else None) if said else None
+        if weeks:
+            other = other[:weeks.start()] + " " + other[weeks.end():]
+        if said is None or span is None:
+            return None, text
+        return replace(span, school_year=school_year), " ".join(other.split())
+
     # ---- days
     weekdays: list[tuple[int, str]] = []
     while True:
-        m = take(_WD + r"(?: (?P<w>tuan nay|" + _NEXT_WEEK + "|" + _LAST_WEEK + r"|nay|toi|sau))?")
+        m = take(_WD + r"(?: (?P<w>" + _WEEK + r"|nay|toi|sau))?")
         if not m:
             break
         weekdays.append((6 if m.group("cn") else _WEEKDAY[m.group("wd")], m.group("w") or ""))
-    week = 1 if take(_NEXT_WEEK) else -1 if take(_LAST_WEEK) else 0 if take(r"(?:trong )?(?:ca )?tuan nay") else None
+    m = take(r"(?P<n>[2-4]|hai|ba|bon) tuan (?:sap )?(?:toi|tiep theo)")
+    if m and not weekdays:
+        count = {"hai": 2, "ba": 3, "bon": 4}.get(m.group("n")) or int(m.group("n"))
+        end = today + timedelta(days=7 * count)
+        return Period("SPAN", f"{count} tuần tới ({today:%d/%m}–{end:%d/%m/%Y})", today, end, part), " ".join(rest.split())
+    m = take(_WEEK)
+    week = _week_shift(m.group(0).strip()) if m else None
     weekend = bool(take(r"cuoi tuan"))
     explicit = None
-    m = take(r"(?:ngay |hom |mung )?(\d{1,2})[/\-.](\d{1,2})(?:(?:[/\-.]| nam )(\d{4}|nay))?") or take(
+    m = take(r"(?<!tiet )(?:ngay |hom |mung )?(\d{1,2})[/\-.](\d{1,2})(?:(?:[/\-.]| nam )(\d{4}|nay))?") or take(
         r"(?:ngay |hom |mung )(\d{1,2}) thang (\d{1,2})(?: nam (\d{4}|nay))?")
     if m:
         year = today.year if m.group(3) == "nay" else int(m.group(3)) if m.group(3) else None
@@ -154,13 +279,13 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
         return day(explicit, f"ngày {explicit:%d/%m/%Y}"), " ".join(rest.split())
     if weekdays and term and not any(w for _, w in weekdays):
         days = tuple(sorted({d for d, _ in weekdays}))
-        return Period("TERM", ", ".join(WEEKDAYS[d] for d in days), part=part, weekdays=days, term=term), " ".join(rest.split())
+        return (Period("TERM", ", ".join(WEEKDAYS[d] for d in days), part=part, weekdays=days, term=term, school_year=school_year),
+                " ".join(rest.split()))
     if weekdays:
         shift = week
         dates = []
         for number, word in weekdays:
-            own = (1 if re.fullmatch(_NEXT_WEEK, word) else -1 if re.fullmatch(_LAST_WEEK, word)
-                   else 0 if word == "tuan nay" else shift)
+            own = _week_shift(word) if re.fullmatch(_WEEK, word) else shift
             if own is None:  # a bare weekday is the next one, today included
                 dates.append(today + timedelta(days=(number - today.weekday()) % 7))
             else:
@@ -170,7 +295,11 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
             bare = shift is None and not weekdays[0][1]
             return replace(day(dates[0], day_label(dates[0])), pattern=bare), " ".join(rest.split())
         days = tuple(sorted({d.weekday() for d in dates}))
-        return (Period("SPAN", ", ".join(day_label(d) for d in dates), dates[0], dates[-1], part, days), " ".join(rest.split()))
+        return (Period("SPAN", ", ".join(day_label(d) for d in dates), dates[0], dates[-1], part, days,
+                       pattern=shift is None and not any(w for _, w in weekdays)), " ".join(rest.split()))
+    if take(r"(?:ngay )?(?:hom nay|bua nay|hnay) (?:va|voi|,) (?:ngay )?mai"):
+        return (Period("SPAN", f"hôm nay và ngày mai ({today:%d/%m}–{today + timedelta(days=1):%d/%m/%Y})", today, today + timedelta(days=1), part),
+                " ".join(rest.split()))
     for pattern, offset, label in ((r"(?:ngay )?hom qua", -1, "hôm qua"), (r"(?:ngay )?(?:hom nay|bua nay|hnay)", 0, "hôm nay"),
                                    (r"ngay (?:kia|mot)", 2, "ngày kia"), (r"ngay mai|(?<!thay )(?<!co )(?<!ban )(?<!chi )(?<!anh )mai", 1, "ngày mai")):
         if take(r"(?:" + pattern + r")"):
@@ -184,7 +313,7 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
                        saturday + timedelta(days=1), part), " ".join(rest.split()))
     if week is not None:
         start = monday + timedelta(days=7 * week)
-        name = {0: "tuần này", 1: "tuần sau", -1: "tuần trước"}[week]
+        name = {0: "tuần này", 1: "tuần sau", -1: "tuần trước", 2: "tuần sau nữa", -2: "tuần trước nữa"}[week]
         return (Period("WEEK", f"{name} ({start:%d/%m}–{start + timedelta(days=6):%d/%m/%Y})", start, start + timedelta(days=6), part),
                 " ".join(rest.split()))
     m = take(r"thang (nay|sau|toi|1[0-2]|[1-9])(?:(?:[/\-.]| nam )(20\d\d|nay))?")
@@ -207,7 +336,7 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
     if take(r"(?:thoi gian |may ngay )?sap toi|thoi gian toi|may ngay toi|tiep theo|ke tiep|gan nhat|sap(?= (?:thi|hoc))|toi day"):
         return Period("NEXT", "sắp tới", today, None, part), " ".join(rest.split())
     if term:
-        return Period("TERM", "", part=part, term=term), " ".join(rest.split())
+        return Period("TERM", "", part=part, term=term, school_year=school_year), " ".join(rest.split())
     if part:
         return None, text
     return None, " ".join(rest.split())

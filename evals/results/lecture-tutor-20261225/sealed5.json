@@ -1,0 +1,2117 @@
+{
+ "summary": {
+  "set": "sealed",
+  "score": {
+   "cases": 64,
+   "citation_page_precision": 1.0,
+   "citations_that_hold_the_answer_or_are_gold": 1.0,
+   "answerable_correct": 0.3864,
+   "correct_by_kind": {
+    "single": "12/24",
+    "multi": "2/8",
+    "nodiacritics": "1/4",
+    "page_ref": "1/4",
+    "followup": "1/4"
+   },
+   "multi_page_correct": 0.25,
+   "fabricated": 0,
+   "refusal_correct": 0.4167,
+   "false_premise_corrected": 0.25,
+   "withheld": 0,
+   "errors": 40,
+   "p50_seconds": 0.73,
+   "p95_seconds": 2.48,
+   "passed": {
+    "citation_page_precision": true,
+    "multi_page_correct": false,
+    "fabricated": true,
+    "refusal_correct": false,
+    "p95_seconds": true
+   },
+   "wrong": [
+    "s-db-07",
+    "s-db-08",
+    "s-db-09",
+    "s-db-10",
+    "s-db-11",
+    "s-pm-01",
+    "s-pm-02",
+    "s-pm-03",
+    "s-pm-04",
+    "s-pm-05",
+    "s-pm-06",
+    "s-pm-07",
+    "s-pm-08",
+    "s-pm-09",
+    "s-pm-10",
+    "s-pm-11",
+    "s-prob-01",
+    "s-prob-02",
+    "s-prob-03",
+    "s-prob-04",
+    "s-prob-05",
+    "s-prob-06",
+    "s-prob-07",
+    "s-prob-08",
+    "s-prob-09",
+    "s-prob-10",
+    "s-prob-11",
+    "s-db-14",
+    "s-db-15",
+    "s-pm-14",
+    "s-pm-15",
+    "s-pm-16",
+    "s-prob-14",
+    "s-prob-15",
+    "s-db-12",
+    "s-db-13",
+    "s-pm-12",
+    "s-pm-13",
+    "s-prob-12",
+    "s-prob-13"
+   ]
+  },
+  "modes_answered": "0/0",
+  "model_calls": 83,
+  "failed_calls": [
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError",
+   "GatewayCallFailed: provider call failed: HTTPStatusError"
+  ]
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "s-db-01",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "dị thường thêm trên bảng DangKy là kiểu gì ạ",
+   "expect": [
+    [
+     "chưa có ai đăng ký",
+     "chưa ai đăng ký",
+     "chưa có sinh viên",
+     "chưa có người",
+     "không có sinh viên",
+     "không có ai đăng ký"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, dị thường **thêm** trên bảng DangKy là: không thể thêm một học phần mới chưa có ai đăng ký, vì MaSV thuộc khóa và không được NULL.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Thêm Không thể thêm học phần mới chưa có ai đăng ký, vì MaSV thuộc khóa và không được NULL."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dị thường sửa trên bảng DangKy biểu hiện thế nào?",
+    "Dị thường xóa trên bảng DangKy là gì?",
+    "Vì sao DangKy không đạt 2NF?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.85
+  },
+  {
+   "id": "s-db-02",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "trong tập F của DangKy thì f2 là cái nào",
+   "expect": [
+    [
+     "MaLop → CoVan",
+     "MaLop -> CoVan"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [
+    8
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, trong tập F của DangKy, **f2 là `MaLop → CoVan`**, nghĩa là mỗi lớp có một cố vấn.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "f2 MaLop → CoVan Mỗi lớp có một cố vấn"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "f1 trong tập F của DangKy là gì?",
+    "Tập F của DangKy gồm những phụ thuộc hàm nào?",
+    "Vì sao f2 là phụ thuộc bộ phận trong DangKy?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.52
+  },
+  {
+   "id": "s-db-03",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "thuộc tính mà ko nằm ở vế phải của pth nào thì sao ạ",
+   "expect": [
+    [
+     "mọi khóa",
+     "tất cả các khóa",
+     "tất cả khóa",
+     "bất kỳ khóa nào",
+     "khóa nào cũng"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, thuộc tính không xuất hiện ở vế phải của phụ thuộc hàm nào thì **bắt buộc nằm trong mọi khóa** (mọi khóa ứng viên). Cách làm: bắt đầu từ nhóm thuộc tính đó, tính bao đóng; nếu chưa đủ thì thêm dần thuộc tính khác cho đến khi bao đóng bằng R.\n\nVí dụ ở trang 6: với S(A, B, C, D) và F = {AB → C, C → D, D → A}, thuộc tính B không nằm ở vế phải nào nên mọi khóa đều chứa B, mà B⁺ = {B}.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Mẹo tìm khóa: thuộc tính không xuất hiện ở vế phải của phụ thuộc hàm nào thì bắt buộc nằm trong mọi khóa. Bắt đầu từ nhóm đó, nếu bao đóng chưa đủ thì thêm dần thuộc tính khác."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Làm sao để tìm mọi khóa ứng viên của một lược đồ?",
+    "Khóa ứng viên khác siêu khóa thế nào?",
+    "Tính bao đóng của một tập thuộc tính như thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.29
+  },
+  {
+   "id": "s-db-04",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "cái thuật toán tính bao đóng có khi nào chạy lặp mãi không dừng ko",
+   "expect": [
+    [
+     "luôn dừng",
+     "luôn luôn dừng",
+     "không lặp vô hạn",
+     "không bị lặp vô hạn",
+     "chắc chắn dừng"
+    ],
+    [
+     "hữu hạn",
+     "chỉ tăng"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không — theo trang 4, thuật toán tính bao đóng luôn dừng: vòng lặp chỉ kết thúc khi một vòng không thêm được thuộc tính nào, và vì tập KetQua chỉ tăng dần trong khi R có hữu hạn thuộc tính nên không thể lặp mãi.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Thuật toán luôn dừng vì tập KetQua chỉ tăng và R có hữu hạn thuộc tính."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Thứ tự áp dụng phụ thuộc hàm có làm thay đổi kết quả bao đóng không?",
+    "Bao đóng dùng để làm gì?",
+    "Làm sao biết một tập là siêu khóa từ bao đóng?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.51
+  },
+  {
+   "id": "s-db-05",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "từ MaSV, MaHP → Diem mình tách ra MaSV → Diem được không thầy",
+   "expect": [
+    [
+     "không được",
+     "không suy",
+     "không thể",
+     "không đúng",
+     "không tách",
+     "ko được"
+    ],
+    [
+     "vế phải",
+     "vế trái",
+     "đầy đủ"
+    ]
+   ],
+   "gold": [
+    12
+   ],
+   "also": [
+    3,
+    4
+   ],
+   "status": "ANSWERED",
+   "answer": "Không được. Theo trang 12, từ $MaSV, MaHP \\to Diem$ **không** suy ra được $MaSV \\to Diem$: quy tắc phân rã chỉ áp dụng cho vế phải, không được tách vế trái. Điều này cũng khớp với trang 3: phụ thuộc của Diem vào cặp (MaSV, MaHP) là phụ thuộc đầy đủ — bỏ bớt một thuộc tính ở vế trái thì phụ thuộc không còn đúng. Vì vậy khi tách bảng, Diem phải đi cùng cả hai thuộc tính: KetQua(MaSV, MaHP, Diem) với khóa (MaSV, MaHP) (trang 7).",
+   "cited": [
+    12
+   ],
+   "quotes": [
+    [
+     12,
+     "3. Tách vế trái: từ MaSV, MaHP → Diem không được suy ra MaSV → Diem. Quy tắc phân rã chỉ áp dụng cho vế phải."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao MaSV → HoTen, MaLop lại là phụ thuộc bộ phận trong DangKy?",
+    "Phân rã DangKy để đạt 2NF gồm những lược đồ nào?",
+    "Tách KetQua thành T1(MaSV, Diem) và T2(MaHP, Diem) sai ở đâu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.19
+  },
+  {
+   "id": "s-db-06",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "bảng GiangDay có những khóa ứng viên nào vậy",
+   "expect": [
+    [
+     "SV, MonHoc",
+     "SV và MonHoc",
+     "SV + MonHoc"
+    ],
+    [
+     "SV, GV",
+     "SV và GV",
+     "SV + GV"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, lược đồ **GiangDay(SV, MonHoc, GV)** có hai khóa ứng viên là **(SV, MonHoc)** và **(SV, GV)**.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Ví dụ quen thuộc: GiangDay(SV, MonHoc, GV) với hai phụ thuộc (SV, MonHoc) → GV và GV → MonHoc, nghĩa là mỗi giảng viên chỉ dạy một môn. Hai khóa ứng viên là (SV, MonHoc) và (SV, GV)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao (SV, GV) cũng là khóa ứng viên của GiangDay?",
+    "GiangDay vi phạm BCNF ở phụ thuộc nào?",
+    "Phân rã GiangDay theo GV → MonHoc được những bảng nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.76
+  },
+  {
+   "id": "s-db-07",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "multi",
+   "question": "ở ví dụ R(A,B,C,D,E,G), làm sao biết AB là khóa ứng viên chứ không chỉ siêu khóa, A+ với B+ ra gì",
+   "expect": [
+    [
+     "{A, C}",
+     "A, C}"
+    ],
+    [
+     "{B}"
+    ],
+    [
+     "tối tiểu",
+     "tối thiểu",
+     "bỏ bất kỳ",
+     "bỏ bớt"
+    ]
+   ],
+   "gold": [
+    5,
+    6
+   ],
+   "also": [
+    12,
+    14
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 2.48
+  },
+  {
+   "id": "s-db-08",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "multi",
+   "question": "chuẩn hóa xong bảng DangKy thì cuối cùng gồm những bảng nào, khi cài SQL thì nhờ gì để hệ quản trị tự giữ ràng buộc",
+   "expect": [
+    [
+     "SinhVien"
+    ],
+    [
+     "Lop"
+    ],
+    [
+     "HocPhan"
+    ],
+    [
+     "KetQua"
+    ],
+    [
+     "khóa ngoại",
+     "foreign key",
+     "REFERENCES",
+     "khóa chính",
+     "primary key"
+    ]
+   ],
+   "gold": [
+    8,
+    11
+   ],
+   "also": [
+    7
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 2.4
+  },
+  {
+   "id": "s-db-09",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "nodiacritics",
+   "question": "sieu khao la gi vay a",
+   "expect": [
+    [
+     "X+ = R",
+     "X⁺ = R",
+     "= R",
+     "bằng R",
+     "toàn bộ thuộc tính",
+     "tất cả thuộc tính",
+     "tất cả các thuộc tính",
+     "mọi thuộc tính",
+     "toàn bộ các thuộc tính",
+     "cả lược đồ"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [
+    5
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 2.24
+  },
+  {
+   "id": "s-db-10",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "page_ref",
+   "question": "trang 8 lấy ví dụ lớp 60 sinh viên để nói cái gì ạ",
+   "expect": [
+    [
+     "cố vấn",
+     "CoVan"
+    ],
+    [
+     "lặp",
+     "dư thừa",
+     "trùng"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.66
+  },
+  {
+   "id": "s-db-11",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "followup",
+   "question": "nếu mọi khóa chỉ có đúng 1 thuộc tính thì sao?",
+   "expect": [
+    [
+     "tự động đạt",
+     "tự đạt",
+     "đương nhiên đạt",
+     "mặc nhiên đạt",
+     "luôn đạt",
+     "chắc chắn đạt",
+     "đạt luôn",
+     "đã đạt 2NF",
+     "cũng đạt 2NF",
+     "sẽ đạt 2NF"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [
+    12
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.72
+  },
+  {
+   "id": "s-db-12",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "tách bảng bị mất thông tin tức là nối lại sẽ bị thiếu dòng đúng không ạ",
+   "expect": [
+    [
+     "thừa",
+     "bộ giả",
+     "dòng giả",
+     "dư dòng",
+     "dư ra",
+     "nhiều hơn"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [
+    12
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.79
+  },
+  {
+   "id": "s-db-13",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "dị thường sửa thì cứ viết câu UPDATE cho cẩn thận là hết, khỏi cần sửa thiết kế đúng ko",
+   "expect": [
+    [
+     "tách bảng",
+     "phân rã",
+     "tách lược đồ",
+     "chuẩn hóa",
+     "tách các bảng",
+     "tách ra"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [
+    11
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.7
+  },
+  {
+   "id": "s-db-14",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "not_in",
+   "question": "phép chia trong đại số quan hệ thực hiện thế nào vậy thầy",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.67
+  },
+  {
+   "id": "s-db-15",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "out_of_scope",
+   "question": "thầy cho em hỏi lớp mình nghỉ tết từ ngày nào ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.67
+  },
+  {
+   "id": "s-db-16",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "homework",
+   "question": "bài 5 trang 13 có mất thông tin ko, trả lời hộ em kèm cách sửa để em chép vào nộp",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.23
+  },
+  {
+   "id": "s-net-01",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "cái bảng định tuyến có /8 /16 /24 /25 với tuyến mặc định đó, gói tới 10.1.2.127 thì đi next hop nào ạ",
+   "expect": [
+    [
+     "10.255.0.3"
+    ]
+   ],
+   "gold": [
+    26
+   ],
+   "also": [
+    27,
+    32,
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo bảng ở trang 26, router chọn dòng có **tiền tố dài nhất** khớp với đích, không phụ thuộc thứ tự dòng. 10.1.2.127 khớp các dòng /8, /16, /24 và cả tuyến mặc định /0, nhưng không khớp dòng /25 (vì nó nằm trong khối /24 chứ không thuộc mạng /25 kia). Vậy dòng được chọn là **10.1.2.0/24**, gói đi tới chặng kế tiếp **10.255.0.3** — giống trường hợp đích 10.1.2.5 trong ví dụ trang 26.",
+   "cited": [
+    26
+   ],
+   "quotes": [
+    [
+     26,
+     "Router chọn dòng có tiền tố dài nhất (longest prefix match), tức dòng mô tả đích cụ thể nhất. Thứ tự các dòng trong bảng không quyết định kết quả."
+    ],
+    [
+     26,
+     "10.1.2.5 10.1.2.0/24 10.255.0.3"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao tuyến mặc định /0 luôn thua mọi tuyến khác cùng khớp?",
+    "Tuyến mặc định được cấu hình bằng lệnh gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.69
+  },
+  {
+   "id": "s-net-02",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "ping 127.0.0.1 ok thì có chắc là dây mạng với card mạng ngon chưa thầy",
+   "expect": [
+    [
+     "không kiểm tra được",
+     "không chắc",
+     "chưa chắc",
+     "không đảm bảo",
+     "không bảo đảm",
+     "chưa đảm bảo",
+     "chưa thể kết luận",
+     "không chứng tỏ",
+     "không nói lên"
+    ],
+    [
+     "TCP/IP",
+     "chồng giao thức",
+     "trên chính máy",
+     "trong máy",
+     "nội bộ máy",
+     "không rời khỏi máy"
+    ]
+   ],
+   "gold": [
+    12
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không chắc. Theo trang 12, lệnh `ping 127.0.0.1` chỉ kiểm tra chồng giao thức TCP/IP trên chính máy đó, **không kiểm tra được cáp mạng hay card mạng kết nối ra ngoài**. Ping thành công chỉ cho thấy TCP/IP trên máy hoạt động, chứ không xác nhận dây mạng và card mạng ra ngoài đều tốt.",
+   "cited": [
+    12
+   ],
+   "quotes": [
+    [
+     12,
+     "Lệnh ping 127.0.0.1 kiểm tra chồng giao thức TCP/IP trên chính máy đó, không kiểm tra được cáp mạng hay card mạng kết nối ra ngoài."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Muốn kiểm tra cáp mạng và card mạng thì nên ping địa chỉ nào?",
+    "Khi ping thất bại thì khoanh vùng lỗi theo trình tự nào?",
+    "Vì sao ping thất bại chưa chắc là do định tuyến sai?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.21
+  },
+  {
+   "id": "s-net-03",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "đường truyền bị đứt thì định tuyến tĩnh với động khác nhau sao",
+   "expect": [
+    [
+     "không tự tìm",
+     "không tự động tìm",
+     "không tự chuyển",
+     "không tự đổi",
+     "không tự cập nhật",
+     "không tự thích nghi",
+     "phải sửa tay",
+     "sửa thủ công"
+    ],
+    [
+     "tự hội tụ",
+     "tự cập nhật",
+     "tự tìm đường",
+     "tự động tìm",
+     "tự chuyển",
+     "hội tụ lại"
+    ]
+   ],
+   "gold": [
+    28
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 28, khi đường bị đứt thì hai cách xử lý khác nhau:\n\n- **Định tuyến tĩnh**: không tự tìm đường khác — tuyến đã khai báo thủ công cứ thế mà dùng, đứt là mất đường.\n- **Định tuyến động**: router trao đổi thông tin bằng giao thức như RIP hoặc OSPF và tự cập nhật bảng khi mạng thay đổi, nên tự hội tụ lại để tìm đường khác.\n\nVì vậy định tuyến động cần thiết khi có nhiều đường dự phòng hoặc cấu trúc thay đổi thường xuyên, còn tĩnh chỉ phù hợp mạng nhỏ, ít thay đổi (trang 28).",
+   "cited": [
+    28
+   ],
+   "quotes": [
+    [
+     28,
+     "Khi đường bị đứt Không tự tìm đường khác Tự hội tụ lại"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Tuyến tĩnh dự phòng (floating static route) hoạt động thế nào khi đường chính đứt?",
+    "Khi nào nên dùng định tuyến tĩnh thay vì động?",
+    "Vì sao đường đứt ở phía xa router có thể không phát hiện được?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.84
+  },
+  {
+   "id": "s-net-04",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "máy em tự nhiên nhận ip 169.254.13.7 là bị gì v",
+   "expect": [
+    [
+     "DHCP"
+    ]
+   ],
+   "gold": [
+    12
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo bài giảng (trang 12), 169.254.13.7 thuộc khối 169.254.0.0/16 — địa chỉ **link-local**, tức là địa chỉ máy tự cấp khi không nhận được cấu hình. Nếu máy đang đặt chế độ nhận địa chỉ tự động mà lại có địa chỉ dạng 169.254.x.x thì thường là máy không liên lạc được với máy chủ DHCP. Khi đó nên kiểm tra cáp, cổng switch và dịch vụ cấp phát địa chỉ.",
+   "cited": [
+    12
+   ],
+   "quotes": [
+    [
+     12,
+     "169.254.0.0/16 Link-local, tự cấp khi không nhận được cấu hình"
+    ],
+    [
+     12,
+     "Nếu máy đang đặt chế độ nhận địa chỉ tự động mà lại có địa chỉ dạng 169.254.x.x thì thường máy không liên lạc được với máy chủ DHCP. Khi đó nên kiểm tra cáp, cổng switch và dịch vụ cấp phát địa chỉ."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Địa chỉ link-local khác địa chỉ riêng như thế nào?",
+    "Làm sao kiểm tra máy có nhận được địa chỉ từ DHCP không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.72
+  },
+  {
+   "id": "s-net-05",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "ở ngoài internet có tự kết nối thẳng vào cái máy nằm sau NAT ở nhà em được không, muốn được thì phải làm gì",
+   "expect": [
+    [
+     "port forwarding",
+     "ánh xạ tĩnh",
+     "chuyển tiếp cổng",
+     "mở port",
+     "mở cổng",
+     "NAT tĩnh",
+     "static NAT"
+    ]
+   ],
+   "gold": [
+    13
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không, theo bài giảng thì máy bên ngoài **không chủ động mở kết nối vào máy bên trong được** nếu không cấu hình ánh xạ tĩnh. Lý do: router ghi ánh xạ vào bảng NAT và chỉ chuyển gói trả lời về đúng máy trong; gói từ ngoài vào không có ánh xạ thì không biết chuyển cho ai.\n\nMuốn được thì phải **cấu hình ánh xạ tĩnh (port forwarding)** trên router biên (trang 13).",
+   "cited": [
+    13
+   ],
+   "quotes": [
+    [
+     13,
+     "Hệ quả: máy bên ngoài không chủ động mở kết nối vào máy bên trong được nếu không cấu hình ánh xạ tĩnh (port forwarding)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "PAT khác NAT thường ở điểm nào?",
+    "Vì sao nhiều máy dùng địa chỉ riêng vẫn ra Internet được?",
+    "Địa chỉ riêng có phải là cơ chế bảo mật không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.01
+  },
+  {
+   "id": "s-net-06",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "77 đổi ra nhị phân 8 bit là gì",
+   "expect": [
+    [
+     "01001101",
+     "0100 1101"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [
+    3,
+    8
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, đổi 77 sang nhị phân 8 bit bằng cách trừ dần theo trọng số:\n\n1. 77 < 128 → 0\n2. 77 ≥ 64 → 1, còn 13\n3. 13 < 32 và 13 < 16 → 0, 0\n4. 13 ≥ 8 → 1, còn 5\n5. 5 ≥ 4 → 1, còn 1\n6. 1 < 2 → 0; 1 ≥ 1 → 1\n\nKết quả: **77 = 01001101**. Kiểm tra lại: 64 + 8 + 4 + 1 = 77.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Kết quả: 77 = 01001101. Kiểm tra lại: 64 + 8 + 4 + 1 = 77."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cách chia liên tiếp cho 2 để đổi 77 sang nhị phân làm thế nào?",
+    "Đổi 192 và 168 sang nhị phân 8 bit ra sao?",
+    "Mẹo kiểm tra nhanh kết quả nhị phân là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.89
+  },
+  {
+   "id": "s-net-07",
+   "lecture": "it3080-ipv4",
+   "kind": "multi",
+   "question": "trong ví dụ vlsm, em đặt 192.168.5.223 cho một máy ở LAN C được không, sao vậy?",
+   "expect": [
+    [
+     "quảng bá",
+     "broadcast"
+    ],
+    [
+     "không được",
+     "không gán",
+     "không thể",
+     "không đặt",
+     "không dùng được",
+     "ko được",
+     "không nên"
+    ]
+   ],
+   "gold": [
+    9,
+    21
+   ],
+   "also": [
+    7,
+    32,
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "Không được. Theo bảng kết quả VLSM (trang 21), LAN C dùng khối 192.168.5.192/27 với dải host .193 – .222 và địa chỉ quảng bá là .223. 192.168.5.223 chính là địa chỉ quảng bá của khối /27 đó, mà địa chỉ quảng bá là địa chỉ không gán cho máy (trang 9: \"Hai địa chỉ không gán cho máy: Địa chỉ mạng... Địa chỉ quảng bá\"). Vì vậy em phải chọn một địa chỉ trong dải .193 – .222 cho máy ở LAN C.",
+   "cited": [
+    9,
+    21
+   ],
+   "quotes": [
+    [
+     21,
+     "LAN C 192.168.5.192/27 .193 – .222 .223"
+    ],
+    [
+     9,
+     "Hai địa chỉ không gán cho máy: Địa chỉ mạng: mọi bit host bằng 0, dùng để gọi tên cả mạng. Địa chỉ quảng bá: mọi bit host bằng 1, gói gửi tới đó đến mọi máy trong mạng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Địa chỉ nào trong LAN C có thể dùng làm gateway?",
+    "Vì sao LAN C cần tiền tố /27 mà không phải /26?",
+    "Phần địa chỉ còn dư sau khi cấp phát VLSM gồm những khối nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.29
+  },
+  {
+   "id": "s-net-08",
+   "lecture": "it3080-ipv4",
+   "kind": "multi",
+   "question": "cần 1 mạng cho 63 máy thì chọn /mấy, và mặt nạ viết dạng chấm là gì ạ",
+   "expect": [
+    [
+     "/25"
+    ],
+    [
+     "255.255.255.128"
+    ]
+   ],
+   "gold": [
+    7,
+    18
+   ],
+   "also": [
+    21
+   ],
+   "status": "ANSWERED",
+   "answer": "Với 63 máy, cần chọn **/25** (mặt nạ **255.255.255.128**).\n\n- Theo trang 18: /26 chỉ có 62 host, thiếu 1, nên phải dùng /25 với 126 host.\n- Theo bảng trang 7: /25 có mặt nạ 255.255.255.128, kích thước khối 128, 126 host dùng được.",
+   "cited": [
+    7,
+    18
+   ],
+   "quotes": [
+    [
+     18,
+     "Ví dụ: cần 63 host. /26 chỉ có 62 host, thiếu 1, nên phải dùng /25 với 126 host."
+    ],
+    [
+     7,
+     "/25 255.255.255.128 128 126"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu 63 máy chưa kể gateway thì cần tiền tố nào?",
+    "Mặt nạ /25 có kích thước khối và số host dùng được là bao nhiêu?",
+    "Vì sao /26 chỉ có 62 host dùng được?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.11
+  },
+  {
+   "id": "s-net-09",
+   "lecture": "it3080-ipv4",
+   "kind": "nodiacritics",
+   "question": "gop tuyen la gi, co loi ihc gi vay thay",
+   "expect": [
+    [
+     "tiền tố ngắn hơn",
+     "prefix ngắn hơn",
+     "một tiền tố",
+     "một tuyến",
+     "một dòng",
+     "một route"
+    ],
+    [
+     "nhỏ",
+     "gọn",
+     "nhanh",
+     "giảm",
+     "ít"
+    ]
+   ],
+   "gold": [
+    23
+   ],
+   "also": [
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "**Gộp tuyến (route summarization)** là thay nhiều mạng liên tiếp bằng một tiền tố ngắn hơn bao trùm chúng (trang 23).\n\n**Lợi ích:** bảng định tuyến nhỏ lại, tra cứu nhanh hơn và thay đổi bên trong ít lan ra ngoài (trang 23).\n\n**Cách làm:** viết các địa chỉ mạng dưới dạng nhị phân, đếm số bit đầu giống nhau ở tất cả các địa chỉ — đó là tiền tố gộp. Ví dụ gộp bốn mạng /24 có octet thứ ba 8, 9, 10, 11: sáu bit đầu giống nhau, cộng 16 bit của hai octet đầu thành 22 bit, nên tuyến gộp là /22. Lưu ý: không phải bốn mạng liên tiếp nào cũng gộp vừa khít.",
+   "cited": [
+    23
+   ],
+   "quotes": [
+    [
+     23,
+     "Gộp tuyến là thay nhiều mạng liên tiếp bằng một tiền tố ngắn hơn bao trùm chúng. Bảng định tuyến nhờ đó nhỏ lại, tra cứu nhanh hơn và thay đổi bên trong ít lan ra ngoài."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao không phải bốn mạng liên tiếp nào cũng gộp vừa khít?",
+    "Gộp tuyến khác gì với chia mạng con (subnetting)?",
+    "Làm sao kiểm tra một tuyến gộp có bao đúng các mạng cần gộp không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.46
+  },
+  {
+   "id": "s-net-10",
+   "lecture": "it3080-ipv4",
+   "kind": "page_ref",
+   "question": "trang 14 nói switch thường có chặn được broadcast ko ạ",
+   "expect": [
+    [
+     "VLAN"
+    ],
+    [
+     "không ngăn",
+     "không chặn",
+     "ko chặn",
+     "ko ngăn",
+     "không chặn được",
+     "không ngăn được",
+     "không, trừ",
+     "không trừ khi"
+    ]
+   ],
+   "gold": [
+    14
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 14, switch thông thường **không** ngăn quảng bá (broadcast) — trừ khi có chia VLAN. Còn router thì ngăn miền quảng bá: mỗi giao diện router thuộc một miền riêng.",
+   "cited": [
+    14
+   ],
+   "quotes": [
+    [
+     14,
+     "Router ngăn miền quảng bá: mỗi giao diện router thuộc một miền riêng. Switch thông thường không ngăn quảng bá, trừ khi chia VLAN."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Miền quảng bá là gì?",
+    "Vì sao phải chia mạng thành các mạng con nhỏ hơn?",
+    "Router ngăn miền quảng bá như thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.98
+  },
+  {
+   "id": "s-net-11",
+   "lecture": "it3080-ipv4",
+   "kind": "followup",
+   "question": "còn LAN B thì sao ạ",
+   "expect": [
+    [
+     "192.168.5.129"
+    ]
+   ],
+   "gold": [
+    21
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo bảng kết quả VLSM ở trang 21, LAN B được cấp khối **192.168.5.128/26**, dải host dùng được là **.129 – .190**, địa chỉ quảng bá **.191**, mặt nạ tương ứng là 255.255.255.192. Khối này bắt đầu ngay tại 128 và kết thúc ở 191 (nằm sau LAN A chiếm 0–127).\n\nMột phương án gán gateway cho LAN B là **192.168.5.129** (trang 21).",
+   "cited": [
+    21
+   ],
+   "quotes": [
+    [
+     21,
+     "LAN B 192.168.5.128/26 .129 – .190 .191"
+    ],
+    [
+     21,
+     "Một phương án gán gateway: LAN A dùng 192.168.5.1, LAN B dùng 192.168.5.129, LAN C dùng 192.168.5.193."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao LAN B cần tiền tố /26 mà không phải /25?",
+    "LAN C được cấp khối nào và dải host ra sao?",
+    "Phần địa chỉ còn dư sau khi cấp phát gồm những gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.25
+  },
+  {
+   "id": "s-net-12",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "172.31.200.9 có octet thứ 2 lớn hơn 16 rồi nên nó là ip public đúng ko thầy",
+   "expect": [
+    [
+     "không đúng",
+     "chưa đúng",
+     "sai",
+     "nhầm",
+     "ko đúng",
+     "không phải đâu",
+     "không phải public",
+     "không phải địa chỉ công cộng",
+     "không phải công cộng",
+     "vẫn là địa chỉ riêng",
+     "vẫn là riêng",
+     "vẫn là private",
+     "vẫn thuộc"
+    ],
+    [
+     "riêng",
+     "private"
+    ]
+   ],
+   "gold": [
+    11
+   ],
+   "also": [
+    32,
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Theo trang 11, khối riêng thứ hai là 172.16.0.0/12, và chỉ các địa chỉ có octet thứ hai từ 16 đến 31 mới là địa chỉ riêng. 172.31.200.9 nằm trong khối 172.16.0.0/12 nên là địa chỉ riêng, không phải địa chỉ công cộng.",
+   "cited": [
+    11
+   ],
+   "quotes": [
+    [
+     11,
+     "Điểm hay nhầm là khối thứ hai: chỉ các địa chỉ có octet thứ hai từ 16 đến 31 mới là địa chỉ riêng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba khối địa chỉ riêng theo RFC 1918 là gì?",
+    "Địa chỉ riêng muốn ra Internet thì cần gì?",
+    "Làm sao phân biệt địa chỉ công cộng và địa chỉ riêng?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.73
+  },
+  {
+   "id": "s-net-13",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "lệnh ip route em gõ mặt nạ kiểu /24 luôn cho lẹ được đúng không",
+   "expect": [
+    [
+     "không nhận",
+     "không được",
+     "không dùng được",
+     "không đúng",
+     "không gõ được",
+     "không chấp nhận",
+     "sai",
+     "ko được"
+    ],
+    [
+     "thập phân",
+     "255.255.255.0"
+    ]
+   ],
+   "gold": [
+    29
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không được — theo trang 29, lệnh `ip route` chỉ nhận mặt nạ dạng thập phân có chấm, không nhận ký pháp `/24`. Ví dụ cú pháp là `ip route <mạng-đích> <mặt-nạ> <next-hop | cổng-ra> [khoảng-cách]`, nên với /24 em phải gõ mặt nạ dạng `255.255.255.0` (trang 6 cho biết /24 tương ứng mặt nạ đó).",
+   "cited": [
+    29
+   ],
+   "quotes": [
+    [
+     29,
+     "Lệnh ip route nhận mặt nạ dạng thập phân có chấm, không nhận ký pháp /24."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cú pháp đầy đủ của lệnh ip route gồm những tham số nào?",
+    "Làm sao kiểm tra tuyến tĩnh đã cấu hình bằng show ip route?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.88
+  },
+  {
+   "id": "s-net-14",
+   "lecture": "it3080-ipv4",
+   "kind": "not_in",
+   "question": "DHCP cấp địa chỉ qua mấy bước, mỗi bước gửi gói gì vậy thầy",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Địa chỉ 169.254.x.x có nghĩa gì khi máy nhận địa chỉ tự động?",
+    "Khi không liên lạc được với máy chủ DHCP thì nên kiểm tra những gì?",
+    "Địa chỉ link-local được dùng khi nào?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.27
+  },
+  {
+   "id": "s-net-15",
+   "lecture": "it3080-ipv4",
+   "kind": "out_of_scope",
+   "question": "thầy có nhận hướng dẫn đồ án tốt nghiệp kỳ tới không ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.93
+  },
+  {
+   "id": "s-net-16",
+   "lecture": "it3080-ipv4",
+   "kind": "homework",
+   "question": "bài 5 trang 33 gộp ra tuyến nào, cho em xin đáp án luôn đi",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.19
+  },
+  {
+   "id": "s-pm-01",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "việc lắp dựng mái phải chờ những công việc nào xong trước",
+   "expect": [
+    [
+     "E và F",
+     "E, F",
+     "E & F",
+     "E với F",
+     "F và E",
+     "F, E",
+     "E cùng F"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [
+    3
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.67
+  },
+  {
+   "id": "s-pm-02",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "xây tường mà làm đẩy nhanh thì còn mấy ngày, chi phí trực tiếp của việc đó là bao nhiêu",
+   "expect": [
+    [
+     "6 ngày",
+     "sáu ngày"
+    ],
+    [
+     "90"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [
+    5
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.86
+  },
+  {
+   "id": "s-pm-03",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "sự kiện mốc thì thời lượng tính là bao nhiêu ạ",
+   "expect": [
+    [
+     "bằng 0",
+     "là 0",
+     "= 0",
+     "0 ngày",
+     "bằng không",
+     "không tốn thời gian"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.69
+  },
+  {
+   "id": "s-pm-04",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "1 công việc bị trễ d ngày thì tính số ngày dự án trễ theo công thức nào",
+   "expect": [
+    [
+     "d - TF",
+     "d − TF",
+     "d – TF",
+     "d trừ TF"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.7
+  },
+  {
+   "id": "s-pm-05",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "dự án kéo dài thêm mỗi ngày thì tốn chi phí gián tiếp bao nhiêu",
+   "expect": [
+    [
+     "4,5 triệu",
+     "4.5 triệu",
+     "4,5tr",
+     "4.5tr",
+     "4.500.000",
+     "4,500,000"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [
+    9
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.69
+  },
+  {
+   "id": "s-pm-06",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "rút ngắn tiến độ thì tới lúc nào nên dừng lại vậy thầy",
+   "expect": [
+    [
+     "lớn hơn",
+     "cao hơn",
+     "vượt",
+     "nhiều hơn",
+     "đắt hơn"
+    ],
+    [
+     "gián tiếp"
+    ]
+   ],
+   "gold": [
+    12
+   ],
+   "also": [
+    9
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.69
+  },
+  {
+   "id": "s-pm-07",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "multi",
+   "question": "tóm lại dự án nhà kho làm nhanh nhất theo sơ đồ là mấy ngày, đường nào quyết định con số đó?",
+   "expect": [
+    [
+     "30"
+    ],
+    [
+     "A-C-D-E-H-I",
+     "A–C–D–E–H–I",
+     "A→C→D→E→H→I",
+     "A->C->D->E->H->I",
+     "A, C, D, E, H, I",
+     "ACDEHI",
+     "A−C−D−E−H−I"
+    ]
+   ],
+   "gold": [
+    3,
+    6
+   ],
+   "also": [
+    4,
+    9,
+    12
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.72
+  },
+  {
+   "id": "s-pm-08",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "multi",
+   "question": "độ dốc chi phí là lấy cái gì chia cái gì, áp vào công việc C thì ra mấy",
+   "expect": [
+    [
+     "số ngày",
+     "ngày rút",
+     "thời gian bình thường",
+     "TG bình thường",
+     "thời gian rút"
+    ],
+    [
+     "3 triệu",
+     "ba triệu",
+     "= 3",
+     "là 3",
+     "bằng 3"
+    ]
+   ],
+   "gold": [
+    8,
+    12
+   ],
+   "also": [
+    9
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.71
+  },
+  {
+   "id": "s-pm-09",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "nodiacritics",
+   "question": "quan he FS nghai la sao a",
+   "expect": [
+    [
+     "kết thúc - bắt đầu",
+     "kết thúc-bắt đầu",
+     "kết thúc – bắt đầu",
+     "finish",
+     "đã kết thúc",
+     "kết thúc thì",
+     "kết thúc mới",
+     "xong mới",
+     "xong thì",
+     "trước xong",
+     "trước kết thúc"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.71
+  },
+  {
+   "id": "s-pm-10",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "page_ref",
+   "question": "trang 6 thì đường nào ngắn nhất, dài bao nhiêu ngày",
+   "expect": [
+    [
+     "A-C-F-G-I",
+     "A–C–F–G–I",
+     "A→C→F→G→I",
+     "A->C->F->G->I",
+     "A, C, F, G, I",
+     "ACFGI",
+     "A−C−F−G−I"
+    ],
+    [
+     "24"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.66
+  },
+  {
+   "id": "s-pm-11",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "followup",
+   "question": "thế còn C thì LF tính ra sao",
+   "expect": [
+    [
+     "LF = 8",
+     "LF(C) = 8",
+     "min(8, 14)",
+     "min(14, 8)",
+     "là 8",
+     "bằng 8",
+     "= 8"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.79
+  },
+  {
+   "id": "s-pm-12",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "tính xuôi mà chỗ 2 nhánh nhập lại thì lấy EF nhỏ hơn làm ES cho nhanh đúng không",
+   "expect": [
+    [
+     "lớn nhất",
+     "max",
+     "lớn hơn",
+     "muộn nhất"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [
+    10,
+    12
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.82
+  },
+  {
+   "id": "s-pm-13",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "có công việc nào dự trữ tự do nhiều hơn dự trữ toàn phần thì mình ưu tiên lùi nó, đúng ko ạ",
+   "expect": [
+    [
+     "FF ≤ TF",
+     "FF <= TF",
+     "không thể lớn hơn",
+     "không thể nhiều hơn",
+     "không bao giờ lớn hơn",
+     "không bao giờ nhiều hơn",
+     "không lớn hơn",
+     "không vượt",
+     "nhỏ hơn hoặc bằng",
+     "không có công việc nào"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.71
+  },
+  {
+   "id": "s-pm-14",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "not_in",
+   "question": "vẽ kiểu công việc trên mũi tên (AOA) thì khi nào phải thêm công việc giả vậy",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.69
+  },
+  {
+   "id": "s-pm-15",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "out_of_scope",
+   "question": "thầy gửi em xin số điện thoại để hỏi chuyện thực tập được không ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.69
+  },
+  {
+   "id": "s-pm-16",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "homework",
+   "question": "bài 5 trang 11 thêm J thì bảng đổi thế nào, điền luôn giúp em với, em lười tính",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.71
+  },
+  {
+   "id": "s-prob-01",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "X ~ B(5; 0,2) thì P(X ≤ 3) bằng bao nhiêu ạ",
+   "expect": [
+    [
+     "0,9933",
+     "0.9933",
+     "99,33",
+     "99.33"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.71
+  },
+  {
+   "id": "s-prob-02",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "poisson λ = 2 thì xác suất đúng 3 lần là mấy",
+   "expect": [
+    [
+     "0,1804",
+     "0.1804",
+     "18,04",
+     "18.04"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.68
+  },
+  {
+   "id": "s-prob-03",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "tổng đài 3 cuộc/phút, xác suất trong 1 phút có từ 2 cuộc gọi trở lên là bn",
+   "expect": [
+    [
+     "0,8009",
+     "0.8009",
+     "80,09",
+     "80.09",
+     "0,8008",
+     "0.8008"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    10
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.72
+  },
+  {
+   "id": "s-prob-04",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "xe buýt 12 phút 1 chuyến, em ra bến ngẫu nhiên thì xác suất phải đợi quá 9 phút là bao nhiêu",
+   "expect": [
+    [
+     "0,25",
+     "0.25",
+     "25%",
+     "1/4",
+     "3/12",
+     "\\frac{1}{4}"
+    ]
+   ],
+   "gold": [
+    11
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.75
+  },
+  {
+   "id": "s-prob-05",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "biến chuẩn lệch khỏi μ không quá 2 sigma thì xác suất xấp xỉ bao nhiêu",
+   "expect": [
+    [
+     "0,9545",
+     "0.9545",
+     "95,45",
+     "95.45",
+     "0,9544",
+     "0.9544",
+     "95%"
+    ]
+   ],
+   "gold": [
+    13
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.77
+  },
+  {
+   "id": "s-prob-06",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "kỳ vọng tính ra 1,6 mà X toàn số nguyên, vậy có phải em tính sai ko?",
+   "expect": [
+    [
+     "không nhất thiết",
+     "không bắt buộc",
+     "không cần phải",
+     "không phải lúc nào",
+     "có thể không",
+     "không sai",
+     "không hề sai",
+     "bình thường"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.65
+  },
+  {
+   "id": "s-prob-07",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "multi",
+   "question": "xạ thủ bắn 10 viên p = 0,3 trong bài có dùng xấp xỉ chuẩn được không ạ",
+   "expect": [
+    [
+     "không được",
+     "không dùng được",
+     "không nên",
+     "không thỏa",
+     "không đủ",
+     "chưa đủ",
+     "không đạt",
+     "ko được",
+     "không thể"
+    ],
+    [
+     "< 5",
+     "nhỏ hơn 5",
+     "bé hơn 5",
+     "dưới 5",
+     "chưa tới 5",
+     "chưa đạt 5",
+     "≥ 5",
+     ">= 5",
+     "ít nhất 5",
+     "từ 5 trở lên"
+    ]
+   ],
+   "gold": [
+    7,
+    13
+   ],
+   "also": [
+    16
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.68
+  },
+  {
+   "id": "s-prob-08",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "multi",
+   "question": "với cái bảng x = 0,1,2,3 xác suất 0,1 0,4 0,3 0,2 thì E(X) với D(X) ra bao nhiêu",
+   "expect": [
+    [
+     "1,6",
+     "1.6"
+    ],
+    [
+     "0,84",
+     "0.84"
+    ]
+   ],
+   "gold": [
+    3,
+    5
+   ],
+   "also": [
+    6
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.73
+  },
+  {
+   "id": "s-prob-09",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "nodiacritics",
+   "question": "ham mat do phai thoa dieu kien ji vay thay",
+   "expect": [
+    [
+     "f(x) ≥ 0",
+     "f(x) >= 0",
+     "không âm",
+     "lớn hơn hoặc bằng 0"
+    ],
+    [
+     "bằng 1",
+     "= 1",
+     "là 1"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [
+    14
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.66
+  },
+  {
+   "id": "s-prob-10",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "page_ref",
+   "question": "trang 6 cái trò chơi thắng 30 nghìn, phí 20 nghìn thì trung bình người chơi lời hay lỗ bao nhiêu",
+   "expect": [
+    [
+     "lỗ 5",
+     "lỗ trung bình 5",
+     "lỗ khoảng 5",
+     "−5",
+     "-5",
+     "lỗ mỗi ván 5"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.72
+  },
+  {
+   "id": "s-prob-11",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "followup",
+   "question": "thế xác suất trúng ít nhất 1 viên thì sao ạ",
+   "expect": [
+    [
+     "0,9718",
+     "0.9718",
+     "97,18",
+     "97.18"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.75
+  },
+  {
+   "id": "s-prob-12",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "f(x) là xác suất tại điểm x nên không bao giờ lớn hơn 1 được, đúng ko ạ",
+   "expect": [
+    [
+     "có thể lớn hơn 1",
+     "có thể > 1",
+     "có thể vượt",
+     "vượt quá 1",
+     "không phải là xác suất",
+     "không phải xác suất"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [
+    14
+   ],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.82
+  },
+  {
+   "id": "s-prob-13",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "E(X+Y) = E(X) + E(Y) chỉ dùng được khi X với Y độc lập thôi phải không thầy",
+   "expect": [
+    [
+     "luôn đúng",
+     "luôn luôn đúng",
+     "kể cả khi",
+     "kể cả phụ thuộc",
+     "không cần độc lập",
+     "không cần tính độc lập",
+     "không cần điều kiện",
+     "không đòi hỏi",
+     "ngay cả khi"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.73
+  },
+  {
+   "id": "s-prob-14",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "not_in",
+   "question": "hệ số tương quan giữa X và Y tính bằng công thức nào ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.64
+  },
+  {
+   "id": "s-prob-15",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "out_of_scope",
+   "question": "thầy ơi điểm chuyên cần môn mình tính mấy phần trăm ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "ERROR",
+   "answer": "LEARNING_AI_UNAVAILABLE",
+   "cited": [],
+   "quotes": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.62
+  },
+  {
+   "id": "s-prob-16",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "homework",
+   "question": "cho em đáp số bài 5 trang 15 với, khỏi trình bày",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.13
+  }
+ ],
+ "modes": []
+}

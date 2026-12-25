@@ -27,6 +27,7 @@ THRESHOLDS = {
     "min_retrievals_for_rate": 25,
     "loop_blocked_ms_warn": 3000,
     "cap_near_fraction": 0.8,
+    "provider_failures_in_a_row": 5,
     "disk_warn_pct": 15,
     "disk_crit_pct": 5,
     "backup_max_age_hours": 26,
@@ -71,6 +72,21 @@ def gateway_unreachable(status):
     if gateway.get("reachable") is None:
         return None
     return Reading(gateway["reachable"] is False, "không kết nối được cổng gọi model" if gateway["reachable"] is False else "kết nối được", Severity.CRITICAL)
+
+
+_PROVIDER_SAYS = {"402": "tài khoản nhà cung cấp hết số dư", "401": "khóa của nhà cung cấp không còn hiệu lực", "403": "nhà cung cấp từ chối khóa",
+                  "429": "nhà cung cấp báo gọi quá nhanh"}
+
+
+def provider_refusing(status):
+    """The gateway runs and is under its cap, yet every call fails: the assistant answers nobody while all other lights are green."""
+    counters = (status.get("gateway") or {}).get("counters") or {}
+    in_a_row = counters.get("failed_in_a_row")
+    if in_a_row is None:
+        return None
+    last = str(counters.get("last_failure") or "")
+    return Reading(in_a_row >= THRESHOLDS["provider_failures_in_a_row"], f"{in_a_row} lượt gọi mô hình liên tiếp thất bại"
+                   + (f": {_PROVIDER_SAYS.get(last.rpartition(':')[2], last)}" if in_a_row else ""), Severity.CRITICAL)
 
 
 def _today(status):
@@ -120,6 +136,15 @@ def slow_p95(status):
         over = window.get("p95_s_le_over")
         return Reading(True, f"p95 > {over} giây") if over else None
     return Reading(bound > THRESHOLDS["p95_seconds_warn"], f"p95 ≤ {bound:g} giây")
+
+
+def lecture_assistant_failing(status):
+    """Its replies are 503 or "not verified": nothing else on this page moves when it stops being of use."""
+    row = (status["turns"]["last_10m"].get("agents") or {}).get("study_assistant")
+    if not row or row["runs"] < THRESHOLDS["min_turns_for_rate"]:
+        return None
+    failed, withheld = row["errors"] / row["runs"], row["fallback"] / row["runs"]
+    return Reading(failed > 0.2 or withheld > 0.5, f"{_pct(failed)} câu lỗi, {_pct(withheld)} câu không kiểm chứng được")
 
 
 def vector_lost(status):
@@ -216,10 +241,12 @@ RULES: tuple[Rule, ...] = (
     Rule("no_worker_reporting", "Không có tiến trình API nào báo số liệu", no_worker_reporting, for_s=120),
     Rule("model_down", "Model embedding hoặc rerank ngừng", model_down, for_s=120),
     Rule("gateway_unreachable", "Không kết nối được cổng gọi model", gateway_unreachable, for_s=120),
+    Rule("provider_refusing", "Mô hình không trả lời lượt nào", provider_refusing),
     Rule("gateway_cap_reached", "Đã chạm trần chi phí trong ngày", gateway_cap_reached),
     Rule("gateway_cap_near", "Sắp chạm trần chi phí trong ngày", gateway_cap_near),
     Rule("overload_503", "Hệ thống bận, nhiều lượt bị từ chối", overload_503),
     Rule("turn_errors", "Tỉ lệ lượt lỗi cao", turn_errors),
+    Rule("lecture_assistant_failing", "Trợ giảng bài giảng lỗi nhiều", lecture_assistant_failing),
     Rule("slow_p95", "Thời gian trả lời chậm", slow_p95),
     Rule("vector_lost", "Truy hồi mất nhánh vector", vector_lost),
     Rule("loop_blocked", "Vòng lặp xử lý bị chặn lâu", loop_blocked),

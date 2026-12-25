@@ -207,6 +207,11 @@
 .reader { scroll-margin-top:84px; display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; }
 .reader:focus { outline:0; }
 .readerHeader { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 12px; }
+.readerActions { display:flex; align-items:center; gap:8px; }
+.workspace .askButton { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 16px; border-color:var(--color-primary); background:var(--color-primary); color:var(--color-on-primary); font-weight:600; white-space:nowrap; }
+.workspace .askButton:hover:not(:disabled) { border-color:var(--color-primary-hover); background:var(--color-primary-hover); color:var(--color-on-primary); }
+.aiMark { display:inline-flex; align-items:center; gap:4px; width:fit-content; color:var(--color-primary); font-size:14px; font-weight:600; font-style:normal; }
+.workspace .materialHead .aiMark { margin-top:4px; color:var(--color-primary); }
 .readerHeader > button.back { grid-column:1/-1; justify-self:start; }
 .readerHeader h1 { margin:0; font-size:clamp(21px,2.2vw,26px); font-weight:700; line-height:1.25; letter-spacing:-.02em; overflow-wrap:anywhere; }
 .readerHeader p { margin-top:3px; color:var(--text-secondary); }
@@ -254,6 +259,7 @@
 }
 
 /* Lecture assistant (LectureTutor.tsx): a chat panel beside the reader; on wide screens it fills the sticky side column. */
+.tutor,.readerMain { scroll-margin-top:84px; }
 .tutor { display:flex; flex-direction:column; gap:14px; min-width:0; padding:18px; border:1px solid var(--border-color); border-radius:18px; background:var(--surface-card); }
 .tutorHead { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
 .tutorHead h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:17px; }
@@ -304,7 +310,9 @@
 .workspace .tutorFieldset > label:not(:first-of-type) { margin-top:0; }
 .tutorInsights { display:grid; gap:10px; list-style:none; margin:10px 0; padding:0; }
 .tutorInsights li { display:grid; justify-items:start; gap:2px; font-size:14px; }
-@media (max-width: 1199px) { .tutorThread { max-height:60dvh; } }
+@media (max-width: 1199px) { .tutorThread { max-height:46dvh; } }
+/* Beside the page: the question box stays on screen, however short the screen and however long the answers. */
+@media (min-width: 1200px) { .tutorThread { max-height:max(180px, calc(100dvh - 600px)); } }
 @media (pointer:coarse) { .tutorModes label { min-height:44px; } .workspace .tutorChips button { min-height:44px; } .workspace .tutorSources li button { min-height:40px; } .workspace .tutorSelected button { width:40px; min-height:40px; } .workspace .tutorForm textarea { font-size:16px; } }
 /* Idea cards */
 .ideas { display:grid; gap:14px; }

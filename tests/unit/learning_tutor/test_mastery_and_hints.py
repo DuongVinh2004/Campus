@@ -137,3 +137,45 @@ def test_numbers_written_in_words_count_as_the_answer():
     # ordinary words are not numbers: "một số", "năm 2026", a lone "ba"
     assert spelled_numbers("một số học phần năm 2026 có ba lớp") == set()
     assert not leaks("Xem lại một số điều kiện ở trang 4", ["1"])
+
+
+def test_a_sentence_broken_by_the_end_of_a_line_is_checked_whole():
+    from campus247.domain.learning.tutor_hints import quotable
+    page = ("Tính xuôi\nTại nút có nhiều công việc đổ vào phải lấy giá trị lớn\nnhất, vì phải chờ công việc chậm nhất xong.\n"
+            "Tại mỗi nút ta ghi ES và EF của công việc.\nBảng ES EF\nA 0 3")
+    assert not any("giá trị lớn" in s for s in quotable(page, ["Giá trị lớn nhất"]))
+    hint = template_hint(page, "Tính xuôi tại nút có nhiều công việc đổ vào, ta lấy giá trị nào?", 3, 1, avoid=["Giá trị lớn nhất"])
+    assert "giá trị lớn" not in hint["hint"] and "ghi ES và EF" in hint["hint"]
+
+
+@pytest.mark.parametrize("first_half, rest, answer", [
+    ("Quan hệ tuyến tính giữa ứng suất và biến dạng được gọi là định luật", "Hooke, áp dụng trong giới hạn đàn hồi.", "Định luật Hooke"),
+    ("Kết cấu bê tông cốt thép được thiết kế theo tiêu chuẩn TCVN", "5574:2018 do Bộ Khoa học ban hành.", "TCVN 5574:2018"),
+    ("Thép xây dựng có mô đun đàn hồi khoảng 200", "GPa.\nBê tông thì nhỏ hơn nhiều.", "200 GPa"),
+    ("Thép xây dựng có mô đun đàn hồi khoảng 200", "GPa, tức 200 GPa ở nhiệt độ phòng.", "200 GPa"),   # said twice
+    ("Quan hệ tuyến tính giữa ứng suất và biến dạng là định luật", "(2.1)\nHooke, áp dụng trong giới hạn đàn hồi.", "Định luật Hooke"),   # a number between
+    ("Kết cấu bê tông ở Việt Nam được thiết kế theo Tiêu chuẩn", "TCVN\n5574:2018 do Bộ Khoa học ban hành.", "Tiêu chuẩn TCVN 5574:2018")])   # three lines
+def test_an_answer_broken_by_the_end_of_a_line_is_in_no_hint(first_half, rest, answer):
+    from campus247.domain.learning.tutor_hints import leaks, quotable
+    page = f"Chương 2. Vật liệu xây dựng\n{first_half}\n{rest}"
+    assert not leaks(first_half, [answer]) and first_half not in quotable(page, [answer])   # alone it looks harmless
+    for level in (1, 2):
+        shown = template_hint(page, first_half, 3, level, avoid=[answer])["hint"]
+        assert "Vật liệu xây dựng" in shown and first_half not in shown and not leaks(shown, [answer], page_no=3)
+
+
+def test_a_short_number_as_the_answer_hides_only_the_lines_that_say_it():
+    from campus247.domain.learning.tutor_hints import quotable
+    page = "2.1 Khái niệm chung về dầm\nHình 2.3 vẽ sơ đồ của dầm\nHệ số an toàn thường lấy bằng 1,2 cho dầm.\nDầm đơn giản có 2 gối tựa."
+    assert quotable(page, ["2"]) == page.splitlines()[:3]
+
+
+def test_two_passages_with_a_hidden_one_between_are_not_quoted_as_one():
+    page = "Trị số lực dọc trong cột.\nPhải lấy giá trị lớn nhất.\nCác tổ hợp tải trọng khác nhau."
+    hint = template_hint(page, "lực dọc trong cột", 4, 2, avoid=["giá trị lớn nhất"])
+    assert hint["hint"] == "Xem lại trang 4: «Trị số lực dọc trong cột.» và «Các tổ hợp tải trọng khác nhau.»" and hint["quote"] == "Trị số lực dọc trong cột."
+
+
+def test_a_page_without_any_full_stop_does_not_become_one_endless_quote():
+    page = "\n".join(f"dòng chữ thường số {i} không có dấu chấm và nối nhau" for i in range(80))
+    assert len(template_hint(page, "dòng", 3, 1, avoid=["zzz"])["hint"]) < 800

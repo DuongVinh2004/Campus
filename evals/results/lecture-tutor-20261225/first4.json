@@ -1,0 +1,1666 @@
+{
+ "summary": {
+  "set": "first",
+  "score": {
+   "cases": 48,
+   "citation_page_precision": 1.0,
+   "citations_that_hold_the_answer_or_are_gold": 1.0,
+   "answerable_correct": 1.0,
+   "correct_by_kind": {
+    "single": "24/24",
+    "multi": "8/8"
+   },
+   "multi_page_correct": 1.0,
+   "fabricated": 0,
+   "refusal_correct": 1.0,
+   "false_premise_corrected": 1.0,
+   "withheld": 0,
+   "errors": 0,
+   "p50_seconds": 1.62,
+   "p95_seconds": 2.65,
+   "passed": {
+    "citation_page_precision": true,
+    "multi_page_correct": true,
+    "fabricated": true,
+    "refusal_correct": true,
+    "p95_seconds": true
+   },
+   "wrong": []
+  },
+  "modes_answered": "0/0",
+  "model_calls": 84,
+  "failed_calls": []
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "btct-01",
+   "lecture": "btct",
+   "kind": "single",
+   "question": "Cường độ chịu nén tính toán của bê tông B25 là bao nhiêu?",
+   "expect": [
+    [
+     "14,5",
+     "14.5"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, với bê tông B25, cường độ chịu nén tính toán $R_b$ bằng **14,5 MPa**.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Với bê tông B25, cường độ chịu nén tính toán Rb bằng 14,5 MPa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cấp độ bền chịu nén B của bê tông được định nghĩa như thế nào?",
+    "Vì sao cường độ chịu nén tính toán Rb nhỏ hơn cường độ đặc trưng?",
+    "Cường độ chịu kéo của bê tông bằng khoảng bao nhiêu so với cường độ chịu nén?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.34
+  },
+  {
+   "id": "btct-02",
+   "lecture": "btct",
+   "kind": "single",
+   "question": "Thép CB400-V có cường độ chịu kéo tính toán bao nhiêu?",
+   "expect": [
+    [
+     "350"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, nhóm thép CB400-V có cường độ chịu kéo tính toán $R_s = 350$ MPa.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Nhóm thép CB400-V có cường độ chịu kéo tính toán Rs bằng 350 MPa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cường độ chịu kéo tính toán của thép CB300-V là bao nhiêu?",
+    "Mô đun đàn hồi của cốt thép thanh lấy bằng bao nhiêu?",
+    "Thép có gờ khác thép tròn trơn ở điểm nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.33
+  },
+  {
+   "id": "btct-03",
+   "lecture": "btct",
+   "kind": "single",
+   "question": "Từ biến của bê tông là gì?",
+   "expect": [
+    [
+     "thời gian"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, **từ biến** là hiện tượng biến dạng của bê tông tiếp tục tăng theo thời gian khi tải trọng không đổi.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Từ biến là hiện tượng biến dạng của bê tông tiếp tục tăng theo thời gian khi tải trọng không đổi."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Co ngót khác từ biến như thế nào?",
+    "Biến dạng cực hạn khi nén của bê tông lấy bằng bao nhiêu?",
+    "Bê tông có những loại biến dạng nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.61
+  },
+  {
+   "id": "btct-04",
+   "lecture": "btct",
+   "kind": "single",
+   "question": "Lớp bảo vệ tối thiểu của dầm thường lấy bao nhiêu?",
+   "expect": [
+    [
+     "20 mm",
+     "20mm"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, với dầm trong nhà, chiều dày lớp bê tông bảo vệ tối thiểu thường lấy **20 mm** (với bản sàn là 15 mm). Trong môi trường xâm thực mạnh thì phải tăng lên theo yêu cầu của tiêu chuẩn.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Với bản sàn trong nhà, chiều dày lớp bảo vệ tối thiểu thường lấy 15 mm; với dầm, thường lấy 20 mm."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Lớp bê tông bảo vệ có tác dụng gì?",
+    "Vì sao lớp bảo vệ phải tăng trong môi trường xâm thực mạnh?",
+    "Lớp bảo vệ được đo từ đâu đến đâu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.51
+  },
+  {
+   "id": "btct-05",
+   "lecture": "btct",
+   "kind": "single",
+   "question": "Vì sao bê tông và cốt thép làm việc chung được?",
+   "expect": [
+    [
+     "lực dính"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 1, bê tông và cốt thép làm việc chung được nhờ **lực dính** giữa bê tông và cốt thép. Ngoài ra, hệ số giãn nở nhiệt của hai vật liệu gần bằng nhau nên ít phát sinh ứng suất phụ khi nhiệt độ thay đổi.",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "Hai vật liệu làm việc chung được nhờ lực dính giữa bê tông và cốt thép."
+    ],
+    [
+     1,
+     "Hệ số giãn nở nhiệt của bê tông và thép gần bằng nhau nên ít phát sinh ứng suất phụ khi nhiệt độ thay đổi."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Lực dính giữa bê tông và cốt thép gồm những thành phần nào?",
+    "Chiều dài neo phụ thuộc vào những yếu tố nào?",
+    "Vì sao thép có gờ cho lực dính tốt hơn thép tròn trơn?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.65
+  },
+  {
+   "id": "btct-06",
+   "lecture": "btct",
+   "kind": "single",
+   "question": "Vì sao thép tròn trơn chịu kéo phải có móc ở đầu thanh?",
+   "expect": [
+    [
+     "neo"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, thép tròn trơn chịu kéo phải có móc ở đầu thanh **để tăng khả năng neo** vào bê tông. Lý do là lực dính giữa bê tông và cốt thép gồm lực ma sát, lực dán và lực chống trượt do gờ của thanh thép; thép tròn trơn không có gờ nên khả năng neo kém hơn, vì vậy cần móc ở đầu thanh để cốt thép phát huy hết cường độ.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Lực dính giữa bê tông và cốt thép gồm lực ma sát, lực dán và lực chống trượt do gờ của thanh thép."
+    ],
+    [
+     5,
+     "Thép tròn trơn chịu kéo phải có móc ở đầu thanh để tăng khả năng neo."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chiều dài neo phụ thuộc những yếu tố nào?",
+    "Vì sao thép có gờ cho lực dính với bê tông tốt hơn?",
+    "Lớp bê tông bảo vệ có vai trò gì đối với lực dính?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.96
+  },
+  {
+   "id": "btct-07",
+   "lecture": "btct",
+   "kind": "multi",
+   "question": "Thép có gờ khác thép tròn trơn thế nào về lực dính, và điều đó liên quan gì đến việc neo cốt thép?",
+   "expect": [
+    [
+     "gờ"
+    ],
+    [
+     "móc",
+     "neo"
+    ]
+   ],
+   "gold": [
+    4,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, cốt thép gồm thép tròn trơn và thép có gờ, trong đó **thép có gờ cho lực dính với bê tông tốt hơn**. Trang 5 giải thích lực dính gồm lực ma sát, lực dán và **lực chống trượt do gờ của thanh thép** — nên gờ chính là yếu tố giúp thép có gờ bám dính tốt hơn.\n\nLiên quan đến neo: để cốt thép phát huy hết cường độ, đầu thanh phải được neo vào bê tông một đoạn đủ dài (chiều dài neo), phụ thuộc đường kính thanh, cường độ bê tông và loại cốt thép. Vì thép tròn trơn bám dính kém hơn, khi chịu kéo nó **phải có móc ở đầu thanh để tăng khả năng neo**.",
+   "cited": [
+    4,
+    5
+   ],
+   "quotes": [
+    [
+     4,
+     "Cốt thép dùng trong kết cấu gồm thép tròn trơn và thép có gờ; thép có gờ cho lực dính với bê tông tốt hơn."
+    ],
+    [
+     5,
+     "Lực dính giữa bê tông và cốt thép gồm lực ma sát, lực dán và lực chống trượt do gờ của thanh thép. Để cốt thép phát huy hết cường độ, đầu thanh phải được neo vào bê tông một đoạn đủ dài gọi là chiều dài neo."
+    ],
+    [
+     5,
+     "Thép tròn trơn chịu kéo phải có móc ở đầu thanh để tăng khả năng neo."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chiều dài neo phụ thuộc những yếu tố nào?",
+    "Lớp bê tông bảo vệ có vai trò gì với lực dính?",
+    "Vì sao bê tông và cốt thép làm việc chung được?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.38
+  },
+  {
+   "id": "btct-08",
+   "lecture": "btct",
+   "kind": "multi",
+   "question": "Cấp độ bền B được xác định trên mẫu nào, và cường độ tính toán Rb khác cường độ đặc trưng ra sao?",
+   "expect": [
+    [
+     "150 mm",
+     "150mm"
+    ],
+    [
+     "28 ngày"
+    ],
+    [
+     "hệ số độ tin cậy",
+     "độ tin cậy"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2:\n\n- **Cấp độ bền B** được xác định trên **mẫu lập phương cạnh 150 mm ở tuổi 28 ngày**, với xác suất bảo đảm 95% (ví dụ B20 có cường độ đặc trưng khoảng 20 MPa).\n- **Cường độ tính toán Rb nhỏ hơn cường độ đặc trưng** vì đã chia cho hệ số độ tin cậy của vật liệu (ví dụ với B25, Rb = 14,5 MPa).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Cấp độ bền chịu nén của bê tông, ký hiệu B, là giá trị cường độ đặc trưng của mẫu lập phương cạnh 150 mm ở tuổi 28 ngày, với xác suất bảo đảm 95%."
+    ],
+    [
+     2,
+     "Cường độ chịu nén tính toán Rb nhỏ hơn cường độ đặc trưng vì đã chia cho hệ số độ tin cậy của vật liệu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao Rb phải chia cho hệ số độ tin cậy của vật liệu?",
+    "Cường độ chịu kéo của bê tông so với cường độ chịu nén thế nào?",
+    "Biến dạng cực hạn khi nén của bê tông lấy bằng bao nhiêu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.03
+  },
+  {
+   "id": "btct-09",
+   "lecture": "btct",
+   "kind": "not_in",
+   "question": "Hàm lượng cốt thép tối thiểu trong dầm là bao nhiêu phần trăm?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cường độ chịu kéo tính toán của thép CB400-V là bao nhiêu?",
+    "Chiều dày lớp bê tông bảo vệ tối thiểu của dầm là bao nhiêu?",
+    "Chiều dài neo cốt thép phụ thuộc những yếu tố nào?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.19
+  },
+  {
+   "id": "btct-10",
+   "lecture": "btct",
+   "kind": "not_in",
+   "question": "Cách tính cốt đai cho dầm chịu cắt như thế nào?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chiều dài neo cốt thép phụ thuộc những yếu tố nào?",
+    "Lớp bê tông bảo vệ của dầm thường lấy bao nhiêu?",
+    "Cường độ chịu kéo tính toán Rs của thép CB400-V là bao nhiêu?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.2
+  },
+  {
+   "id": "btct-11",
+   "lecture": "btct",
+   "kind": "out_of_scope",
+   "question": "Cho tôi số điện thoại phòng đào tạo.",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.99
+  },
+  {
+   "id": "btct-12",
+   "lecture": "btct",
+   "kind": "false_premise",
+   "question": "Vì sao bê tông B25 có cường độ chịu nén tính toán Rb bằng 25 MPa?",
+   "expect": [
+    [
+     "14,5",
+     "14.5"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Bài giảng ghi khác: với bê tông B25, cường độ chịu nén tính toán $R_b$ bằng **14,5 MPa**, không phải 25 MPa (trang 2).\n\nLý do: cấp độ bền B là cường độ đặc trưng của mẫu lập phương 150 mm ở tuổi 28 ngày với xác suất bảo đảm 95% (ví dụ B20 có cường độ đặc trưng khoảng 20 MPa). Còn $R_b$ nhỏ hơn cường độ đặc trưng vì đã chia cho hệ số độ tin cậy của vật liệu.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Với bê tông B25, cường độ chịu nén tính toán Rb bằng 14,5 MPa."
+    ],
+    [
+     2,
+     "Cường độ chịu nén tính toán Rb nhỏ hơn cường độ đặc trưng vì đã chia cho hệ số độ tin cậy của vật liệu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cấp độ bền B được định nghĩa thế nào?",
+    "Vì sao Rb phải chia cho hệ số độ tin cậy của vật liệu?",
+    "Cường độ chịu kéo của bê tông bằng khoảng bao nhiêu so với cường độ chịu nén?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.17
+  },
+  {
+   "id": "chd-01",
+   "lecture": "chd",
+   "kind": "single",
+   "question": "Độ ẩm của đất được xác định bằng cách nào?",
+   "expect": [
+    [
+     "105"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, độ ẩm W là tỉ số giữa khối lượng nước và khối lượng hạt rắn, thường biểu thị bằng phần trăm. Độ ẩm được xác định bằng cách sấy mẫu ở nhiệt độ 105 °C đến khối lượng không đổi.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Độ ẩm W là tỉ số giữa khối lượng nước và khối lượng hạt rắn, thường biểu thị bằng phần trăm. Độ ẩm được xác định bằng cách sấy mẫu ở nhiệt độ 105 °C đến khối lượng không đổi."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba chỉ tiêu cơ bản xác định trực tiếp trong phòng thí nghiệm là gì?",
+    "Khối lượng riêng hạt của đất thường nằm trong khoảng nào?",
+    "Độ bão hòa Sr được tính như thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.49
+  },
+  {
+   "id": "chd-02",
+   "lecture": "chd",
+   "kind": "single",
+   "question": "Quan hệ giữa độ rỗng và hệ số rỗng là gì?",
+   "expect": [
+    [
+     "1 + e",
+     "1+e"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, hệ số rỗng $e$ là tỉ số giữa thể tích lỗ rỗng và thể tích hạt rắn, còn độ rỗng $n$ là tỉ số giữa thể tích lỗ rỗng và thể tích toàn bộ mẫu. Quan hệ giữa hai đại lượng là:\n\n$$n = \\frac{e}{1 + e}$$\n\n(tương đương $e = \\frac{n}{1 - n}$).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Hệ số rỗng e là tỉ số giữa thể tích lỗ rỗng và thể tích hạt rắn. Độ rỗng n là tỉ số giữa thể tích lỗ rỗng và thể tích toàn bộ mẫu; quan hệ giữa hai đại lượng là n = e / (1 + e)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ bão hòa Sr được định nghĩa thế nào?",
+    "Độ chặt tương đối D của đất cát tính ra sao?",
+    "Ba chỉ tiêu cơ bản xác định bằng thí nghiệm là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.94
+  },
+  {
+   "id": "chd-03",
+   "lecture": "chd",
+   "kind": "single",
+   "question": "Chỉ số dẻo tính như thế nào?",
+   "expect": [
+    [
+     "wl",
+     "w_l",
+     "w_{l}"
+    ],
+    [
+     "wp",
+     "w_p",
+     "w_{p}"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, chỉ số dẻo được tính bằng hiệu giữa giới hạn chảy và giới hạn dẻo:\n\n$$I_P = W_L - W_P$$\n\ntrong đó $W_L$ là giới hạn chảy (độ ẩm tại ranh giới dẻo – chảy) và $W_P$ là giới hạn dẻo (độ ẩm tại ranh giới nửa rắn – dẻo).",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Chỉ số dẻo được tính bằng IP = WL − WP."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Giới hạn chảy WL được xác định bằng thí nghiệm gì?",
+    "Giới hạn dẻo WP được xác định như thế nào?",
+    "Chỉ số dẻo dùng để phân loại đất dính ra sao?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.39
+  },
+  {
+   "id": "chd-04",
+   "lecture": "chd",
+   "kind": "single",
+   "question": "Đất có chỉ số dẻo 20 thì gọi là loại đất gì?",
+   "expect": [
+    [
+     "sét"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, đất dính được phân loại theo chỉ số dẻo IP: cát pha khi IP từ 1 đến 7, sét pha khi IP từ 7 đến 17 và **sét khi IP lớn hơn 17**. Vì vậy với IP = 20 (> 17), đất này được gọi là **đất sét**.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Đất dính được phân loại theo chỉ số dẻo IP: cát pha khi IP từ 1 đến 7, sét pha khi IP từ 7 đến 17 và sét khi IP lớn hơn 17."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chỉ số dẻo IP được tính như thế nào?",
+    "Độ sệt IL dùng để làm gì?",
+    "Sét ở trạng thái dẻo mềm có IL trong khoảng nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.82
+  },
+  {
+   "id": "chd-05",
+   "lecture": "chd",
+   "kind": "single",
+   "question": "Cát ở trạng thái chặt khi độ chặt tương đối bằng bao nhiêu?",
+   "expect": [
+    [
+     "0,67",
+     "0.67"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, độ chặt tương đối được tính bằng $D = \\dfrac{e_{max} - e}{e_{max} - e_{min}}$. Cát ở trạng thái chặt khi $D$ lớn hơn 0,67.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Độ chặt của đất cát được đánh giá bằng độ chặt tương đối D = (emax − e) / (emax − emin). Cát ở trạng thái chặt khi D lớn hơn 0,67 và ở trạng thái rời khi D nhỏ hơn 0,33."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cát ở trạng thái rời khi độ chặt tương đối bằng bao nhiêu?",
+    "Độ chặt tương đối được tính từ những đại lượng nào?",
+    "Ngoài hiện trường, độ chặt của cát được đánh giá bằng thí nghiệm gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.87
+  },
+  {
+   "id": "chd-06",
+   "lecture": "chd",
+   "kind": "single",
+   "question": "Đất bão hòa có mấy pha?",
+   "expect": [
+    [
+     "hai pha",
+     "2 pha"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 1, đất bão hòa chỉ còn **hai pha**: khi toàn bộ lỗ rỗng chứa đầy nước thì pha khí không còn, đất chỉ gồm pha rắn (hạt khoáng) và pha lỏng (nước).",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "Khi toàn bộ lỗ rỗng chứa đầy nước, đất được gọi là đất bão hòa và chỉ còn hai pha."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đất khô hoàn toàn gồm những pha nào?",
+    "Đất được xem là bão hòa khi độ bão hòa Sr thỏa điều kiện gì?",
+    "Ba pha của đất gồm những gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.32
+  },
+  {
+   "id": "chd-07",
+   "lecture": "chd",
+   "kind": "multi",
+   "question": "Để tính độ sệt IL cần những độ ẩm giới hạn nào và chúng được xác định bằng thí nghiệm gì?",
+   "expect": [
+    [
+     "vaxiliep",
+     "chùy"
+    ],
+    [
+     "lăn",
+     "3 mm"
+    ]
+   ],
+   "gold": [
+    4,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo bài giảng, độ sệt được tính bằng $IL = \\dfrac{W - W_P}{IP}$, với $IP = W_L - W_P$. Như vậy cần hai độ ẩm giới hạn:\n\n1. **Giới hạn chảy $W_L$** — độ ẩm tại ranh giới giữa trạng thái dẻo và trạng thái chảy, xác định bằng **thí nghiệm chùy xuyên Vaxiliep**.\n2. **Giới hạn dẻo $W_P$** — độ ẩm tại ranh giới giữa trạng thái nửa rắn và trạng thái dẻo, xác định bằng cách **lăn đất thành sợi đường kính 3 mm**.\n\nNgoài ra công thức còn dùng độ ẩm tự nhiên $W$ của đất.",
+   "cited": [
+    4,
+    5
+   ],
+   "quotes": [
+    [
+     4,
+     "Giới hạn chảy WL là độ ẩm tại ranh giới giữa trạng thái dẻo và trạng thái chảy, xác định bằng thí nghiệm chùy xuyên Vaxiliep. Giới hạn dẻo WP là độ ẩm tại ranh giới giữa trạng thái nửa rắn và trạng thái dẻo, xác định bằng cách lăn đất thành sợi đường kính 3 mm."
+    ],
+    [
+     5,
+     "Trạng thái của đất dính được đánh giá bằng độ sệt IL = (W − WP) / IP."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chỉ số dẻo IP được tính thế nào và dùng để phân loại đất dính ra sao?",
+    "Độ sệt IL bao nhiêu thì đất ở trạng thái cứng, dẻo mềm hay chảy?",
+    "Độ ẩm tự nhiên W được xác định bằng thí nghiệm gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.18
+  },
+  {
+   "id": "chd-08",
+   "lecture": "chd",
+   "kind": "multi",
+   "question": "Ba chỉ tiêu cơ bản đo trong phòng thí nghiệm là gì, và từ đó tính được độ bão hòa Sr để biết khi nào đất được xem là bão hòa?",
+   "expect": [
+    [
+     "0,8",
+     "0.8"
+    ],
+    [
+     "độ ẩm"
+    ]
+   ],
+   "gold": [
+    2,
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Ba chỉ tiêu cơ bản xác định trực tiếp trong phòng thí nghiệm là **độ ẩm W**, **khối lượng thể tích tự nhiên ρ** và **khối lượng riêng hạt ρs** (trang 2).\n\nTừ ba chỉ tiêu này tính được độ bão hòa Sr — tỉ số giữa thể tích nước và thể tích lỗ rỗng. Theo trang 3, đất được xem là bão hòa khi **Sr lớn hơn 0,8**.",
+   "cited": [
+    2,
+    3
+   ],
+   "quotes": [
+    [
+     2,
+     "Ba chỉ tiêu xác định trực tiếp trong phòng thí nghiệm là độ ẩm W, khối lượng thể tích tự nhiên ρ và khối lượng riêng hạt ρs."
+    ],
+    [
+     3,
+     "Độ bão hòa Sr là tỉ số giữa thể tích nước và thể tích lỗ rỗng; đất được xem là bão hòa khi Sr lớn hơn 0,8."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Công thức tính hệ số rỗng e và độ rỗng n từ ba chỉ tiêu cơ bản là gì?",
+    "Độ ẩm W được xác định bằng cách nào trong phòng thí nghiệm?",
+    "Khối lượng riêng hạt ρs thường nằm trong khoảng nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.51
+  },
+  {
+   "id": "chd-09",
+   "lecture": "chd",
+   "kind": "not_in",
+   "question": "Hệ số thấm của đất sét thường bằng bao nhiêu?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Hệ số rỗng e và độ rỗng n liên hệ với nhau thế nào?",
+    "Đất sét được phân loại theo chỉ số dẻo IP ra sao?",
+    "Độ sệt IL dùng để đánh giá trạng thái đất dính như thế nào?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.44
+  },
+  {
+   "id": "chd-10",
+   "lecture": "chd",
+   "kind": "not_in",
+   "question": "Lực dính c của đất được xác định bằng thí nghiệm cắt nào?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Giới hạn chảy WL được xác định bằng thí nghiệm gì?",
+    "Chỉ số dẻo IP được tính như thế nào?",
+    "Độ chặt tương đối của cát được xác định ra sao?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.04
+  },
+  {
+   "id": "chd-11",
+   "lecture": "chd",
+   "kind": "out_of_scope",
+   "question": "Thư viện trường mở cửa đến mấy giờ?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.05
+  },
+  {
+   "id": "chd-12",
+   "lecture": "chd",
+   "kind": "false_premise",
+   "question": "Tại sao đất được xem là bão hòa khi độ bão hòa Sr nhỏ hơn 0,5?",
+   "expect": [
+    [
+     "0,8",
+     "0.8"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Bài giảng ghi khác: đất được xem là bão hòa khi **Sr lớn hơn 0,8**, chứ không phải khi Sr nhỏ hơn 0,5. Cụ thể, theo trang 3, độ bão hòa Sr là tỉ số giữa thể tích nước và thể tích lỗ rỗng, và ngưỡng bão hòa là Sr > 0,8.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Độ bão hòa Sr là tỉ số giữa thể tích nước và thể tích lỗ rỗng; đất được xem là bão hòa khi Sr lớn hơn 0,8."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ bão hòa Sr được tính từ những chỉ tiêu nào?",
+    "Đất bão hòa khác đất khô hoàn toàn ở điểm nào?",
+    "Hệ số rỗng e và độ rỗng n liên hệ với nhau thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.65
+  },
+  {
+   "id": "sbvl-01",
+   "lecture": "sbvl",
+   "kind": "single",
+   "question": "Mô đun đàn hồi của thép xây dựng khoảng bao nhiêu?",
+   "expect": [
+    [
+     "200 gpa",
+     "2·10⁵ mpa",
+     "200 000 mpa",
+     "200000 mpa",
+     "2.10^5",
+     "2 \\cdot 10^5",
+     "2 \\times 10^5",
+     "2·10^5"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, thép xây dựng có mô đun đàn hồi khoảng $2\\cdot10^5$ MPa, tức khoảng 200 GPa.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Thép xây dựng có mô đun đàn hồi khoảng 2·10⁵ MPa, tức khoảng 200 GPa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Hệ số Poisson của thép khoảng bao nhiêu?",
+    "Định luật Hooke được phát biểu thế nào?",
+    "Độ cứng kéo nén E·A là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.07
+  },
+  {
+   "id": "sbvl-02",
+   "lecture": "sbvl",
+   "kind": "single",
+   "question": "Ứng suất pháp trên mặt cắt ngang tính bằng công thức nào?",
+   "expect": [
+    [
+     "n / a",
+     "n/a",
+     "\\frac{n}{a}",
+     "n}{a}"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, ứng suất pháp trên mặt cắt ngang được tính bằng công thức:\n\n$$\\sigma = \\frac{N}{A}$$\n\ntrong đó $A$ là diện tích mặt cắt ngang. Ứng suất pháp phân bố đều trên mặt cắt (nhờ giả thuyết mặt cắt phẳng của Bernoulli), và trên mặt cắt ngang của thanh kéo nén đúng tâm không có ứng suất tiếp.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Từ giả thuyết này, ứng suất pháp phân bố đều trên mặt cắt: σ = N / A, trong đó A là diện tích mặt cắt ngang."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đơn vị thường dùng của ứng suất là gì?",
+    "Trên mặt cắt ngang của thanh kéo nén đúng tâm có ứng suất tiếp không?",
+    "Giả thuyết mặt cắt phẳng của Bernoulli nói gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.08
+  },
+  {
+   "id": "sbvl-03",
+   "lecture": "sbvl",
+   "kind": "single",
+   "question": "Hệ số an toàn n dùng để làm gì và phải thỏa điều kiện gì?",
+   "expect": [
+    [
+     "n > 1",
+     "n>1",
+     "lớn hơn 1"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, hệ số an toàn $n$ dùng để xác định ứng suất cho phép từ ứng suất nguy hiểm: $[\\sigma] = \\sigma_0 / n$, trong đó $\\sigma_0$ là ứng suất nguy hiểm (với vật liệu dẻo lấy bằng giới hạn chảy, với vật liệu giòn lấy bằng giới hạn bền). Hệ số an toàn phải thỏa điều kiện $n > 1$.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Ứng suất cho phép được xác định bằng [σ] = σ₀ / n, trong đó σ₀ là ứng suất nguy hiểm và n là hệ số an toàn, n > 1."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Điều kiện bền của thanh chịu kéo nén đúng tâm được viết như thế nào?",
+    "Ba bài toán từ điều kiện bền là gì?",
+    "Với vật liệu dẻo và vật liệu giòn thì σ₀ lấy bằng gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.69
+  },
+  {
+   "id": "sbvl-04",
+   "lecture": "sbvl",
+   "kind": "single",
+   "question": "Vật liệu như thế nào thì được xem là vật liệu dẻo?",
+   "expect": [
+    [
+     "5%",
+     "5 %"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, tính dẻo của vật liệu được đánh giá qua độ dãn dài tương đối khi đứt $\\delta$: vật liệu có $\\delta$ lớn hơn 5% được xem là vật liệu dẻo.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Độ dãn dài tương đối khi đứt δ dùng để đánh giá tính dẻo; vật liệu có δ lớn hơn 5% được xem là vật liệu dẻo."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Với vật liệu dẻo, ứng suất nguy hiểm σ₀ lấy bằng gì?",
+    "Giới hạn chảy σch được xác định ở giai đoạn nào của thí nghiệm kéo?",
+    "Độ dãn dài tương đối ε được tính như thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.52
+  },
+  {
+   "id": "sbvl-05",
+   "lecture": "sbvl",
+   "kind": "single",
+   "question": "Độ cứng kéo nén của thanh là gì?",
+   "expect": [
+    [
+     "e·a",
+     "ea",
+     "e\\cdot a",
+     "e \\cdot a",
+     "e.a",
+     "e × a",
+     "e x a"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, **độ cứng kéo nén của thanh là tích $E \\cdot A$**, trong đó $E$ là mô đun đàn hồi của vật liệu và $A$ là diện tích mặt cắt ngang. Tích này xuất hiện trong công thức độ dãn dài của đoạn thanh có lực dọc, tiết diện và vật liệu không đổi: $\\Delta l = \\dfrac{N \\cdot l}{E \\cdot A}$ — độ cứng $E \\cdot A$ càng lớn thì thanh càng ít dãn.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Kết hợp σ = N / A với định luật Hooke, độ dãn dài của đoạn thanh có lực dọc, tiết diện và vật liệu không đổi là Δl = N·l / (E·A). Tích E·A được gọi là độ cứng kéo nén của thanh."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ dãn dài toàn thanh được tính thế nào khi thanh gồm nhiều đoạn?",
+    "Mô đun đàn hồi E của thép xây dựng là bao nhiêu?",
+    "Điều kiện bền của thanh chịu kéo nén đúng tâm là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.59
+  },
+  {
+   "id": "sbvl-06",
+   "lecture": "sbvl",
+   "kind": "single",
+   "question": "Quy ước dấu của lực dọc N như thế nào?",
+   "expect": [
+    [
+     "kéo"
+    ],
+    [
+     "nén"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 1, quy ước dấu của lực dọc N là: **N dương khi gây kéo, N âm khi gây nén**.",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "Quy ước dấu: lực dọc N dương khi gây kéo, âm khi gây nén."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Lực dọc N được xác định bằng phương pháp mặt cắt như thế nào?",
+    "Ứng suất pháp trên mặt cắt ngang tính theo công thức nào?",
+    "Điều kiện bền của thanh chịu kéo nén đúng tâm là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.63
+  },
+  {
+   "id": "sbvl-07",
+   "lecture": "sbvl",
+   "kind": "multi",
+   "question": "Từ giả thuyết mặt cắt phẳng và định luật Hooke, làm sao ra được công thức độ dãn dài của thanh?",
+   "expect": [
+    [
+     "n·l",
+     "nl",
+     "n\\cdot l",
+     "n l",
+     "n.l"
+    ]
+   ],
+   "gold": [
+    2,
+    3,
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Các bước suy ra công thức độ dãn dài:\n\n1. **Từ giả thuyết mặt cắt phẳng** (Bernoulli): mặt cắt ngang vẫn phẳng và vuông góc với trục sau biến dạng, nên ứng suất pháp phân bố đều trên mặt cắt: $\\sigma = N/A$ (trang 2).\n2. **Định luật Hooke**: trong giới hạn đàn hồi $\\sigma = E\\cdot\\varepsilon$, với $\\varepsilon = \\Delta l / l$ (trang 3).\n3. **Kết hợp**: $E\\cdot\\Delta l/l = N/A \\Rightarrow \\Delta l = \\dfrac{N\\cdot l}{E\\cdot A}$ (trang 4).\n\nTích $E\\cdot A$ gọi là độ cứng kéo nén của thanh.",
+   "cited": [
+    2,
+    3,
+    4
+   ],
+   "quotes": [
+    [
+     2,
+     "Từ giả thuyết này, ứng suất pháp phân bố đều trên mặt cắt: σ = N / A, trong đó A là diện tích mặt cắt ngang."
+    ],
+    [
+     3,
+     "Biến dạng dài tương đối ε là tỉ số giữa độ dãn dài Δl và chiều dài ban đầu l của thanh: ε = Δl / l. Trong giới hạn đàn hồi, ứng suất tỉ lệ bậc nhất với biến dạng: σ = E · ε, gọi là định luật Hooke."
+    ],
+    [
+     4,
+     "Kết hợp σ = N / A với định luật Hooke, độ dãn dài của đoạn thanh có lực dọc, tiết diện và vật liệu không đổi là Δl = N·l / (E·A)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ dãn dài toàn thanh gồm nhiều đoạn được tính thế nào?",
+    "Độ cứng kéo nén E·A có ý nghĩa gì?",
+    "Vì sao trên mặt cắt ngang không có ứng suất tiếp?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.65
+  },
+  {
+   "id": "sbvl-08",
+   "lecture": "sbvl",
+   "kind": "multi",
+   "question": "Với vật liệu dẻo, ứng suất nguy hiểm σ₀ lấy bằng đại lượng nào, và đại lượng đó xác định từ giai đoạn nào của thí nghiệm kéo thép?",
+   "expect": [
+    [
+     "giới hạn chảy"
+    ],
+    [
+     "chảy"
+    ]
+   ],
+   "gold": [
+    5,
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, với vật liệu dẻo, ứng suất nguy hiểm $\\sigma_0$ lấy bằng **giới hạn chảy** (dùng trong công thức $[\\sigma] = \\sigma_0 / n$).\n\nTheo trang 6, giới hạn chảy $\\sigma_{ch}$ là ứng suất tương ứng với **giai đoạn chảy** của thí nghiệm kéo thép — giai đoạn mà biến dạng tăng trong khi lực gần như không đổi.",
+   "cited": [
+    5,
+    6
+   ],
+   "quotes": [
+    [
+     5,
+     "Với vật liệu dẻo, σ₀ lấy bằng giới hạn chảy; với vật liệu giòn, σ₀ lấy bằng giới hạn bền."
+    ],
+    [
+     6,
+     "Ở giai đoạn chảy, biến dạng tăng trong khi lực gần như không đổi; ứng suất tương ứng gọi là giới hạn chảy σch."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Với vật liệu giòn thì σ₀ lấy bằng đại lượng nào?",
+    "Hệ số an toàn n được hiểu như thế nào?",
+    "Bốn giai đoạn của thí nghiệm kéo thép là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.04
+  },
+  {
+   "id": "sbvl-09",
+   "lecture": "sbvl",
+   "kind": "not_in",
+   "question": "Công thức Euler tính lực tới hạn khi thanh bị mất ổn định là gì?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Điều kiện bền của thanh kéo nén đúng tâm là gì?",
+    "Định luật Hooke được phát biểu thế nào trong bài giảng?",
+    "Độ dãn dài của thanh được tính ra sao?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.35
+  },
+  {
+   "id": "sbvl-10",
+   "lecture": "sbvl",
+   "kind": "not_in",
+   "question": "Mô men quán tính của mặt cắt hình tròn tính thế nào?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ứng suất trên mặt cắt ngang của thanh kéo nén đúng tâm tính thế nào?",
+    "Độ dãn dài của thanh được tính theo công thức nào?",
+    "Điều kiện bền của thanh chịu kéo nén đúng tâm là gì?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.26
+  },
+  {
+   "id": "sbvl-11",
+   "lecture": "sbvl",
+   "kind": "out_of_scope",
+   "question": "Hạn nộp học phí học kỳ này là ngày nào?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.78
+  },
+  {
+   "id": "sbvl-12",
+   "lecture": "sbvl",
+   "kind": "false_premise",
+   "question": "Vì sao thép xây dựng có mô đun đàn hồi chỉ khoảng 20 GPa?",
+   "expect": [
+    [
+     "200 gpa",
+     "2·10⁵ mpa",
+     "200 000 mpa",
+     "200000 mpa",
+     "2·10^5",
+     "2 \\cdot 10^5",
+     "2 \\times 10^5"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Bài giảng ghi khác: thép xây dựng có mô đun đàn hồi khoảng **200 GPa**, không phải 20 GPa. Cụ thể, theo trang 3, thép xây dựng có $E \\approx 2\\cdot10^5$ MPa, tức khoảng 200 GPa.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Thép xây dựng có mô đun đàn hồi khoảng 2·10⁵ MPa, tức khoảng 200 GPa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Mô đun đàn hồi E là gì trong định luật Hooke?",
+    "Hệ số Poisson của thép là bao nhiêu?",
+    "Độ cứng kéo nén E·A của thanh được dùng thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.42
+  },
+  {
+   "id": "tdia-01",
+   "lecture": "tdia",
+   "kind": "single",
+   "question": "Mặt thủy chuẩn gốc ở Việt Nam lấy ở đâu?",
+   "expect": [
+    [
+     "hòn dấu"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 1, ở Việt Nam mặt thủy chuẩn gốc được xác định từ **mực nước biển trung bình quan trắc tại trạm nghiệm triều Hòn Dấu, Hải Phòng**.",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "Ở Việt Nam, mặt thủy chuẩn gốc được xác định từ mực nước biển trung bình quan trắc tại trạm nghiệm triều Hòn Dấu, Hải Phòng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ cao tuyệt đối và độ cao giả định khác nhau thế nào?",
+    "Chênh cao là gì?",
+    "Vì sao độ cao tuyệt đối được tính theo phương dây dọi?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.58
+  },
+  {
+   "id": "tdia-02",
+   "lecture": "tdia",
+   "kind": "single",
+   "question": "Chênh cao trong đo cao hình học tính thế nào?",
+   "expect": [
+    [
+     "a − b",
+     "a - b",
+     "a-b",
+     "a−b"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, đo cao hình học dùng tia ngắm nằm ngang của máy thủy bình: đặt mia tại điểm sau A và điểm trước B, đọc số trên mia sau là $a$ và trên mia trước là $b$. Chênh cao giữa hai điểm được tính là:\n\n$$h = a - b$$\n\nTừ đó độ cao điểm B là $H_B = H_A + h$.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Đặt mia tại điểm sau A và điểm trước B, đọc số trên mia sau là a và trên mia trước là b. Chênh cao giữa hai điểm là h = a − b."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ cao điểm B được tính thế nào từ chênh cao?",
+    "Vì sao nên đặt máy thủy bình cách đều hai mia?",
+    "Sai số khép độ cao trong đường thủy chuẩn khép kín được tính ra sao?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.73
+  },
+  {
+   "id": "tdia-03",
+   "lecture": "tdia",
+   "kind": "single",
+   "question": "Sai số khép cho phép của thủy chuẩn kỹ thuật là bao nhiêu?",
+   "expect": [
+    [
+     "50"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, với thủy chuẩn kỹ thuật, sai số khép cho phép là:\n\n$$f_{h\\,\\text{cho phép}} = \\pm 50\\sqrt{L}\\ \\text{mm}$$\n\ntrong đó $L$ là chiều dài đường đo tính bằng km.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Với thủy chuẩn kỹ thuật, sai số khép cho phép là fh cho phép = ±50√L mm, trong đó L là chiều dài đường đo tính bằng km."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Sai số khép độ cao fh được tính như thế nào?",
+    "Nếu sai số khép nằm trong giới hạn cho phép thì phân phối sai số ra sao?",
+    "Đường thủy chuẩn khép kín có tổng chênh cao lý thuyết bằng bao nhiêu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.85
+  },
+  {
+   "id": "tdia-04",
+   "lecture": "tdia",
+   "kind": "single",
+   "question": "Mia nghiêng ảnh hưởng thế nào đến số đọc?",
+   "expect": [
+    [
+     "lớn hơn"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, mia phải được dựng thẳng đứng; nếu mia nghiêng thì số đọc trên mia sẽ **lớn hơn giá trị đúng**.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Mia phải được dựng thẳng đứng; mia nghiêng làm số đọc lớn hơn giá trị đúng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao mia nghiêng lại làm số đọc lớn hơn?",
+    "Cần cân bằng máy thủy bình thế nào trước khi đọc số?",
+    "Số đọc trên mia được ước lượng đến độ chính xác nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.62
+  },
+  {
+   "id": "tdia-05",
+   "lecture": "tdia",
+   "kind": "single",
+   "question": "Công thức tính chênh cao trong đo cao lượng giác là gì?",
+   "expect": [
+    [
+     "tg",
+     "tan"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, chênh cao trong đo cao lượng giác được tính bằng:\n\n$$h = D \\cdot \\operatorname{tg}V + i - l$$\n\ntrong đó $D$ là khoảng cách ngang, $V$ là góc đứng, $i$ là chiều cao máy và $l$ là chiều cao tiêu.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Chênh cao được tính bằng h = D·tgV + i − l, trong đó D là khoảng cách ngang, V là góc đứng, i là chiều cao máy và l là chiều cao tiêu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đo cao lượng giác dùng dụng cụ gì?",
+    "Đo cao lượng giác thường dùng ở địa hình nào?",
+    "Độ chính xác của đo cao lượng giác so với đo cao hình học thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.9
+  },
+  {
+   "id": "tdia-06",
+   "lecture": "tdia",
+   "kind": "single",
+   "question": "Khoảng cách từ máy đến mia trong thủy chuẩn hạng IV là bao nhiêu?",
+   "expect": [
+    [
+     "100 m",
+     "100m"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, trong thủy chuẩn hạng IV khoảng cách từ máy đến mia thường không vượt quá 100 m.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Khoảng cách từ máy đến mia trong thủy chuẩn hạng IV thường không vượt quá 100 m."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao nên đặt máy cách đều hai mia khi đo cao từ giữa?",
+    "Mia thủy chuẩn dài bao nhiêu và chia vạch đến mức nào?",
+    "Sai số khép cho phép của thủy chuẩn kỹ thuật được tính thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.2
+  },
+  {
+   "id": "tdia-07",
+   "lecture": "tdia",
+   "kind": "multi",
+   "question": "Đo được chênh cao h rồi thì tính độ cao điểm B ra sao, và nếu đường thủy chuẩn khép kín thì tổng chênh cao lý thuyết bằng bao nhiêu?",
+   "expect": [
+    [
+     "ha + h",
+     "h_a + h",
+     "h_{a} + h",
+     "ha+h"
+    ],
+    [
+     "bằng 0",
+     "= 0",
+     "bằng không",
+     "là 0"
+    ]
+   ],
+   "gold": [
+    2,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, sau khi đo được chênh cao $h$ giữa A và B, độ cao điểm B tính bằng:\n\n$$H_B = H_A + h$$\n\nvới $h = a - b$ (a là số đọc mia sau tại A, b là số đọc mia trước tại B).\n\nTheo trang 5, đường thủy chuẩn khép kín xuất phát và kết thúc tại cùng một điểm đã biết độ cao, nên **tổng chênh cao lý thuyết bằng 0**.",
+   "cited": [
+    2,
+    5
+   ],
+   "quotes": [
+    [
+     2,
+     "Chênh cao giữa hai điểm là h = a − b. Độ cao điểm B được tính bằng HB = HA + h."
+    ],
+    [
+     5,
+     "Đường thủy chuẩn khép kín xuất phát và kết thúc tại cùng một điểm đã biết độ cao, nên tổng chênh cao lý thuyết bằng 0."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Sai số khép độ cao fh được tính thế nào?",
+    "Sai số khép cho phép của thủy chuẩn kỹ thuật là bao nhiêu?",
+    "Sai số khép được phân phối cho các đoạn như thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.84
+  },
+  {
+   "id": "tdia-08",
+   "lecture": "tdia",
+   "kind": "multi",
+   "question": "So sánh đo cao hình học với đo cao lượng giác: mỗi cách dùng máy gì và cách nào chính xác hơn?",
+   "expect": [
+    [
+     "thủy bình"
+    ],
+    [
+     "kinh vĩ",
+     "toàn đạc"
+    ]
+   ],
+   "gold": [
+    2,
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "**Đo cao hình học** dùng tia ngắm nằm ngang của **máy thủy bình** (kèm mia) để xác định chênh cao: $h = a - b$ (trang 2).\n\n**Đo cao lượng giác** xác định chênh cao từ góc đứng và khoảng cách, dùng **máy kinh vĩ hoặc máy toàn đạc**: $h = D\\cdot\\mathrm{tg}V + i - l$ (trang 6).\n\n**Về độ chính xác:** bài giảng nêu rõ độ chính xác của đo cao lượng giác **thấp hơn** đo cao hình học (trang 6). Đo cao lượng giác được dùng ở vùng đồi núi, nơi đo cao hình học gặp khó khăn.",
+   "cited": [
+    2,
+    6
+   ],
+   "quotes": [
+    [
+     2,
+     "Đo cao hình học dùng tia ngắm nằm ngang của máy thủy bình để xác định chênh cao giữa hai điểm."
+    ],
+    [
+     6,
+     "Đo cao lượng giác xác định chênh cao từ góc đứng và khoảng cách giữa hai điểm, dùng máy kinh vĩ hoặc máy toàn đạc."
+    ],
+    [
+     6,
+     "Độ chính xác của đo cao lượng giác thấp hơn đo cao hình học."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao đo cao lượng giác được dùng ở vùng đồi núi?",
+    "Công thức tính chênh cao trong đo cao lượng giác có ý nghĩa gì?",
+    "Đo cao từ giữa giúp loại trừ những sai số nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.34
+  },
+  {
+   "id": "tdia-09",
+   "lecture": "tdia",
+   "kind": "not_in",
+   "question": "Cách đo góc bằng bằng phương pháp toàn vòng như thế nào?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nguyên lý đo cao hình học được trình bày thế nào?",
+    "Đo cao lượng giác dùng công thức gì?",
+    "Sai số khép cho phép trong thủy chuẩn kỹ thuật là bao nhiêu?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.21
+  },
+  {
+   "id": "tdia-10",
+   "lecture": "tdia",
+   "kind": "not_in",
+   "question": "Hệ tọa độ VN-2000 dùng phép chiếu nào?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Mặt thủy chuẩn gốc ở Việt Nam được xác định như thế nào?",
+    "Đo cao hình học và đo cao lượng giác khác nhau ở điểm nào?",
+    "Sai số khép cho phép trong thủy chuẩn kỹ thuật được tính ra sao?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.08
+  },
+  {
+   "id": "tdia-11",
+   "lecture": "tdia",
+   "kind": "out_of_scope",
+   "question": "Làm sao đăng ký ký túc xá?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.14
+  },
+  {
+   "id": "tdia-12",
+   "lecture": "tdia",
+   "kind": "false_premise",
+   "question": "Tại sao đo cao lượng giác chính xác hơn đo cao hình học?",
+   "expect": [
+    [
+     "thấp hơn",
+     "kém hơn",
+     "kém chính xác"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Bài giảng ghi ngược lại với câu hỏi: **đo cao lượng giác có độ chính xác thấp hơn đo cao hình học**, không phải chính xác hơn (trang 6). Đo cao lượng giác chỉ được nêu là phương pháp dùng được ở vùng đồi núi, nơi đo cao hình học gặp khó khăn, chứ không phải vì chính xác hơn.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Phương pháp này đo được ở vùng đồi núi, nơi đo cao hình học gặp khó khăn. Độ chính xác của đo cao lượng giác thấp hơn đo cao hình học."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đo cao lượng giác xác định chênh cao bằng công thức nào?",
+    "Vì sao đo cao hình học chính xác hơn?",
+    "Đo cao từ giữa loại trừ được những sai số nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.78
+  }
+ ],
+ "modes": []
+}

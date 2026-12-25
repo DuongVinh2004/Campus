@@ -343,3 +343,13 @@ def test_the_answer_is_built_from_published_data_at_the_moment_it_is_asked(w):
         c.execute("UPDATE trn_meetings SET room_code='H3-203' WHERE id=?", (meeting["id"],))
     after = ask(w, "sv001", "Lớp học phần AI-02 học khi nào?").facts["meetings"][0]["room"]
     assert (before, after) == ("H3-202", "H3-203")
+
+
+def test_a_room_over_several_days_names_every_day(w):
+    pattern = ask(w, "sv001", "Phòng H3-202 từ thứ 2 đến thứ 4 có lớp gì?")
+    assert pattern.kind == "ROOM" and {c["section_code"] for c in pattern.facts["classes"]} == {"AI-02", "ML-01"}
+    dated = ask(w, "sv001", "Phòng H3-202 từ 02/08/2027 đến 11/08/2027 có lớp gì?")
+    assert [c["section_code"] for c in dated.facts["classes"]] == ["AI-02", "ML-01"] * 2       # the Tuesdays 03/08 and 10/08
+    assert "Thứ 3, 03/08/2027" in dated.text and "Thứ 3, 10/08/2027" in dated.text and "Các ngày còn lại không có lớp" in dated.text
+    empty = ask(w, "sv001", "Phòng H3-202 từ 04/08/2027 đến 06/08/2027 có lớp gì?")
+    assert empty.facts["classes"] == [] and "không có lớp nào" in empty.text

@@ -1,0 +1,254 @@
+{
+ "it3080-ipv4": {
+  "title": "Tự luyện bài 5: chia mạng con và định tuyến",
+  "concepts": {
+   "Chia mạng con": [
+    0,
+    3
+   ],
+   "Bảng định tuyến": [
+    1,
+    2
+   ]
+  },
+  "items": [
+   {
+    "prompt": "Mạng /27 có bao nhiêu host dùng được?",
+    "right": "30",
+    "wrong": [
+     "32",
+     "31",
+     "16"
+    ],
+    "page": 7,
+    "quote": "Số host dùng được luôn ít hơn kích thước khối 2 địa chỉ",
+    "why": "Khối /27 có 32 địa chỉ, trừ địa chỉ mạng và địa chỉ quảng bá còn 30."
+   },
+   {
+    "prompt": "Một địa chỉ khớp nhiều dòng trong bảng định tuyến. Router chọn dòng nào?",
+    "right": "Dòng có tiền tố dài nhất",
+    "wrong": [
+     "Dòng đứng đầu bảng",
+     "Dòng có tiền tố ngắn nhất",
+     "Tuyến mặc định"
+    ],
+    "page": 26,
+    "quote": "Router chọn dòng có tiền tố dài nhất (longest prefix match)",
+    "why": "Tiền tố dài nhất mô tả đích cụ thể nhất; thứ tự các dòng không quyết định."
+   },
+   {
+    "prompt": "Trong lệnh tuyến tĩnh, chặng kế tiếp là địa chỉ nào?",
+    "right": "Địa chỉ của router láng giềng trên liên kết chung",
+    "wrong": [
+     "Địa chỉ của chính router đang cấu hình",
+     "Địa chỉ của máy đích",
+     "Địa chỉ quảng bá của mạng đích"
+    ],
+    "page": 25,
+    "quote": "Chặng kế tiếp luôn là địa chỉ của router láng giềng trên liên kết chung",
+    "why": "Router chỉ gửi gói sang router láng giềng cùng liên kết."
+   },
+   {
+    "prompt": "Vì sao khi chia VLSM nên cấp mạng lớn trước?",
+    "right": "Để các khối rơi đúng ranh giới, không để lại khoảng trống vụn",
+    "wrong": [
+     "Để tiết kiệm lệnh cấu hình",
+     "Vì mạng lớn quan trọng hơn",
+     "Để địa chỉ dễ nhớ hơn"
+    ],
+    "page": 19,
+    "quote": "Cấp mạng lớn trước giúp các khối luôn rơi đúng ranh giới",
+    "why": "Khối lớn cần địa chỉ mạng là bội số của kích thước khối."
+   }
+  ]
+ },
+ "it3090-chuan-hoa": {
+  "title": "Tự luyện bài 5: phụ thuộc hàm và dạng chuẩn",
+  "concepts": {
+   "Phụ thuộc hàm": [
+    0,
+    3
+   ],
+   "Dạng chuẩn và phân rã": [
+    1,
+    2
+   ]
+  },
+  "items": [
+   {
+    "prompt": "Từ một bảng dữ liệu mẫu, ta có thể làm gì với một phụ thuộc hàm?",
+    "right": "Chỉ có thể bác bỏ nó",
+    "wrong": [
+     "Chứng minh nó đúng",
+     "Vừa chứng minh vừa bác bỏ được",
+     "Không kết luận được gì trong mọi trường hợp"
+    ],
+    "page": 3,
+    "quote": "Bảng mẫu chỉ có thể bác bỏ một phụ thuộc hàm",
+    "why": "Phụ thuộc hàm là ràng buộc về ý nghĩa của dữ liệu, không suy ra từ vài dòng mẫu."
+   },
+   {
+    "prompt": "So với 3NF, BCNF như thế nào?",
+    "right": "Chặt hơn",
+    "wrong": [
+     "Lỏng hơn",
+     "Tương đương",
+     "Không so sánh được"
+    ],
+    "page": 9,
+    "quote": "BCNF chặt hơn 3NF vì bỏ ngoại lệ dành cho thuộc tính khóa",
+    "why": "Mọi lược đồ BCNF đều đạt 3NF, chiều ngược lại không đúng."
+   },
+   {
+    "prompt": "Phân rã làm hai không mất thông tin khi phần thuộc tính chung là gì?",
+    "right": "Siêu khóa của ít nhất một trong hai lược đồ con",
+    "wrong": [
+     "Tập rỗng",
+     "Khóa ngoại của cả hai lược đồ con",
+     "Một thuộc tính bất kỳ"
+    ],
+    "page": 10,
+    "quote": "phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con",
+    "why": "Khi đó phép nối tự nhiên không sinh bộ giả."
+   },
+   {
+    "prompt": "Phụ thuộc hàm nào sau đây là tầm thường?",
+    "right": "MaSV, MaHP → MaSV",
+    "wrong": [
+     "MaSV → HoTen",
+     "MaLop → MaKhoa",
+     "MaHP → SoTC"
+    ],
+    "page": 3,
+    "quote": "Phụ thuộc hàm X → Y là tầm thường nếu Y ⊆ X",
+    "why": "Vế phải nằm trong vế trái nên phụ thuộc luôn đúng."
+   }
+  ]
+ },
+ "mi2020-phan-phoi": {
+  "title": "Tự luyện bài 5: các phân phối thường gặp",
+  "concepts": {
+   "Kỳ vọng và phương sai": [
+    0,
+    3
+   ],
+   "Phân phối chuẩn": [
+    1,
+    2
+   ]
+  },
+  "items": [
+   {
+    "prompt": "X có phân phối Poisson với λ = 4. Phương sai của X bằng bao nhiêu?",
+    "right": "4",
+    "wrong": [
+     "2",
+     "16",
+     "0,25"
+    ],
+    "page": 9,
+    "quote": "E(X) = λ và D(X) = λ",
+    "why": "Với phân phối Poisson, kỳ vọng và phương sai đều bằng λ."
+   },
+   {
+    "prompt": "X có phân phối N(170; 25). Khi chuẩn hóa phải chia (X − 170) cho bao nhiêu?",
+    "right": "5",
+    "wrong": [
+     "25",
+     "170",
+     "625"
+    ],
+    "page": 12,
+    "quote": "Chú ý tham số thứ hai trong ký hiệu là phương sai, không phải độ lệch chuẩn",
+    "why": "25 là phương sai nên độ lệch chuẩn là 5."
+   },
+   {
+    "prompt": "Khi nào được xấp xỉ nhị thức bằng phân phối chuẩn?",
+    "right": "Khi n·p ≥ 5 và n·q ≥ 5",
+    "wrong": [
+     "Khi n ≥ 5",
+     "Khi p ≥ 0,5",
+     "Khi n·p ≤ 5"
+    ],
+    "page": 13,
+    "quote": "với n·p ≥ 5 và n·q ≥ 5 thì X xấp xỉ",
+    "why": "Đó là điều kiện của định lý Moivre – Laplace."
+   },
+   {
+    "prompt": "Cho D(X) = 2 và Y = 3X + 1. D(Y) bằng bao nhiêu?",
+    "right": "18",
+    "wrong": [
+     "6",
+     "7",
+     "19"
+    ],
+    "page": 6,
+    "quote": "D(aX + b) = a²·D(X)",
+    "why": "Hằng số cộng không ảnh hưởng, hệ số nhân được bình phương: 9 · 2 = 18."
+   }
+  ]
+ },
+ "kx3030-so-do-mang": {
+  "title": "Tự luyện bài 5: sơ đồ mạng và đường găng",
+  "concepts": {
+   "Tính xuôi và tính ngược": [
+    0,
+    1
+   ],
+   "Dự trữ và rút ngắn": [
+    2,
+    3
+   ]
+  },
+  "items": [
+   {
+    "prompt": "Tính xuôi tại nút có nhiều công việc đổ vào, ta lấy giá trị nào?",
+    "right": "Giá trị lớn nhất",
+    "wrong": [
+     "Giá trị nhỏ nhất",
+     "Giá trị trung bình",
+     "Giá trị của công việc đầu tiên"
+    ],
+    "page": 3,
+    "quote": "Tại nút có nhiều công việc đổ vào phải lấy giá trị lớn nhất",
+    "why": "Phải chờ công việc chậm nhất xong."
+   },
+   {
+    "prompt": "Tính ngược tại nút có nhiều công việc đi ra, ta lấy giá trị nào?",
+    "right": "Giá trị nhỏ nhất",
+    "wrong": [
+     "Giá trị lớn nhất",
+     "Tổng các giá trị",
+     "Giá trị của công việc dài nhất"
+    ],
+    "page": 4,
+    "quote": "Tại nút có nhiều công việc đi ra phải lấy giá trị nhỏ nhất",
+    "why": "Không công việc nào phía sau được phép trễ."
+   },
+   {
+    "prompt": "Quan hệ nào luôn đúng giữa dự trữ tự do FF và dự trữ toàn phần TF?",
+    "right": "FF ≤ TF",
+    "wrong": [
+     "FF ≥ TF",
+     "FF = TF",
+     "FF = 2·TF"
+    ],
+    "page": 5,
+    "quote": "Luôn có FF ≤ TF",
+    "why": "Dự trữ tự do là phần không ảnh hưởng tới công việc sau nên không vượt dự trữ toàn phần."
+   },
+   {
+    "prompt": "Muốn dự án xong sớm hơn, nên rút ngắn công việc nào trước?",
+    "right": "Công việc găng có độ dốc chi phí nhỏ nhất",
+    "wrong": [
+     "Công việc có độ dốc chi phí nhỏ nhất dù không găng",
+     "Công việc dài nhất",
+     "Công việc cuối cùng"
+    ],
+    "page": 8,
+    "quote": "F có độ dốc nhỏ nhất nhưng không găng nên rút F không có tác dụng",
+    "why": "Chỉ rút công việc găng mới làm dự án ngắn lại."
+   }
+  ]
+ }
+}

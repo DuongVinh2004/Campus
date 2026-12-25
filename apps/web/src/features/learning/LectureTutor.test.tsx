@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudyAnswer, StudyCapability } from "../../lib/data/api/learning-gateway";
-import { LectureTutor, loadTutorHistory } from "./LectureTutor";
+import { LectureTutor, loadTutorHistory, pageRanges } from "./LectureTutor";
 import { LectureTutorSettings } from "./LectureTutorSettings";
 
 const actorId = "actor-test";
@@ -96,7 +96,8 @@ describe("LectureTutor", () => {
     expect(screen.queryByRole("radio", { name: "Tự kiểm tra" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: "Câu hỏi" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("hỏi đủ số câu");
+    expect((await screen.findAllByText(/hỏi đủ số câu/)).some(node => node.getAttribute("role") === "status")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();                 // trying again would be refused too
     expect(screen.getByLabelText("Câu hỏi cho trợ giảng")).toBeDisabled();
   });
 });
@@ -128,5 +129,38 @@ describe("LectureTutor while an answer is on its way", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(box).toHaveValue("Câu hỏi tiếp theo");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("LectureTutor after the review of 25/12/2026", () => {
+  it("sends a question that failed once more, and leaves one question in the conversation", async () => {
+    fetchMock.mockResolvedValueOnce(json({ code: "LEARNING_AI_UNAVAILABLE" }, 503)).mockResolvedValueOnce(json(answer()));
+    setup();
+    fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: "Câu 1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Có trong bài giảng")).toBeInTheDocument();
+    expect(bodies().map(b => b.question)).toEqual(["Câu 1", "Câu 1"]);
+    expect(bodies()[1].history).toEqual([{ role: "student", text: "Câu 1" }].slice(1));
+    expect(screen.getAllByText("Câu 1")).toHaveLength(1);
+    expect(screen.getByText("Trợ giảng đã trả lời.")).toHaveAttribute("role", "status");
+  });
+
+  it("shows the page of a hint without the sentence, the pages a summary read, and choices for an unclear question", async () => {
+    fetchMock.mockResolvedValueOnce(json(answer({ mode: "hint", answer: "Xem lại trang 4.", follow_ups: [], citations: [{ page_no: 4, quote: "", kind: "PAGE", source: "PDF" }] })))
+      .mockResolvedValueOnce(json(answer({ mode: "summary", covered_pages: [1, 2, 3, 6] })))
+      .mockResolvedValueOnce(json(answer({ status: "CLARIFY", answer: "Trợ giảng chưa rõ.", citations: [], follow_ups: ["Ứng suất pháp?"] })));
+    const { onSource } = setup();
+    const ask = (text: string) => { fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: text } }); fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" })); };
+    ask("gợi ý");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở trang 4" }));
+    expect(onSource).toHaveBeenCalledWith(4, undefined);
+    expect(document.querySelector("blockquote")).toBeNull();
+    ask("tóm tắt");
+    expect(await screen.findByText("Đã đọc trang 1–3, 6")).toBeInTheDocument();
+    ask("cái đó");
+    expect(await screen.findByText("Có phải bạn muốn hỏi")).toBeInTheDocument();
+    expect(screen.getByText("Cần hỏi rõ hơn")).toBeInTheDocument();
+    expect(pageRanges([5, 1, 2])).toBe("1–2, 5");
   });
 });
