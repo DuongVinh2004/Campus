@@ -15,6 +15,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 
 from campus247.application.proactive.engine import ActionItem
+from campus247.observability.logs import note_failure
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 IMPORTANT = {"HIGH", "MEDIUM"}
@@ -61,6 +62,7 @@ def check_summary(sentence, old_text: str, new_text: str) -> str | None:
 
 
 async def summarize(gateway, old_text: str, new_text: str, *, deadline_ms: int = 4000) -> str | None:
+    """The checked sentence, "" when the model answered with one that may not be shown, None when no model answered."""
     from campus247.application.agents.knowledge_ops import mask_contacts
     from campus247.ports.llm import LlmRequest, LlmResponseStatus
     from campus247.rag_v2.generation.json_output import response_object
@@ -75,8 +77,9 @@ async def summarize(gateway, old_text: str, new_text: str, *, deadline_ms: int =
             response = await gateway.generate(request)
         if getattr(response, "status", LlmResponseStatus.COMPLETED) != LlmResponseStatus.COMPLETED:
             return None
-        return check_summary((response_object(response) or {}).get("sentence"), old_text, new_text)
+        return check_summary((response_object(response) or {}).get("sentence"), old_text, new_text) or ""
     except Exception:  # noqa: BLE001 -- the code line is always there
+        note_failure("agents.policy_explainer")
         return None
 
 
@@ -111,7 +114,7 @@ async def fill_summaries(provider, gateway, store: SummaryStore, *, limit: int =
         if old_unit is None or new_unit is None or store.get(key) is not None:
             continue
         sentence = await summarize(gateway, old_unit.text, new_unit.text)
-        if sentence:
+        if sentence is not None:  # "" too: a rejected sentence is paid for once, not every five minutes
             store.put(key, sentence)
         done += 1
     return done

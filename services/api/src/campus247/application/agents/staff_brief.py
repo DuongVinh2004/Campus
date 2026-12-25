@@ -13,11 +13,14 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import unicodedata
 from datetime import UTC, datetime, timedelta, timezone
 
 from campus247.application.agents.knowledge_ops import mask_contacts
 from campus247.application.agents.spans import span
 from campus247.application.agents.tools import answer_question
+from campus247.domain.contact_values import mask_person
+from campus247.observability.logs import note_failure
 
 _ATOM = re.compile(r"\b(?=\w*\d)\w+(?:[./-]\w+)*\b")
 _DECISION = re.compile(r"\bđã\s+(?:được\s+)?(?:duyệt|chấp thuận|phê duyệt|giải quyết xong|hoàn tất|đồng ý)\b", re.IGNORECASE)
@@ -25,12 +28,31 @@ _VN = timezone(timedelta(hours=7))   # Vietnam has no daylight saving
 STAFF_ROLES = {"SUPPORT_OFFICER", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"}
 
 
+def _without_marks_too(name: str, text: str) -> str:
+    """The name typed without its marks, over two lines or with more spaces ("Nguyen  Van An") as well."""
+    def bare(value: str) -> str:
+        return "".join(c for c in unicodedata.normalize("NFD", value.replace("đ", "d").replace("Đ", "D")) if not unicodedata.combining(c)).lower()
+    text = unicodedata.normalize("NFC", text)
+    letters, places = [], []
+    for at, char in enumerate(text):
+        for letter in bare(char):
+            letters.append(letter)
+            places.append(at)
+    parts = bare(name).split()
+    if len(parts) < 2:
+        return text
+    for m in reversed(list(re.finditer(r"(?<!\w)" + r"\s+".join(map(re.escape, parts)) + r"(?!\w)", "".join(letters)))):
+        text = text[:places[m.start()]] + "[sinh viên]" + text[places[m.end() - 1] + 1:]
+    return text
+
+
 def mask_case(text: str, detail: dict) -> str:
     """The case text without the student's name, code, contacts or long identifiers."""
-    text = mask_contacts(text or "")
+    text = mask_person(mask_contacts(text or ""))
     for value in (detail.get("owner_display"), detail.get("owner_code")):
         if value:
             text = re.sub(re.escape(str(value)), "[sinh viên]", text, flags=re.IGNORECASE)
+            text = _without_marks_too(str(value), text)
     return re.sub(r"\b(?:SIM-)?\d{7,}\b", "[mã]", text)
 
 
@@ -115,4 +137,5 @@ class StaffBriefAgent:
                 return None
             return check_draft((response_object(response) or {}).get("reply"), case_text + "\n" + verified)
         except Exception:  # noqa: BLE001 -- no draft is better than an unchecked one
+            note_failure("agents.staff_brief")
             return None

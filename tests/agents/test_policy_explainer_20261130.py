@@ -63,3 +63,28 @@ async def test_summarize_masks_contacts_and_checks_the_reply():
     gateway = Gateway()
     text = await summarize(gateway, OLD.text + " Liên hệ 0912345678.", NEW.text)
     assert text.startswith("Học phí K68 tăng") and "0912345678" not in gateway.sent[0]
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_sentence_is_paid_for_once_and_an_unreachable_model_is_asked_again(tmp_path):
+    from campus247.application.agents.policy_explainer import SummaryStore, fill_summaries
+    from campus247.ports.llm import LlmResponse, LlmResponseStatus
+
+    class Gateway:
+        calls, up = 0, False
+
+        async def generate(self, request):
+            self.calls += 1
+            if not self.up:
+                raise TimeoutError
+            value = {"sentence": "từ " * 60}                                   # too long: check_summary refuses it
+            return LlmResponse(LlmResponseStatus.COMPLETED, "f", "f", structured_output=value, output_text=json.dumps(value))
+    provider, gateway, store = PolicyChangeProvider(Impact()), Gateway(), SummaryStore(tmp_path / "s.json")
+    await fill_summaries(provider, gateway, store)
+    await fill_summaries(provider, gateway, store)
+    assert gateway.calls == 2                                                  # nobody answered: tried again
+    gateway.up = True
+    for _ in range(5):
+        await fill_summaries(provider, gateway, store)
+    assert gateway.calls == 3
+    assert "từ từ" not in PolicyChangeProvider(Impact(), summaries=store.get).changes()[0][1]
