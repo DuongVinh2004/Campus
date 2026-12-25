@@ -19,7 +19,8 @@ from campus247.domain.title_spacing import spaced_title
 from campus247.rag_v2.adapters.runtime import AuthorizedIndex
 from campus247.rag_v2.discipline import discipline_failure, only_verified_rules
 from campus247.rag_v2.ingest.units import source_text
-from campus247.rag_v2.outcome.compose import RETRY_HINT, TIMEOUT_HINT, TIMEOUT_MESSAGE, TRANSIENT_MESSAGE
+from campus247.rag_v2.outcome.compose import (
+    DAY_SPENT_HINT, DAY_SPENT_MESSAGE, RETRY_HINT, TIMEOUT_HINT, TIMEOUT_MESSAGE, TRANSIENT_MESSAGE)
 from campus247.rag_v2.retrieval.hybrid import rerank_excerpt
 
 _FIGURE = re.compile(r"\d+(?:[.,/]\d+)*%?")
@@ -350,13 +351,19 @@ class RagV2Node:
                 return live
 
             class GuardedGateway:
+                day_spent = False   # a call of this turn was refused because the day's shared allowance is spent
+
                 async def generate(self, request):
                     from campus247.rag_v2.observability.turn import stamp
                     request = stamp(request)
                     guard()
                     if request.request_id == "rag_v2_rewrite":
                         await revalidate(())
-                    return await owner.gateway.generate(request)
+                    try:
+                        return await owner.gateway.generate(request)
+                    except RuntimeError as error:   # noted here: the steps above turn every failure into one "unavailable"
+                        self.day_spent = self.day_spent or "cap reached" in str(error)
+                        raise
             guarded_gateway = GuardedGateway()
             guard()
             history = tuple(t.content for t in state.request.history.turns if t.role == "user") if state.request.history else ()
@@ -462,6 +469,8 @@ class RagV2Node:
                         outcome = await self.service.answer(resolved.resolved, history, gateway=guarded_gateway,
                             index=index, reranker=self.reranker, embed=self.embed,
                             deadline_s=TURN_BUDGET_S - (monotonic() - started), revalidate=revalidate, **extra)
+                    if outcome.kind == "transient_error" and guarded_gateway.day_spent:
+                        outcome = replace(outcome, text=DAY_SPENT_MESSAGE, retry_hint=DAY_SPENT_HINT)
                     if cache_key:
                         self._answers.put(cache_key, outcome)
                 guard()  # Recheck after all model awaits.
