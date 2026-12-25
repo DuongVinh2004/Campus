@@ -201,6 +201,23 @@ reload every minute (`scripts/scanner_soak.py`, memory trend and errors) and fin
 It prints every measurement; put them into the design document. Longer runs: `scripts/scanner_soak.py --hours 72 --reload-every 120 --socket /run/clamav/clamd.ctl`
 (on Windows: omit `--socket`, the daemon is on 127.0.0.1:33100). Tested end to end in an Ubuntu 24.04 systemd container with a stand-in API.
 
+## Lecture assistant on the demo classes
+
+`install_learning.sh` makes the learning store; a lecturer file can be asked about only after two more switches: the school's
+(`study_assistant_lecturer_materials` in the learning config) and the lecturer's, on each document. `enable_lecture_assistant.py`
+does the first, puts four sample lectures into the demo classes and switches the assistant on through the lecturers' own confirmation:
+
+```
+R="runuser -u campus247 -g campus247 -G clamav -- env CAMPUS247_PROFILE=cloud .venv/bin/python -B infra/cloud/enable_lecture_assistant.py"
+$R allow && systemctl restart campus247-api      # keeps the config it replaces beside it
+$R lectures --pdfs <folder>                      # PDFs from: python evals/lecture_tutor/run_live.py render --publish --out <folder>
+$R open-practice && systemctl restart campus247-api && $R practice
+$R ask && $R status                              # one paid question a course, then the counts
+```
+
+To take it back: `$R forbid` and restart the API; no document can be asked about then, whatever its own switch says.
+The operations page counts the assistant's answers and failures, and the rule `lecture_assistant_failing` reports it.
+
 ## Safety notes
 
 - API, gateway, models and Postgres bind to loopback only; the firewall allows 22 and 443.

@@ -1,0 +1,366 @@
+{
+ "summary": {
+  "set": "new",
+  "score": {
+   "cases": 8,
+   "citation_page_precision": null,
+   "citations_that_hold_the_answer_or_are_gold": null,
+   "answerable_correct": null,
+   "correct_by_kind": {},
+   "multi_page_correct": null,
+   "fabricated": 0,
+   "refusal_correct": null,
+   "false_premise_corrected": 1.0,
+   "withheld": 0,
+   "errors": 0,
+   "p50_seconds": 2.09,
+   "p95_seconds": 2.37,
+   "passed": {
+    "citation_page_precision": false,
+    "multi_page_correct": false,
+    "fabricated": true,
+    "refusal_correct": false,
+    "p95_seconds": true
+   },
+   "wrong": []
+  },
+  "modes_answered": "0/0",
+  "model_calls": 16,
+  "failed_calls": []
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "db-18",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "vì bảng mẫu cho thấy đúng nên mình chứng minh được phụ thuộc hàm từ dữ liệu mẫu đúng không",
+   "expect": [
+    [
+     "bác bỏ",
+     "không thể chứng minh",
+     "không chứng minh được",
+     "quy tắc nghiệp vụ",
+     "ý nghĩa"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng nói rõ phụ thuộc hàm là ràng buộc về ý nghĩa dữ liệu, **không suy ra được chỉ từ một bảng mẫu**; bảng mẫu chỉ có thể **bác bỏ** một phụ thuộc hàm, không thể chứng minh nó đúng (trang 3). Muốn khẳng định X → Y, phải dựa vào quy tắc nghiệp vụ để xây tập F, rồi kiểm tra bằng bao đóng: X → Y suy ra được từ F khi và chỉ khi Y ⊆ X⁺ (trang 4).",
+   "cited": [
+    3,
+    4
+   ],
+   "quotes": [
+    [
+     3,
+     "Phụ thuộc hàm là ràng buộc về ý nghĩa của dữ liệu, không suy ra được chỉ từ một bảng mẫu. Bảng mẫu chỉ có thể bác bỏ một phụ thuộc hàm, không thể chứng minh nó đúng."
+    ],
+    [
+     4,
+     "Khi đó X → Y suy ra được từ F khi và chỉ khi Y ⊆ X+."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Bảng mẫu bác bỏ một phụ thuộc hàm như thế nào?",
+    "Làm sao kiểm tra X → Y có suy ra từ F bằng bao đóng?",
+    "Phụ thuộc hàm trong ví dụ DangKy được lấy từ đâu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.37
+  },
+  {
+   "id": "db-19",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "BCNF lỏng hơn 3NF nên bảng nào đạt 3NF cũng đạt BCNF phải không",
+   "expect": [
+    [
+     "chặt hơn",
+     "mạnh hơn",
+     "nghiêm ngặt hơn",
+     "chặt chẽ hơn",
+     "khắt khe hơn"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi ngược lại: **BCNF chặt hơn 3NF**, không phải lỏng hơn. Cụ thể, BCNF bỏ ngoại lệ dành cho thuộc tính khóa, nên mọi lược đồ đạt BCNF đều đạt 3NF, còn chiều ngược lại thì không đúng. Ví dụ ở trang 9: lược đồ S đạt 3NF nhưng không đạt BCNF, vì C không phải siêu khóa mà vẫn có C → D. Trang 12 cũng liệt kê \"Cho rằng đạt 3NF thì đương nhiên đạt BCNF\" là một lỗi thường gặp.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "BCNF chặt hơn 3NF vì bỏ ngoại lệ dành cho thuộc tính khóa. Mọi lược đồ BCNF đều đạt 3NF, chiều ngược lại không đúng."
+    ],
+    [
+     9,
+     "Lược đồ S ở trang 6 đạt 3NF nhưng không đạt BCNF, vì C không phải siêu khóa mà vẫn có C → D."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Điều kiện để một lược đồ đạt BCNF là gì?",
+    "Vì sao lược đồ S đạt 3NF mà không đạt BCNF?",
+    "Khi nào nên dừng ở 3NF thay vì phân rã tiếp lên BCNF?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.97
+  },
+  {
+   "id": "net-18",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "mạng /27 có 32 host dùng được đúng không thầy, em định xếp 32 máy vào",
+   "expect": [
+    [
+     "30"
+    ]
+   ],
+   "gold": [
+    32
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng: mạng /27 có kích thước khối 32 địa chỉ nhưng chỉ có **30 host dùng được**, vì phải trừ địa chỉ mạng và địa chỉ quảng bá (trang 7, 9). Cụ thể, /27 có $h = 5$ bit host nên số host dùng được là $2^5 - 2 = 30$ (trang 9). Vì vậy nếu em cần xếp 32 máy thì /27 không đủ; bài giảng cũng liệt kê \"nói /27 có 32 host\" là lỗi thường gặp (trang 32).",
+   "cited": [
+    7,
+    9,
+    32
+   ],
+   "quotes": [
+    [
+     7,
+     "/27 255.255.255.224 32 30"
+    ],
+    [
+     9,
+     "Ví dụ: mạng 192.168.10.64/27 có h = 5, gồm 32 địa chỉ, 30 host"
+    ],
+    [
+     32,
+     "Quên trừ địa chỉ mạng và quảng bá: nói /27 có 32 host, đúng phải là 30 host."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu cần 32 máy thì nên chọn tiền tố nào?",
+    "Gateway của router có tính vào số host dùng được không?",
+    "Mạng /26 có bao nhiêu host dùng được?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.37
+  },
+  {
+   "id": "net-19",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "vì router luôn chọn dòng đứng đầu tiên trong bảng nên em phải để tuyến /25 lên trên cùng đúng ko",
+   "expect": [
+    [
+     "dài nhất",
+     "longest prefix"
+    ]
+   ],
+   "gold": [
+    26
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng ghi rõ router chọn dòng có **tiền tố dài nhất** (longest prefix match), tức dòng mô tả đích cụ thể nhất, và **thứ tự các dòng trong bảng không quyết định kết quả** (trang 26). Vì vậy em không cần đặt tuyến /25 lên trên cùng: dù nằm ở đâu, /25 vẫn thắng các tiền tố ngắn hơn như /24, /16, /8 hay /0 khi cùng khớp đích. Trang 32 cũng liệt kê \"cho rằng router chọn dòng đứng đầu bảng\" là một lỗi thường gặp.",
+   "cited": [
+    26
+   ],
+   "quotes": [
+    [
+     26,
+     "Router chọn dòng có tiền tố dài nhất (longest prefix match), tức dòng mô tả đích cụ thể nhất. Thứ tự các dòng trong bảng không quyết định kết quả."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khoảng cách quản trị và metric có làm tiền tố ngắn thắng tiền tố dài hơn không?",
+    "Tuyến mặc định /0 được dùng khi nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.31
+  },
+  {
+   "id": "pm-18",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "F có chi phí rút ngắn rẻ nhất nên rút F trước để xong sớm đúng không",
+   "expect": [
+    [
+     "không găng",
+     "không nằm trên đường găng",
+     "không phải công việc găng",
+     "không thuộc đường găng",
+     "còn dự trữ",
+     "có dự trữ"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng ghi rõ: F có độ dốc chi phí nhỏ nhất (s = 1) nhưng **không nằm trên đường găng**, nên rút F không làm dự án xong sớm hơn. Nguyên tắc là mỗi lần chỉ rút một ngày và chọn phương án rẻ nhất **làm ngắn được mọi đường găng**, rồi kiểm tra lại các đường. Vì vậy bước đầu tiên trong ví dụ là rút H (đang găng, s = 2), không phải F.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Nguyên tắc: mỗi lần chỉ rút một ngày, chọn phương án rẻ nhất làm ngắn được mọi đường găng, rồi kiểm tra lại các đường. F có độ dốc nhỏ nhất nhưng không găng nên rút F không có tác dụng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao F không nằm trên đường găng?",
+    "Bước 1 rút H xong thì đường găng thay đổi thế nào?",
+    "Khi nào nên dừng rút ngắn tiến độ?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.12
+  },
+  {
+   "id": "pm-19",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "đường găng là đường ngắn nhất trong sơ đồ nên dự án 24 ngày là xong phải không",
+   "expect": [
+    [
+     "dài nhất",
+     "30 ngày"
+    ]
+   ],
+   "gold": [
+    3,
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng ghi đường găng là **đường dài nhất** trong sơ đồ, không phải ngắn nhất (trang 6). Trong ví dụ, đường găng A → C → D → E → H → I có tổng thời lượng 30 ngày, và thời gian hoàn thành dự án ngắn nhất theo sơ đồ là 30 ngày (trang 3). Con số 24 ngày chỉ là độ dài của một đường khác (A-C-F-G-I), không phải đường găng.",
+   "cited": [
+    3,
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Đường găng là chuỗi công việc găng liên tục từ đầu đến cuối, và cũng là đường dài nhất trong sơ đồ."
+    ],
+    [
+     3,
+     "Kết thúc sớm của công việc cuối cùng là 30, vậy thời gian hoàn thành dự án ngắn nhất theo sơ đồ là 30 ngày."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao đường găng lại là đường dài nhất?",
+    "Đường gần găng 29 ngày có ý nghĩa gì?",
+    "Trễ một ngày ở công việc găng ảnh hưởng thế nào đến dự án?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.09
+  },
+  {
+   "id": "prob-18",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "vì D(aX+b) = a.D(X)+b nên với Y=5X-2, D(X)=0,84 thì D(Y)=2,2 đúng không ạ",
+   "expect": [
+    [
+     "21",
+     "a²",
+     "a^2"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Bài giảng ghi công thức đúng là $D(aX+b)=a^2\\cdot D(X)$ (không phải $a\\cdot D(X)+b$), và hằng số $b$ không ảnh hưởng tới phương sai. Với $Y=5X-2$, $D(X)=0{,}84$: $D(Y)=5^2\\cdot 0{,}84=25\\cdot 0{,}84=21$, không phải 2,2. Trang 14 cũng liệt kê việc viết $D(aX+b)=a\\cdot D(X)+b$ là lỗi thường gặp.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "D(aX + b) = a²·D(X)"
+    ],
+    [
+     6,
+     "Ví dụ 1: cho E(X) = 1,6 và D(X) = 0,84. Đặt Y = 5X − 2. Khi đó E(Y) = 5·1,6 − 2 = 6 và D(Y) = 25·0,84 = 21. Hằng số −2 tịnh tiến phân phối nên không ảnh hưởng tới phương sai."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao hằng số b không ảnh hưởng tới phương sai?",
+    "Công thức D(X+Y) khi X, Y độc lập là gì?",
+    "Khi nào D(X)=0?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.93
+  },
+  {
+   "id": "prob-19",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "N(170;25) thì độ lệch chuẩn là 25 nên em chia cho 25 khi chuẩn hóa nhỉ",
+   "expect": [
+    [
+     "chia cho 5",
+     "là 5",
+     "= 5",
+     "bằng 5",
+     "chia 5"
+    ]
+   ],
+   "gold": [
+    14
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi khác. Trong ký hiệu $N(\\mu; \\sigma^2)$, tham số thứ hai là **phương sai**, không phải độ lệch chuẩn. Với $N(170; 25)$ thì $\\sigma^2 = 25$, nên $\\sigma = 5$, và khi chuẩn hóa phải chia cho 5 chứ không chia cho 25: $Z = (X - \\mu)/\\sigma$.",
+   "cited": [
+    12
+   ],
+   "quotes": [
+    [
+     12,
+     "Chú ý tham số thứ hai trong ký hiệu là phương sai, không phải độ lệch chuẩn."
+    ],
+    [
+     12,
+     "Ví dụ: chiều cao (cm) của một nhóm người có phân phối N(170; 25), tức σ = 5."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Với N(170; 25), tính P(X > 180) thế nào?",
+    "Khi nào dùng bảng Φ(z) và khi nào dùng hàm Laplace φ₀(z)?",
+    "Công thức chuẩn hóa Z = (X − μ)/σ dùng để làm gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.9
+  }
+ ],
+ "modes": []
+}

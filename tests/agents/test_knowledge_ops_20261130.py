@@ -80,3 +80,18 @@ async def test_a_review_reports_and_the_retrieval_check_finds_the_case_unit():
     assert (await other.retrieval_check(report["cases"]))["fact_found"] == 1
     empty = KnowledgeOpsAgent(None, retrieve=lambda q: [], text_of={}.get)
     assert (await empty.retrieval_check(report["cases"]))["needs_scope"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_title_with_a_number_like_a_telephones_does_not_stop_the_review():
+    from campus247.infrastructure.llm.egress_policy import EgressPolicy
+    seen = []
+
+    class Policy:
+        async def generate(self, request):
+            messages = [{"role": "user", "content": item["content"]} for item in request.input_items]
+            EgressPolicy().validate_and_minimize({"purpose": "FAQ_ANSWERING", "model": "m", "messages": messages})
+            seen.append(messages)
+            raise TimeoutError
+    report = await KnowledgeOpsAgent(Policy()).review("QA sạch 1795007394600", {"u1": "Nộp đơn trong 03 ngày, gọi 0912 345 678."})
+    assert len(seen) == 2 and report and "345 678" not in str(seen)

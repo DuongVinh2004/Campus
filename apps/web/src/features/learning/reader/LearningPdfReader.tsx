@@ -347,6 +347,16 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
     setSelection({version_id:version.version_id,page_no:Number(page.dataset.pageNumber),anchor:{kind:'TEXT',rects,text_quote:{exact,prefix:before.toString().slice(-50),suffix:after.toString().slice(0,50)}}});
   };
 
+  // A selection made by a long press ends without a mouse or a key: read it when it has stopped changing.
+  const captureLatest=useRef(captureTextSelection);captureLatest.current=captureTextSelection;
+  useEffect(()=>{
+    if(!window.matchMedia?.("(pointer: coarse)").matches)return;
+    let timer=0;
+    const changed=()=>{window.clearTimeout(timer);timer=window.setTimeout(()=>captureLatest.current(),350);};
+    document.addEventListener("selectionchange",changed);
+    return()=>{window.clearTimeout(timer);document.removeEventListener("selectionchange",changed);};
+  },[]);
+
   const regionStart=(event:React.PointerEvent<HTMLDivElement>)=>{
     if(!regionMode||!onSelection||event.button!==0)return;
     const page=(event.target as Element).closest<HTMLElement>('.page');if(!page)return;

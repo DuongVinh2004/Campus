@@ -87,6 +87,10 @@ Thumbs.db
 /.tooling/learning-*/**/browser-profile*/
 /.tooling/learning-pg-live-20261105-01/init-password.txt
 
+# Stores and test accounts that a local run or the tests write (some hold the passwords of test accounts)
+/infra/local/knowledge-platform-20261023/
+/infra/local/knowledge-automation-20261026/
+
 # UI screenshots cache (safe to delete; regenerate with scripts/ui_shots.mjs)
 infra/local/ui-shots/
 

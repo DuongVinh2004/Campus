@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Lecture assistant, after a review by four experts (`docs/05-ai/LECTURE_TUTOR_DESIGN_20261215.md`, section 9): lectures of any length, questions
+  about a page by its number, a summary that reads the whole lecture and names the pages it read, a question back when a question is unclear, and no
+  homework answers. A failure of the system no longer counts as one of the day's questions. Documents that can be asked about are marked in the class,
+  "Hỏi AI" stands in the head of the reader, and on a phone a citation brings its page into view. `infra/cloud/enable_lecture_assistant.py` sets it up
+  on a server, with sample lectures and practice sets.
 - Class records, behind seven switches that are all off (plan and results: `docs/ACADEMIC_RECORDS_PLAN_20261224.md`):
   - "Lớp của tôi" (`/classes`): lecturers see the classes they teach with student codes, attendance and marks; students see their classes, classmates (code, name, home class) and their own records. Class lists export to Excel.
   - Attendance for each session, the share of lessons missed against the 20% limit, and leave requests that the lecturer answers. The sheet of a session lists its corrections, and the table of the term exports to Excel.
@@ -100,6 +105,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The assistant answers a question about "từ 05/01 đến 10/01" or "thứ 2 đến thứ 6" for every day of the range, reads "tuần sau nữa" and the school year
+  of a term, and no longer takes "có những" for the lecturer "cô Nhung" or a course name inside the name of a programme.
+- Telephone numbers written in groups, student codes and citizen numbers are masked in lectures, support cases and documents before a model reads them.
+- The gateway names what the provider refused with (402 no balance, 401 key, 429 too fast) and an alert reports five failed calls in a row.
+- A hint of the practice tutor no longer quotes half a sentence whose other half, on the next line of the PDF, is the answer.
+- A document whose title held a long number was refused by the outbound policy again and again; a rule-change sentence that fails its check is paid for once.
 - A restart of the model server is over when the new process answers. Before, the port of the ending one counted, and an API started right after it had no search index until its next start.
 - A person whose case waited for them more than once: every pause is taken off the deadline. Practising again before the due day keeps the next review day.
 - A key used again for another booking or announcement is refused with 409 instead of answering with the first one.

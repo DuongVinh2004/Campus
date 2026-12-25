@@ -235,8 +235,9 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         return actor.is_synthetic and bool(self.ai_source_hashes) and self.ai_gateway is not None and self.ai_verifier is not None and (digest is None or digest in self.ai_source_hashes)
 
     def material_counts(self, s, actor, offering_id):
-        """How many documents of each session this person can open, so the list of a class says where the lectures are."""
-        counts = Counter()
+        """Per session: how many documents this person can open, and on how many they can ask the lecture assistant."""
+        counts: Counter = Counter()
+        assisted: Counter = Counter()
         for link in s["links"].values():
             if link["offering_id"] != offering_id or not link.get("active", True):
                 continue
@@ -246,7 +247,9 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 continue
             published = s["versions"].get(material["current_published_version_id"]) or {}
             counts[link["session_id"]] += member["role"] == "INSTRUCTOR" or published.get("publication_state") == "PUBLISHED"
-        return counts
+            if published and self.study_allowed(actor, published, material):
+                assisted[link["session_id"]] += 1
+        return counts, assisted
 
     def dto_material(self, s, actor, material):
         material, _, member = self.material(s, actor, material["id"])
@@ -362,8 +365,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 if self.schedule_sync(actor):
                     return rows
                 self.access(s, actor, target)
-                counts = self.material_counts(s, actor, target)
-                return [row | {"material_count": counts[row["id"]]} for row in rows]
+                counts, assisted = self.material_counts(s, actor, target)
+                return [row | {"material_count": counts[row["id"]], "assisted_count": assisted[row["id"]]} for row in rows]
             if kind == "materials":
                 session = s["sessions"].get(target)
                 require(session is not None)

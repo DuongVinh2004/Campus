@@ -46,10 +46,10 @@ const CLASSES: Shortcut = { feature: "classes", label: "nav.classes", href: "/cl
 const SHORTCUTS: Record<string, Shortcut[]> = {
   student: [
     { feature: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList },
+    { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
     CLASSES,
     { feature: "grades", label: "nav.grades", href: "/grades", icon: Award },
     { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
-    { feature: "learning", label: "nav.learning", href: "/learning", icon: BookOpen },
     { feature: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck },
   ],
   lecturer: [

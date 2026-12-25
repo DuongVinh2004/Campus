@@ -16,6 +16,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Any
 
 PASSAGE_CHARS = 800
 _WORD = re.compile(r"\w+", re.UNICODE)
@@ -76,15 +77,16 @@ class LectureIndex:
     sources: dict[int, str]
     passages: list[Passage] = field(default_factory=list)
     vectors: list[list[float]] | None = None
+    veil: Any = None           # study_text.Veil of this file: what its numbered signs stand for
     _tf: list[Counter] = field(default_factory=list, repr=False)
     _df: Counter = field(default_factory=Counter, repr=False)
     _avg: float = 0.0
 
     @classmethod
     def build(cls, version_id: str, pages: dict[int, str], sources: dict[int, str] | None = None) -> "LectureIndex":
-        index = cls(version_id, {n: t for n, t in pages.items()}, dict(sources or {}))
+        index = cls(version_id, without_running_lines(pages), dict(sources or {}))
         for page_no in sorted(pages):
-            for text in split_page(pages[page_no]):
+            for text in split_page(index.pages[page_no]):
                 index.passages.append(Passage(len(index.passages), page_no, text, index.sources.get(page_no, "PDF")))
         for passage in index.passages:
             counts = Counter(terms(passage.text))
@@ -94,7 +96,7 @@ class LectureIndex:
         return index
 
     @property
-    def page_count(self) -> int:
+    def last_page(self) -> int:
         return max(self.pages, default=0)
 
     def heading(self, page_no: int) -> str:
@@ -140,6 +142,48 @@ class LectureIndex:
                 fused[i] = fused.get(i, 0.0) + 1.0 / (60 + rank + 1)
         best = sorted(fused.items(), key=lambda row: (-row[1], row[0]))[:k]
         return [self.passages[i] for i, _ in best]
+
+
+_PAGE_NUMBER = re.compile(r"(?:trang|slide|page|tr\.)?\s*(\d{1,3})(?:\s*(?:/|of|trên)\s*\d{1,3})?")
+
+
+def content_words(text: str) -> list[str]:
+    """The words of a question that say what it is about."""
+    return [w for w in _WORD.findall(fold(text)) if w not in _STOP]
+
+
+def without_running_lines(pages: dict[int, str]) -> dict[int, str]:
+    """The pages without the lines printed on most of them (course title, author, "Trang 3/40"), each kept where it first stands:
+    as a heading such a line names every page the same, and it takes the place of the page's own words."""
+    if len(pages) < 4:
+        return dict(pages)
+    def key(line):
+        line = clean(line).casefold()
+        return "" if len(line) > 120 or _PAGE_NUMBER.fullmatch(line) else line
+    lines = {n: text.splitlines() for n, text in pages.items()}
+    # Only at the top and the foot of a page: a table row or a bullet that comes back is content.
+    edges = {n: {key(x) for x in (*rows[:3], *rows[-3:])} - {""} for n, rows in lines.items()}
+    seen = Counter(line for found in edges.values() for line in found)
+    # A page number stands as far from the page's place in the file on every page; a result that is a bare number does not.
+    offsets = Counter(int(m.group(1)) - n for n, found in lines.items() for m in {_PAGE_NUMBER.fullmatch(clean(v).casefold()) for v in (*found[:3], *found[-3:])} if m)
+    usual, times = offsets.most_common(1)[0] if offsets else (0, 0)
+    numbered = times > max(3, len(pages) * 0.4)
+    running, kept, out = {line for line, count in seen.items() if count > max(3, len(pages) * 0.4)}, set(), {}
+    for n in sorted(pages):
+        rows = []
+        for i, line in enumerate(lines[n]):
+            name = key(line)
+            number = _PAGE_NUMBER.fullmatch(clean(line).casefold())
+            if numbered and number and int(number.group(1)) == n + usual and (i < 3 or i >= len(lines[n]) - 3):
+                continue
+            if name in running and (i < 3 or i >= len(lines[n]) - 3):
+                if name in kept:
+                    continue
+                kept.add(name)
+            rows.append(line)
+        text = "\n".join(rows)
+        out[n] = text if clean(text) else pages[n]
+    return out
 
 
 def split_page(text: str) -> list[str]:

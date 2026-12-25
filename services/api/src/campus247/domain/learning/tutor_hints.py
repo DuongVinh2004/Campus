@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_right
+from itertools import accumulate
 
 MIN_QUOTE_CHARS = 12
 MAX_HINT_CHARS = 600
@@ -124,13 +126,38 @@ def hint_issues(hint: str, quote: str, page_text: str, *, level: int, correct_an
 
 
 def quotable(page_text: str, answers) -> list[str]:
-    """Sentences of the page a level 1-2 hint may quote: long enough and not giving an answer away (whitespace as on the page)."""
-    return [s for s in _sentences(page_text) if not leaks(s, answers)]
+    """Sentences of the page a level 1-2 hint may quote: long enough and not giving an answer away (whitespace as on the page). Those that
+    hold a piece of an answer ("... được gọi là định luật" / "Hooke, áp dụng ...", broken by the end of a line) are out as well."""
+    parts = _parts(page_text)
+    long = [part for part in parts if len(part) >= MIN_QUOTE_CHARS]
+    told = {parts[i] for i in _telling(parts, answers)} | {long[i] for i in _telling(long, answers)}   # with and without the short lines between
+    return [part for part in long if part not in told]
 
 
-def _sentences(text: str) -> list[str]:
-    parts = re.split(r"(?<=[.!?;:])\s+|\n+", text)
-    return [p.strip() for p in parts if len(p.strip()) >= MIN_QUOTE_CHARS]
+def _telling(parts: list[str], answers) -> set[int]:
+    """Which of these parts, read one after the other, hold an answer or a piece of one."""
+    told = {i for i, part in enumerate(parts) if leaks(part, answers)}
+    told |= {j for i in range(len(parts) - 1) if not {i, i + 1} & told and leaks(f"{parts[i]} {parts[i + 1]}", answers) for j in (i, i + 1)}
+    folded = [" ".join(fold(part).split()) for part in parts]
+    text, ends = " ".join(folded), list(accumulate(len(part) + 1 for part in folded))
+    for answer in filter(None, (" ".join(fold(a).split()) for a in answers)):
+        for m in re.finditer(rf"(?<!\w){re.escape(answer)}(?!\w)", text):
+            first, last = bisect_right(ends, m.start()), bisect_right(ends, m.end() - 1)
+            if last > first:            # inside one part `leaks` has decided already: "2" is not given away by "Hình 2.3"
+                told |= set(range(first, last + 1))
+    return told
+
+
+def _parts(text: str) -> list[str]:
+    """The sentences and lines of a page. A PDF breaks a sentence where the line is full ("phải lấy giá trị lớn" / "nhất, vì ..."): the two
+    halves are one again here, or the first would be quoted as harmless while it all but says the answer."""
+    lines: list[str] = []
+    for line in filter(None, (line.strip() for line in text.splitlines())):
+        if lines and line[0].islower() and lines[-1][-1] not in ".!?;:" and len(lines[-1]) < MAX_HINT_CHARS:
+            lines[-1] += " " + line
+        else:
+            lines.append(line)
+    return [p.strip() for p in re.split(r"(?<=[.!?;:])\s+|\n+", "\n".join(lines)) if p.strip()]
 
 
 def template_hint(page_text: str, question: str, page_no: int, level: int, *, solution: str | None = None, answer: str | None = None,
@@ -138,9 +165,7 @@ def template_hint(page_text: str, question: str, page_no: int, level: int, *, so
     """Deterministic fallback: the sentence of the page with most word overlap with the question, then the next one, then the solution.
 
     At levels 1-2 a sentence that gives away an answer in `avoid` is never quoted (the same rule as for a model hint)."""
-    sents = _sentences(page_text)
-    if level < 3 and avoid:
-        sents = [s for s in sents if not leaks(s, avoid)]
+    sents = quotable(page_text, avoid if level < 3 else ())
     q = set(fold(question).split())
     best = max(range(len(sents)), key=lambda i: (len(q & set(fold(sents[i]).split())), -i), default=None)
     if level >= 3:
@@ -149,10 +174,13 @@ def template_hint(page_text: str, question: str, page_no: int, level: int, *, so
         return {"origin": "TEMPLATE", "level": 3, "hint": f"{body} Căn cứ: «{quote}» (trang {page_no})".strip(), "quote": quote, "page": page_no}
     if best is None:
         return {"origin": "TEMPLATE", "level": level, "hint": f"Xem lại trang {page_no}.", "quote": "", "page": page_no}
-    quote = sents[best]
+    quote, more = sents[best], ""
     if level == 2 and best + 1 < len(sents):
-        quote = quote + " " + sents[best + 1]
-    return {"origin": "TEMPLATE", "level": level, "hint": f"Xem lại trang {page_no}: «{quote}»", "quote": quote, "page": page_no}
+        if verbatim(joined := f"{quote} {sents[best + 1]}", page_text):
+            quote = joined
+        else:                           # what stood between them is not shown, so they are not quoted as one passage
+            more = f" và «{sents[best + 1]}»"
+    return {"origin": "TEMPLATE", "level": level, "hint": f"Xem lại trang {page_no}: «{quote}»{more}", "quote": quote, "page": page_no}
 
 
 def level_for(attempt_no: int, *, reveal_after: int, asked_more: bool = False, asked_solution: bool = False) -> int:

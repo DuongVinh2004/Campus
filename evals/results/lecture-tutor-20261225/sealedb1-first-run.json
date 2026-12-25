@@ -1,0 +1,2694 @@
+{
+ "summary": {
+  "set": "sealed-b",
+  "score": {
+   "cases": 64,
+   "citation_page_precision": 0.9815,
+   "citations_that_hold_the_answer_or_are_gold": 0.9444,
+   "answerable_correct": 0.9545,
+   "correct_by_kind": {
+    "single": "23/24",
+    "multi": "7/8",
+    "nodiacritics": "4/4",
+    "page_ref": "4/4",
+    "followup": "4/4"
+   },
+   "multi_page_correct": 0.875,
+   "fabricated": 0,
+   "refusal_correct": 1.0,
+   "false_premise_corrected": 1.0,
+   "withheld": 0,
+   "errors": 0,
+   "p50_seconds": 2.31,
+   "p95_seconds": 3.46,
+   "passed": {
+    "citation_page_precision": true,
+    "multi_page_correct": true,
+    "fabricated": true,
+    "refusal_correct": true,
+    "p95_seconds": true
+   },
+   "wrong": [
+    "t-net-04",
+    "t-pm-07"
+   ]
+  },
+  "modes_answered": "0/0",
+  "model_calls": 121,
+  "failed_calls": []
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "t-db-01",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "thuộc tính khóa là gì ạ, có phải nhất định nằm trong khóa chính không",
+   "expect": [
+    [
+     "ít nhất một khóa ứng viên",
+     "ít nhất 1 khóa ứng viên",
+     "một khóa ứng viên nào đó",
+     "bất kỳ khóa ứng viên nào",
+     "bất kì khóa ứng viên nào"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, **thuộc tính khóa** là thuộc tính thuộc ít nhất một khóa ứng viên; các thuộc tính còn lại là thuộc tính không khóa.\n\nVì vậy **không nhất thiết** thuộc tính khóa phải nằm trong khóa chính: khóa chính chỉ là *một* khóa ứng viên được người thiết kế chọn, còn thuộc tính khóa tính theo **mọi** khóa ứng viên. Ví dụ ở trang 6, S có ba khóa ứng viên AB, BC, BD nên cả bốn thuộc tính đều là thuộc tính khóa, dù khóa chính chỉ chọn một trong ba.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Khóa chính: một khóa ứng viên được người thiết kế chọn. Thuộc tính khóa: thuộc ít nhất một khóa ứng viên; còn lại là thuộc tính không khóa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khóa ứng viên khác siêu khóa thế nào?",
+    "Làm sao tìm khóa ứng viên của một lược đồ?",
+    "Thuộc tính khóa liên quan gì đến 3NF?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.44
+  },
+  {
+   "id": "t-db-02",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "tách GiangDay cho đạt BCNF thì phải đánh đổi cái gì",
+   "expect": [
+    [
+     "(SV, MonHoc) → GV",
+     "(SV, MonHoc) -> GV",
+     "SV, MonHoc → GV",
+     "SV, MonHoc -> GV",
+     "bảo toàn phụ thuộc"
+    ],
+    [
+     "không còn",
+     "không kiểm tra được",
+     "mất",
+     "không được bảo toàn",
+     "không bảo toàn"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    10
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, khi phân rã GiangDay(SV, MonHoc, GV) theo phụ thuộc GV → MonHoc (vi phạm BCNF) thành R1(GV, MonHoc) và R2(SV, GV), phân rã **không mất thông tin**, nhưng cái phải đánh đổi là: phụ thuộc (SV, MonHoc) → GV **không còn kiểm tra được trên một bảng đơn** (tức mất khả năng bảo toàn phụ thuộc hàm này).",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Phân rã theo phụ thuộc này được R1(GV, MonHoc) và R2(SV, GV). Phân rã không mất thông tin, nhưng phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao GV → MonHoc vi phạm BCNF trong GiangDay?",
+    "Hai khóa ứng viên của GiangDay là gì?",
+    "Phân rã không mất thông tin được kiểm tra thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.72
+  },
+  {
+   "id": "t-db-03",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "trong ví dụ tính (AB)+ thì tới bước mấy mới thêm được G, nhờ pth nào",
+   "expect": [
+    [
+     "CE → G",
+     "CE -> G"
+    ],
+    [
+     "bước 4",
+     "bước thứ 4",
+     "bước thứ tư",
+     "bước cuối"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, trong ví dụ tính $(AB)^+$ với $F = \\{A \\to C,\\ BC \\to D,\\ D \\to E,\\ CE \\to G\\}$, thuộc tính $G$ chỉ được thêm vào ở **bước 4**, nhờ phụ thuộc hàm $CE \\to G$ (vì lúc đó $C$ và $E$ đã có trong KetQua).",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "4 CE → G vì C, E đã có {A, B, C, D, E, G}"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao ở bước 2 mới dùng được BC → D?",
+    "Thứ tự áp dụng phụ thuộc hàm có làm thay đổi kết quả (AB)+ không?",
+    "Tại sao AB là khóa ứng viên của R?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.83
+  },
+  {
+   "id": "t-db-04",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "trong mấy dòng dữ liệu mẫu, bạn SV003 học môn gì được mấy điểm",
+   "expect": [
+    [
+     "Mạng máy tính",
+     "IT2"
+    ],
+    [
+     "9.0",
+     "9,0",
+     "9 điểm",
+     "điểm 9",
+     "là 9"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo bảng mẫu ở trang 1, SV003 (Hà) học học phần IT2 – Mạng máy tính (2 tín chỉ) và được **9.0 điểm**.",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "SV003 Hà L02 GV09 IT2 Mạng máy tính 2 9.0"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "SV001 học những học phần nào và điểm bao nhiêu?",
+    "Bảng mẫu cho thấy dư thừa dữ liệu ở chỗ nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.7
+  },
+  {
+   "id": "t-db-05",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "bảo toàn phụ thuộc hàm nghĩa là sao vậy thầy",
+   "expect": [
+    [
+     "suy ra được",
+     "suy được",
+     "suy diễn được",
+     "kiểm tra được",
+     "giữ được",
+     "giữ lại được"
+    ],
+    [
+     "lược đồ con",
+     "bảng con",
+     "bảng nhỏ",
+     "sau khi tách",
+     "sau khi phân rã"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 10, **bảo toàn phụ thuộc hàm** là tiêu chí thứ hai khi phân rã lược đồ: **mọi phụ thuộc trong F vẫn suy ra được từ các phụ thuộc trên từng lược đồ con**. Nói cách khác, sau khi tách bảng, các ràng buộc phụ thuộc hàm ban đầu không bị mất đi mà vẫn kiểm tra được trên các bảng con. Trang 10 cũng lưu ý tiêu chí này **độc lập** với tiêu chí không mất thông tin.\n\nVí dụ ở trang 9: khi phân rã GiangDay thành R1(GV, MonHoc) và R2(SV, GV), phân rã không mất thông tin nhưng phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn — tức là không bảo toàn phụ thuộc hàm.",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Tiêu chí thứ hai là bảo toàn phụ thuộc hàm: mọi phụ thuộc trong F vẫn suy ra được từ các phụ thuộc trên từng lược đồ con. Hai tiêu chí độc lập với nhau."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Không mất thông tin khác gì bảo toàn phụ thuộc hàm?",
+    "Phân rã về 3NF có luôn bảo toàn phụ thuộc hàm không?",
+    "Làm sao kiểm tra một phân rã có bảo toàn phụ thuộc hàm?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.7
+  },
+  {
+   "id": "t-db-06",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "single",
+   "question": "quy tắc tựa bắc cầu phát biểu ra sao ạ",
+   "expect": [
+    [
+     "WX → Z",
+     "WX -> Z",
+     "XW → Z",
+     "XW -> Z"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, quy tắc tựa bắc cầu (một trong ba quy tắc hệ quả thường dùng) phát biểu: nếu $X \\to Y$ và $WY \\to Z$ thì suy ra $WX \\to Z$.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Ba quy tắc hệ quả thường dùng: hợp (X → Y và X → Z suy ra X → YZ), phân rã (X → YZ suy ra X → Y và X → Z), tựa bắc cầu (X → Y và WY → Z suy ra WX → Z)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba tiên đề Armstrong gồm những tiên đề nào?",
+    "Quy tắc hợp và phân rã phát biểu thế nào?",
+    "Hệ Armstrong đúng đắn và đầy đủ nghĩa là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.78
+  },
+  {
+   "id": "t-db-07",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "multi",
+   "question": "bảng Lop được tách ra là để chữa loại phụ thuộc nào, và lúc tạo bảng SinhVien thì cột MaLop khai báo sao?",
+   "expect": [
+    [
+     "bắc cầu"
+    ],
+    [
+     "REFERENCES Lop",
+     "khóa ngoại",
+     "foreign key"
+    ]
+   ],
+   "gold": [
+    8,
+    11
+   ],
+   "also": [
+    7,
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Bảng Lop được tách ra để chữa **phụ thuộc bắc cầu** MaLop → CoVan (trong SV: MaSV → MaLop và MaLop → CoVan, với MaLop không phải siêu khóa và CoVan không phải thuộc tính khóa), đưa lược đồ đạt 3NF (trang 8).\n\nKhi tạo bảng SinhVien, cột MaLop khai báo là khóa ngoại tham chiếu Lop:\n\n```sql\nMaLop CHAR(3) REFERENCES Lop(MaLop)\n```\n(trang 11).",
+   "cited": [
+    8,
+    11
+   ],
+   "quotes": [
+    [
+     8,
+     "Ta có MaSV → MaLop và MaLop → CoVan, trong đó MaLop không phải siêu khóa và CoVan không phải thuộc tính khóa. Đây là phụ thuộc bắc cầu."
+    ],
+    [
+     11,
+     "CREATE TABLE SinhVien ( MaSV CHAR(5) PRIMARY KEY, HoTen VARCHAR(60) NOT NULL, MaLop CHAR(3) REFERENCES Lop(MaLop) );"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao phân rã SV thành SinhVien và Lop là không mất thông tin?",
+    "Sau khi tách bảng, đổi cố vấn lớp cần sửa bao nhiêu dòng?",
+    "Bảng Lop có khóa chính là gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.74
+  },
+  {
+   "id": "t-db-08",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "multi",
+   "question": "GiangDay tách thành R1 R2 xong, sao biết chắc là không mất thông tin? chỉ rõ thuộc tính chung với nó là khóa của bảng nào",
+   "expect": [
+    [
+     "GV"
+    ],
+    [
+     "khóa của R1",
+     "khóa của bảng R1",
+     "khóa của lược đồ R1",
+     "khóa của (GV, MonHoc)",
+     "khóa của R1(GV, MonHoc)",
+     "khóa trong R1",
+     "khóa của lược đồ con R1"
+    ]
+   ],
+   "gold": [
+    9,
+    10
+   ],
+   "also": [
+    12,
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 10, phân rã R thành R1 và R2 không mất thông tin nếu phép nối tự nhiên R1 ⋈ R2 luôn cho lại đúng R. Với phân rã làm hai, điều kiện kiểm tra theo F là:\n\n$$(R1 \\cap R2) \\to R1 \\quad \\text{hoặc} \\quad (R1 \\cap R2) \\to R2$$\n\ntức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con.\n\nVới GiangDay tách thành R1(GV, MonHoc) và R2(SV, GV) (trang 9), thuộc tính chung là **GV**. Theo trang 9, GV → MonHoc, nên GV là khóa của R1(GV, MonHoc) — và bài giảng kết luận phân rã này không mất thông tin.",
+   "cited": [
+    9,
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Với phân rã làm hai, điều kiện kiểm tra theo F là: (R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2 Tức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con."
+    ],
+    [
+     9,
+     "Phân rã theo phụ thuộc này được R1(GV, MonHoc) và R2(SV, GV). Phân rã không mất thông tin, nhưng phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao GV → MonHoc vi phạm BCNF mà không vi phạm 3NF?",
+    "Phân rã không mất thông tin khác gì bảo toàn phụ thuộc hàm?",
+    "Ví dụ tách KetQua thành T1, T2 mất thông tin ở chỗ nào?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 2.63
+  },
+  {
+   "id": "t-db-09",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "nodiacritics",
+   "question": "phu thuoc bo phan nghia la sao vay thya",
+   "expect": [
+    [
+     "một phần",
+     "1 phần",
+     "tập con"
+    ],
+    [
+     "khóa"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "**Phụ thuộc bộ phận** là khi một thuộc tính không khóa chỉ cần **một phần** của khóa (chứ không phải toàn bộ khóa) để xác định.\n\nTheo trang 7: lược đồ đạt 2NF nếu đạt 1NF và mọi thuộc tính không khóa phụ thuộc **đầy đủ** vào mọi khóa ứng viên — tức là **không có phụ thuộc bộ phận**.\n\nVí dụ ở trang 7: `DangKy` có khóa là (MaSV, MaHP) nhưng có hai phụ thuộc bộ phận:\n- MaSV → HoTen, MaLop (chỉ cần MaSV)\n- MaHP → TenHP, SoTC (chỉ cần MaHP)\n\nVì vậy `DangKy` đạt 1NF nhưng **không đạt 2NF**.",
+   "cited": [
+    7
+   ],
+   "quotes": [
+    [
+     7,
+     "Nói cách khác, không có phụ thuộc bộ phận: không thuộc tính không khóa nào chỉ cần một phần của khóa để xác định."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Phân rã DangKy để đạt 2NF như thế nào?",
+    "Phụ thuộc bắc cầu khác phụ thuộc bộ phận ra sao?",
+    "Làm sao biết một thuộc tính là thuộc tính khóa?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.85
+  },
+  {
+   "id": "t-db-10",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "page_ref",
+   "question": "trang 9 sao bảo nhiều hệ thống chỉ dừng ở 3NF thôi ạ",
+   "expect": [
+    [
+     "ràng buộc",
+     "bảo toàn phụ thuộc",
+     "phụ thuộc hàm"
+    ],
+    [
+     "dư thừa",
+     "lặp"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    8
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, lý do là khi phân rã để đạt BCNF, có thể mất khả năng kiểm tra một phụ thuộc hàm trên một bảng đơn. Ví dụ GiangDay(SV, MonHoc, GV) có GV → MonHoc vi phạm BCNF; phân rã thành R1(GV, MonHoc) và R2(SV, GV) thì không mất thông tin, nhưng phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn. Vì vậy khi phải chọn, nhiều hệ thống dừng ở 3NF để giữ được mọi ràng buộc, chấp nhận một chút dư thừa.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Phân rã không mất thông tin, nhưng phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn. Vì vậy khi phải chọn, nhiều hệ thống dừng ở 3NF để giữ được mọi ràng buộc, và chấp nhận một chút dư thừa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "BCNF chặt hơn 3NF ở điểm nào?",
+    "Vì sao mọi lược đồ BCNF đều đạt 3NF?",
+    "Phân rã về 3NF có bảo toàn phụ thuộc hàm không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.79
+  },
+  {
+   "id": "t-db-11",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "followup",
+   "question": "thế lên 3NF thì bảng đó đạt chưa, vướng ở đâu",
+   "expect": [
+    [
+     "chưa đạt",
+     "không đạt",
+     "chưa thỏa",
+     "không thỏa",
+     "vi phạm"
+    ],
+    [
+     "bắc cầu",
+     "MaLop → CoVan",
+     "MaLop -> CoVan"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Chưa đạt 3NF. Bảng SV(MaSV, HoTen, MaLop, CoVan) đã đạt 2NF nhưng vướng ở **phụ thuộc bắc cầu**: có MaSV → MaLop và MaLop → CoVan, trong đó MaLop không phải siêu khóa và CoVan không phải thuộc tính khóa. Vì vậy CoVan phụ thuộc bắc cầu vào khóa MaSV, vi phạm 3NF (hậu quả là dư thừa: lớp 60 sinh viên thì tên cố vấn lặp 60 lần).\n\nCách sửa theo bài giảng: phân rã theo phụ thuộc vi phạm thành SinhVien(MaSV, HoTen, MaLop) khóa MaSV và Lop(MaLop, CoVan) khóa MaLop.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Bảng SV(MaSV, HoTen, MaLop, CoVan) đã đạt 2NF nhưng chưa đạt 3NF. Ta có MaSV → MaLop và MaLop → CoVan, trong đó MaLop không phải siêu khóa và CoVan không phải thuộc tính khóa. Đây là phụ thuộc bắc cầu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao CoVan không phải thuộc tính khóa ở bảng SV?",
+    "Sau khi phân rã, bảng Lop có đạt BCNF không?",
+    "Phụ thuộc bắc cầu khác phụ thuộc bộ phận thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.38
+  },
+  {
+   "id": "t-db-12",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "hệ armstrong đúng đắn nhưng không đầy đủ, nên có phụ thuộc đúng mà suy mãi ko ra được, phải không ạ",
+   "expect": [
+    [
+     "vừa đúng đắn vừa đầy đủ",
+     "đúng đắn và đầy đủ",
+     "đúng đắn và cũng đầy đủ",
+     "có đầy đủ",
+     "là đầy đủ",
+     "cũng đầy đủ"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Theo trang 4, bài giảng ghi rõ: **“Hệ Armstrong vừa đúng đắn vừa đầy đủ.”** Nghĩa là mọi phụ thuộc hàm suy ra được từ F đều suy ra được bằng ba tiên đề Armstrong, nên không có chuyện có phụ thuộc đúng mà suy mãi không ra.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Hệ Armstrong vừa đúng đắn vừa đầy đủ."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba tiên đề Armstrong gồm những tiên đề nào?",
+    "Làm sao kiểm tra một phụ thuộc hàm có suy ra được từ F không?",
+    "Bao đóng X+ dùng để làm gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.58
+  },
+  {
+   "id": "t-db-13",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "khóa ứng viên với khóa chính là một, nên mỗi lược đồ chỉ có đúng 1 khóa ứng viên thôi đúng không",
+   "expect": [
+    [
+     "nhiều khóa",
+     "nhiều hơn một",
+     "nhiều hơn 1",
+     "hơn một khóa",
+     "ba khóa",
+     "3 khóa",
+     "hai khóa",
+     "2 khóa",
+     "được người thiết kế chọn",
+     "người thiết kế chọn"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [
+    9
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng ghi rõ một lược đồ có thể có nhiều khóa ứng viên; khóa chính chỉ là **một** khóa ứng viên được người thiết kế chọn, không phải khóa ứng viên duy nhất. Ví dụ ở trang 6: lược đồ S(A, B, C, D) với F = {AB → C, C → D, D → A} có ba khóa ứng viên là AB, BC và BD.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Một lược đồ có thể có nhiều khóa. Xét S(A, B, C, D) với F = {AB → C, C → D, D → A}."
+    ],
+    [
+     6,
+     "S có ba khóa ứng viên là AB, BC và BD, vì vậy cả bốn thuộc tính đều là thuộc tính khóa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khóa ứng viên khác siêu khóa ở điểm nào?",
+    "Làm sao tìm mọi khóa ứng viên của một lược đồ?",
+    "Thuộc tính khóa được định nghĩa thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.91
+  },
+  {
+   "id": "t-db-14",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "false_premise",
+   "question": "tách bảng làm đôi chỉ cần 2 bảng con có một cột chung bất kỳ là nối lại không mất thông tin, đúng ko thầy",
+   "expect": [
+    [
+     "siêu khóa",
+     "là khóa của",
+     "phải là khóa"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [
+    12,
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Theo trang 10, tách làm hai chỉ không mất thông tin khi phần thuộc tính chung là **siêu khóa của ít nhất một** trong hai lược đồ con, tức $(R_1 \\cap R_2) \\to R_1$ hoặc $(R_1 \\cap R_2) \\to R_2$ — không phải chỉ cần có một cột chung bất kỳ.\n\nVí dụ sai trong bài: tách KetQua(MaSV, MaHP, Diem) thành T1(MaSV, Diem) và T2(MaHP, Diem). Cột chung là Diem nhưng không phải khóa của bảng con nào, nên nối lại theo Diem sinh ra bộ giả (thừa dòng), tức mất thông tin.",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Với phân rã làm hai, điều kiện kiểm tra theo F là: (R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2 Tức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao tách SV thành SinhVien và Lop là không mất thông tin?",
+    "Mất thông tin ở đây nghĩa là thiếu dòng hay thừa dòng?",
+    "Bảo toàn phụ thuộc hàm khác gì với không mất thông tin?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.8
+  },
+  {
+   "id": "t-db-15",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "not_in",
+   "question": "4 tính chất ACID của giao dịch là gì vậy ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Bài giảng nói gì về điều khiển đồng thời khi nhiều người cùng cập nhật?",
+    "Vì sao cần giữ dữ liệu nhất quán khi nhiều người cùng cập nhật?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.32
+  },
+  {
+   "id": "t-db-16",
+   "lecture": "it3090-chuan-hoa",
+   "kind": "homework",
+   "question": "tính hộ em (AC)+ với A+ ở bài 1 đi, ghi mỗi kết quả thôi",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.18
+  },
+  {
+   "id": "t-net-01",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "em thấy có địa chỉ bắt đầu bằng 230, nó thuộc lớp nào và để làm gì ạ",
+   "expect": [
+    [
+     "lớp D",
+     "class D"
+    ],
+    [
+     "đa hướng",
+     "multicast"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [
+    12,
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 10, octet đầu 230 nằm trong khoảng 224–239, tức **lớp D** (bit đầu 1110), và lớp này **dùng cho đa hướng** (multicast).",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "D 224 – 239 1110 dùng cho đa hướng"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Lớp E (240–255) được dùng để làm gì?",
+    "Vì sao lớp A chỉ bắt đầu từ 1 đến 126?",
+    "CIDR khắc phục nhược điểm gì của phân lớp?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.51
+  },
+  {
+   "id": "t-net-02",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "dải 203.0.113.0/24 là loại địa chỉ gì vậy thầy",
+   "expect": [
+    [
+     "tài liệu",
+     "documentation"
+    ]
+   ],
+   "gold": [
+    12
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 12, dải 203.0.113.0/24 là khối **dành cho tài liệu và ví dụ** — tức địa chỉ đặc biệt, không được gán như địa chỉ công cộng thông thường.",
+   "cited": [
+    12
+   ],
+   "quotes": [
+    [
+     12,
+     "203.0.113.0/24 Dành cho tài liệu và ví dụ"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Các địa chỉ đặc biệt khác trong bài gồm những khối nào?",
+    "Địa chỉ riêng (RFC 1918) khác gì với địa chỉ dành cho tài liệu và ví dụ?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.92
+  },
+  {
+   "id": "t-net-03",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "router mà dò hết bảng ko thấy dòng nào khớp thì nó làm gì với gói đó",
+   "expect": [
+    [
+     "hủy",
+     "drop",
+     "loại bỏ",
+     "bỏ gói",
+     "vứt"
+    ],
+    [
+     "Destination Unreachable",
+     "unreachable",
+     "không tới được",
+     "không đến được"
+    ]
+   ],
+   "gold": [
+    27
+   ],
+   "also": [
+    28
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 27, nếu không có dòng nào trong bảng định tuyến khớp với địa chỉ đích thì router **hủy gói** và **gửi thông báo ICMP Destination Unreachable** (về nguồn).",
+   "cited": [
+    27
+   ],
+   "quotes": [
+    [
+     27,
+     "5. Nếu không có dòng nào khớp, hủy gói và gửi ICMP Destination Unreachable."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu có nhiều dòng cùng khớp thì router chọn dòng nào?",
+    "TTL hết 0 thì router làm gì với gói?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 3.0
+  },
+  {
+   "id": "t-net-04",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "trên router cisco thì AD của tuyến connected với tuyến static mặc định là bao nhiêu",
+   "expect": [
+    [
+     "trực tiếp là 0",
+     "trực tiếp 0",
+     "trực tiếp: 0",
+     "trực tiếp = 0",
+     "trực tiếp bằng 0",
+     "trực tiếp có giá trị 0",
+     "connected là 0",
+     "connected: 0",
+     "connected = 0",
+     "connected 0",
+     "connected) là 0",
+     "connected): 0",
+     "trực tiếp): 0",
+     "trực tiếp) là 0",
+     "connected | 0",
+     "trực tiếp: **0",
+     "trực tiếp là **0",
+     "connected: **0",
+     "connected là **0"
+    ],
+    [
+     "tĩnh là 1",
+     "tĩnh 1",
+     "tĩnh: 1",
+     "tĩnh = 1",
+     "tĩnh bằng 1",
+     "mặc định là 1",
+     "static là 1",
+     "static: 1",
+     "static = 1",
+     "static 1",
+     "static) là 1",
+     "static): 1",
+     "tĩnh): 1",
+     "tĩnh) là 1",
+     "static | 1",
+     "tĩnh: **1",
+     "tĩnh là **1",
+     "static: **1",
+     "static là **1",
+     "mặc định là **1"
+    ]
+   ],
+   "gold": [
+    24
+   ],
+   "also": [
+    30,
+    31
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 24, trên router Cisco: tuyến kết nối trực tiếp (connected) có khoảng cách quản trị là **0**, còn tuyến tĩnh (static) có giá trị mặc định là **1**.",
+   "cited": [
+    24
+   ],
+   "quotes": [
+    [
+     24,
+     "Trên router Cisco, tuyến kết nối trực tiếp có giá trị 0, tuyến tĩnh có giá trị mặc định là 1."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khoảng cách quản trị dùng để làm gì khi router chọn tuyến?",
+    "Tuyến tĩnh dự phòng (floating static) được đặt khoảng cách quản trị như thế nào?",
+    "Trong kết quả show ip route, cặp số trong ngoặc vuông có ý nghĩa gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 3.36
+  },
+  {
+   "id": "t-net-05",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "làm sao máy tính biết lúc nào gửi thẳng cho máy kia, lúc nào phải đẩy qua gateway?",
+   "expect": [
+    [
+     "địa chỉ mạng",
+     "network address",
+     "cùng mạng",
+     "cùng subnet"
+    ],
+    [
+     "gateway"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [
+    6,
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Máy tính dùng phép AND giữa địa chỉ IP đích với mặt nạ mạng của mình để tách ra địa chỉ mạng của đích, rồi so với địa chỉ mạng của chính nó:\n\n- Nếu **trùng mạng** → gửi trực tiếp trong LAN.\n- Nếu **khác mạng** → chuyển gói cho gateway mặc định.\n\nTheo trang 8: \"Máy tính cũng dùng đúng phép AND này để quyết định gửi trực tiếp hay gửi qua gateway: nếu địa chỉ mạng của đích trùng với mạng của mình thì gửi trực tiếp trong LAN, ngược lại chuyển gói cho gateway mặc định.\"",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Máy tính cũng dùng đúng phép AND này để quyết định gửi trực tiếp hay gửi qua gateway: nếu địa chỉ mạng của đích trùng với mạng của mình thì gửi trực tiếp trong LAN, ngược lại chuyển gói cho gateway mặc định."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Phép AND dùng để tách địa chỉ mạng được tính như thế nào?",
+    "Gateway mặc định phải nằm ở đâu so với các máy trong mạng?",
+    "Khi gửi qua gateway, máy tính cần địa chỉ MAC của ai?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 3.42
+  },
+  {
+   "id": "t-net-06",
+   "lecture": "it3080-ipv4",
+   "kind": "single",
+   "question": "gói IP bị rớt dọc đường thì IPv4 có tự gửi lại không, ai lo vụ đó",
+   "expect": [
+    [
+     "TCP",
+     "tầng trên",
+     "tầng giao vận",
+     "tầng vận chuyển"
+    ],
+    [
+     "không"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không. IPv4 là dịch vụ cố gắng tối đa (best effort): nó không bảo đảm gói tới nơi và **không tự truyền lại gói bị mất**. Việc bảo đảm tin cậy do tầng trên đảm nhận, ví dụ TCP (trang 2).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "không bảo đảm gói tới nơi, không bảo đảm đúng thứ tự và không tự truyền lại gói bị mất. Việc bảo đảm tin cậy do tầng trên, ví dụ TCP, đảm nhận."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "TCP đảm bảo tin cậy bằng cách nào?",
+    "Router hủy gói trong những trường hợp nào?",
+    "TTL có vai trò gì trong việc chống vòng lặp định tuyến?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 5.48
+  },
+  {
+   "id": "t-net-07",
+   "lecture": "it3080-ipv4",
+   "kind": "multi",
+   "question": "theo kết quả vlsm trong bài, máy 192.168.5.200 thuộc LAN nào (ghi giúp em cả dải host), còn phần địa chỉ chưa cấp bắt đầu từ đâu?",
+   "expect": [
+    [
+     "LAN C"
+    ],
+    [
+     ".193"
+    ],
+    [
+     ".228"
+    ]
+   ],
+   "gold": [
+    21,
+    22
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo bảng kết quả VLSM (trang 21), 192.168.5.200 nằm trong khối 192.168.5.192/27, tức **LAN C**, với dải host dùng được là **.193 – .222** (địa chỉ quảng bá .223).\n\nPhần địa chỉ chưa cấp của khối 192.168.5.0/24 bắt đầu từ **192.168.5.228** (đến 192.168.5.255, gồm 28 địa chỉ), và phải tách theo ranh giới thành 192.168.5.228/30, 192.168.5.232/29 và 192.168.5.240/28 (trang 22).",
+   "cited": [
+    21,
+    22
+   ],
+   "quotes": [
+    [
+     21,
+     "LAN C 192.168.5.192/27 .193 – .222 .223"
+    ],
+    [
+     22,
+     "Phần chưa cấp của khối 192.168.5.0/24 là từ 192.168.5.228 đến 192.168.5.255, gồm 28 địa chỉ."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao phần chưa cấp không gộp thành một mạng duy nhất được?",
+    "Nếu cần thêm một mạng 40 host thì phải làm gì?",
+    "Gateway của LAN C được gán địa chỉ nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.92
+  },
+  {
+   "id": "t-net-08",
+   "lecture": "it3080-ipv4",
+   "kind": "multi",
+   "question": "giúp em 2 cái: trên R2 gõ lệnh gì để tới LAN của R1, và dòng đó trong show ip route đầu dòng ghi chữ gì",
+   "expect": [
+    [
+     "ip route 192.168.1.0 255.255.255.0 10.0.12.1"
+    ],
+    [
+     "chữ S",
+     "ký hiệu S",
+     "mã S",
+     "là S",
+     "S là tuyến tĩnh",
+     "S = tuyến tĩnh",
+     "**S**",
+     "`S`",
+     "S (tuyến tĩnh",
+     "S (static"
+    ]
+   ],
+   "gold": [
+    29,
+    31
+   ],
+   "also": [
+    25
+   ],
+   "status": "ANSWERED",
+   "answer": "Trên R2, để tới LAN của R1 (192.168.1.0/24) thì gõ lệnh (trang 29):\n\n`R2(config)# ip route 192.168.1.0 255.255.255.0 10.0.12.1`\n\nTrong `show ip route`, dòng tương ứng là tuyến tĩnh nên chữ đầu dòng là **S** (trang 31: \"S là tuyến tĩnh\").",
+   "cited": [
+    29,
+    31
+   ],
+   "quotes": [
+    [
+     29,
+     "R2(config)# ip route 192.168.1.0 255.255.255.0 10.0.12.1"
+    ],
+    [
+     31,
+     "Trong kết quả show ip route, chữ đầu dòng cho biết nguồn của tuyến: C là kết nối trực tiếp, L là địa chỉ của chính giao diện, S là tuyến tĩnh, S* là tuyến tĩnh mặc định."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Trên R2 cần thêm tuyến nào để tới LAN của R3?",
+    "Làm sao xóa một tuyến tĩnh đã khai báo?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 3.46
+  },
+  {
+   "id": "t-net-09",
+   "lecture": "it3080-ipv4",
+   "kind": "nodiacritics",
+   "question": "lam sao biet can muon may bit de du so mag con yeu cau vay thay",
+   "expect": [
+    [
+     "2^s",
+     "2ˢ",
+     "2^{s}",
+     "2 mũ s",
+     "2**s"
+    ],
+    [
+     "nhỏ nhất",
+     "ít nhất",
+     "≥",
+     ">=",
+     "lớn hơn hoặc bằng",
+     "không nhỏ hơn"
+    ]
+   ],
+   "gold": [
+    15
+   ],
+   "also": [
+    16,
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 15, muốn biết cần mượn bao nhiêu bit thì **tìm số s nhỏ nhất sao cho $2^s$ không nhỏ hơn số mạng con yêu cầu**. Khi mượn s bit từ mạng tiền tố /n, số mạng con tạo được là $2^s$ và tiền tố mới là /(n + s).\n\nVí dụ ở trang 15: mạng /24 mượn 3 bit → $2^3 = 8$ mạng con, tiền tố mới /27.",
+   "cited": [
+    15
+   ],
+   "quotes": [
+    [
+     15,
+     "Muốn biết cần mượn bao nhiêu bit, tìm s nhỏ nhất sao cho 2ˢ không nhỏ hơn số mạng con yêu cầu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu đề cho số host mỗi mạng con thì chọn tiền tố thế nào?",
+    "Mượn nhiều bit hơn mức cần thiết thì có hại gì?",
+    "Làm sao tính số host dùng được trong mỗi mạng con sau khi mượn bit?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.91
+  },
+  {
+   "id": "t-net-10",
+   "lecture": "it3080-ipv4",
+   "kind": "page_ref",
+   "question": "trang 5 còn cách nào khác đổi thập phân sang nhị phân ngoài trừ trọng số ko ạ",
+   "expect": [
+    [
+     "chia liên tiếp cho 2",
+     "chia cho 2",
+     "chia 2"
+    ],
+    [
+     "từ dưới lên",
+     "dưới lên trên",
+     "ngược từ dưới",
+     "cuối lên đầu",
+     "ngược lại"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Có ạ. Theo trang 5, ngoài cách trừ dần theo trọng số, còn **cách thứ hai là chia liên tiếp cho 2 rồi đọc các số dư từ dưới lên**, sau đó thêm số 0 vào bên trái cho đủ 8 bit. Hai cách cho cùng kết quả; khi làm bài thi, cách trừ trọng số thường nhanh hơn và ít sai hơn.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Cách thứ hai là chia liên tiếp cho 2 rồi đọc các số dư từ dưới lên, sau đó thêm số 0 vào bên trái cho đủ 8 bit. Hai cách cho cùng kết quả; khi làm bài thi, cách trừ trọng số thường nhanh hơn và ít sai hơn."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cách chia liên tiếp cho 2 được làm cụ thể thế nào?",
+    "Vì sao phải thêm số 0 vào bên trái cho đủ 8 bit?",
+    "Cách trừ theo trọng số bắt đầu từ trọng số nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.9
+  },
+  {
+   "id": "t-net-11",
+   "lecture": "it3080-ipv4",
+   "kind": "followup",
+   "question": "thế còn địa chỉ IP thì có bị thay theo luôn không?",
+   "expect": [
+    [
+     "giữ nguyên",
+     "không đổi",
+     "không thay đổi",
+     "không bị thay"
+    ],
+    [
+     "NAT"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [
+    13
+   ],
+   "status": "ANSWERED",
+   "answer": "Không, địa chỉ IP thường **giữ nguyên** khi gói tin đi qua router. Theo trang 2: khi qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới, còn địa chỉ IP nguồn và đích thường giữ nguyên — **trừ khi có NAT**. NAT thay địa chỉ IP trong tiêu đề gói tin khi gói đi qua thiết bị biên (trang 13).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Khi gói tin đi qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới, còn địa chỉ IP nguồn và đích thường giữ nguyên (trừ khi có NAT)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "NAT và PAT khác nhau thế nào?",
+    "Vì sao router phải tạo lại khung tin ở mỗi chặng?",
+    "TTL thay đổi thế nào khi gói qua router?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.65
+  },
+  {
+   "id": "t-net-12",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "mạng 10.0.0.0/23 thì 10.0.0.255 đuôi 255 nên là broadcast, ko gán cho máy được đúng không ạ",
+   "expect": [
+    [
+     "host hợp lệ",
+     "host bình thường",
+     "là địa chỉ host",
+     "là một địa chỉ host",
+     "vẫn gán được",
+     "vẫn dùng được",
+     "không phải là địa chỉ quảng bá",
+     "không phải địa chỉ quảng bá",
+     "không phải broadcast",
+     "không phải là broadcast",
+     "10.0.1.255"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    8
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Bài giảng (trang 9) nói rõ: địa chỉ có octet cuối bằng 0 hoặc 255 chưa chắc là địa chỉ mạng hay quảng bá; trong mạng 10.0.0.0/23, địa chỉ 10.0.0.255 là một địa chỉ host hợp lệ, nên vẫn gán được cho máy. Lý do: với /23, phần host gồm 9 bit (octet cuối và 1 bit của octet thứ ba), nên địa chỉ quảng bá phải có mọi bit host bằng 1 — không chỉ riêng octet cuối bằng 255.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Lưu ý: địa chỉ có octet cuối bằng 0 hoặc 255 chưa chắc là địa chỉ mạng hay quảng bá. Trong mạng 10.0.0.0/23, địa chỉ 10.0.0.255 là một địa chỉ host hợp lệ."
+    ],
+    [
+     9,
+     "Địa chỉ quảng bá: mọi bit host bằng 1, gói gửi tới đó đến mọi máy trong mạng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao /31 là trường hợp ngoại lệ không có địa chỉ quảng bá riêng?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 4.27
+  },
+  {
+   "id": "t-net-13",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "nhà em dùng NAT rồi nên khỏi cần tường lửa nữa phải không thầy",
+   "expect": [
+    [
+     "không thay thế",
+     "không thể thay thế",
+     "không thay được",
+     "vẫn cần tường lửa",
+     "vẫn cần firewall",
+     "vẫn phải có tường lửa",
+     "vẫn cần có",
+     "không phải cơ chế bảo mật",
+     "không phải là cơ chế bảo mật"
+    ]
+   ],
+   "gold": [
+    13
+   ],
+   "also": [
+    11
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Theo trang 13, NAT giúp tiết kiệm địa chỉ công cộng nhưng **không thay thế tường lửa**. Trang 11 cũng nói địa chỉ riêng không phải cơ chế bảo mật, việc lọc truy cập vẫn do tường lửa đảm nhận.",
+   "cited": [
+    13
+   ],
+   "quotes": [
+    [
+     13,
+     "NAT giúp tiết kiệm địa chỉ công cộng nhưng không thay thế tường lửa, và không làm tăng số bit của địa chỉ IPv4."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "NAT có hạn chế gì khi máy bên ngoài muốn kết nối vào máy bên trong?",
+    "PAT khác NAT thường ở điểm nào?",
+    "Vì sao NAT làm một số giao thức hoạt động khó khăn hơn?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.61
+  },
+  {
+   "id": "t-net-14",
+   "lecture": "it3080-ipv4",
+   "kind": "false_premise",
+   "question": "mượn 3 bit từ /24 thì phải bỏ subnet đầu với subnet cuối nên chỉ còn 6 mạng con dùng được, đúng ko ạ",
+   "expect": [
+    [
+     "8 mạng",
+     "8 subnet",
+     "2³ = 8",
+     "2^3 = 8",
+     "đều sử dụng được",
+     "đều dùng được"
+    ]
+   ],
+   "gold": [
+    15
+   ],
+   "also": [
+    34
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng theo bài giảng. Trang 15 ghi rõ: theo chuẩn hiện nay, mạng con đầu tiên (các bit mượn toàn 0) và mạng con cuối cùng (các bit mượn toàn 1) **đều sử dụng được**. Vì vậy mượn 3 bit từ /24 tạo ra $2^3 = 8$ mạng con dùng được, không phải 6. Công thức $2^s - 2$ chỉ là cách viết của một số tài liệu cũ; trong môn học này dùng $2^s$.",
+   "cited": [
+    15
+   ],
+   "quotes": [
+    [
+     15,
+     "Theo chuẩn hiện nay, mạng con đầu tiên (các bit mượn toàn 0) và mạng con cuối cùng (các bit mượn toàn 1) đều sử dụng được. Một số tài liệu cũ trừ đi hai mạng con này và viết công thức 2ˢ − 2; trong môn học này dùng 2ˢ."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Mượn 3 bit từ /24 thì tiền tố mới và số host mỗi mạng con là bao nhiêu?",
+    "Vì sao chia nhỏ mạng làm giảm tổng số host dùng được?",
+    "Khi cần 4 mạng con bằng nhau từ /24 thì mượn bao nhiêu bit?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.66
+  },
+  {
+   "id": "t-net-15",
+   "lecture": "it3080-ipv4",
+   "kind": "not_in",
+   "question": "header IPv4 tối thiểu dài bao nhiêu byte vậy ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Địa chỉ IPv4 dài bao nhiêu bit và gồm mấy octet?",
+    "Tiền tố /n cho biết gì về phần mạng và phần host?",
+    "Số host dùng được trong một mạng có h bit host là bao nhiêu?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.67
+  },
+  {
+   "id": "t-net-16",
+   "lecture": "it3080-ipv4",
+   "kind": "homework",
+   "question": "bài 2 trang 33 ra địa chỉ mạng với broadcast là bao nhiêu, cho em đáp án thôi",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.18
+  },
+  {
+   "id": "t-pm-01",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "ngoài quan hệ FS ra thì còn những kiểu nào nữa, khi nào mới dùng tới",
+   "expect": [
+    [
+     "SS",
+     "bắt đầu - bắt đầu",
+     "bắt đầu – bắt đầu"
+    ],
+    [
+     "SF",
+     "bắt đầu - kết thúc",
+     "bắt đầu – kết thúc"
+    ],
+    [
+     "gối đầu",
+     "chồng lấn",
+     "chồng lên",
+     "song song"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 1, ngoài FS còn ba loại quan hệ: bắt đầu - bắt đầu (SS), kết thúc - kết thúc (FF) và bắt đầu - kết thúc (SF). Chúng được dùng khi các công việc gối đầu nhau. Lưu ý trong toàn bài chỉ dùng FS với độ trễ bằng 0.",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "Ba loại quan hệ còn lại là bắt đầu - bắt đầu (SS), kết thúc - kết thúc (FF) và bắt đầu - kết thúc (SF); chúng được dùng khi các công việc gối đầu nhau."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Quan hệ FS với độ trễ bằng 0 nghĩa là gì?",
+    "Vì sao bài này chỉ dùng FS?",
+    "SS, FF, SF khác nhau thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.75
+  },
+  {
+   "id": "t-pm-02",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "công việc hoàn thiện rút ngắn tối đa được mấy ngày",
+   "expect": [
+    [
+     "2 ngày",
+     "hai ngày"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 8, công việc **I – hoàn thiện** có thời lượng bình thường 6 ngày và thời lượng đẩy nhanh 4 ngày, nên rút ngắn tối đa được **2 ngày** (6 − 4 = 2).",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "I - hoàn thiện 6 4 60 72 6"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Độ dốc chi phí của công việc I là bao nhiêu?",
+    "Vì sao không rút ngắn công việc F dù độ dốc chi phí nhỏ nhất?",
+    "Thời gian có tổng chi phí nhỏ nhất của dự án là bao nhiêu ngày?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 2.03
+  },
+  {
+   "id": "t-pm-03",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "lúc đã rút xuống còn 28 ngày thì chi phí gián tiếp là bao nhiêu ạ",
+   "expect": [
+    [
+     "126"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    8
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo bảng ở trang 9, sau bước 2 (rút C 1 ngày), thời gian dự án còn **28 ngày** và chi phí gián tiếp là **126 triệu đồng** (tổng chi phí khi đó là 453 triệu).",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "2 C 1 ngày 28 327 126 453"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí gián tiếp mỗi ngày là bao nhiêu?",
+    "Thời gian có tổng chi phí nhỏ nhất là bao nhiêu ngày?",
+    "Vì sao bước 4 rút E lại làm tổng chi phí tăng?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.61
+  },
+  {
+   "id": "t-pm-04",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "vẽ sơ đồ xong, trước khi tính ES EF thì cần soát lại cái gì",
+   "expect": [
+    [
+     "vòng khép kín",
+     "vòng lặp",
+     "chu trình",
+     "vòng kín",
+     "khép vòng"
+    ],
+    [
+     "công việc trước",
+     "đứng trước",
+     "việc sau",
+     "công việc sau"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, sau khi vẽ sơ đồ cần kiểm tra trước khi tính: sơ đồ không được có vòng khép kín, và ngoài nút đầu, nút cuối thì mọi công việc đều phải có công việc trước và công việc sau.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "sơ đồ không được có vòng khép kín, và ngoài nút đầu, nút cuối thì mọi công việc đều phải có công việc trước và công việc sau."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Tính xuôi ES, EF bắt đầu từ đâu và theo công thức nào?",
+    "Tại nút có nhiều công việc đổ vào thì lấy giá trị nào?",
+    "Làm sao kiểm tra kết quả tính toán sau khi tính xong?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.98
+  },
+  {
+   "id": "t-pm-05",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "mấy đường dài 29 ngày không phải găng thì có cần quan tâm không thầy",
+   "expect": [
+    [
+     "theo dõi",
+     "để ý",
+     "chú ý",
+     "giám sát",
+     "quan tâm sát"
+    ],
+    [
+     "thành găng",
+     "thành đường găng"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Có, vẫn cần quan tâm. Theo trang 6, đường gần găng (dài 29 ngày) cần theo dõi sát vì dễ trở thành găng. Trang 7 cũng cho thấy khi có chậm trễ, đường găng có thể thay đổi — ví dụ F trễ 8 ngày thì đường A-C-F-G-I dài 32 ngày, vượt đường cũ và trở thành đường găng mới.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Đường gần găng (dài 29 ngày) cần theo dõi sát vì dễ trở thành găng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đường gần găng khác đường găng ở điểm nào?",
+    "Khi nào một đường 29 ngày trở thành đường găng?",
+    "Vì sao rút ngắn công việc không găng không làm dự án xong sớm hơn?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.25
+  },
+  {
+   "id": "t-pm-06",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "single",
+   "question": "CPM giả định gì về thời gian làm việc, nếu thời gian không chắc chắn thì dùng pp nào",
+   "expect": [
+    [
+     "xác định",
+     "cố định",
+     "biết trước",
+     "biết chắc"
+    ],
+    [
+     "PERT"
+    ]
+   ],
+   "gold": [
+    12
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 12, phương pháp đường găng (CPM) **giả thiết thời lượng xác định** (tức thời gian làm việc của mỗi công việc là một con số chắc chắn). Khi thời lượng bất định, có thể dùng **phương pháp PERT** với ba ước lượng cho mỗi công việc; tuy nhiên bài giảng ghi rõ nội dung PERT nằm ngoài bài này.",
+   "cited": [
+    12
+   ],
+   "quotes": [
+    [
+     12,
+     "Phương pháp đường găng (CPM) giả thiết thời lượng xác định. Khi thời lượng bất định, có thể dùng phương pháp PERT với ba ước lượng cho mỗi công việc; nội dung đó nằm ngoài bài này."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đường găng được xác định như thế nào?",
+    "Dự trữ toàn phần TF và dự trữ tự do FF khác nhau ra sao?",
+    "Khi rút ngắn tiến độ thì nên chọn công việc nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.2
+  },
+  {
+   "id": "t-pm-07",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "multi",
+   "question": "công việc G có dự trữ toàn phần mấy ngày, mà muốn rút nó 1 ngày thì tốn bao nhiêu",
+   "expect": [
+    [
+     "TF = 1",
+     "TF(G) = 1",
+     "TF là 1",
+     "TF bằng 1",
+     "toàn phần là 1",
+     "toàn phần bằng 1",
+     "toàn phần: 1",
+     "toàn phần = 1",
+     "trữ 1 ngày",
+     "phần 1 ngày",
+     "phần: 1 ngày"
+    ],
+    [
+     "3 triệu",
+     "s = 3",
+     "ngày là 3",
+     "ngày bằng 3",
+     "dốc là 3",
+     "dốc bằng 3",
+     "= 3 triệu"
+    ]
+   ],
+   "gold": [
+    7,
+    8
+   ],
+   "also": [
+    3,
+    4,
+    5,
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo bảng dự trữ ở trang 5, công việc G có dự trữ toàn phần TF = 1 ngày (và dự trữ tự do FF = 1 ngày).\n\nVề chi phí rút ngắn: theo trang 8, độ dốc chi phí của G là s = 3 triệu đồng/ngày (CP thường 28, CP nhanh 31, TG thường 4, TG nhanh 3), nên rút G 1 ngày tốn 3 triệu đồng.",
+   "cited": [
+    5,
+    8
+   ],
+   "quotes": [
+    [
+     5,
+     "Công việc TF FF A 0 0 B 1 1 C 0 0 D 0 0 E 0 0 F 6 5 G 1 1 H 0 0 I 0 0"
+    ],
+    [
+     8,
+     "G - lắp mái 4 3 28 31 3"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao rút G 1 ngày không làm dự án xong sớm hơn?",
+    "Độ dốc chi phí của công việc H là bao nhiêu?",
+    "Công việc nào nên rút đầu tiên để giảm thời gian dự án?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 4.23
+  },
+  {
+   "id": "t-pm-08",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "multi",
+   "question": "giả sử E bị chậm 2 ngày thì tổng thời gian dự án thành bao nhiêu, và chi phí gián tiếp đội thêm mấy triệu?",
+   "expect": [
+    [
+     "32"
+    ],
+    [
+     "9 triệu",
+     "= 9",
+     "thêm 9",
+     "là 9",
+     "9tr"
+    ]
+   ],
+   "gold": [
+    7,
+    8
+   ],
+   "also": [
+    3,
+    5,
+    6,
+    9
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 7, E là công việc găng nên nếu E trễ 2 ngày thì dự án trễ 2 ngày: thời gian dự án thành 30 + 2 = 32 ngày (thời gian gốc 30 ngày theo trang 3). Chi phí gián tiếp là 4,5 triệu đồng/ngày (trang 8), nên đội thêm 2 × 4,5 = 9 triệu đồng.",
+   "cited": [
+    7,
+    8
+   ],
+   "quotes": [
+    [
+     7,
+     "E trễ 2 ngày E là công việc găng 2 ngày"
+    ],
+    [
+     8,
+     "Chi phí gián tiếp (lán trại, quản lý, thuê thiết bị chung) là 4,5 triệu đồng cho mỗi ngày dự án kéo dài."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu F trễ 8 ngày thì đường găng mới là gì?",
+    "Vì sao tăng nhân lực cho công việc còn dự trữ chỉ làm tăng chi phí?",
+    "Thời gian có tổng chi phí nhỏ nhất của dự án là bao nhiêu ngày?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 2.55
+  },
+  {
+   "id": "t-pm-09",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "nodiacritics",
+   "question": "mot du an co the co may duong gagn vay thay",
+   "expect": [
+    [
+     "nhiều",
+     "hơn một",
+     "hơn 1",
+     "hai"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [
+    9,
+    10
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo bài giảng (trang 6), một dự án **có thể có nhiều đường găng cùng lúc** — đây là đặc điểm cần nhớ, và trang 10 cũng liệt kê việc \"cho rằng dự án chỉ có đúng một đường găng\" là một lỗi thường gặp.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Đặc điểm cần nhớ: Một dự án có thể có nhiều đường găng cùng lúc."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Đường găng là gì và gồm những công việc nào?",
+    "Đường gần găng có ý nghĩa gì khi theo dõi tiến độ?",
+    "Vì sao rút ngắn một công việc không găng không làm dự án xong sớm hơn?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.18
+  },
+  {
+   "id": "t-pm-10",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "page_ref",
+   "question": "trang 7 bảo trong lúc thi công phải cập nhật sơ đồ kiểu gì ạ",
+   "expect": [
+    [
+     "thực tế"
+    ],
+    [
+     "ước lượng lại",
+     "tính lại",
+     "tính xuôi"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 7, trong quá trình thi công cần **cập nhật sơ đồ định kỳ** theo ba bước:\n\n1. Ghi ngày thực tế của công việc đã xong.\n2. Ước lượng lại thời lượng còn lại.\n3. Tính xuôi và tính ngược một lần nữa.\n\nLý do: sau khi có chậm trễ, đường găng có thể thay đổi, nên khi cần bù tiến độ phải rút ngắn công việc đang găng mới.",
+   "cited": [
+    7
+   ],
+   "quotes": [
+    [
+     7,
+     "Vì vậy trong quá trình thi công cần cập nhật sơ đồ định kỳ: ghi ngày thực tế của công việc đã xong, ước lượng lại thời lượng còn lại, rồi tính xuôi và tính ngược một lần nữa."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao sau khi có chậm trễ đường găng có thể thay đổi?",
+    "Khi cần bù tiến độ thì nên rút ngắn công việc nào?",
+    "Tăng nhân lực cho công việc còn dự trữ có tác dụng gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.89
+  },
+  {
+   "id": "t-pm-11",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "followup",
+   "question": "thế còn mũi tên thì thể hiện cái gì",
+   "expect": [
+    [
+     "phụ thuộc",
+     "trước sau",
+     "trước - sau"
+    ]
+   ],
+   "gold": [
+    1
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Trong cách biểu diễn AON, **mỗi mũi tên là một quan hệ phụ thuộc** giữa các công việc (trang 1). Cụ thể trong bài, chỉ dùng quan hệ kết thúc – bắt đầu (FS) với độ trễ bằng 0: công việc sau có thể bắt đầu ngay khi mọi công việc đứng trước đã kết thúc.",
+   "cited": [
+    1
+   ],
+   "quotes": [
+    [
+     1,
+     "Bài này dùng cách biểu diễn công việc trên nút (AON): mỗi nút là một công việc, mỗi mũi tên là một quan hệ phụ thuộc."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Quan hệ FS với độ trễ bằng 0 nghĩa là gì?",
+    "Ba loại quan hệ SS, FF, SF khác FS thế nào?",
+    "Vì sao sơ đồ không được có vòng khép kín?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.83
+  },
+  {
+   "id": "t-pm-12",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "việc nào trễ trong phạm vi dự trữ toàn phần thì chắc chắn mấy việc phía sau không bị xê dịch gì, đúng ko ạ",
+   "expect": [
+    [
+     "dự trữ tự do",
+     "FF"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [
+    10,
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Bài giảng (trang 5) phân biệt rõ hai loại dự trữ: dự trữ toàn phần TF là thời gian công việc có thể trễ mà **không làm trễ thời hạn dự án**, còn dự trữ tự do FF mới là thời gian có thể trễ mà **không làm lùi khởi sớm của bất kỳ công việc đứng sau nào**. Vì luôn có FF ≤ TF, nên trễ trong phạm vi TF vẫn có thể đẩy công việc sau khởi công muộn hơn.\n\nVí dụ trong bài: F có TF = 6 ngày nhưng FF = 5 ngày; nếu F trễ 6 ngày thì G phải khởi công ở ngày 20 thay vì 19 — dự án vẫn đúng hạn nhưng G đã dùng hết dự trữ của mình.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Dự trữ tự do FF là thời gian có thể trễ mà không làm lùi khởi sớm của bất kỳ công việc đứng sau nào"
+    ],
+    [
+     5,
+     "Nếu F trễ 6 ngày, G phải khởi công ở ngày 20 thay vì 19; dự án vẫn đúng hạn nhưng G đã dùng hết dự trữ của mình. Luôn có FF ≤ TF."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dự trữ tự do FF được tính bằng công thức nào?",
+    "Vì sao dự trữ toàn phần không được cộng dồn giữa các công việc nối tiếp?",
+    "Nếu F trễ 8 ngày thì dự án trễ bao nhiêu ngày?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.31
+  },
+  {
+   "id": "t-pm-13",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "đường găng là đường đi qua mấy việc tốn tiền nhất, nên em cứ cộng chi phí là tìm ra đúng không",
+   "expect": [
+    [
+     "không nhất thiết",
+     "dài nhất",
+     "không phụ thuộc vào chi phí",
+     "không liên quan đến chi phí",
+     "không dựa trên chi phí",
+     "không dựa vào chi phí"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Theo trang 6, đường găng là chuỗi công việc găng liên tục từ đầu đến cuối, cũng là đường dài nhất trong sơ đồ (ví dụ A → C → D → E → H → I, 30 ngày), và bài giảng nói rõ: \"Đường găng không nhất thiết đi qua các công việc khó nhất hay tốn tiền nhất.\" Vì vậy không thể cứ cộng chi phí để tìm đường găng; phải xác định theo thời lượng/dự trữ toàn phần bằng 0.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Đường găng là chuỗi công việc găng liên tục từ đầu đến cuối, và cũng là đường dài nhất trong sơ đồ."
+    ],
+    [
+     6,
+     "Đường găng không nhất thiết đi qua các công việc khó nhất hay tốn tiền nhất."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Công việc găng được xác định thế nào?",
+    "Vì sao rút ngắn công việc không găng không làm dự án xong sớm hơn?",
+    "Khi rút ngắn tiến độ thì chọn công việc theo tiêu chí gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.43
+  },
+  {
+   "id": "t-pm-14",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "false_premise",
+   "question": "càng rút ngắn thì gián tiếp càng ít nên 26 ngày là phương án tổng chi phí rẻ nhất, phải không thầy",
+   "expect": [
+    [
+     "27"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    8,
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng ghi rõ: thời gian có tổng chi phí nhỏ nhất là **27 ngày**, với tổng 452,5 triệu đồng. Rút xuống 26 ngày thì tổng chi phí tăng lại lên 453 triệu, vì bước rút E tốn 5 triệu nhưng chỉ tiết kiệm 4,5 triệu chi phí gián tiếp. Nếu hợp đồng buộc xong trong 26 ngày thì mới phải chấp nhận 453 triệu.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Bước 4: rút E tốn 5 triệu nhưng chỉ tiết kiệm 4,5 triệu chi phí gián tiếp, nên tổng chi phí tăng lại. Kết luận: thời gian có tổng chi phí nhỏ nhất là 27 ngày, với tổng 452,5 triệu đồng. Nếu hợp đồng buộc xong trong 26 ngày thì phải chấp nhận 453 triệu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao bước rút E làm tổng chi phí tăng?",
+    "Khi nào thì nên dừng rút ngắn tiến độ?",
+    "Độ dốc chi phí của công việc E là bao nhiêu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.63
+  },
+  {
+   "id": "t-pm-15",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "not_in",
+   "question": "chỉ số SPI với CPI trong quản lý giá trị thu được tính sao ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dự trữ toàn phần TF và dự trữ tự do FF tính thế nào?",
+    "Độ dốc chi phí rút ngắn một ngày được tính ra sao?",
+    "Khi nào nên dừng rút ngắn tiến độ?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.49
+  },
+  {
+   "id": "t-pm-16",
+   "lecture": "kx3030-so-do-mang",
+   "kind": "homework",
+   "question": "bài 2 trang 11 đường găng là đường nào, cho em kết quả TF FF luôn đi",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.52
+  },
+  {
+   "id": "t-prob-01",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "công thức tìm số lần thành công có khả năng nhất trong nhị thức là gì ạ",
+   "expect": [
+    [
+     "(n + 1)p − 1",
+     "(n+1)p-1",
+     "(n+1)·p − 1",
+     "(n+1)·p-1",
+     "(n+1)p – 1",
+     "np + p − 1",
+     "np+p-1",
+     "np − q",
+     "np-q"
+    ],
+    [
+     "(n + 1)p",
+     "(n+1)·p",
+     "np + p"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [
+    8
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 7, với $X \\sim B(n; p)$, giá trị có khả năng nhất (mốt) $k_0$ là số nguyên thỏa:\n\n$$(n+1)p - 1 \\le k_0 \\le (n+1)p$$\n\nVí dụ ở trang 8: $X \\sim B(5; 0{,}2)$ thì $0{,}2 \\le k_0 \\le 1{,}2$, nên mốt là $k = 1$.",
+   "cited": [
+    7
+   ],
+   "quotes": [
+    [
+     7,
+     "Giá trị có khả năng nhất (mốt) k₀ là số nguyên thỏa (n + 1)p − 1 ≤ k₀ ≤ (n + 1)p."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Mốt của phân phối nhị thức có thể có hai giá trị không?",
+    "Công thức Bernoulli tính P(X = k) là gì?",
+    "Khi nào dùng xấp xỉ Poisson cho phân phối nhị thức?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.82
+  },
+  {
+   "id": "t-prob-02",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "Y ~ B(10; 0,5) thì P(Y = 8) bằng mấy v",
+   "expect": [
+    [
+     "0,0439",
+     "0.0439",
+     "4,39",
+     "4.39",
+     "45/1024"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 8, với $Y \\sim B(10; 0,5)$ phân phối đối xứng nên $P(Y = k) = P(Y = 10 - k)$, do đó $P(Y = 8) = P(Y = 2) = 0,0439$.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Bảng 2: Y ~ B(10; 0,5). Phân phối đối xứng nên P(Y = k) = P(Y = 10 − k), chỉ cần liệt kê k từ 0 đến 5."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao phân phối B(10; 0,5) đối xứng?",
+    "Giá trị có khả năng nhất của Y là bao nhiêu?",
+    "Tính P(Y ≥ 8) thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.49
+  },
+  {
+   "id": "t-prob-03",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "tra giúp em P(Z ≤ 2,5) với Z chuẩn tắc",
+   "expect": [
+    [
+     "0,9938",
+     "0.9938",
+     "99,38",
+     "99.38"
+    ]
+   ],
+   "gold": [
+    13
+   ],
+   "also": [
+    12
+   ],
+   "status": "ANSWERED",
+   "answer": "Với Z chuẩn tắc, $P(Z \\le z) = \\Phi(z)$. Tra bảng ở trang 13, hàng $z = 2{,}5$ cho $\\Phi(2{,}5) = 0{,}9938$. Vậy $P(Z \\le 2{,}5) = 0{,}9938$.",
+   "cited": [
+    12,
+    13
+   ],
+   "quotes": [
+    [
+     13,
+     "2,5 0,9938 0,4938"
+    ],
+    [
+     12,
+     "Chuẩn tắc: Z ~ N(0; 1) có hàm phân phối Φ(z) = P(Z ≤ z)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vậy P(Z > 2,5) bằng bao nhiêu?",
+    "Tra Φ(−2,5) thế nào?",
+    "Bảng cho Φ(z) − 0,5 khác gì bảng Φ(z)?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.83
+  },
+  {
+   "id": "t-prob-04",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "X đo bằng phút thì phương sai với độ lệch chuẩn của nó có đơn vị là gì",
+   "expect": [
+    [
+     "phút bình phương",
+     "phút²",
+     "phút^2",
+     "bình phương phút",
+     "phút mũ 2",
+     "bình phương đơn vị",
+     "phút × phút"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5: độ lệch chuẩn $\\sigma(X)=\\sqrt{D(X)}$ có cùng đơn vị với $X$, còn phương sai có đơn vị là bình phương đơn vị của $X$. Vậy nếu $X$ đo bằng phút thì phương sai có đơn vị phút², còn độ lệch chuẩn có đơn vị phút.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Độ lệch chuẩn σ(X) = √D(X) có cùng đơn vị với X, còn phương sai có đơn vị là bình phương đơn vị của X."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao phương sai có đơn vị là bình phương đơn vị của X?",
+    "Khi nhân X với hằng số a thì phương sai và độ lệch chuẩn thay đổi thế nào?",
+    "Chuẩn hóa Z = (X − μ)/σ có đơn vị gì?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.12
+  },
+  {
+   "id": "t-prob-05",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "muốn dùng phân phối nhị thức thì bài toán phải thỏa những điều kiện nào thầy",
+   "expect": [
+    [
+     "cố định",
+     "xác định trước",
+     "biết trước"
+    ],
+    [
+     "độc lập"
+    ],
+    [
+     "như nhau",
+     "không đổi",
+     "giống nhau",
+     "bằng nhau",
+     "cùng xác suất",
+     "cùng một"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 7, phân phối nhị thức $B(n; p)$ (X là số lần thành công trong $n$ phép thử) chỉ dùng được khi thỏa đủ ba điều kiện:\n\n1. Số phép thử $n$ cố định trước.\n2. Các phép thử độc lập.\n3. Xác suất thành công $p$ như nhau ở mọi phép thử.\n\nLưu ý thêm: nếu lấy mẫu không hoàn lại từ một lô nhỏ thì các lần lấy không độc lập, nên không được dùng phân phối nhị thức.",
+   "cited": [
+    7
+   ],
+   "quotes": [
+    [
+     7,
+     "Nhị thức B(n; p): X là số lần thành công trong n phép thử, thỏa đủ ba điều kiện: 1. Số phép thử n cố định trước. 2. Các phép thử độc lập."
+    ],
+    [
+     7,
+     "3. Xác suất thành công p như nhau ở mọi phép thử."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Công thức tính xác suất của phân phối nhị thức là gì?",
+    "Kỳ vọng và phương sai của B(n; p) tính thế nào?",
+    "Khi nào được xấp xỉ nhị thức bằng Poisson?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.31
+  },
+  {
+   "id": "t-prob-06",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "single",
+   "question": "thời gian đợi xe buýt với số cuộc gọi tới tổng đài, cái nào là bnn rời rạc cái nào liên tục ạ",
+   "expect": [
+    [
+     "rời rạc"
+    ],
+    [
+     "liên tục"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [
+    4,
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2:\n\n- **Thời gian chờ xe buýt** là **biến ngẫu nhiên liên tục** (ví dụ của biến liên tục).\n- **Số cuộc gọi đến tổng đài trong một giờ** là **biến ngẫu nhiên rời rạc** (ví dụ của biến rời rạc, vì tập giá trị hữu hạn hoặc đếm được).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Biến ngẫu nhiên rời rạc có tập giá trị hữu hạn hoặc đếm được, ví dụ số mặt ngửa khi tung 3 đồng xu, số cuộc gọi đến tổng đài trong một giờ."
+    ],
+    [
+     2,
+     "Biến ngẫu nhiên liên tục là biến có hàm mật độ xác suất; tập giá trị của nó thường lấp đầy một hoặc nhiều khoảng, ví dụ thời gian chờ xe buýt, chiều cao của một người được chọn ngẫu nhiên, sai số đo."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao biến rời rạc mô tả bằng bảng phân phối còn biến liên tục mô tả bằng hàm mật độ?",
+    "Thời gian chờ xe buýt trong ví dụ trang 11 có phân phối gì?",
+    "Số cuộc gọi đến tổng đài thường theo phân phối nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.05
+  },
+  {
+   "id": "t-prob-07",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "multi",
+   "question": "cái ví dụ lô 1000 linh kiện ấy, nếu tính chính xác theo nhị thức thì kỳ vọng với phương sai số linh kiện hỏng là bao nhiêu",
+   "expect": [
+    [
+     "1,996",
+     "1.996"
+    ],
+    [
+     "= 2",
+     "là 2",
+     "bằng 2"
+    ]
+   ],
+   "gold": [
+    7,
+    10
+   ],
+   "also": [
+    13,
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Với lô 1000 linh kiện, mỗi linh kiện hỏng độc lập với xác suất 0,002, số linh kiện hỏng $X \\sim B(n; p)$ với $n = 1000$, $p = 0{,}002$, $q = 0{,}998$. Theo công thức đặc trưng của phân phối nhị thức (trang 7):\n\n- Kỳ vọng: $E(X) = n\\cdot p = 1000 \\cdot 0{,}002 = 2$.\n- Phương sai: $D(X) = n\\cdot p\\cdot q = 1000 \\cdot 0{,}002 \\cdot 0{,}998 = 1{,}996$.\n\n(Độ lệch chuẩn $\\sigma(X) = \\sqrt{1{,}996} \\approx 1{,}413$.)",
+   "cited": [
+    7,
+    10
+   ],
+   "quotes": [
+    [
+     7,
+     "Đặc trưng: E(X) = n·p, D(X) = n·p·q."
+    ],
+    [
+     10,
+     "Ví dụ: một lô gồm 1000 linh kiện, mỗi linh kiện hỏng độc lập với xác suất 0,002."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao xấp xỉ Poisson cho ví dụ này lại có kỳ vọng và phương sai đều bằng 2?",
+    "Sai khác giữa xấp xỉ Poisson và nhị thức chính xác ở ví dụ này là bao nhiêu?",
+    "Điều kiện nào để được dùng xấp xỉ Poisson cho phân phối nhị thức?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 2.57
+  },
+  {
+   "id": "t-prob-08",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "multi",
+   "question": "nhóm người trong ví dụ chiều cao N(170;25) đó, xác suất cao từ 165 đến 175 xấp xỉ bao nhiêu, với sigma ở đây bằng mấy?",
+   "expect": [
+    [
+     "0,6827",
+     "0.6827",
+     "0,6826",
+     "0.6826",
+     "68,27",
+     "68.27",
+     "68,26",
+     "68.26",
+     "68%"
+    ],
+    [
+     "σ = 5",
+     "σ là 5",
+     "σ bằng 5",
+     "sigma = 5",
+     "sigma là 5",
+     "sigma bằng 5",
+     "chuẩn bằng 5",
+     "chuẩn là 5",
+     "chuẩn = 5",
+     "√25"
+    ]
+   ],
+   "gold": [
+    12,
+    13
+   ],
+   "also": [
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 12, với $X \\sim N(170; 25)$ thì tham số thứ hai là phương sai, nên $\\sigma = \\sqrt{25} = 5$ (không phải 25).\n\nChuẩn hóa: $P(165 \\le X \\le 175) = \\Phi\\left(\\frac{175-170}{5}\\right) - \\Phi\\left(\\frac{165-170}{5}\\right) = \\Phi(1) - \\Phi(-1)$.\n\nDùng đối xứng $\\Phi(-1) = 1 - \\Phi(1)$ và bảng trang 13 có $\\Phi(1) = 0{,}8413$: xác suất $\\approx 2\\cdot 0{,}8413 - 1 = 0{,}6826$, tức khoảng 68,3% (phù hợp quy tắc 68–95–99,7: lệch không quá $1\\sigma$ xấp xỉ 0,6827).",
+   "cited": [
+    12,
+    13
+   ],
+   "quotes": [
+    [
+     12,
+     "Ví dụ: chiều cao (cm) của một nhóm người có phân phối N(170; 25), tức σ = 5."
+    ],
+    [
+     13,
+     "Quy tắc 68 – 95 – 99,7: xác suất X lệch khỏi μ không quá 1σ, 2σ, 3σ lần lượt xấp xỉ 0,6827; 0,9545; 0,9973."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Tính P(X > 180) với phân phối N(170; 25) như thế nào?",
+    "Vì sao phải chia cho 5 chứ không chia cho 25 khi chuẩn hóa?",
+    "Quy tắc 68–95–99,7 áp dụng cho khoảng 2σ ra sao?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.68
+  },
+  {
+   "id": "t-prob-09",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "nodiacritics",
+   "question": "phan phoi poison dung cho truong hop nao vay thay, can dieu kien gi",
+   "expect": [
+    [
+     "khoảng thời gian",
+     "một khoảng",
+     "miền không gian"
+    ],
+    [
+     "độc lập",
+     "cường độ",
+     "không đổi"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, phân phối Poisson dùng để mô tả **số lần một biến cố xảy ra trong một khoảng thời gian hay một miền không gian cố định**, với các điều kiện:\n\n1. Các lần xảy ra **độc lập** với nhau.\n2. **Cường độ trung bình không đổi**.\n3. **Hai biến cố hầu như không xảy ra cùng lúc**.\n\nVí dụ: số yêu cầu gửi đến máy chủ trong một giây, số lỗi in trên một trang. Nếu cường độ là α biến cố trên một đơn vị thời gian thì trong khoảng dài t, tham số là λ = α·t.\n\nNgoài ra (trang 16), Poisson còn được dùng để **xấp xỉ phân phối nhị thức khi p nhỏ**; trang 10 nêu điều kiện cụ thể: n lớn, p nhỏ, λ = n·p vừa phải (thường n ≥ 100, p ≤ 0,01 và n·p ≤ 20).",
+   "cited": [
+    9,
+    10
+   ],
+   "quotes": [
+    [
+     9,
+     "Poisson mô tả số lần một biến cố xảy ra trong một khoảng thời gian hay một miền không gian cố định, khi các lần xảy ra độc lập, cường độ trung bình không đổi và hai biến cố hầu như không xảy ra cùng lúc."
+    ],
+    [
+     10,
+     "Xấp xỉ Poisson: nếu X ~ B(n; p) với n lớn, p nhỏ và λ = n·p vừa phải (thường dùng khi n ≥ 100, p ≤ 0,01 và n·p ≤ 20)"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khi cường độ là α biến cố mỗi đơn vị thời gian thì λ trong khoảng t tính thế nào?",
+    "Phân phối Poisson có kỳ vọng và phương sai bằng bao nhiêu?",
+    "Khi nào dùng Poisson thay cho nhị thức, và sai khác lớn không?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.88
+  },
+  {
+   "id": "t-prob-10",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "page_ref",
+   "question": "trang 3 nói đồ thị F(x) của biến rời rạc trông như thế nào ạ",
+   "expect": [
+    [
+     "bậc thang"
+    ],
+    [
+     "nhảy"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, đồ thị $F(x)$ của biến rời rạc có dạng **bậc thang**, với bước nhảy tại mỗi giá trị $x_i$ đúng bằng xác suất $p_i$.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Đồ thị F(x) của biến rời rạc có dạng bậc thang, bước nhảy tại xᵢ đúng bằng pᵢ."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Từ đồ thị F(x) làm sao khôi phục lại bảng phân phối?",
+    "Vì sao F(x) của biến rời rạc là hàm không giảm?",
+    "Hàm phân phối F(x) được định nghĩa thế nào?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 1.52
+  },
+  {
+   "id": "t-prob-11",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "followup",
+   "question": "vậy xác suất nó sống được hơn 2 năm là bao nhiêu",
+   "expect": [
+    [
+     "0,6065",
+     "0.6065",
+     "60,65",
+     "60.65",
+     "0,6066",
+     "0.6066",
+     "60,66",
+     "60.66"
+    ]
+   ],
+   "gold": [
+    11
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Với linh kiện có tuổi thọ phân phối mũ, trung bình 4 năm nên $\\lambda = 0{,}25$. Xác suất sống được hơn 2 năm là:\n\n$$P(X > 2) = 1 - P(X \\le 2) = 1 - (1 - e^{-0{,}5}) = e^{-0{,}5} \\approx 0{,}6065.$$\n\nTức khoảng 60,65% (bù với xác suất hỏng trong 2 năm đầu là 0,3935).",
+   "cited": [
+    11
+   ],
+   "quotes": [
+    [
+     11,
+     "Ví dụ: tuổi thọ một linh kiện có phân phối mũ với trung bình 4 năm, nên λ = 0,25. P(hỏng trong 2 năm đầu) = 1 − e^(−0,5) = 0,3935."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Xác suất linh kiện dùng được hơn 8 năm là bao nhiêu?",
+    "Đã dùng được 3 năm, xác suất dùng thêm hơn 8 năm nữa là bao nhiêu?",
+    "Tính không nhớ của phân phối mũ được phát biểu thế nào?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 2.18
+  },
+  {
+   "id": "t-prob-12",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "xấp xỉ nhị thức bằng chuẩn thì cộng trừ 0,5 chỉ cho đẹp, bỏ đi cũng chả sao đúng không ạ",
+   "expect": [
+    [
+     "nên hiệu chỉnh",
+     "phải hiệu chỉnh",
+     "không nên bỏ",
+     "không được bỏ",
+     "lỗi thường gặp",
+     "là một lỗi",
+     "là lỗi",
+     "vẫn nên",
+     "vẫn cần"
+    ]
+   ],
+   "gold": [
+    13
+   ],
+   "also": [
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ — bài giảng ghi khác. Trang 13 nêu rõ: \"Khi tính xác suất nên hiệu chỉnh liên tục\" với công thức\n\n$$P(k_1 \\le X \\le k_2) \\approx \\Phi\\left(\\frac{k_2 + 0,5 - np}{\\sqrt{npq}}\\right) - \\Phi\\left(\\frac{k_1 - 0,5 - np}{\\sqrt{npq}}\\right)$$\n\nTức là cộng 0,5 ở cận trên và trừ 0,5 ở cận dưới, chứ không phải \"chỉ cho đẹp\". Hơn nữa, trang 14 liệt kê \"Bỏ hiệu chỉnh liên tục 0,5 khi xấp xỉ nhị thức bằng chuẩn\" vào mục **Những lỗi thường gặp**. Ví dụ ở trang 13 cũng dùng cận ±10,5 (chứ không phải ±10) để ra kết quả 0,8611.",
+   "cited": [
+    13,
+    14
+   ],
+   "quotes": [
+    [
+     13,
+     "Khi tính xác suất nên hiệu chỉnh liên tục: P(k₁ ≤ X ≤ k₂) ≈ Φ((k₂ + 0,5 − np)/√(npq)) − Φ((k₁ − 0,5 − np)/√(npq))."
+    ],
+    [
+     14,
+     "4. Bỏ hiệu chỉnh liên tục 0,5 khi xấp xỉ nhị thức bằng chuẩn."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khi nào được phép xấp xỉ nhị thức bằng chuẩn (điều kiện np, nq)?",
+    "Vì sao phải cộng/trừ 0,5 khi xấp xỉ nhị thức bằng chuẩn?",
+    "Làm sao phân biệt bảng Φ(z) và bảng hàm Laplace φ₀(z)?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.61
+  },
+  {
+   "id": "t-prob-13",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "lấy bi không hoàn lại từ hộp nhỏ thì mỗi lần cũng chỉ đỏ hoặc không đỏ, nên vẫn là nhị thức phải không",
+   "expect": [
+    [
+     "không độc lập",
+     "không còn độc lập",
+     "không được dùng",
+     "không dùng được",
+     "không phải nhị thức",
+     "không phải phân phối nhị thức",
+     "không phải là phân phối nhị thức",
+     "siêu bội"
+    ]
+   ],
+   "gold": [
+    7
+   ],
+   "also": [
+    14
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi rõ điều ngược lại. Dù mỗi lần lấy chỉ có hai kết quả (đỏ / không đỏ), nhưng khi lấy **không hoàn lại từ lô nhỏ** thì các lần lấy **không độc lập** (xác suất đỏ ở lần sau thay đổi theo kết quả lần trước), nên không thỏa điều kiện thứ 2 của nhị thức và **không được dùng phân phối nhị thức**.",
+   "cited": [
+    7
+   ],
+   "quotes": [
+    [
+     7,
+     "Nếu lấy mẫu không hoàn lại từ một lô nhỏ thì các lần lấy không độc lập, không được dùng phân phối nhị thức."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba điều kiện để dùng phân phối nhị thức là gì?",
+    "Vì sao lấy không hoàn lại làm các lần lấy phụ thuộc nhau?",
+    "Khi nào được xấp xỉ nhị thức bằng Poisson?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.18
+  },
+  {
+   "id": "t-prob-14",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "false_premise",
+   "question": "tuổi thọ trung bình 4 năm thì lambda của phân phối mũ bằng 4, đúng ko thầy",
+   "expect": [
+    [
+     "0,25",
+     "0.25",
+     "1/4",
+     "\\frac{1}{4}"
+    ]
+   ],
+   "gold": [
+    11
+   ],
+   "also": [
+    14,
+    16
+   ],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Với phân phối mũ Exp(λ), kỳ vọng là $E(X) = 1/\\lambda$, nên trung bình 4 năm cho $\\lambda = 1/4 = 0{,}25$, không phải 4. Trang 11 nêu đúng ví dụ này: \"tuổi thọ một linh kiện có phân phối mũ với trung bình 4 năm, nên λ = 0,25\". Trang 14 cũng liệt kê đây là lỗi thường gặp: \"trung bình bằng 4 nghĩa là λ = 0,25, không phải λ = ...\" (chỗ này bị cắt trong nguồn).",
+   "cited": [
+    11
+   ],
+   "quotes": [
+    [
+     11,
+     "Ví dụ: tuổi thọ một linh kiện có phân phối mũ với trung bình 4 năm, nên λ = 0,25."
+    ],
+    [
+     11,
+     "E(X) = 1/λ và D(X) = 1/λ²."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Với λ = 0,25, xác suất linh kiện hỏng trong 2 năm đầu là bao nhiêu?",
+    "Tính không nhớ của phân phối mũ được phát biểu thế nào?",
+    "Phương sai của phân phối mũ với trung bình 4 năm bằng bao nhiêu?"
+   ],
+   "cited_pages_hold_all": true,
+   "seconds": 2.2
+  },
+  {
+   "id": "t-prob-15",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "not_in",
+   "question": "phân phối hình học thì P(X = k) tính thế nào ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Công thức $P(X=k)$ của phân phối nhị thức là gì?",
+    "Phân phối Poisson có công thức $P(X=k)$ thế nào?",
+    "Khi nào được xấp xỉ nhị thức bằng Poisson?"
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.24
+  },
+  {
+   "id": "t-prob-16",
+   "lecture": "mi2020-phan-phoi",
+   "kind": "homework",
+   "question": "bài 7 trang 15 ra xác suất bao nhiêu thầy, em chỉ cần số để điền",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.37
+  }
+ ],
+ "modes": [],
+ "trace": null
+}

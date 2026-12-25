@@ -74,7 +74,7 @@ function ClassHead({ data }: { data: Detail }) {
       <div className="rec-head-side">
         <span>{t("cls.students", { n: data.student_count })}</span>
         <span>{t("cls.sessions", { held: data.sessions_held, total: data.sessions_total })}</span>
-        {learning && <Link href="/learning" className="campus-text-button"><BookOpen size={18} aria-hidden="true" />{t("nav.learning")}</Link>}
+        {learning && <Link href={`/learning?offering_id=${data.learning_offering_id}`} className="campus-text-button"><BookOpen size={18} aria-hidden="true" />{t("cls.lectures")}</Link>}
       </div>
     </section>
   );

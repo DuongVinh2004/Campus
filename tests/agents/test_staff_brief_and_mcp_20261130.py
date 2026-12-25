@@ -150,3 +150,11 @@ def test_the_brief_shows_local_time_and_the_catalog_text_lists_the_procedures():
     shown = procedure_catalog(Procedures())
     assert "Phúc khảo: Xem lại điểm thi (/services/procedures?procedure=grade-appeal)" in shown["text"]
     assert procedure_catalog(None)["items"] == [] and "Chưa có" in procedure_catalog(None)["text"]
+
+
+def test_a_person_is_masked_however_the_case_was_typed():
+    text = "Em la Nguyen Van An, sdt 0912 345 678 hoac 0987.654.321, MSSV 123456, CCCD 001203004567, 0912.34.56.78. NGUYỄN VĂN AN, Nguyễn  Văn An, nguyen\nvan an ß"
+    masked = mask_case(text, DETAIL)
+    for part in ("Nguyen", "NGUYỄN", "345", "654", "123456", "0012", "34.56", "nguyen"):
+        assert part not in masked, masked
+    assert masked.startswith("Em la [sinh viên], sdt")
