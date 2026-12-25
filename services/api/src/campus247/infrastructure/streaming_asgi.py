@@ -51,7 +51,7 @@ class StreamingASGITransport(httpx.AsyncBaseTransport):
                 await self.app(scope, receive, send)
             except asyncio.CancelledError:
                 raise
-            except Exception as failure:
+            except Exception as failure:  # noqa: BLE001
                 error = failure
                 started.set()
                 await queue.put(failure)

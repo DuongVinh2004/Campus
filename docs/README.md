@@ -4,7 +4,7 @@ version: "1.1.0"
 status: "approved"
 owner: "Documentation Chief Editor"
 approvers: ["Product Owner", "Architecture Owner", "Security Owner", "Quality Owner"]
-last_updated: "2026-10-07"
+last_updated: "2026-12-24"
 ---
 
 # Documentation map
@@ -12,6 +12,8 @@ last_updated: "2026-10-07"
 ## Kế hoạch triển khai hiện tại
 
 Điểm vào hiện hành: [trạng thái dự án và lộ trình 18/12/2026](PROJECT_STATUS_AND_ROADMAP_20261218.md) (mã nguồn, bản chạy trên cloud, quyết định chờ chủ dự án, lộ trình).
+
+Hệ thống đang chạy được mô tả ở: [bảng quyết định kiến trúc](04-architecture/adr/README.md) (ADR-017 đến ADR-020), [vận hành máy chủ](../infra/cloud/README.md), hợp đồng API sinh từ mã `contracts/openapi/v1/runtime.json`. Người dùng đọc trang Trợ giúp (`/help`) trong ứng dụng.
 
 Thiết kế quản trị tri thức RAG mới (23/10/2026): [spec hệ thống](KNOWLEDGE_PLATFORM_SPEC_20261023.md) và [kế hoạch triển khai từng bước](KNOWLEDGE_PLATFORM_IMPLEMENTATION_PLAN_20261023.md). Giữ BGE, tối ưu RAM 16 GB, nối quản trị với kho chatbot thật và tự động hóa xử lý/phát hành; đây là tài liệu để thực hiện, chưa phải báo cáo đã triển khai.
 
@@ -48,7 +50,7 @@ All examples, fixtures, evaluation cases and local validation are synthetic-only
 | `04-architecture` | C4 views, domain boundaries, APIs, data, integrations, ADRs | `ARCH`, `ADR`, `API`, `DATA`, `INT` |
 | `05-ai` | RAG, agent graph, tools, memory, prompts, guardrails and evaluation | `AI`, `RAG`, `TOOL`, `EVAL` |
 | `06-security` | Threat model, privacy, authorization and security controls | `SEC`, `PRIV`, `THR` |
-| `07-platform` | AWS, environments, CI/CD, observability, reliability and cost | `SLO`, `ENV`, `OPS`, `COST` |
+| `07-platform` | The AWS design, never deployed; what runs is in `infra/cloud` | `SLO`, `ENV`, `OPS`, `COST` |
 | `08-quality` | Test strategy, release gates and acceptance evidence | `TEST`, `GATE` |
 | `09-agent-execution` | Gemini execution protocol, task schema and orchestration rules | `AGENT`, `TASK` |
 | `10-delivery` | Roadmap, RAID, RACI, rollout and operational readiness | `PLAN`, `RISK` |

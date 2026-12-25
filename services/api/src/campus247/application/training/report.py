@@ -81,11 +81,15 @@ def audit(snapshot: Snapshot, context: ReportContext) -> list[Finding]:
                 out += rules.room_too_small(section, room)
                 out += rules.room_kind(m, room)
         used[section.id] = {s.room_code for s in own}
+        at_once: set[str] = set()
         for s in own:
             label = f"{section.section_code} {s.day:%d/%m}"
             lessons.append((section, s))
             # Sections of one course share a room (and its lecturer) only for the whole lesson; half an hour of overlap is a clash.
             joint = f"{section.course_code}@{s.room_code}@{s.starts_at.isoformat()}@{s.ends_at.isoformat()}"
+            if joint in at_once:  # one class cannot hold two of its own sessions as one lesson
+                joint = s.meeting_key
+            at_once.add(joint)
             room_items.append(Occupancy(s.room_code, s.starts_at, s.ends_at, s.meeting_key, label, joint))
             lecturer = section.lecturer_subject_id or section.lecturer_name
             if lecturer:

@@ -23,6 +23,7 @@ dependencies = [
     "pypdf==7.2.0",
     "python-multipart==0.0.34",
     "pdfplumber==0.11.11",
+    "openpyxl==3.1.5",
     "cryptography==50.0.2",
     "pyjwt==2.15.1",
     "structlog==26.1.0",
@@ -68,8 +69,8 @@ where = ['services/api/src', 'packages/synthetic/src']
 namespaces = true
 
 [tool.campus247.dependency-approval]
-reference = "DIRECT-HUMAN-2026-12-23-PYPDF-001"
-candidate-lock-sha256 = "1004ab897084306279f960bad35fe0bd769f8d74504397aa5da98240582c64c5"
+reference = "DIRECT-HUMAN-2026-12-24-OPENPYXL-001"
+candidate-lock-sha256 = "b40f2f71ff7a2ec98b20ecad9cd7f79eacbcc797421965d41fc5f43458488f49"
 review = "tests/unit/dependency_resolution/dependency-review.json"
 
 

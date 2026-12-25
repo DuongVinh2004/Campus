@@ -58,7 +58,7 @@ async def check_database_connectivity(request: Request) -> Literal["ready", "una
         # Connection acquisition is part of the same budget as the query.
         await asyncio.wait_for(probe(), timeout=2.0)
         return "ready"
-    except Exception:
+    except Exception:  # noqa: BLE001
         return "unavailable"
 
 
@@ -69,7 +69,7 @@ async def probe_scanner(scanner) -> Literal["ready", "unavailable"] | None:
         return None
     try:
         state = await asyncio.wait_for(probe(), timeout=2.0)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return "unavailable"
     return "ready" if state.get("up") and not state.get("stale") else "unavailable"
 
@@ -104,7 +104,7 @@ async def check_knowledge_worker(request: Request) -> Literal["ready", "unavaila
         return None
     try:
         worker = await asyncio.wait_for(service.worker(), timeout=2.0)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None  # the database item of the same answer speaks for this case
     return None if worker["running"] is None else "ready" if worker["running"] else "unavailable"
 
@@ -141,7 +141,7 @@ async def get_readiness(request: Request) -> Response:
     if node is not None:
         try:
             v2 = await asyncio.wait_for(node.rag_v2_status.refresh(), timeout=2.0)
-        except Exception:
+        except Exception:  # noqa: BLE001
             v2 = {**v2, "enabled": True, "snapshot_state": "unavailable", "stale": None}
     v2_ready = not v2["enabled"] or (v2["snapshot_state"] == "complete" and v2["stale"] is False)
     # A newer release is being indexed and loaded in the background (bounded by the reloader): chat keeps serving the

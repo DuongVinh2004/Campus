@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from campus247.features.registry import BY_KEY, FEATURES, FeatureDefinition, feature_for_path, validate_registry
+from campus247.features.registry import FEATURES, FeatureDefinition, feature_for_path, validate_registry
 from campus247.ports.campus_ops import OpsError, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 

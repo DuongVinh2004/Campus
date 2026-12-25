@@ -177,7 +177,7 @@ def diff_releases(old_units: list[Unit], new_units: list[Unit], *, rematch_thres
         changes.append(Change(status, old, new, labels, severity(status, labels, new.doc_family), renumbered, similarity))
 
     # 2) same document version + same path
-    by_key = {}
+    by_key: dict = {}
     for i in left_old:
         by_key.setdefault((old_by_id[i].version_id, normalize_path(old_by_id[i].path)), []).append(i)
     for i in sorted(left_new):

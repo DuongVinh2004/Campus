@@ -9,8 +9,10 @@
 // replayed, ...}`. A BLOCK finding means the confirmation would be refused (409 with the rule code and `findings`).
 // Routes: services/api/src/campus247/presentation/training.py and registration.py. Every write route answers with the
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
+import { serverText } from "@/lib/server-text";
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
+import { answerWithin, isTimeout, noConnection, unanswered } from "./api/timeout";
 
 export { ApiClientError };
 
@@ -33,19 +35,20 @@ export class TrainingApiError extends ApiClientError {
 export const newIdempotencyKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export async function trainingRequest<T>(method: Method, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const init: RequestInit = {
     method, credentials: "include",
     headers: { Accept: "application/json, application/problem+json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: answerWithin(path),
   };
   let response: Response;
   try {
     response = await fetch(`${CAMPUS_API_BASE_URL}${path}`, init);
-  } catch {
-    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: "Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.", code: "NETWORK_ERROR", retryable: true });
+  } catch (error) {
+    throw new TrainingApiError({ type: "about:blank", title: "Lỗi kết nối", status: 0, detail: isTimeout(error) ? unanswered(method) : noConnection(), code: "NETWORK_ERROR", retryable: true });
   }
   if (!response.ok) {
     let json: Record<string, unknown> = {};
@@ -68,7 +71,7 @@ export function items<R>(value: R[] | { items?: R[] } | null | undefined): R[] {
 /** The Vietnamese sentence of a problem. The rule code stays out of it: `FindingList` names the rule in words. */
 export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Hãy thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
-  return error.message || fallback;
+  return error.message ? serverText(error.message) : fallback;
 }
 
 export function isForbidden(error: unknown): boolean {
@@ -217,6 +220,8 @@ export interface GridItem {
   meeting_id?: string; meeting_key?: string; period_from?: number | null; period_to?: number | null; findings?: TrainingFinding[];
   /** Cancelled for the shown week after the term was finalized; it can be restored. */
   cancelled?: boolean; cancel_reason?: string | null;
+  /** Held here instead of its own week (`planned_week`), because that session was called off. */
+  made_up?: boolean; planned_week?: number;
 }
 export interface TrainingGrid {
   term_id: string; term?: string; by: GridBy; week: number; period_set?: string;
@@ -427,11 +432,11 @@ export const FINDING_LABEL: Record<string, string> = {
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
   SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", SECTION_NOT_OFFERED: "Lớp không mở cho bạn", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
   CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
-  COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PRIOR_MISSING: "Thiếu học phần học trước",
+  COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PREREQUISITE_PENDING: "Học phần tiên quyết chưa có điểm", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
   MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
   COURSE_CREDITS_DIFFER: "Số tín chỉ lệch danh mục", CREDITS_CHANGED: "Đổi số tín chỉ", NO_RULE: "Chưa có quy định",
-  RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
+  RELATION_ORDER: "Sai thứ tự học phần", ROUND_OFF_PLAN: "Mở đợt ngoài kế hoạch", CLASS_GRADED: "Bảng điểm đã gửi", CLASS_RECORDED: "Đã có điểm danh hoặc điểm", WITHDRAW_BELOW_NOTICE: "Rút xuống dưới mức tín chỉ tối thiểu",
 };
 /** A rule without a name here (a newer server) is still said by its message; the heading stays general. */
 /** A finding without a clause behind it carries a dash; the screens then leave the "Căn cứ" line out. */

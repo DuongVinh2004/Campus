@@ -20,6 +20,7 @@
 | **Academic services** | Students prepare, preview and confirm requests (certificate, grade appeal, general support); a staff queue handles them with replies, notes and status changes; every write action needs permission, preview, confirmation, idempotency and an audit record. |
 | **Timetable and rooms** | Weekly timetable, exams, personal events, calendar export; room search, availability and booking with conflict checks. |
 | **Training office** | Academic-year plans with approval, course sections, lecturer assignment, timetabling with room and lecturer clash checks, course registration, and changes after a term is final. |
+| **Class records** (switched off by default) | Class lists, attendance and leave requests, marks from entry through approval to publication, a student's own results, one's own account page, and accounts made by the system administrator. |
 | **Learning materials** | Lecturers publish PDF/PPTX lectures per class session after a malware scan; students read, bookmark, annotate and ask questions on a page. |
 | **Knowledge management** | Document intake with automatic checks, review and publication; a polite crawler for public HUCE pages; index rebuild and hot reload; freshness reminders and answer-gap reports. |
 | **Operations** | Admin overview, metrics, alerts, backups and restore drills, rate limiting and admission control, installable web app (PWA). |
@@ -33,7 +34,7 @@
  API (FastAPI) ── presentation → application → domain      (ports isolate the outside world)
         │             │
         │             ├─ agent: LangGraph flow, grounding, guardrails, human confirmation
-        │             └─ infrastructure: PostgreSQL + pgvector, SQLite stores, Redis (optional),
+        │             └─ infrastructure: PostgreSQL + pgvector, SQLite stores,
         │                                 model gateway, ClamAV, file storage
         ▼
  Knowledge index (RAG v2) ◄── ingestion worker ◄── documents, crawler
@@ -43,7 +44,7 @@ Principles that shape the code:
 
 - **The model proposes; deterministic code decides.** Authentication, authorization and execution of any write are never delegated to a prompt.
 - **Layered, with enforced boundaries.** `domain` and `application` never import web, database or framework code; `tests/architecture` checks it.
-- **Contracts first.** The HTTP API is described in `contracts/openapi/v1/openapi.yaml`; contract tests keep code and description aligned.
+- **A contract that cannot drift.** `contracts/openapi/v1/runtime.json` is generated from the application that is deployed, and CI fails when the two differ. `openapi.yaml` beside it is the hand-written description of the first services.
 - **Evidence over claims.** Answer quality, refusals and safety are measured by evaluation sets and gates in `evals/`.
 
 ## Repository layout
@@ -52,11 +53,11 @@ Principles that shape the code:
 | --- | --- |
 | `apps/web` | Next.js web application (Vietnamese UI, partial English) |
 | `services/api` | FastAPI backend (`campus247` package), Alembic migrations |
-| `services/worker`, `workers/` | Background workers (document ingestion, jobs) |
+| `services/worker` | The document worker: reading, OCR, index building, and the learning readers. `workers/` and the outbox and event parts are the skeleton of an earlier design; only tests use them |
 | `packages/` | Shared packages: `evals`, `prompts`, `synthetic` |
 | `contracts/` | OpenAPI, JSON Schema, AsyncAPI |
 | `evals/` | Evaluation datasets, runners, red-team cases, regression gates |
-| `infra/` | Local runtime profiles, cloud deployment kit, CDK, specifications |
+| `infra/` | `cloud`: install, deploy, roll back, back up, watch. `gcp`: Terraform of the server. `profiles`: settings. `cdk` and `specs`: an AWS design that was never deployed |
 | `scripts/` | Runtime launcher, data acquisition, maintenance and QA tools |
 | `tests/` | Backend and integration tests |
 | `docs/` | Governance, product, architecture, AI, security and quality documents |
@@ -82,11 +83,26 @@ The last command is the portable regression subset that CI runs. The **full loca
 
 ## Quality gates
 
-`main` is protected: every change arrives through a pull request and must pass six checks — task catalog validation, backend regression subset, web tests and type check, AI safety gate, release manifest gate, and a supply-chain and secret audit. Secret scanning with push protection, Dependabot, least-privilege CI tokens and SHA-pinned actions are enabled. See [CONTRIBUTING.md](CONTRIBUTING.md).
+`main` is protected: every change arrives through a pull request. CI runs on it:
+
+| Job | What it stops |
+| --- | --- |
+| Lint, types and layers | ruff, mypy and import boundaries; the lists of known exceptions may only get shorter |
+| Backend tests (two halves) and coverage floor | the portable regression subset on Linux, and less than the current line coverage |
+| Tests on a real PostgreSQL | migrations, publication, permissions of the knowledge and learning stores |
+| The deployed application | user journeys through the assembled application, and a contract that differs from it |
+| Web | type check, unit and accessibility tests, production build |
+| AI safety gate | prompt injection, private data, missing evidence and write actions, on the real graph with a fake model |
+| Release manifest, task catalog | incomplete release records |
+| Supply chain | known vulnerabilities, refused licences, secrets, unpinned actions |
+
+Secret scanning with push protection, Dependabot, least-privilege CI tokens and SHA-pinned actions are enabled. Which jobs a pull request must pass is a repository setting. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
 - [Documentation index](docs/README.md) — governance, product, architecture, AI, security, quality.
+- [Decision records](docs/04-architecture/adr/README.md): what was decided, what replaced it, what runs today.
+- [Operating the server](infra/cloud/README.md): install, deploy, roll back, back up, incidents.
 - [Architecture and conventions](.claude/skills/campus247/references/architecture.md)
 - [RAG and AI safety rules](.claude/skills/campus247/references/rag-and-ai-safety.md)
 - [Local runtime history (archived notes)](docs/LOCAL_RUNTIME_HISTORY.md)
@@ -102,3 +118,4 @@ Version 0.1.0 was tagged on 19 December 2026; only `main` is supported. It is de
 - Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - Released under the [MIT License](LICENSE).
+- Fonts and packages keep their own licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

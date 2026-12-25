@@ -4,11 +4,13 @@ version: "1.0.0"
 status: "draft"
 owner: "AI Architecture Lead"
 approvers: ["Architecture Lead", "AI Quality Lead", "Security Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "amended"
 ---
 
 # ADR-006 — Controlled LangGraph workflow thay autonomous multi-agent
+
+> **24/12/2026.** Luồng LangGraph có kiểm soát vẫn là lõi. Đã thêm các trợ lý chuyên việc có phạm vi hẹp, xem [ADR-019](ADR-019_RAG_V2_AND_AGENTS.md).
 
 ## Context
 

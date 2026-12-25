@@ -35,13 +35,16 @@ class VoiceService:
             raise OpsError(429, "VOICE_RATE", "Bạn đã dùng hết lượt nhận dạng giọng nói hôm nay.")
         window.append(now)
 
-    def transcribe(self, subject_id: str, audio: bytes, content_type: str) -> dict:
+    def check(self, audio: bytes, content_type: str) -> None:
         if not audio:
             raise OpsError(422, "VOICE_EMPTY", "Chưa có đoạn ghi âm.")
         if len(audio) > MAX_BYTES:
             raise OpsError(413, "VOICE_TOO_LARGE", "Đoạn ghi âm lớn hơn 2 MB.")
         if (content_type or "").split(";")[0].strip().lower() not in ALLOWED_TYPES:
             raise OpsError(415, "VOICE_TYPE", "Định dạng âm thanh không được hỗ trợ.")
+
+    def transcribe(self, subject_id: str, audio: bytes, content_type: str) -> dict:
+        self.check(audio, content_type)
         self._limit(subject_id)
         try:
             token = self.token_file.read_text(encoding="ascii").strip()

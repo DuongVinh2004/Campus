@@ -206,9 +206,15 @@ async def bootstrap_local():
     print(json.dumps({"database_created": DB_NAME, "port": DB_PORT, "cluster": str(CLUSTER), "credentials_printed": False}))
 
 
+# The newest schema, the one this code is written for. `migrate --revision latest` goes there (infra/cloud/deploy.py runs it after the
+# backup); tests/operations/test_deploy.py keeps it equal to the head of the migration files. A migration only adds, so that the
+# release before it still starts when a deploy is taken back.
+SCHEMA_HEAD = "0034"
+MIGRATION_TARGETS = ("0018", "0022", "0023", "0024", SCHEMA_HEAD)
+
+
 def migrate(revision="0018"):
-    # 0034: the last learning migration, so the learning store can move from SQLite to PostgreSQL (load plan W2).
-    if revision not in {"0018", "0022", "0023", "0024", "0034"}:
+    if revision not in MIGRATION_TARGETS:
         raise ValueError("Explicit reviewed local migration revision required")
     value = connection()
     from alembic import command
@@ -347,7 +353,7 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
         init=learning_rehearsal.verify_connection if learning_rehearsal else None)
     async with pool.acquire() as conn:
         revision = await conn.fetchval("SELECT version_num FROM alembic_version")
-        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", "0018", "0022", "0023", "0024", "0034"})
+        accepted_revisions = {"0025", "0026", "0027", "0028", "0029", "0030", "0031", "0032", "0033", "0034"} if learning_rehearsal else ({"0020", "0021", "0022", "0023", "0024"} if rehearsal else {"0017", *MIGRATION_TARGETS})
         if revision not in accepted_revisions:
             raise ValueError("Apply additive platform migrations before running services")
         if rehearsal and revision != json.loads(Path(rehearsal).read_text(encoding="utf-8"))["revision"]:
@@ -356,7 +362,8 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
             raise ValueError("Database identity mismatch")
     scoped_settings = ({"rag_engine": "v1", "parallel_classify": False, "AGENT_RUN_STORAGE_MODE": "disabled",
                         "AGENT_RUN_SQLITE_PATH": None, "CONVERSATION_STORAGE_MODE": "ephemeral",
-                        "CONVERSATION_SQLITE_PATH": None, "CONFIRMATION_SIGNING_KEY": secrets.token_hex(32)}
+                        "CONVERSATION_SQLITE_PATH": None, "CONFIRMATION_SIGNING_KEY": secrets.token_hex(32),
+                        "IDENTITY_SECRET_KEY": secrets.token_hex(32)}
                        if learning_rehearsal else {})
     settings = Settings(_env_file=None, ENVIRONMENT="development", DEMO_MODE=True,
         OPENAI_API_KEY=None, GEMINI_API_KEY=None, DEEPSEEK_API_KEY=None,
@@ -364,7 +371,9 @@ async def components(*, rehearsal=None, learning_rehearsal=None):
             password=value["password"], host=value["host"], port=value["port"], database=value["database"]).render_as_string(hide_password=False),
         # Every API process of the runtime must verify the confirmation tokens any other minted, so the key is one
         # persistent random secret in the runtime state directory (the built-in default is a fixed public string).
-        **{"CONFIRMATION_SIGNING_KEY": shared_secret("confirmation-signing.key"), **scoped_settings})
+        **{"CONFIRMATION_SIGNING_KEY": shared_secret("confirmation-signing.key"),
+           "IDENTITY_SECRET_KEY": shared_secret("identity-secret.key"), **scoped_settings})
+    settings.refuse_default_keys()
     repository = KnowledgeRepository(pool, TENANT)
     bundle = ({"artifacts": learning_rehearsal.directory / "artifacts"} if learning_rehearsal
               else rehearsal_bundle_paths(rehearsal))
@@ -439,7 +448,7 @@ def models_probe(url="http://127.0.0.1:18081/info", *, keep_seconds=15.0):
 async def work(once=False, *, rehearsal=None, heartbeat_file=None):
     from campus247_worker.knowledge import KnowledgeIngestionWorker
     from knowledge_worker_loop import ErrorLog, serve_worker
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stderr)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s", stream=sys.stderr)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per embedded passage otherwise
     if heartbeat_file:
         heartbeat_file = checked_path(Path(heartbeat_file).absolute(), ROOT)
@@ -571,6 +580,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     campus_adapter = LocalCampusIdentityAdapter(owner_adapter,
         LocalStudentIdentityAdapter(checked_path(student_path, ROOT), TENANT), learning=learning_adapter, staff=staff_adapter,
         directory=directory_adapter, throttle=SharedLoginThrottle(checked_path(identity_root / "login-throttle.sqlite3", ROOT)))
+    from campus247.infrastructure.identity.sign_in_log import SignInLog
+    sign_in_log = SignInLog(checked_path(identity_root / "sign-in-log.sqlite3", ROOT))
     if learning_service is not None:
         learning_service.directory = campus_adapter.learning_directory
     from campus247.infrastructure.repositories.sqlite_actor_state import SQLiteActorStateStore
@@ -613,6 +624,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     print(json.dumps({"gate_diagnostic": value}), flush=True)
         gate_logger = logging.getLogger("campus247.evidence_gate")
         gate_logger.setLevel(logging.INFO)
+        gate_logger.propagate = False  # its handler writes the whole line
         gate_logger.addHandler(GateDiagnostics())
         from campus247.application.retrieval.semantic_support import SemanticClaimVerifier
         if os.environ.get("CAMPUS247_GATEWAY_URL"):
@@ -661,7 +673,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     feature_runtime.install(feature_service)
     os.environ["CAMPUS247_IDEMPOTENCY_DB"] = str(bundle["action-idempotency.sqlite3"] if bundle else checked_path(STATE / "action-idempotency.sqlite3", ROOT))
     conversations = SQLiteConversationRepository(bundle["conversations.sqlite3"] if bundle else checked_path(STATE / "conversations.sqlite3", ROOT))
-    app = create_app(runtime_settings=settings, synthetic_tenant_id=TENANT, retrieval_context_factory=factory,
+    from campus247.infrastructure.repositories.source_read_audit import SourceReadAudit
+    from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
+    ops_store = CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT))
+    app = create_app(runtime_settings=settings, citation_source_audit_writer=SourceReadAudit(ops_store), synthetic_tenant_id=TENANT, retrieval_context_factory=factory,
         knowledge_runtime=runtime, llm_gateway=gateway, claim_verifier=verifier,
         conversation_repository=conversations,
         identity_adapter_override=campus_adapter, feature_service=feature_service)
@@ -676,11 +691,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # Durable campus operations (rooms, timetable, notifications, tickets, staff queue, admin overview).
     # The older in-memory demo routes for the same paths are removed so nothing writes to a volatile store.
     from campus247.application.campus_ops.service import CampusOpsService
-    from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
     from campus247.presentation.campus_ops import create_campus_ops_router, register_ops_errors
     from campus247.infrastructure.repositories.business_calendar_file import load_business_calendar
     # Business calendar (SLA_CATALOG §6): working-time SLA and room closures. A demo calendar until a unit approves one.
-    ops_service = CampusOpsService(CampusOpsStore(checked_path(identity_root / "campus-ops.sqlite3", ROOT)),
+    ops_service = CampusOpsService(ops_store,
                                    calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"))
     # Case attachments: scanned by the shared malware scanner before they are kept; no scanner = no file accepted.
     from campus247.application.campus_ops.attachments import TicketAttachmentService
@@ -699,10 +713,37 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                                   reason="" if vapid else "Máy chủ chưa bật gửi thông báo đẩy. Thông báo vẫn hiện trong ứng dụng.")
     push_dispatcher = PushDispatcher(ops_service.store, HttpPushSender(vapid, push_subject)) if vapid else None
 
+    # Accounts (docs/ACADEMIC_RECORDS_PLAN_20261224.md sections 5.2 and 6.8): the JSON files stay as they are, what the web changed is
+    # laid over them. Always on, whatever the switches say: with it off, a password somebody had replaced would work again.
+    from campus247.application.accounts.profile import Profiles
+    from campus247.application.accounts.service import Accounts
+    from campus247.infrastructure.identity.account_overlay import AccountOverlay
+    from campus247.infrastructure.identity.sign_in_log import network_of
+    from campus247.infrastructure.repositories.sqlite_accounts import ensure_accounts_schema
+    ensure_accounts_schema(ops_service.store)
+    account_overlay = AccountOverlay(ops_service.store)
+    campus_adapter.use_accounts(account_overlay)
+
+    def department_names():  # the training office's tables are there only once it has been wired
+        rows = ops_service.store.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL ORDER BY name") if app.state.training else []
+        return {r["code"]: r["name"] for r in rows}
+
+    app.state.training = None
+    account_service = Accounts(ops_service.store, people=campus_adapter.people, authenticate=campus_adapter.authenticate, network_of=network_of,
+                               can_create=lambda: campus_adapter.directory is not None, departments=department_names)
+    account_profiles = Profiles(account_service)
+    ops_service.on_unlock = account_service.end_sessions
+    app.state.must_change_password = account_overlay.must_change
+    app.state.session_closed = account_service.closed
+
+    def session_opened(actor, request):
+        account_service.opened(actor, request.client.host if request.client else "", request.headers.get("user-agent", ""), account_service.mark())
+    app.state.session_opened = session_opened
+
     def admin_accounts():
         """Every account for the administrator page and for UAM sole_approver: names, roles and codes, never a hash or a key."""
-        return [{key: a.get(key) for key in ("subject_id", "display_name", "username", "roles", "code", "class_code", "source")}
-                for a in campus_adapter.people()]
+        return [{**{key: a.get(key) for key in ("subject_id", "display_name", "username", "roles", "code", "class_code", "source")},
+                 **account_service.describe(a)} for a in campus_adapter.people()]
 
     # Separation of duties: a sole approver may approve their own item (audited); see access_matrix.sole_approver.
     ops_service.accounts = admin_accounts
@@ -712,7 +753,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # FastAPI nests included routers, so route.path cannot be filtered; put the durable routes first so they
     # win, and the boundary middleware below rejects the volatile demo paths that remain behind them.
     ops_count = len(app.router.routes)
-    app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service))
+    app.include_router(create_campus_ops_router(ops_service, attachments=ticket_attachments, accounts=admin_accounts, push=push_service,
+                                                sign_ins=sign_in_log.recent))
     from campus247.application.campus_ops.records import RecordsService
     from campus247.presentation.admin_records import create_admin_records_router
     records_service = RecordsService(ops_service)  # announcements and the training office join it where they are wired
@@ -767,6 +809,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 notify_unless_off(ops_service.store, "LEARNING", messages, pref_kind=PREFERENCE)
 
         learning_service.inbox = learning_inbox
+
+    def own_advisor(actor):
+        records = getattr(app.state, "academic_records", None)
+        found = records.advising.for_student(actor) if records is not None and feature_service.enabled("advising.workspace") else None
+        return [found] if found else []
+
+    own_readers["advisor"] = ("Cố vấn học tập", own_advisor)
     app.include_router(create_privacy_desk_router(privacy_desk, PersonalDataExport(
         ops_service.store, readers=own_readers, not_included=("Hội thoại tạm thời và hội thoại đã quá 30 ngày: không còn mở được trong ứng dụng.",))))
     ops_branches = app.router.routes[ops_count:]
@@ -822,19 +871,17 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     for a in campus_adapter.people() if a.get("student_code")]
 
         calendar = load_business_calendar(ROOT / "config/ops/business-calendar.json")
-        # Phase 7: prerequisites and prior courses are judged on a simulated transcript (the courses of the student's
-        # enrolments in finalized earlier terms), labelled simulated, until a real grade source exists.
-        from campus247.infrastructure.training.simulated_grades import SimulatedGrades
-
-        def grades_for(student_code, term_id):
-            return SimulatedGrades.from_store(ops_service.store, student_code, before=term_id)
+        # Phase 7: prerequisites and prior courses are judged on the marks published here (docs/ACADEMIC_RECORDS_PLAN_20261224.md
+        # section 6.7) while the mark sheets are in use, else on a transcript simulated from the finalized earlier terms.
+        from campus247.infrastructure.training.recorded_grades import grades_source
         # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
         roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
         service = build_training_service(
             ops_service.store, document_roots=roots, accounts=admin_accounts, lecturers=training_lecturers, students=training_students,
             sole_approver=lambda key, actor: ops_service.sole_approver(key, actor),
             is_active=lambda subject_id: not ops_service.is_locked(subject_id),
-            days_off={h.day: h.name for h in calendar.holidays} if calendar else {}, grades_for=grades_for)
+            days_off={h.day: h.name for h in calendar.holidays} if calendar else {},
+            grades_for=grades_source(ops_service.store, lambda: feature_service.enabled("grades.book")))
         for router in build_training_routers(service):
             app.include_router(router)
         register_training_errors(app)
@@ -848,6 +895,32 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             training_sync = LearningSync(ops_service.store, learning_service, tenant_id=TENANT)
 
     feature_service.wire_at_startup("training.office", wire_training)
+
+    # Classes, attendance, marks (docs/ACADEMIC_RECORDS_PLAN_20261224.md): reads the timetable of the training office, writes rec_* only.
+    def wire_classes():
+        from campus247.infrastructure.records.wiring import academic_records
+        from campus247.infrastructure.records.workbook import read_table, write_table
+        from campus247.presentation.classes import create_classes_router
+        from campus247.presentation.grades import create_grades_router
+        from campus247.application.records.programme import rule_judge
+        from campus247.presentation.assignments import create_assignments_router
+        from campus247.presentation.exam_lists import create_exam_lists_router
+        from campus247.presentation.study_progress import create_progress_router
+        records = academic_records(
+            ops_service.store, people=campus_adapter.people, is_active=lambda subject_id: not ops_service.is_locked(subject_id),
+            calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact,
+            # The rules are loaded further down; they are asked when somebody opens a page.
+            judge=lambda *asked: rule_judge(app.state.policy_rules.vocab, app.state.policy_rules.records)(*asked),
+            storage=FileAttachmentStorage(checked_path(identity_root / "assignment-files", ROOT)), scanner=ops_scanner(), close_case=ops_service.close_from_records)
+        app.include_router(create_progress_router(records, write_table))
+        app.include_router(create_assignments_router(records))
+        app.include_router(create_exam_lists_router(records, write_table))
+        app.include_router(create_classes_router(records, write_table))
+        app.include_router(create_grades_router(records, write_table, read_table))
+        app.state.academic_records = records
+
+    app.state.academic_records = None
+    feature_service.wire_at_startup("classes.workspace", wire_classes)
 
     # Answer receipts (F4.2): the owner re-checks an answer against the current release. Writing them from the chat path waits for F4.1.
     from campus247.application.answer_evidence.receipts import AnswerReceiptService
@@ -867,8 +940,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         body = rag_units.text(unit_id)
         return None if body is None else hashlib.sha256(body.encode("utf-8")).hexdigest()
 
+    receipt_store = AnswerReceiptStore(checked_path(identity_root / "answer-receipts.sqlite3", ROOT))
     receipt_service = AnswerReceiptService(
-        AnswerReceiptStore(checked_path(identity_root / "answer-receipts.sqlite3", ROOT)), current_unit_sha=current_unit_sha,
+        receipt_store, current_unit_sha=current_unit_sha,
         current_release=lambda: rag_units.release()["release_id"], enabled=lambda: feature_service.enabled("chat.evidence_receipts"),
         version_state=rag_units.version_state)
     app.include_router(create_answer_receipts_router(receipt_service))
@@ -895,13 +969,12 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.campus_ops.service import SERVICE_KINDS
     from campus247.application.procedures.service import ProcedureService
     from campus247.domain.procedures import load_procedures
-    from campus247.presentation.procedures import create_procedures_router, register_procedure_errors
+    from campus247.presentation.procedures import create_procedures_router
     procedure_service = ProcedureService(
         ops_service.store, ops_service,
         load_procedures(ROOT / "config/procedures", service_kinds=set(SERVICE_KINDS), unit_text=rag_units.text),
         signing_key=settings.CONFIRMATION_SIGNING_KEY, enabled=feature_service.enabled)
     app.include_router(create_procedures_router(procedure_service))
-    register_procedure_errors(app)
     app.state.procedures = procedure_service
 
     # AI agent layer (AG2 rule check, AG3 ask + do): CAMPUS247_AGENT_RULES / CAMPUS247_AGENT_PLANNER = off|shadow|on.
@@ -909,11 +982,17 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # Timetable answers (CAMPUS247_AGENT_TIMETABLE) read the published timetable, so they exist only when the training
     # office was wired at startup.
     from campus247.application.agents.timetable import TimetableAnswers
+    from campus247.application.agents.my_records import MyRecords
+    from campus247.application.agents.my_study import MyStudy, OwnRecords
     training = getattr(app.state, "training", None)
+    timetable_answers = TimetableAnswers(training, ops_service.list_schedule) if training is not None else None
+    class_records = app.state.academic_records
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
                                        gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
-                                       timetable=(TimetableAnswers(training, ops_service.list_schedule)
-                                                  if training is not None else None))
+                                       timetable=timetable_answers,
+                                       records=(OwnRecords(MyRecords(class_records, names_other=timetable_answers.names_another_student, enabled=feature_service.enabled),
+                                                           MyStudy(class_records, enabled=feature_service.enabled))
+                                                if class_records is not None and timetable_answers is not None else None))
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools
     from campus247.application.agents.staff_brief import StaffBriefAgent
@@ -932,7 +1011,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         staff_brief=StaffBriefAgent(ops_service, run_answer_turn, gateway=app.state.agent_layer.gateway,
                                     mode=lambda: agent_mode("staff_brief")),
         mcp_tool_runner=mcp_tool, admission=getattr(app.state, "chat_admission", None),
-        chat_enabled=lambda actor: feature_service.enabled("chat.assistant", actor)))
+        chat_enabled=lambda actor: feature_service.enabled("chat.assistant", actor), turn_limit=app.state.ai_turn_limit))
     # AG1 reports written by the worker; retrieval and conflicts are checked here, against the serving index.
     from campus247.application.agents.knowledge_ops import retrieval_checker, served_documents
     from campus247.infrastructure.knowledge.agent_review_store import AgentReviewStore
@@ -949,7 +1028,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.application.input_media.voice import VoiceService
     app.include_router(create_input_media_router(
         ImageOcrService(configured_engine(ROOT), temp_root=checked_path(STATE / "input-image-tmp", ROOT)),
-        VoiceService(os.environ.get("CAMPUS247_ASR_URL", "http://127.0.0.1:18083"), STATE / "asr-sidecar.token")))
+        VoiceService(os.environ.get("CAMPUS247_ASR_URL", "http://127.0.0.1:18083"), STATE / "asr-sidecar.token"),
+        usage=app.state.daily_usage))
 
     # Policy change impact (F3): per-release unit snapshots, diff, dependants, fact conflicts. Admin-only, counts and unit paths only.
     from campus247.application.policy_impact.service import ImpactService, SnapshotStore
@@ -1022,7 +1102,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         model_urls={"embedding": "http://127.0.0.1:18081/info", "reranker": "http://127.0.0.1:18082/info"},
         gateway_url=gateway_url,
         gateway_token=read_token(gateway_token_file) if gateway_url and gateway_token_file else None,
-        features=lambda: feature_service.summary(),
+        features=lambda: feature_service.summary(), sign_in=sign_in_log.summary,
         background=lambda: {"leader": bool(getattr(getattr(app.state, "background_leader", None), "is_leader", False)),
                             "learning_worker": getattr(app.state, "learning_worker_status", "disabled")})
     app.include_router(create_admin_ops_router(ops_config))
@@ -1046,8 +1126,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # P2 (owner approved the consent text 2026-11-21): a student's own report of missing information, redacted, kept 90 days.
     from campus247.application.knowledge.gap_reports import GapReportStore
     from campus247.presentation.knowledge_quality import create_gap_report_router
-    app.include_router(create_gap_report_router(GapReportStore(STATE / "gap-reports.sqlite3",
-        sender_key=settings.CONFIRMATION_SIGNING_KEY.encode()), release_time=freshness_service.release_served_at))
+    gap_reports = GapReportStore(STATE / "gap-reports.sqlite3", sender_key=settings.CONFIRMATION_SIGNING_KEY.encode())
+    app.include_router(create_gap_report_router(gap_reports, release_time=freshness_service.release_served_at))
 
     # Sign in with the university account: only when the owner supplied a provider configuration (CAMPUS247_OIDC_CONFIG).
     if os.environ.get("CAMPUS247_OIDC_CONFIG"):
@@ -1118,6 +1198,11 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
                 async def start_jobs():
                     jobs = [gated("knowledge_schedules", platform.schedules.serve)]
+                    from campus247.application.privacy.retention_job import run_retention
+                    jobs.append(gated("retention", lambda: run_retention({
+                        "gap_reports": lambda now: gap_reports.purge(now=now),
+                        "answer_receipts": lambda now: receipt_store.purge_expired(now.isoformat(timespec="seconds"))})))
+                    await asyncio.to_thread(ops_service.count_missed_pauses)
                     jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
                     jobs.append(gated("room_request_expiry", lambda: run_room_request_expiry(ops_service)))
                     if push_dispatcher is not None:
@@ -1174,6 +1259,9 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                     alert_manager = AlertManager(STATE / "ops-alerts", build_notifier(os.environ))
                     jobs.append(gated("alerts", lambda: run_alerts(
                         alert_manager, lambda: build_status(ops_config, client=alert_client, cache=alert_cache))))
+                    if getattr(application.state, "academic_records", None) is not None:
+                        from campus247.application.records.reminders import run_records_reminders
+                        jobs.append(gated("records_reminders", lambda: run_records_reminders(application.state.academic_records)))
                     if getattr(application.state, "training", None) is not None:
                         # Outbox of the training office: jobs a stopped process left, then the learning sync (plan §5).
                         from campus247.application.training.outbox import run_outbox
@@ -1221,7 +1309,49 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # process. One thread: the adapters' attempt counters are not thread safe, and a flood of guesses gets one core at most.
     from concurrent.futures import ThreadPoolExecutor
     from campus247.presentation.fair_queue import FairQueue, QueueFull
+    from campus247.application.identity.sign_in import PasswordSignIn
+    from campus247.ports.identity import AccountLocked, LoginRateLimited, TemporaryPasswordExpired
+    EXPIRED_PASSWORD = "Mật khẩu tạm đã hết hạn. Liên hệ quản trị hệ thống để được cấp mật khẩu mới."  # noqa: S105 -- a message
     sign_in = FairQueue(ThreadPoolExecutor(max_workers=1, thread_name_prefix="campus-sign-in"))
+    password_sign_in = PasswordSignIn(campus_adapter, ops_service.is_locked, sign_in_log, account_service)
+
+    def too_many_sign_ins():
+        return HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"})
+
+    def too_many_guesses():
+        return HTTPException(429, "Bạn đã nhập sai nhiều lần. Chờ một phút rồi thử lại; nếu vẫn chưa được, bạn chờ thêm hoặc liên hệ quản trị hệ thống.",
+                             headers={"Retry-After": "60"})
+
+    def signed_in(token, actor, request):
+        response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
+            "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False,
+            "must_change_password": account_overlay.must_change(actor.subject_id)}, headers={"Cache-Control":"no-store"})
+        # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
+        response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
+        return response
+
+    async def change_password(request, actor, current, new):
+        """Check the current password, write the new one, and sign in again: both hash, so both wait in the sign-in queue."""
+        address, agent = request.client.host if request.client else "", request.headers.get("user-agent", "")
+
+        def change_and_enter():
+            account_service.change_password(actor, current, new, address)
+            return password_sign_in(account_service.sign_in_name(actor), new, address, agent)
+        try:
+            return signed_in(*await sign_in.run(address, change_and_enter), request)
+        except QueueFull:
+            raise too_many_sign_ins() from None
+        except LoginRateLimited:
+            raise too_many_guesses() from None
+        except TemporaryPasswordExpired:
+            raise HTTPException(403, EXPIRED_PASSWORD) from None
+        except ValueError:
+            raise OpsError(422, "WRONG_PASSWORD", "Mật khẩu hiện tại không đúng.") from None
+
+    from campus247.infrastructure.records.workbook import read_table as read_accounts_table, write_table as write_accounts_table
+    from campus247.presentation.account import create_account_router
+    from campus247.ports.campus_ops import OpsError
+    app.include_router(create_account_router(account_service, account_profiles, change_password, write_accounts_table, read_accounts_table))
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
@@ -1234,19 +1364,19 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         if len(body.username)>100 or len(body.password)>200:
             raise HTTPException(401)
         try:
-            token = await sign_in.run(request.client.host if request.client else "", campus_adapter.authenticate, body.username, body.password)
+            address = request.client.host if request.client else ""
+            token, actor = await sign_in.run(address, password_sign_in, body.username, body.password, address, request.headers.get("user-agent", ""))
         except QueueFull:
-            raise HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"}) from None
+            raise too_many_sign_ins() from None
+        except AccountLocked:
+            raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.") from None
+        except LoginRateLimited:
+            raise too_many_guesses() from None
+        except TemporaryPasswordExpired:
+            raise HTTPException(403, EXPIRED_PASSWORD) from None
         except ValueError:
             raise HTTPException(401, "Tài khoản hoặc mật khẩu không hợp lệ.") from None
-        actor = campus_adapter.resolve_token(token)
-        if ops_service.is_locked(actor.subject_id):
-            raise HTTPException(403, "Tài khoản đã bị khóa. Liên hệ quản trị hệ thống nếu bạn cho rằng đây là nhầm lẫn.")
-        response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
-            "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False}, headers={"Cache-Control":"no-store"})
-        # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
-        response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
-        return response
+        return signed_in(token, actor, request)
 
     from campus247.application.assistance.state_storage import StateScope
     from campus247.presentation.identity import get_current_identity
@@ -1346,20 +1476,25 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     app.router.routes[history_count:] = []
     app.router.routes[0:0] = history_branches
 
+    from campus247.presentation.errors import refusal
+
+    def refused(request, status, code, detail):
+        response = refusal(request, status, code, detail)
+        apply_security_headers(response.headers)
+        return response
+
     @app.middleware("http")
     async def operational_boundary(request, call_next):
         path = request.url.path
         import re as _re
         if _re.fullmatch(r"/v1/tickets/preview|/v1/tickets/[^/]+/confirm|/v1/handovers(/.*)?|/v1/staff/handovers", path):
-            return JSONResponse({"detail":"Chức năng này chưa kết nối dữ liệu vận hành."}, status_code=404)
+            return refused(request, 404, "RESOURCE_NOT_FOUND", "Chức năng này chưa kết nối dữ liệu vận hành.")
         if path.startswith("/v1/") and not api_path_allowed(path):
-            return JSONResponse({"detail":"Chức năng này chưa kết nối dữ liệu vận hành."}, status_code=404)
+            return refused(request, 404, "RESOURCE_NOT_FOUND", "Chức năng này chưa kết nối dữ liệu vận hành.")
         if path in {"/v1/auth/demo-session", "/v1/knowledge/platform/local-session"}:
-            return JSONResponse({"detail":"Đăng nhập thử không được dùng trong phiên vận hành."}, status_code=404)
+            return refused(request, 404, "RESOURCE_NOT_FOUND", "Đăng nhập thử không được dùng trong phiên vận hành.")
         if foreign_origin_write(request.method, path, request.headers.get("origin"), str(request.base_url)):
-            refused = JSONResponse({"code":"ORIGIN_REJECTED","detail":"Yêu cầu ghi phải được gửi từ chính trang Campus 24/7."}, status_code=403)
-            apply_security_headers(refused.headers)
-            return refused
+            return refused(request, 403, "ORIGIN_REJECTED", "Yêu cầu ghi phải được gửi từ chính trang Campus 24/7.")
         response = await call_next(request)
         if path.startswith("/v1/student-preparations"):
             response.headers["Cache-Control"] = "no-store"
@@ -1388,12 +1523,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
 
 def _log_config():
-    from copy import deepcopy
-
-    import uvicorn
-    logs = deepcopy(uvicorn.config.LOGGING_CONFIG)
-    logs["loggers"]["campus247.learning.metrics"] = {"handlers": ["default"], "level": "INFO", "propagate": False}
-    return logs
+    from campus247.observability.logs import log_config
+    return log_config()
 
 
 async def serve(port, generation=False, frontend_port=None, *, rehearsal=None, learning_rehearsal=None):
@@ -1514,7 +1645,8 @@ def main():
     parser.add_argument("--rehearsal", help="Exact successful new local test DB manifest; serving DB remains unchanged")
     parser.add_argument("--learning-rehearsal", help="Exact isolated Campus learning bundle; never uses the retained database or provider")
     parser.add_argument("--worker-heartbeat", help="Exact new worker pulse log within a retained runtime resume directory")
-    parser.add_argument("--revision", choices=("0018", "0022", "0023", "0024", "0034"), default="0018", help="Explicit additive local migrate target; default is unchanged")
+    parser.add_argument("--revision", choices=(*MIGRATION_TARGETS, "latest"), default="0018",
+                        help=f"Explicit additive local migrate target; default is unchanged, latest is the reviewed {SCHEMA_HEAD}")
     args = parser.parse_args()
     if args.learning_rehearsal and args.command != "serve":
         parser.error("--learning-rehearsal is only valid with serve")
@@ -1523,7 +1655,7 @@ def main():
     elif args.command == "bootstrap-local":
         asyncio.run(bootstrap_local())
     elif args.command == "migrate":
-        migrate(args.revision)
+        migrate(SCHEMA_HEAD if args.revision == "latest" else args.revision)
     elif args.command in {"worker", "worker-once"}:
         asyncio.run(until_stopped(work(args.command == "worker-once", rehearsal=args.rehearsal, heartbeat_file=args.worker_heartbeat)))
     elif args.workers > 1:

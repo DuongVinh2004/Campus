@@ -19,7 +19,7 @@ COMPONENTS = ("postgres", "frontend", "gateway", "api", "worker", "scanner", "as
 _SCHEMA = {
     "api": {"workers": int, "max_in_flight_per_worker": int, "provider_concurrency": int},
     "postgres": {"shared_buffers": str, "max_connections": int},
-    "gateway": {"port": int, "daily_usd_cap": str, "daily_call_cap": int},
+    "gateway": {"port": int, "daily_usd_cap": str, "daily_call_cap": int, "ai_turns_per_person": int},
     "memory": {"reserve_mb": int, "postgres_mb": int, "frontend_mb": int, "api_worker_mb": int, "worker_mb": int,
                "gateway_mb": int, "scanner_mb": int, "asr_mb": int},
 }
@@ -48,6 +48,7 @@ class Profile:
     daily_usd_cap: str
     daily_call_cap: int
     asr_mb: int = 0
+    ai_turns_per_person: int = 100
 
     def required_mb(self, components) -> int:
         """Estimated MB needed to start `components` now, including the safety reserve."""
@@ -99,7 +100,7 @@ def load_profile(name: str, directory: Path = PROFILE_DIR) -> Profile:
     return Profile(name, api["workers"], api["max_in_flight_per_worker"], api["provider_concurrency"],
                    pg["shared_buffers"], pg["max_connections"], mem["reserve_mb"], mem["postgres_mb"],
                    mem["frontend_mb"], mem["api_worker_mb"], mem["worker_mb"], mem["gateway_mb"], mem["scanner_mb"],
-                   gw["port"], gw["daily_usd_cap"], gw["daily_call_cap"], mem["asr_mb"])
+                   gw["port"], gw["daily_usd_cap"], gw["daily_call_cap"], mem["asr_mb"], gw["ai_turns_per_person"])
 
 
 def agent_switches(directory: Path = PROFILE_DIR) -> dict[str, str]:

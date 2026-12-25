@@ -12,7 +12,7 @@ async def run_procedure_expiry(service, *, interval_s: float = 3600.0) -> None:
         try:
             n = await asyncio.to_thread(service.expire_stale)
             if n:
-                LOG.info("procedure runs expired", extra={"count": n})
+                LOG.info("procedure_runs_expired count=%d", n)
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001

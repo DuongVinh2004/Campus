@@ -196,7 +196,7 @@ def rooms_audit() -> None:
         ("R10h", dict(date=d, start="08:00", end="09:00", attendees=room["capacity"] + 1), 422, "CAPACITY_EXCEEDED"),
         ("R10i", dict(date=d, start="08:00", end="09:00", purpose="ab"), 422, "INVALID_PURPOSE"),
         ("R10j", dict(date="2026-02-30", start="08:00", end="09:00"), 422, None),
-        ("R10k", dict(date=d, start="09:00", end="08:00"), 422, "OUTSIDE_HOURS"),
+        ("R10k", dict(date=d, start="09:00", end="08:00"), 422, "INVALID_SLOT"),
         ("R10l", dict(date=d, start="8:00", end="9:00"), 422, None),
         ("R10m", dict(date=d, start="08:00", end="09:00", attendees=0), 422, None),
     ]
@@ -418,7 +418,7 @@ def notifications_audit() -> None:
     check(a.get("/v1/notifications", params={"limit": 0}).status_code == 422, "N5", "limit 0 is 422")
     check(a.get("/v1/notifications", params={"limit": 101}).status_code == 422, "N5b", "limit 101 is 422")
     prefs = a.get("/v1/notifications/preferences").json()
-    check(set(prefs) == {"exam", "exit_tickets", "sources"}, "N4", "three reminder kinds", prefs)
+    check(set(prefs) == {"exam", "exit_tickets", "learning", "sources"}, "N4", "four reminder kinds", prefs)
     for cid, payload in (("N4b", {"spam": True}), ("N4c", {"exam": "false"}), ("N4d", {})):
         r = a.put("/v1/notifications/preferences", json=payload)
         check(r.status_code == 422, cid, f"bad reminder settings refused {payload}", (r.status_code, body(r)))
@@ -1391,7 +1391,7 @@ def auth_privacy_audit() -> None:
     for _ in range(6):
         try_login(acc["username"], "sai-mat-khau")
     _, blocked = try_login(acc["username"], acc["password"])
-    check(blocked.status_code == 401, "AU6", "after 6 wrong passwords in a minute the right one is refused too (guessing is throttled)",
+    check(blocked.status_code == 429, "AU6", "after 6 wrong passwords in a minute the right one is refused too (guessing is throttled)",
           blocked.status_code)
     time.sleep(62)
     _, again = try_login(acc["username"], acc["password"])
@@ -1526,8 +1526,8 @@ SWEEP_SKIP = re.compile(r"^(POST /v1/auth/logout|POST /v1/knowledge/platform/ses
 PUBLIC = re.compile(r"^GET (/v1/features|/v1/announcements/public|/v1/privacy/notice|/v1/auth/providers|/health.*"
                     r"|/v1/knowledge/platform/availability)$")
 # The operating boundary answers 404 before anything else for paths this runtime does not offer; nothing is written.
-BOUNDARY_404 = ({"detail": "Not Found"}, {"detail": "Không tìm thấy tài nguyên."}, {"detail": "Chức năng này chưa kết nối dữ liệu vận hành."},
-                {"detail": "Đăng nhập thử không được dùng trong phiên vận hành."})
+BOUNDARY_404 = ("Not Found", "Không tìm thấy tài nguyên.", "Chức năng này chưa kết nối dữ liệu vận hành.",
+                "Đăng nhập thử không được dùng trong phiên vận hành.")
 JUNK_BODIES = ({}, {"x": "y" * 70000}, [1, 2], {"id": None, "title": 12, "body": {"a": [1]}, "limit": -1, "page_no": "một"})
 
 
@@ -1591,7 +1591,7 @@ def sweep_audit() -> None:
             open_doors.append((method, path, r.status_code))
         if method in ("POST", "PUT", "PATCH", "DELETE") and path.startswith("/v1/"):
             rf = users["student"].client.request(method, url, json={}, headers={"Origin": "https://ke-gian.example"})
-            if rf.status_code != 403 and not (rf.status_code == 404 and body(rf) in BOUNDARY_404):
+            if rf.status_code != 403 and not (rf.status_code == 404 and (body(rf) or {}).get("detail") in BOUNDARY_404):
                 foreign.append((method, path, rf.status_code))
         for role, who in users.items():
             bodies = JUNK_BODIES if method in ("POST", "PUT", "PATCH") else (None,)

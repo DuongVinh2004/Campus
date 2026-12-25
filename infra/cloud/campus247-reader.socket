@@ -1,0 +1,15 @@
+[Unit]
+Description=Campus 24/7 reader of lecture files (scanned pages, PowerPoint): one confined process for every file
+
+[Socket]
+ListenStream=/run/campus247-reader.sock
+# Only the application may connect. It hands over the bytes of a file and gets text or a PDF back; no folder is shared.
+SocketUser=root
+SocketGroup=campus247
+SocketMode=0660
+Accept=yes
+# One more is turned away at once and tried again later by the application.
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target

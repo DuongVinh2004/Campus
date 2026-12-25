@@ -72,15 +72,42 @@ def test_provider_judges_prerequisites_and_priors_of_the_students_programme(worl
     assert grades.asked == [(code, w.hk1) for code in ("22710001", "22710002", "22710003")]
 
 
-def test_simulated_transcript_from_finalized_earlier_terms(world):
-    """The wiring used by the API (SimulatedGrades.from_store): nothing finalized before HK1, so every prerequisite is
-    missing for everyone, which blocks; the label says the transcript is simulated."""
+def test_the_source_the_api_is_wired_with_answers_with_the_mark_sheets_on_and_off(world):
+    """grades_source, as scripts/knowledge_platform.py gives it to the service: nothing finalized and no marks before HK1, so every
+    prerequisite is missing for everyone, which blocks. The switch is read at every registration."""
+    from campus247.infrastructure.records.wiring import academic_records
+    from campus247.infrastructure.training.recorded_grades import RecordedGrades, grades_source
     from campus247.infrastructure.training.simulated_grades import SimulatedGrades
 
+    w, on = world, []
+    ml, _, _ = setup(w)
+    academic_records(w.store, people=lambda: [], is_active=lambda s: True, calendar=None, enabled=lambda key: True)  # makes its tables
+    w.service.grades_for = grades_source(w.store, lambda: bool(on))
+    assert isinstance(w.service.grades_for("22710002", w.hk1), SimulatedGrades)
+    simulated = {c[0] for c in codes(w.preview("sv002", "enrol.create", section_ids=[ml]))}
+    on.append(True)
+    assert isinstance(w.service.grades_for("22710002", w.hk1), RecordedGrades)
+    recorded = {c[0] for c in codes(w.preview("sv002", "enrol.create", section_ids=[ml]))}
+    assert simulated == recorded == {"PREREQUISITE_MISSING", "PRIOR_MISSING"}
+
+
+def test_registration_stops_where_the_marks_of_the_class_are_sent(world):
+    """The class list a mark sheet was handed in with does not change behind it (class_records.py)."""
     w = world
     ml, _, _ = setup(w)
-    w.service.grades_for = lambda code, term_id: SimulatedGrades.from_store(w.store, code, before=term_id)
-    assert {c[0] for c in codes(w.preview("sv002", "enrol.create", section_ids=[ml]))} == {"PREREQUISITE_MISSING", "PRIOR_MISSING"}
+    held = {}
+    w.service.class_records = lambda r, section_id: held if section_id == ml else {}
+
+    def found(who, action, **payload):
+        return [(f["code"], f["level"]) for f in w.preview(who, action, **payload)["findings"] if f["code"] == "CLASS_GRADED"]
+    w.do("sv001", "enrol.create", section_ids=[ml])
+    mine = w.store.one("SELECT id FROM trn_enrolments WHERE section_id=? AND status='ACTIVE'", (ml,))["id"]
+    for sheet in (None, "DRAFT", "RETURNED", "SUBMITTED", "APPROVED", "PUBLISHED"):
+        held["sheet"] = sheet
+        told = [("CLASS_GRADED", "BLOCK")] if sheet in ("SUBMITTED", "APPROVED", "PUBLISHED") else []
+        assert found("sv002", "enrol.create", section_ids=[ml]) == told, sheet
+        assert found("qldt", "section.enrol_class", section_id=ml, class_code="71CS1") == told, sheet
+        assert found("sv001", "enrol.cancel", id=mine) == told, sheet
 
 
 def test_registration_view_has_the_terms_periods(world):

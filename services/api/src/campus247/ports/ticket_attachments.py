@@ -15,5 +15,8 @@ class AttachmentStoragePort(Protocol):
     def discard(self, staged: Path) -> None:
         """Remove a staging file that was rejected or not committed."""
 
+    def remove(self, key: str) -> None:
+        """Delete a committed file nothing points to any more; one that is gone already is no error."""
+
     def read(self, key: str) -> bytes:
         """The stored bytes for a committed key."""

@@ -33,5 +33,9 @@ describe("privacy page in English", () => {
     expect(screen.getByText("Audit log").closest("div")).toHaveTextContent("Audit log1y");
     expect(screen.queryByText(/R1/)).toBeNull();
     expect(screen.getByText("My cases")).toBeInTheDocument();
+    // Where a question goes, and what the filter in front of it cannot promise.
+    expect(screen.getByRole("heading", { name: "Where your questions go" })).toBeInTheDocument();
+    expect(screen.getByText(/language-model provider with servers abroad/)).toBeInTheDocument();
+    expect(screen.getByText(/does not recognise every way/)).toBeInTheDocument();
   });
 });

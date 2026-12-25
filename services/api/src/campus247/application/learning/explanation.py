@@ -33,6 +33,9 @@ class LearningExplanation:
     async def explain(self, actor, version_id, *, page_no, question, quote=None, gateway=None, verifier=None):
         self.identity(actor)
         row = await self.query(actor, "content", version_id)
+        async with self.read_state(actor, "study_insights") as s:
+            chosen = self.version(s, actor, version_id)[1].get("study_assistant")
+        require(chosen is None or chosen.get("enabled"), 403, "STUDY_ASSISTANT_OFF", "Trợ giảng AI chưa được bật cho học liệu này.")
         require(1 <= page_no <= row["page_count"], 422, "INVALID_PAGE", "Trang không hợp lệ.")
         require(gateway is not None and verifier is not None, 503, "LEARNING_AI_UNAVAILABLE", "Giải thích AI chưa được cấu hình cho học liệu riêng.")
         require(actor.is_synthetic and row["original_sha256"] in self.ai_source_hashes,

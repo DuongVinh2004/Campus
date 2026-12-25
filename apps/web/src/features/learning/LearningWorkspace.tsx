@@ -1,11 +1,12 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import { useLanguage } from "../../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "../../components/shared/IconButton";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, FileText, Link2, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, FileText, Link2, RefreshCw, Sparkles } from "lucide-react";
 import { AppShell, type Role } from "../../components/AppShell";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { DateInput } from "../../components/shared/DateInput";
@@ -84,6 +85,11 @@ function readSessionLink(search: string) {
   const params = new URLSearchParams(search), id = (key: string) => { const value = params.get(key); return value && uuid.test(value) ? value : undefined; };
   const offeringId = id("offering_id"), sessionId = id("session_id");
   return offeringId && sessionId ? { offeringId, sessionId, ticketId: id("exit_ticket_id") } : null;
+}
+/** A class named in the address, without a session: "Lớp của tôi" points here. */
+function readOfferingLink(search: string) {
+  const value = new URLSearchParams(search).get("offering_id");
+  return value && uuid.test(value) ? value : null;
 }
 /** The session a class is at: the last one that has begun, else the first. Where some sessions have documents, only those count. */
 export function currentSession(rows: LearningSession[], now = Date.now()): LearningSession | undefined {
@@ -220,7 +226,8 @@ export function LearningWorkspace() {
         const ideaShare = new URLSearchParams(window.location.search).get("idea_share");
         if (!destination && ideaShare && uuid.test(ideaShare)) setLoginTarget(`/learning?idea_share=${ideaShare}`);
         const sessionLink = destination ? null : readSessionLink(window.location.search);
-        if (sessionLink) setLoginTarget(`/learning${window.location.search}`);
+        const offeringLink = destination || sessionLink ? null : readOfferingLink(window.location.search);
+        if (sessionLink || offeringLink) setLoginTarget(`/learning${window.location.search}`);
         const response = await fetch("/v1/users/me", { credentials: "include", cache: "no-store", signal: controller.signal });
         setSignedOut(response.status === 401);
         if (!response.ok) throw new Error(response.status === 401 ? t("lwx.2") : t("lwx.3"));
@@ -259,6 +266,9 @@ export function LearningWorkspace() {
             pendingExitSession.current = { offeringId: first, sessionId: sessionLink.sessionId };
             if (sessionLink.ticketId) setExitSelection({ actorId: actor.user_id || actor.subject_id || "", sessionId: sessionLink.sessionId, id: sessionLink.ticketId });
           } else setError(t("lwx.noSession"));
+        } else if (offeringLink) {
+          if (rows.some(item => item.id === offeringLink)) first = offeringLink;
+          else setError(t("lwx.noClass"));
         }
         if (!controller.signal.aborted) { setOfferings(rows); setOfferingId(first); }
       } catch (caught) {
@@ -436,6 +446,16 @@ export function LearningWorkspace() {
     if (!readerId || !reader || !Number.isInteger(page) || page < 1 || page > reader.page_count) return;
     setOcrNavigation(previous => ({ generation: readerGeneration, sequence: (previous?.sequence ?? 0) + 1, page, quote }));
     setIdeaCitation(undefined);
+    bringIntoView("learning-reader-page");
+  }
+  /** On a narrow screen the tutor stands below the page it cites: go there, or the button seems to do nothing. */
+  function bringIntoView(id: string, focus?: string) {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id), box = target?.getBoundingClientRect();
+      if (target && box && (box.bottom < 160 || box.top > window.innerHeight - 160)) target.scrollIntoView?.({ block: "start",
+        behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+    });
   }
   function openOcrSource(page: number, anchor?: LearningOcrAnchor, focus = true) {
     if (!readerId || !reader || !Number.isInteger(page) || page < 1 || page > reader.page_count) return;
@@ -648,13 +668,14 @@ export function LearningWorkspace() {
     setPendingUpload({id:version.version_id||version.id,versionNo:version.version_no,sessionId});
   }
 
+  const canAsk = !!reader && !!reader.capabilities.study_assistant?.available && has("learning.study_assistant");
   const pdfReader = reader && <LearningPdfReader key={`${reader.version_id || reader.id}:${readerGeneration}`}
     version={{...reader,version_id:reader.version_id||reader.id,download_allowed:reader.capabilities.download,download_path:`/v1/learning/versions/${reader.version_id||reader.id}/download`}}
     initialState={readerState} onStateChange={saveReaderState} onPageChange={setReaderPage} presentation={presentation}
     bookmarks={bookmarks} annotations={annotations} citation={ideaCitation}
     navigation={ocrNavigation?.generation === readerGeneration ? ocrNavigation : undefined} focusedAnnotationId={anchorId}
     onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards && has("learning.idea_cards") ? beginIdea : undefined}
-    onAsk={reader.capabilities.study_assistant?.available ? value => setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })) : undefined}
+    onAsk={canAsk ? value => { setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })); bringIntoView("lecture-tutor"); } : undefined}
     onAnnotationClick={note=>{setAnchorId(note.id);setSelection({version_id:reader.version_id||reader.id,page_no:note.page_no,anchor:note.anchor});}}
     onBookmark={saveBookmark}/>;
 
@@ -665,7 +686,7 @@ export function LearningWorkspace() {
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <AppShell activeNav="learning" userRole={role}><div className={styles.workspace} data-reading={reading||undefined}>
     <header className={styles.heading} hidden={reading}>
-      <div><h1>{t("lwx.18")}</h1><p>{t("lwx.19")}</p></div>
+      <div><h1><PageMark />{t("lwx.18")}</h1><p>{t("lwx.19")}</p></div>
       <div className={styles.headingTools}>
         {offerings.length > 0 && <label className={styles.offering}>
           <span>{t("lwx.27")}</span>
@@ -749,7 +770,7 @@ export function LearningWorkspace() {
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
         {!sessions.length ? <p className={styles.muted}>{t("lwx.36")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>void run(async()=>{await flushReaderState();setSessionId(item.id);})}>
           <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>
-          {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}</button>;})}</nav>}
+          {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}{!!item.assisted_count && has("learning.study_assistant") && <> <em className={styles.aiMark}><Sparkles size={13} aria-hidden="true" /> {t("sta.badgeShort")}</em></>}</button>;})}</nav>}
         {manageable && <details className={styles.addSession}><summary>Thêm buổi học</summary><LearningMetadataForm actorId={actorId} draftId={`new-session:${offeringId}`} className={styles.stack} disabled={busy}
           initialValues={{title:""}} basis={{sequence_no:Math.max(0,...sessions.map(item=>item.sequence_no))+1}}
           toPayload={({values,basis})=>({title:values.title.trim(),description:"",sequence_no:basis.sequence_no,starts_at:null})}
@@ -776,6 +797,8 @@ export function LearningWorkspace() {
         <ul className={styles.materials}>{materials.map(item=><li key={item.id} className={styles.material}>
           <div className={styles.materialHead}><i aria-hidden="true"><FileText size={21} /></i><div>
             <h3>{item.title}</h3>{item.description && <p>{item.description}</p>}
+            {has("learning.study_assistant") && item.versions?.some(version => version.id === item.current_published_version_id && version.capabilities?.study_assistant?.available)
+              && <p className={styles.aiMark}><Sparkles size={14} aria-hidden="true" /> {t("sta.badge")}</p>}
             {(manageable || item.visibility === "HIDDEN" || !item.current_published_version_id) && <p className={`${styles.badge} ${item.visibility === "HIDDEN" || !item.current_published_version_id ? styles.badgeMuted : styles.badgeLive}`}>{item.visibility === "HIDDEN" ? "Đang ẩn" : item.current_published_version_id ? "Đã công bố" : "Chưa công bố"}</p>}
           </div>
           {item.current_published_version_id && <button className={styles.primary} disabled={busy} onClick={()=>void run(()=>openVersion(item.current_published_version_id!,undefined,undefined,sessionId))}>{t("lwx.41")}</button>}
@@ -889,16 +912,19 @@ export function LearningWorkspace() {
       {(reader || exitTicketId) && <div className={reader && exitTicketId ? styles.exitReaderColumns : undefined}>
       {reader && <section id="learning-reader" tabIndex={-1} className={styles.reader} aria-label={t("lwx.46")}>
         <header className={styles.readerHeader}>
-          <button type="button" className={styles.back} onClick={()=>void run(async()=>{await flushReaderState();setReader(null);})}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
+          <button type="button" className={styles.back} onClick={()=>void run(async()=>{await flushReaderState();setStudyRequest(undefined);setReader(null);})}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
           <div><h1>{reader.title}</h1><p>{t("lwx.version", { v: reader.version_no })}</p></div>
+          <div className={styles.readerActions}>
+          {canAsk && <button type="button" className={styles.askButton} onClick={() => bringIntoView("lecture-tutor", "lecture-tutor-question")}><Sparkles size={18} aria-hidden="true" /> {t("sta.open")}</button>}
           <IconButton label={t("lwx.49")} variant="outline" icon={<Link2 size={18} />} disabled={busy} onClick={()=>void run(async()=>{
             const note=annotations.find(item=>item.id===anchorId&&item.version_id===readerId&&item.page_no===readerPage);
             const url=new URL(linkPath({version_id:readerId!,page_no:readerPage,anchor_id:note?.id,session_id:readerSessionId}),window.location.origin);
             await navigator.clipboard.writeText(url.href);setNotice(t("lwx.48"));
           })} />
+          </div>
         </header>
         <div className={styles.readerLayout}>
-        <div className={styles.readerMain}>
+        <div className={styles.readerMain} id="learning-reader-page">
         {readerId && reader.capabilities.version_changes && reader.publication_state === "PUBLISHED" && actorId && <VersionChangeBanner
           key={`${actorId}:${readerId}:${readerGeneration}`} actorId={actorId} versionId={readerId}
           onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, readerSessionId))}
@@ -920,8 +946,10 @@ export function LearningWorkspace() {
           : pdfReader}
         </div>
         <aside className={styles.readerSide} aria-label={t("lwx.side")}>
-        {readerId && reader.capabilities.study_assistant?.available && has("learning.study_assistant") && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
+        {readerId && canAsk && reader.capabilities.study_assistant && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
           versionId={readerId} pageNo={readerPage} capability={reader.capabilities.study_assistant} request={studyRequest} onSource={openStudySource} />}
+        {readerId && !canAsk && reader.capabilities.study_assistant && !reader.capabilities.study_assistant.settings && has("learning.study_assistant") && !reader.capabilities.explain
+          && <p className={styles.muted}>{t("sta.offHere")}</p>}
         {readerId && reader.capabilities.study_assistant?.settings && has("learning.study_assistant") && reader.material_id && <LectureTutorSettings key={`study:${readerId}`} actorId={actorId}
           materialId={reader.material_id} versionId={readerId} capability={reader.capabilities.study_assistant} confirmWrite={reviewedWrite}
           onSaved={() => openVersion(readerId, readerPage, undefined, readerSessionId)} onOpenPage={page => openStudySource(page)} />}

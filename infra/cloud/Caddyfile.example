@@ -18,12 +18,26 @@
 	# API each one cost a Python request, and a class signing in at once asks for thousands of them.
 	@static path /_next/static/*
 	handle @static {
-		reverse_proxy 127.0.0.1:3015
+		reverse_proxy 127.0.0.1:3015 {
+			lb_try_duration 30s
+			lb_try_interval 500ms
+		}
 	}
 	handle {
 		reverse_proxy 127.0.0.1:8015 {
 			flush_interval -1
+			# A restart leaves the port closed for 25 to 50 seconds. Requests wait for it instead of failing with 502. Only a refused
+			# connection is tried again, so nothing that has reached the API is ever sent twice.
+			lb_try_duration 60s
+			lb_try_interval 500ms
 		}
+	}
+	# Longer than that: say so in Vietnamese instead of an empty page. Answers of the API itself never come here.
+	handle_errors {
+		@down expression `{err.status_code} in [502, 503, 504]`
+		header @down Retry-After 60
+		header @down Content-Type "text/html; charset=utf-8"
+		respond @down "<!doctype html><html lang=vi><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Campus 24/7 đang bảo trì</title><body style='font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1rem'><h1>Campus 24/7 đang bảo trì</h1><p>Hệ thống chưa trả lời. Bạn thử tải lại trang sau một phút. Những gì đã gửi trước đó vẫn được giữ.</p></body></html>" {err.status_code}
 	}
 	# Deferred: applied once the upstream has answered, so a header the API already sends is replaced instead of sent twice, and
 	# both "Server" headers (Caddy's and uvicorn's) are dropped. The API adds the rest (scripts/runtime_routes.py).

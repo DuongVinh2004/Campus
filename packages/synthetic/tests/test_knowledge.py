@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SYN_SRC = ROOT / "packages" / "synthetic" / "src"

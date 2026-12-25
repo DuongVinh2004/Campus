@@ -131,8 +131,11 @@ class OccurrenceChange:
     period_to: int | None = None
     room_code: str | None = None
     reason: str = ""
+    to_week: int | None = None  # made up in this week of the year (trn_makeups), under the key of the session it replaces
 
     def as_dict(self) -> dict:
+        if self.to_week is not None:  # where it is made up is kept in a table of its own; a version that does not know it reads "cancelled"
+            return {k: v for k, v in (("cancelled", True), ("reason", self.reason)) if v}
         return {k: v for k, v in (("cancelled", self.cancelled), ("weekday", self.weekday), ("period_from", self.period_from),
                                   ("period_to", self.period_to), ("room_code", self.room_code), ("reason", self.reason))
                 if v not in (None, False, "")}

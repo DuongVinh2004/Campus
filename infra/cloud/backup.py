@@ -239,15 +239,18 @@ def backup(root: Path, out: Path, pg_bin: str | None, keep: int, with_credential
     target.mkdir(parents=True, mode=0o700)
     (target / "sqlite").mkdir()
     parts: dict[str, str] = {}
-    conn = connection(root)
-    run_pg(pg_tool("pg_dump", pg_bin), ["-Fc", "-f", str(target / "postgres.dump"), conn["database"]], conn)
-    parts["postgres.dump"] = sha256(target / "postgres.dump")
+    # The SQLite stores hold links to learning classes and documents that are kept in PostgreSQL, so they are copied first: what is
+    # made in between is then a class nothing points to yet, not a link to a class the backup does not have. The learning files
+    # come last for the same reason: PostgreSQL names them, and they never change once written.
     for name in sqlite_stores(root / STATE_REL):
         source = root / STATE_REL / name
         destination = target / "sqlite" / name
         with contextlib.closing(sqlite3.connect(f"file:{source.as_posix()}?mode=ro", uri=True, timeout=30)) as origin,                 contextlib.closing(sqlite3.connect(destination)) as copy:
             origin.backup(copy)
         parts[f"sqlite/{name}"] = sha256(destination)
+    conn = connection(root)
+    run_pg(pg_tool("pg_dump", pg_bin), ["-Fc", "-f", str(target / "postgres.dump"), conn["database"]], conn)
+    parts["postgres.dump"] = sha256(target / "postgres.dump")
     skipped: list[str] = []
     state_count = add_tar(target / "state.tar.gz", root / STATE_REL, state_files(root, with_credentials), skipped)
     parts["state.tar.gz"] = sha256(target / "state.tar.gz")

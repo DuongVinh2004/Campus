@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Learning materials on a server: scanned PDFs can be read (the lecturer reviews the text before students get it) and PowerPoint can be uploaded. Every
+  file is read by a process of its own without network or access to the server's data (`campus247-reader`, `docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`).
+- A face for the assistant and marks for the site, all drawn in the code (rules: `apps/web/DESIGN.md`): the assistant in five poses, an icon with the
+  colour of its area beside every page title, marks for courses and people, drawings for empty parts, and a tick when something was really sent. Amounts,
+  dates, steps and phone numbers in an answer get a clearer form; the words of the answer stay as they are.
+- "Xem trang văn bản gốc": the page of the original PDF a cited passage stands on, as a picture under the answer and in the source drawer. The same
+  checks as for reading the passage apply, and only the cited page is drawn. Switch `chat.source_pages`, off by default, on in the cloud and audit profiles.
+- Lecture assistant, after a review by four experts (`docs/05-ai/LECTURE_TUTOR_DESIGN_20261215.md`, section 9): lectures of any length, questions
+  about a page by its number, a summary that reads the whole lecture and names the pages it read, a question back when a question is unclear, and no
+  homework answers. A failure of the system no longer counts as one of the day's questions. Documents that can be asked about are marked in the class,
+  "Hỏi AI" stands in the head of the reader, and on a phone a citation brings its page into view. `infra/cloud/enable_lecture_assistant.py` sets it up
+  on a server, with sample lectures and practice sets.
+- Class records, behind seven switches that are all off (plan and results: `docs/ACADEMIC_RECORDS_PLAN_20261224.md`):
+  - "Lớp của tôi" (`/classes`): lecturers see the classes they teach with student codes, attendance and marks; students see their classes, classmates (code, name, home class) and their own records. Class lists export to Excel.
+  - Attendance for each session, the share of lessons missed against the 20% limit, and leave requests that the lecturer answers. The sheet of a session lists its corrections, and the table of the term exports to Excel.
+  - Marks from the scheme of a course to publication: the lecturer enters them by hand, by pasting or from a file, the head of department approves, the training office publishes. A correction after publication keeps the old result, shows on the sheet, and can be taken back until somebody answers it. Up to 40 approved classes are published at once.
+  - "Kết quả học tập" (`/grades`): published results, averages and credits. The prerequisite check of registration reads them. Once a mark sheet is handed in, changes to the class list behind it are stopped or need a warning to be accepted.
+  - "Hồ sơ sinh viên" (`/student-records`) for the training office, and without marks for officers who handle a request of the student. Each opening is logged.
+  - "Thông tin cá nhân" (`/account`): code, class, contact details, one's own password and the sessions that are open.
+  - The system administrator makes and changes accounts, one by one or from a file, and hands out temporary passwords that last 72 hours. A change ends the sessions of the account in every API process.
+  - The assistant answers questions about one's own attendance and marks from the records; no model sees a mark.
+  - Whoever typed, sent, proposed or approved marks does not take the last step on them. Recognised credit can be corrected after publication, a class
+    whose lessons are over can get another lecturer, and absences, leave requests and typed marks stay when a student leaves a class and registers again.
+- Class records, second round, behind eight more switches that are all off (plan and results: `docs/ACADEMIC_RECORDS_ROUND2_PLAN_20261225.md`):
+  - "Chương trình của tôi" (`/programme`): what a student has passed and still has to study, and the figures beside the published conditions for an academic warning. It decides nothing.
+  - "Cố vấn học tập" (`/advising`): the training office assigns an advisor to a home class for a period; the advisor sees the students of that class only while assigned, and each opening of a record is logged.
+  - Coursework inside a class: set, hand in (files pass the malware scanner), late and repeated attempts, mark, return, and send into one component of the mark sheet through its usual preview.
+  - Examination lists (`/exams`): candidate numbers, rooms, invigilators, absences, a printed sheet and an Excel file. Missing more than 20% of the lessons only puts a flag on the list.
+  - Requests to sit an examination later, and appeals that reach the lecturer of the class and close with an answer.
+  - "Dạy và đổi buổi" (`/teaching`): a lecturer asks to call off a session and proposes another; the training office decides and the timetable follows.
+  - "Tình hình tuần" (`/overview`) for the academic board: numbers only, groups under five students are not given exactly.
+- `scripts/seed_academic_records.py` (sample records for the simulated semester) and `scripts/check_academic_records.py` (whether the records add up; `--before-rollback` lists the accounts to lock before older code runs).
+- `openpyxl` 3.1.5 for Excel files.
+- Sign-in log for the administrator (90 days), limits by name and network, two alert rules, and `scripts/rotate_identity.py` to replace passwords and signing keys.
+- A daily number of assistant questions, images and recordings for each person (100 questions in the cloud profile).
+- `infra/cloud/deploy.py`: pack a commit, install it with a backup and a migration, check it from outside (`smoke.py`), and take it back by itself when a check fails. It names settings that no code reads. Terraform can watch the site from outside and send an e-mail (off until a domain and an address are set).
+- A help page (`/help`) for each role, open without an account; the sign-in page links to it and to the privacy notice.
+- CI: lint, types and import layers; tests on a real PostgreSQL; the deployed application in user journeys, through the API and in a browser; a floor for line coverage; known vulnerabilities and licences. The lists of exceptions may only get shorter.
+- `contracts/openapi/v1/runtime.json`, generated from the deployed application and compared in CI.
 - The server kit installs the knowledge worker: a unit of its own (`campus247-worker`), an entry in `/health/ready`, a watchdog alert when it stops, and Tesseract for scanned pages. Before, nothing on a Linux server processed the documents added there.
 - Approving many documents at once, the differences between a new version and the one in force, and the recognised text beside its page, on the page for adding documents.
 - The crawler covers sources with more pages than one run may read, joins a notice published as pictures into one document when every page is there, and names in its report every address it could not use and why.
@@ -33,6 +72,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The privacy notice (version 1.1.0) says where a question goes: what is sent to the outside model provider, what is stopped before it, that images and voice stay on the server, and that conversations stop opening after 30 days but are not deleted by themselves.
+- Every error has one shape and one request id, which is also on each log line. Failures that were worked around in silence are written down. The journal keeps 30 days.
+- The safety gate runs the graph that answers people, with a fake model, instead of a copy of its rules.
+- The decision records say what runs: one Google Cloud server (ADR-017), where data lives (018), RAG v2 and the agents (019), background jobs (020). The AWS design is marked as never deployed.
 - Pages send far less before they work. The prototype's sample data, the English text, the chat's Markdown renderer, the sources workspace, the PDF viewer and the demo screens are no longer part of every page; each is downloaded where it is used. "Hôm nay" went from 389 KB of compressed script to 229 KB, sign-in from 416 KB to 193 KB, and `apps/web/src/test/page-weight.test.ts` fails if one of them comes back.
 - Browsers keep the fonts (30 days) and the icons (a day) between visits, and ask whether other static files changed instead of downloading them again. A new version of a font needs a new file name.
 - The document itself asks who is signed in and which features are on, before the page's code has arrived. "Yêu cầu của tôi" and "Dịch vụ học vụ" read the account, the drafts and the cases together instead of one after the other.
@@ -69,6 +112,22 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The assistant answers a question about "từ 05/01 đến 10/01" or "thứ 2 đến thứ 6" for every day of the range, reads "tuần sau nữa" and the school year
+  of a term, and no longer takes "có những" for the lecturer "cô Nhung" or a course name inside the name of a programme.
+- Telephone numbers written in groups, student codes and citizen numbers are masked in lectures, support cases and documents before a model reads them.
+- The gateway names what the provider refused with (402 no balance, 401 key, 429 too fast) and an alert reports five failed calls in a row.
+- A hint of the practice tutor no longer quotes half a sentence whose other half, on the next line of the PDF, is the answer.
+- A document whose title held a long number was refused by the outbound policy again and again; a rule-change sentence that fails its check is paid for once.
+- A restart of the model server is over when the new process answers. Before, the port of the ending one counted, and an API started right after it had no search index until its next start.
+- A person whose case waited for them more than once: every pause is taken off the deadline. Practising again before the due day keeps the next review day.
+- A key used again for another booking or announcement is refused with 409 instead of answering with the first one.
+- Help desk: an unsent answer waits in the tab, and a case is not decided over a message the student has just sent. Requests end after 30 seconds and say when it is not known whether something was saved.
+- While the database is away an answer is 503 with `Retry-After`; it was 500. The assistant and the request limiter call it an outage, no longer a crowd, and it is in the log.
+- `contracts/openapi/v1/runtime.json` describes the route that answers where two are registered for one address (seven of them, among them booking a room and sending a ticket); it showed the unused one.
+- A request refused before it reaches its route (session, size, rate, a feature that is off) carries its request id in the answer and in the log.
+- Links and buttons that were smaller than 44 px on a phone, on the sign-in page and in the assistant. The privacy notice names the technical log and its 30 days.
+- Answer receipts and gap reports past their promised age are deleted; they were kept for ever.
+- The edge of a field, example text and tick boxes can be seen in both themes (3:1 and 4.5:1).
 - `seed_demo_campus.py align` also moves the training office's imported exams and lessons when the simulated semester changes. It moved only the people's timetables, so the two showed different rooms and the next publication would have put the old rooms back. What the office changed itself is left alone.
 - Every request body has a size limit: small before sign-in, 4 MB after it, and the upload routes keep their own. A student may attach 200 MB of files a day, and a file refused after its scan is not kept. A sign-in name with accents is refused like any other wrong name, not with a server error.
 - An announcement that needs a second person is not approved by whoever changed its draft last or sent it for approval; before, only its author was refused. Those people are no longer told that it waits for them.

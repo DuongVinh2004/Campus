@@ -9,6 +9,10 @@ last_updated: "2026-09-22"
 
 # Configuration and secrets
 
+> **24/12/2026: phương án AWS trong tài liệu này chưa từng được dựng.** Hệ thống chạy trên một máy ảo Google Cloud:
+> [ADR-017](../04-architecture/adr/ADR-017_ONE_GCP_VM.md). Cách cài, cập nhật, sao lưu, khôi phục và xử lý sự cố đang dùng: [infra/cloud/README.md](../../infra/cloud/README.md).
+
+
 ## 1. Phân loại
 
 | Class | Ví dụ | Store |
@@ -136,4 +140,3 @@ Failure enters `DEGRADED_NO_LLM`; MUST NOT silently switch provider or use a dev
 - Cross-environment test proves prod cannot reference nonprod secret/KMS/bucket/queue.
 - Rotation drill and revoked-old-secret negative test.
 - Synthetic-only and mock-auth fail-start tests for every environment combination.
-

@@ -46,15 +46,17 @@ it.each([
 const NAV = ["Học liệu", "Trợ lý học vụ", "Phòng Đào tạo", "Phê duyệt kế hoạch", "Phân công giảng dạy", "Đăng ký học phần",
   "Thêm tài liệu", "Nguồn tự động", "Dịch vụ học vụ", "Hồ sơ của tôi", "Lịch học", "Lịch dạy", "Phòng học", "Hàng đợi hồ sơ",
   "Thông báo của tôi", "Thông báo nhà trường", "Soạn thông báo", "Kiểm tra điều kiện", "Tổng quan vận hành",
-  "Nguồn tài liệu", "Quyền riêng tư"];
-const EVERYONE = ["Trợ lý học vụ", "Phòng học", "Thông báo của tôi", "Thông báo nhà trường", "Quyền riêng tư"];
+  "Nguồn tài liệu", "Quyền riêng tư", "Lớp của tôi", "Lớp học phần", "Kết quả học tập", "Duyệt điểm", "Hồ sơ sinh viên", "Thông tin cá nhân"];
+const EVERYONE = ["Trợ lý học vụ", "Thông tin cá nhân", "Phòng học", "Thông báo của tôi", "Thông báo nhà trường", "Quyền riêng tư"];
 
 it.each([
-  [["TRAINING_OFFICER"], ["Học liệu", "Phòng Đào tạo", ...EVERYONE]],
+  [["TRAINING_OFFICER"], ["Học liệu", "Phòng Đào tạo", "Lớp học phần", "Duyệt điểm", "Hồ sơ sinh viên", ...EVERYONE]],
   [["ACADEMIC_BOARD"], ["Phê duyệt kế hoạch", ...EVERYONE]],
-  [["LECTURER", "DEPARTMENT_HEAD"], ["Học liệu", "Phân công giảng dạy", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
-  [["LECTURER"], ["Học liệu", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
-  [["STUDENT"], ["Học liệu", "Đăng ký học phần", "Dịch vụ học vụ", "Hồ sơ của tôi", "Lịch học", "Kiểm tra điều kiện", ...EVERYONE]],
+  [["LECTURER", "DEPARTMENT_HEAD"], ["Học liệu", "Lớp của tôi", "Duyệt điểm", "Phân công giảng dạy", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
+  [["LECTURER"], ["Học liệu", "Lớp của tôi", "Lịch dạy", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
+  [["STUDENT"], ["Học liệu", "Lớp của tôi", "Kết quả học tập", "Đăng ký học phần", "Dịch vụ học vụ", "Hồ sơ của tôi", "Lịch học", "Kiểm tra điều kiện", ...EVERYONE]],
+  [["SUPPORT_OFFICER"], ["Hàng đợi hồ sơ", "Hồ sơ sinh viên", "Soạn thông báo", "Kiểm tra điều kiện", ...EVERYONE]],
+  // The administrator of the servers has no page of attendance or marks (plan ACADEMIC_RECORDS_PLAN_20261224, section 4.1).
   [["SYSTEM_ADMIN"], ["Học liệu", "Phòng Đào tạo", "Phê duyệt kế hoạch", "Phân công giảng dạy", "Thêm tài liệu", "Nguồn tự động",
     "Dịch vụ học vụ", "Hàng đợi hồ sơ", "Soạn thông báo", "Kiểm tra điều kiện", "Tổng quan vận hành", "Nguồn tài liệu", ...EVERYONE]],
   [["KNOWLEDGE_ADMIN"], ["Thêm tài liệu", "Nguồn tự động", "Soạn thông báo", "Kiểm tra điều kiện", "Tổng quan vận hành",

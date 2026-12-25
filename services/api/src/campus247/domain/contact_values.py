@@ -24,6 +24,25 @@ GROUPED_PHONE_PATTERN = re.compile(
 IP_PATTERN = re.compile(r"(?<!\w)(?:\d{1,3}\.){3}\d{1,3}(?!\w)")
 STUDENT_ID_PATTERN = re.compile(r"\b(?:SV|MSV|STU)[-_]?\d{4,}\b", re.IGNORECASE)
 
+# Details of a person as people write them. The outbound policy knows a telephone number only when it is written together; these also
+# find it in groups of any size with spaces, line breaks, dots, dashes or brackets between them, and codes by the words before them.
+_PHONE_LIKE = re.compile(r"(?<![\d.,])(?:\+\s?84|84|0)(?:[\s.\-–—()]{0,3}\d){8,11}(?!\d)")
+_BETWEEN = r"(?:\s+(?:của|cua|em|mình|minh|tôi|toi|bạn|ban|là|la|số|so)(?!\w)){0,4}\s*[:#.\-]?\s*"
+_CODE_LABEL = r"(?:MSSV|MSV|SBD|m[ãa]\s*(?:s[ốo]\s*)?(?:sinh\s*vi[êe]n|sv)|s[ốo]\s*b[áa]o\s*danh)"
+_LABELLED_CODE = re.compile(rf"(?<!\w)({_CODE_LABEL})({_BETWEEN})[A-Za-z]{{0,3}}[-_]?\d{{4,}}(?!\w)", re.IGNORECASE)
+_CODE_HEADER = re.compile(rf"(?<!\w){_CODE_LABEL}(?!\w)", re.IGNORECASE)
+_CODE_IN_A_LIST = re.compile(r"(?m)^(\s*(?:\d{1,3}[\s.|)]+)?)\d{7,10}(?=\s+\D)")
+_LABELLED_CITIZEN = re.compile(rf"(?<!\w)(CCCD|CMND|CMTND|c[ăa]n\s*c[ưu][ớo]c(?:\s*c[ôo]ng\s*d[âa]n)?)({_BETWEEN})\d(?:[\s.]?\d){{8,11}}(?!\w)", re.IGNORECASE)
+_CITIZEN = re.compile(r"(?<![\w.,])(?:0\d{11}|0\d{2} \d{3} \d{3} \d{3})(?!\w)")
+
+
+def _is_phone(value: str) -> bool:
+    """A Vietnamese number: ten or eleven digits from 0, a real prefix, and groups of two digits or more (a row of a table is not one)."""
+    digits = re.sub(r"\D", "", re.sub(r"^(?:\+\s?84|84)[\s.\-–—]*(?:\(0\)|0)?", "0", value))
+    groups = re.findall(r"\d+", value)
+    return 10 <= len(digits) <= 11 and digits[0] == "0" and digits[1] in "235789" and all(len(g) > 1 for g in groups[1:] if g != "0")
+
+
 _TEST_EMAIL_SUFFIXES = (".example", ".invalid", ".test")
 
 
@@ -35,3 +54,13 @@ def contact_matches(text: str):
     for kind, pattern in (("PHONE", PHONE_PATTERN), ("NUMBER", IP_PATTERN), ("ID", STUDENT_ID_PATTERN)):
         for match in pattern.finditer(text):
             yield kind, match.group(0)
+
+
+def mask_person(text: str) -> str:
+    """Telephone numbers however they are grouped, student codes after "MSSV" or in a list under such a heading, citizen numbers. Used
+    on a text before a model reads it, together with the patterns of the outbound policy. A name cannot be found this way."""
+    text = _LABELLED_CITIZEN.sub(r"\1\2[số giấy tờ]", text or "")
+    if _CODE_HEADER.search(text):
+        text = _CODE_IN_A_LIST.sub(r"\1[mã sinh viên]", _LABELLED_CODE.sub(r"\1\2[mã sinh viên]", text))
+    text = _CITIZEN.sub(lambda m: m.group(0) if set(re.sub(r"\D", "", m.group(0))) <= {"0", "1"} else "[số giấy tờ]", text)
+    return _PHONE_LIKE.sub(lambda m: "[số điện thoại]" if _is_phone(m.group(0)) else m.group(0), text)

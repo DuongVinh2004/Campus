@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Sequence
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.responses import JSONResponse
 

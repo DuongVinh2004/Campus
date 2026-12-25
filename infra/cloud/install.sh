@@ -28,8 +28,8 @@ log() { printf '\n== %s\n' "$*"; }
 log "system packages (PostgreSQL from the official PGDG repository: Ubuntu 24.04 itself ships 16)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl rsync tar xz-utils gnupg ufw logrotate python3-venv caddy clamav-daemon clamav-freshclam restic \
-  tesseract-ocr tesseract-ocr-vie poppler-utils
+apt-get install -y -qq ca-certificates curl rsync tar xz-utils gnupg ufw logrotate python3-venv caddy clamav-daemon clamav-freshclam restic
+bash "$ROOT/infra/cloud/install_reader.sh"  # tesseract-ocr-vie, poppler-utils, LibreOffice: image questions, scanned pages, PowerPoint
 if [ ! -f /etc/apt/sources.list.d/pgdg.list ]; then
   . /etc/os-release
   install -d /usr/share/postgresql-common/pgdg
@@ -123,42 +123,9 @@ if [ "$SKIP_SERVICES" != 1 ] && ! swapon --show | grep -q /swapfile; then
   sysctl -w vm.swappiness=10 >/dev/null
 fi
 
-log "systemd units from profile $PROFILE"
-"$ROOT/.venv/bin/python" "$ROOT/infra/cloud/render_units.py" --profile "$PROFILE" --root "$ROOT" --user "$RUN_USER" \
-  --python "$ROOT/.venv/bin/python" --node /usr/local/bin/node --out /etc/systemd/system
-install -m 0644 "$ROOT/infra/cloud/logrotate.conf" /etc/logrotate.d/campus247
-install -m 0755 "$ROOT/infra/cloud/backup.sh" /usr/local/sbin/campus247-backup
-install -m 0755 "$ROOT/infra/cloud/restore.sh" /usr/local/sbin/campus247-restore
-install -m 0755 "$ROOT/infra/cloud/rehearse.sh" /usr/local/sbin/campus247-rehearse
-if [ "$SKIP_SERVICES" != 1 ]; then
-  systemctl daemon-reload
-  systemctl enable campus247-models campus247-gateway campus247-api campus247-worker campus247-frontend campus247-asr >/dev/null
-  install -m 0644 "$ROOT/infra/cloud/campus247-backup.service" /etc/systemd/system/
-  install -m 0644 "$ROOT/infra/cloud/campus247-backup.timer" /etc/systemd/system/
-  systemctl enable --now campus247-backup.timer >/dev/null
-  # Model-accounting records: two or three files per inference, archived daily into one tar.gz per day (compact_ledgers.py).
-  install -m 0644 "$ROOT/infra/cloud/campus247-compact.service" /etc/systemd/system/
-  install -m 0644 "$ROOT/infra/cloud/campus247-compact.timer" /etc/systemd/system/
-  systemctl enable --now campus247-compact.timer >/dev/null
-  install -m 0644 "$ROOT/infra/cloud/campus247-rehearsal.service" /etc/systemd/system/
-  install -m 0644 "$ROOT/infra/cloud/campus247-rehearsal.timer" /etc/systemd/system/
-  systemctl enable --now campus247-rehearsal.timer >/dev/null
-  # Its service is rendered with the API unit above (same index and sandbox).
-  install -m 0644 "$ROOT/infra/cloud/campus247-retrieval-check.timer" /etc/systemd/system/
-  systemctl daemon-reload
-  systemctl enable --now campus247-retrieval-check.timer >/dev/null
-  # Watchdog outside the application, and an alert when a long-running unit fails for good.
-  install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.service" /etc/systemd/system/
-  install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.timer" /etc/systemd/system/
-  install -m 0644 "$ROOT/infra/cloud/campus247-alert@.service" /etc/systemd/system/
-  for unit in campus247-api campus247-gateway campus247-models campus247-worker campus247-frontend; do
-    install -d "/etc/systemd/system/$unit.service.d"
-    install -m 0644 "$ROOT/infra/cloud/campus247-onfailure.conf" "/etc/systemd/system/$unit.service.d/onfailure.conf"
-  done
-  [ -f /etc/campus247/alerts.env ] || install -m 0640 -g "$RUN_USER" "$ROOT/infra/cloud/alerts.env.example" /etc/campus247/alerts.env
-  systemctl daemon-reload
-  systemctl enable --now campus247-watchdog.timer >/dev/null
-fi
+log "systemd units, timers and commands"
+CAMPUS247_ROOT="$ROOT" CAMPUS247_USER="$RUN_USER" CAMPUS247_PROFILE="$PROFILE" CAMPUS247_DOMAIN="$DOMAIN" CAMPUS247_SKIP_SERVICES="$SKIP_SERVICES" \
+  bash "$ROOT/infra/cloud/install_units.sh"
 
 log "ClamAV daemon (malware scan of every uploaded or crawled file; signatures refreshed by clamav-freshclam)"
 [ -f /etc/clamav/clamd.conf.distribution ] || cp -p /etc/clamav/clamd.conf /etc/clamav/clamd.conf.distribution

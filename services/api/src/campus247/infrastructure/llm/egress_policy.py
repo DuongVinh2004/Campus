@@ -5,7 +5,7 @@ from enum import StrEnum
 import math
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, NoReturn
 
 
 from campus247.ports.llm import EgressViolationError  # noqa: E402 -- re-exported for existing callers
@@ -107,7 +107,7 @@ REDACTED_IDENTIFIER_KEYS = frozenset(
 
 REASON_INVALID = "Data policy violation: outbound payload is invalid or incomplete"
 REASON_PURPOSE = "Data policy violation: transmission purpose is not approved"
-REASON_SECRET = "Data policy violation: sensitive credentials or secrets are prohibited"
+REASON_SECRET = "Data policy violation: sensitive credentials or secrets are prohibited"  # noqa: S105 - the name of a refusal
 REASON_PERSONAL = "Data policy violation: direct personal data is prohibited"
 REASON_CONTENT = "Data policy violation: content is not approved for external transmission"
 
@@ -146,7 +146,7 @@ class EgressPolicy:
         return str(value).strip().lower().replace("-", "_")
 
     @staticmethod
-    def _deny(reason: str) -> None:
+    def _deny(reason: str) -> NoReturn:
         raise EgressViolationError(reason)
 
     @staticmethod

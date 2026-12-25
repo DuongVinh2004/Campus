@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,7 +31,7 @@ function ProcedureContent() {
         <Link href="/services" className="case-back" data-always><ArrowLeft size={18} aria-hidden="true" />{t("osw.27")}</Link>
         <header className="campus-page-heading">
           <div>
-            <h1>{t("proc.title")}</h1>
+            <h1><PageMark />{t("proc.title")}</h1>
             <p>{t("proc.lead")}</p>
           </div>
         </header>

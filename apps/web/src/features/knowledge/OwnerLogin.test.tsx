@@ -46,6 +46,13 @@ describe("cookie session login", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("says that an administrator locked the account, instead of blaming the password", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ detail: "Tài khoản đã bị khóa. Hãy liên hệ quản trị viên." }), { status: 403 }));
+    render(<OwnerLogin />);
+    fireEvent.submit(screen.getByRole("button", { name: "Đăng nhập" }).closest("form")!);
+    expect((await screen.findByRole("alert")).textContent).toContain("đã bị khóa");
+  });
+
   it("keeps failed login on the form without reporting success", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 401 }));
     render(<OwnerLogin />);

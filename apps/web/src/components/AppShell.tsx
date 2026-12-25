@@ -13,15 +13,22 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { takeFirst } from "@/lib/first-request";
 import { useShortcuts } from "@/lib/shortcuts";
 import { GlobalSearch } from "./GlobalSearch";
+import { PageMark, PageMarkContext } from "./brand/page-mark";
 import { releaseForeignPush, removeBrowserPush } from "../features/notifications/browser-push";
 
-import React, { type ReactNode, createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import React, { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
+import { forgetOthers, forgetPerson } from "../lib/signed-out";
 import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   Bell,
+  CircleUserRound,
+  ContactRound,
+  FileCheck2,
+  UsersRound,
   ClipboardCheck,
   ListChecks,
   Megaphone,
@@ -30,6 +37,7 @@ import {
   BookOpen,
   Building2,
   Bot,
+  Brain,
   ClipboardList,
   FolderOpen,
   CalendarDays,
@@ -50,6 +58,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  CircleHelp,
+  CalendarSync, ChartColumn, HeartHandshake, PencilRuler, Route,
 } from "lucide-react";
 import { AccountMenu } from "./AccountMenu";
 import { useT, type MessageKey } from "../lib/i18n";
@@ -109,6 +119,16 @@ const knowledgeNavigation: NavigationItem[] = [
   { key: "training", label: "nav.training", href: "/training", icon: School, roles: ["training", "admin"], grantedTo: ["TRAINING_OFFICER", "SYSTEM_ADMIN"] },
   { key: "trainingApprovals", label: "nav.trainingApprovals", href: "/training/approvals", icon: ClipboardCheck, roles: ["board", "admin"], grantedTo: ["ACADEMIC_BOARD", "SYSTEM_ADMIN"] },
   { key: "trainingAssignments", label: "nav.trainingAssignments", href: "/training/assignments", icon: UserCheck, roles: ["lecturer", "admin"], grantedTo: ["DEPARTMENT_HEAD", "SYSTEM_ADMIN"] },
+  // Classes, attendance and marks (docs/ACADEMIC_RECORDS_PLAN_20261224.md section 8). The system administrator is left out on purpose.
+  { key: "classes", label: "nav.classes", href: "/classes", icon: UsersRound, roles: ["student", "lecturer", "training"], grantedTo: ["STUDENT", "LECTURER", "DEPARTMENT_HEAD", "TRAINING_OFFICER"] },
+  { key: "grades", label: "nav.grades", href: "/grades", icon: Award, roles: ["student"], grantedTo: ["STUDENT"] },
+  { key: "programme", label: "nav.programme", href: "/programme", icon: Route, roles: ["student"], grantedTo: ["STUDENT"] },
+  { key: "exams", label: "nav.exams", href: "/exams", icon: PencilRuler, roles: ["student", "lecturer", "training"], grantedTo: ["STUDENT", "LECTURER", "TRAINING_OFFICER"] },
+  { key: "advising", label: "nav.advising", href: "/advising", icon: HeartHandshake, roles: ["lecturer", "training"], grantedTo: ["LECTURER", "TRAINING_OFFICER"] },
+  { key: "teaching", label: "nav.teaching", href: "/teaching", icon: CalendarSync, roles: ["lecturer", "training", "admin"], grantedTo: ["LECTURER", "TRAINING_OFFICER", "SYSTEM_ADMIN"] },
+  { key: "overview", label: "nav.overview", href: "/overview", icon: ChartColumn, roles: ["board", "training"], grantedTo: ["ACADEMIC_BOARD", "TRAINING_OFFICER"] },
+  { key: "gradeApprovals", label: "nav.gradeApprovals", href: "/grades/approvals", icon: FileCheck2, roles: ["lecturer", "training"], grantedTo: ["DEPARTMENT_HEAD", "TRAINING_OFFICER"] },
+  { key: "studentRecords", label: "nav.studentRecords", href: "/student-records", icon: ContactRound, roles: ["staff", "training"], grantedTo: ["SUPPORT_OFFICER", "TRAINING_OFFICER"] },
   { key: "registration", label: "nav.registration", href: "/registration", icon: ListChecks, roles: ["student"], grantedTo: ["STUDENT"] },
   { key: "documents", label: "nav.documents", href: "/knowledge/documents", icon: FilePlus2, roles: ["admin", "contributor"] },
   { key: "crawl", label: "nav.crawl", href: "/knowledge/crawl", icon: RefreshCw, roles: ["admin"] },
@@ -129,8 +149,8 @@ const knowledgeNavigation: NavigationItem[] = [
 // work, study, procedures and messages. An entry missing here still shows, in the first block, so none can get lost.
 const NAV_GROUPS: { label: MessageKey | null; keys: string[] }[] = [
   { label: null, keys: ["home", "chat"] },
-  { label: "navGroup.work", keys: ["staff", "training", "trainingApprovals", "trainingAssignments", "announcementsManage"] },
-  { label: "navGroup.study", keys: ["schedule", "learning", "registration", "rooms"] },
+  { label: "navGroup.work", keys: ["staff", "overview", "training", "trainingApprovals", "trainingAssignments", "teaching", "gradeApprovals", "advising", "studentRecords", "announcementsManage"] },
+  { label: "navGroup.study", keys: ["schedule", "classes", "exams", "grades", "programme", "learning", "registration", "rooms"] },
   { label: "navGroup.service", keys: ["services", "tickets", "policySimulator"] },
   { label: "navGroup.news", keys: ["notifications", "announcements"] },
   { label: "navGroup.manage", keys: ["admin", "knowledge", "documents", "crawl"] },
@@ -139,22 +159,24 @@ const GROUPED_KEYS = new Set(NAV_GROUPS.flatMap(group => group.keys));
 
 // Phone tab bar: the four pages each role opens most, the assistant always in the middle; "Thêm" opens the whole menu.
 const TAB_KEYS: Record<Role, string[]> = {
-  student: ["home", "schedule", "chat", "tickets"],
+  student: ["home", "schedule", "chat", "classes", "tickets"],
   guest: ["home", "services", "chat", "rooms"],
-  lecturer: ["home", "schedule", "chat", "learning"],
+  lecturer: ["home", "schedule", "chat", "classes", "learning"],
   staff: ["home", "staff", "chat", "rooms"],
   admin: ["home", "admin", "chat", "staff", "notifications"],
   contributor: ["home", "documents", "chat", "notifications"],
   training: ["home", "training", "chat", "rooms"],
-  board: ["home", "trainingApprovals", "chat", "notifications"],
+  board: ["home", "trainingApprovals", "chat", "overview", "notifications"],
 };
+/** A page that is another thing for one role: a lecturer's schedule is what they teach, the office's classes are everybody's. */
+export const ROLE_LABELS: Record<string, Record<string, MessageKey> | undefined> = { lecturer: { schedule: "rooms4.23" }, training: { classes: "nav.classesAll" } };
 const TAB_LABELS: Record<string, MessageKey> = {
   chat: "nav.ask", schedule: "nav.scheduleShort", tickets: "nav.ticketsShort", staff: "nav.queueShort", rooms: "nav.roomsShort",
-  trainingApprovals: "nav.approvalsShort", training: "nav.trainingShort", documents: "nav.documentsShort", admin: "nav.adminShort",
+  classes: "nav.classesShort", trainingApprovals: "nav.approvalsShort", training: "nav.trainingShort", documents: "nav.documentsShort", admin: "nav.adminShort",
   notifications: "nav.notificationsShort", services: "nav.services",
 };
 // Pages with something for a visitor: the assistant asks for the sign-in itself, the rest shows its public part.
-const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy"]);
+const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy", "help"]);
 // What each role starts most often, offered by the search box before anything is typed: [page it belongs to, words, address].
 const QUICK_ACTIONS: Record<Role, [string, MessageKey, string][]> = {
   student: [["services", "quick.newTicket", "/services"], ["rooms", "quick.bookRoom", "/rooms"], ["schedule", "quick.addEvent", "/schedule?add=1"]],
@@ -181,9 +203,17 @@ const PAGE_TITLES: Record<string, MessageKey> = {
   home: "nav.today", chat: "nav.assistantSourced", services: "nav.servicesAcademic", tickets: "nav.myTickets", schedule: "week.1",
   rooms: "nav.rooms", learning: "nav.learning", registration: "nav.registration", notifications: "nav.notifications",
   announcements: "nav.announcements", announcementsManage: "nav.announcementsManage", policySimulator: "nav.policySimulator",
-  memory: "memory.title", privacy: "nav.privacy", staff: "nav.staffQueue", admin: "nav.adminOverview",
-  knowledge: "nav.knowledgeSources", documents: "nav.documents", crawl: "nav.crawl",
+  memory: "memory.title", privacy: "nav.privacy", help: "nav.help", staff: "nav.staffQueue", admin: "nav.adminOverview",
+  knowledge: "nav.knowledgeSources", documents: "nav.documents", crawl: "nav.crawl", account: "nav.account",
+  classes: "nav.classes", grades: "nav.grades", gradeApprovals: "nav.gradeApprovals", studentRecords: "nav.studentRecords", programme: "nav.programme", exams: "nav.exams", advising: "nav.advising", teaching: "nav.teaching", overview: "nav.overview",
   training: "nav.training", trainingApprovals: "nav.trainingApprovals", trainingAssignments: "nav.trainingAssignments",
+};
+
+// Pages the menu does not list, or lists under the account.
+const PAGE_ICONS: Record<string, typeof House | undefined> = { account: CircleUserRound, help: CircleHelp, privacy: ShieldCheck, memory: Brain };
+const pageMark = (key: string) => {
+  const icon = PAGE_ICONS[key] ?? knowledgeNavigation.find(item => item.key === key)?.icon;
+  return icon ? { icon, area: key } : null;
 };
 
 export function CampusBrand({ href = "/" }: { href?: string }) {
@@ -204,7 +234,7 @@ export function CampusBrand({ href = "/" }: { href?: string }) {
   );
 }
 
-interface ShellActor { user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[] }
+interface ShellActor { user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[]; must_change_password?: boolean }
 /** The account of the page before, for the menu only. Every page draws its own shell and asks again who is signed in; without
  *  this, each click showed a student's menu and "Bạn chưa đăng nhập" for a moment. Signing in or out loads a new document,
  *  so it never outlives a session, and nothing but the menu reads it. */
@@ -272,6 +302,7 @@ export function AppShell({
     } catch {
       // Leave anyway: the login page below makes the state visible and the session still expires on its own.
     }
+    forgetPerson();
     window.location.assign("/login");
   }, []);
 
@@ -291,13 +322,14 @@ export function AppShell({
       .catch(() => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : null); setActorLoaded(true); } });
     return () => { active = false; };
   }, [operational, checkSessionOnResume]);
+  // With a temporary password the API opens nothing but its change, so every other page would fail piece by piece.
+  const mustChangePassword = !!localActor?.must_change_password;
+  useEffect(() => { if (mustChangePassword && activeNav !== "account") window.location.replace("/account"); }, [mustChangePassword, activeNav]);
   const signedInId = localActor?.user_id || localActor?.subject_id;
-  useEffect(() => { if (operational && signedInId) void releaseForeignPush(); }, [operational, signedInId]);
-  // A lecturer's schedule page shows the classes they teach (UAM schedule.view, scope TEACHING).
-  const teachingLabel = (item: NavigationItem): NavigationItem =>
-    userRole === "lecturer" && item.key === "schedule" ? { ...item, label: "rooms4.23" } : item;
+  useEffect(() => { if (operational && signedInId) { void releaseForeignPush(); forgetOthers(signedInId); } }, [operational, signedInId]);
+  const ownLabel = (item: NavigationItem): NavigationItem => ({ ...item, label: ROLE_LABELS[userRole]?.[item.key] ?? item.label });
   const granted = (item: NavigationItem) => !item.grantedTo || !actorRoles.length || actorRoles.some(role => item.grantedTo!.includes(role));
-  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole) && granted(item)).map(teachingLabel) : isPublic
+  const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole) && granted(item)).map(ownLabel) : isPublic
     ? publicNavigation
     : navigation
         .filter((item) => item.roles.includes(userRole))
@@ -339,7 +371,8 @@ export function AppShell({
   useShortcuts({ "?": () => setKeysOpen(true), "[": toggleNavigation }, operational);
 
   const locked = !!signedOut && !localActor && needsAccount;
-  const pageTitle = title ?? t(userRole === "lecturer" && activeNav === "schedule" ? "rooms4.23" : PAGE_TITLES[activeNav] ?? "shellx.37");
+  const mark = useMemo(() => pageMark(activeNav), [activeNav]);
+  const pageTitle = title ?? t(ROLE_LABELS[userRole]?.[activeNav] ?? PAGE_TITLES[activeNav] ?? "shellx.37");
 
   const spaceLabel: MessageKey = isPublic && !operational ? "shellx.13" : ({
     staff: "shellx.14", admin: "shellx.15", lecturer: "shellx.16", training: "shellx.trainingSpace", board: "shellx.boardSpace",
@@ -348,7 +381,7 @@ export function AppShell({
   const accountName = shownActor ? shownActor.display_name || shownActor.student_code || t("shellx.45") : null;
   const accountDetail = shownActor ? t(spaceLabel) : t("account.guestHint");
   const renderAccount = (layout: "menu" | "list") => (
-    <AccountMenu layout={layout} name={accountName} detail={accountDetail} code={shownActor?.student_code} waiting={pending} signedIn={!!shownActor} canSignOut={operational && !!localActor}
+    <AccountMenu layout={layout} name={accountName} detail={accountDetail} code={shownActor?.student_code} waiting={pending} ownPage={navEnabled("account")} signedIn={!!shownActor} canSignOut={operational && !!localActor}
       signingOut={signingOut} onSignOut={() => void signOut()} onNavigate={closeMenu} onShortcuts={operational ? () => setKeysOpen(true) : undefined} />
   );
 
@@ -428,7 +461,7 @@ export function AppShell({
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
     <ShellRoleContext.Provider value={pending ? null : userRole}>
-    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name } : null}>
+    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, id: signedInId, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name, mustChangePassword } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     {/* React moves it to the head. Next's own metadata carries no title: it would come back over this one after every load. */}
     <title>{`${pageTitle} · Campus 24/7`}</title>
@@ -456,7 +489,9 @@ export function AppShell({
             <GlobalSearch
               askHere={activeNav !== "home"}
               pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external, icon: item.icon, also: alsoCalled(item.key) })),
-                ...(operational ? [{ label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck, also: alsoCalled("privacy") }] : [])]}
+                ...(operational ? [...(localActor && navEnabled("account") ? [{ label: t("nav.account"), href: "/account", icon: CircleUserRound, also: alsoCalled("account") }] : []),
+                  { label: t("nav.help"), href: "/help", icon: CircleHelp, also: alsoCalled("help") },
+                  { label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck, also: alsoCalled("privacy") }] : [])]}
               inner={navItems.flatMap(item => innerPages(item.key, actorRoles).filter(page => page.features?.some(featureOn) ?? true).map(page => ({ ...page, icon: item.icon })))}
               scope={operational && localActor ? (userRole === "student" ? "student"
                 // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.
@@ -477,9 +512,10 @@ export function AppShell({
           <p>{t("shell.sessionEnded")}. <a href={sessionLoginHref()}>{t("shell.signInAgain")}</a></p>
         </div>}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>
+          <PageMarkContext.Provider value={mark}>
           {locked ? (
             <div className="campus-page campus-narrow">
-              <header className="campus-page-heading"><div><h1>{pageTitle}</h1></div></header>
+              <header className="campus-page-heading"><div><h1><PageMark />{pageTitle}</h1></div></header>
               <div role="alert" className="campus-empty-state" data-tone={signedOut === "ended" ? "warning" : undefined}>
                 <LockKeyhole aria-hidden="true" />
                 <h2>{t(signedOut === "ended" ? "shell.sessionEnded" : "shell.signInFirst")}</h2>
@@ -488,6 +524,7 @@ export function AppShell({
               </div>
             </div>
           ) : children}
+          </PageMarkContext.Provider>
         </main>
 
         {!chat && !operational && (

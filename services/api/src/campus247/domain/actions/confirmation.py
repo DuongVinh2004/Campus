@@ -33,7 +33,7 @@ class ConfirmationTokenService:
             try:
                 parsed = json.loads(payload)
                 return json.dumps(parsed, sort_keys=True, separators=(",", ":"))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return payload.strip()
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
@@ -101,7 +101,7 @@ class ConfirmationTokenService:
                 return ConfirmationValidationResult(is_valid=False, error_code="SIGNATURE_INVALID")
 
             payload = json.loads(base64.urlsafe_b64decode(b64_payload.encode("ascii")).decode("utf-8"))
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ConfirmationValidationResult(is_valid=False, error_code="SIGNATURE_INVALID")
 
         if not isinstance(payload, dict):

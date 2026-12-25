@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import json
 from typing import Any
 
 from campus247.domain.shared.values import generate_uuid7

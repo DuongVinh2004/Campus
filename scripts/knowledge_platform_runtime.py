@@ -417,6 +417,7 @@ def start(frontend=FRONTEND, *, defer_worker=False, engine="v2", rag_v2_index=RA
                         environment.update(CAMPUS247_RAG_ENGINE=engine, CAMPUS247_RAG_V2_INDEX=str(index),
                                            CAMPUS247_CHAT_MAX_IN_FLIGHT=str(profile.max_in_flight_per_worker),
                                            CAMPUS247_RATE_LIMIT_STORE="postgres",
+                                           CAMPUS247_AI_TURNS_PER_PERSON=str(profile.ai_turns_per_person),
                                            # The API holds no provider credential or ledger lease: every model call
                                            # goes through the gateway sidecar on loopback.
                                            CAMPUS247_GATEWAY_URL=f"http://127.0.0.1:{profile.gateway_port}",

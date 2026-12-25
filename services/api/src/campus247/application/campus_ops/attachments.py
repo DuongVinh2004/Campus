@@ -7,6 +7,7 @@ kept, and a scanner that is missing or cannot decide means the file is refused (
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import unicodedata
@@ -92,7 +93,9 @@ class TicketAttachmentService:
         return {"items": [self.view(r, identity) for r in rows], "limits": {"max_bytes": MAX_BYTES, "max_files": MAX_PER_TICKET,
                                                                              "types": [t[0] for t in TYPES]}}
 
-    async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes) -> dict[str, Any]:
+    # The database may be locked by another writer for seconds: every step that reads or writes it runs in a thread.
+    def _admit(self, identity: IdentityContext, ticket_id: str, data: bytes) -> tuple[str, str]:
+        """(media type, extension) of a file that may be sent to this case."""
         self._writable(self._ticket_for(identity, ticket_id), identity)
         if not data:
             raise OpsError(422, "EMPTY_FILE", "Tệp rỗng.")
@@ -106,6 +109,10 @@ class TicketAttachmentService:
         self._within_daily_bytes(self.store.query(DAILY_BYTES, (identity.subject_id, _a_day_ago())), identity, len(data))
         if self.scanner is None:
             raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa nhận tệp vì dịch vụ quét mã độc chưa sẵn sàng. Bạn thử lại sau.")
+        return kind
+
+    async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes) -> dict[str, Any]:
+        kind = await asyncio.to_thread(self._admit, identity, ticket_id, data)
         staged = self.storage.stage(data)
         try:
             try:
@@ -114,43 +121,45 @@ class TicketAttachmentService:
                 raise OpsError(422, "FILE_REJECTED", "Tệp không qua được kiểm tra an toàn nên không được nhận.") from None
             except ScannerUnavailable:
                 raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa kiểm tra được tệp vì dịch vụ quét mã độc đang bận. Bạn thử lại sau.") from None
-            digest = hashlib.sha256(data).hexdigest()
-            if receipt.sha256 and receipt.sha256 != digest:
-                raise OpsError(409, "SCAN_MISMATCH", "Kết quả quét không khớp tệp đã gửi; hãy gửi lại.")
-            media, ext = kind
-            name = clean_filename(filename, ext)
-            attachment_id = uuid7()
-            with self.store.tx() as c:
-                found = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
-                t = dict(found) if found is not None else None
-                self._writable(t, identity)  # closed, or taken by another officer, while the scan ran
-                # Counted again inside the write lock: uploads sent together all passed the early count while scanning.
-                if c.execute("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,)).fetchone()["n"] >= MAX_PER_TICKET:
-                    raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
-                self._within_daily_bytes(c.execute(DAILY_BYTES, (identity.subject_id, _a_day_ago())).fetchall(), identity, len(data))
-                # Kept only now: a file refused by the checks above stays in staging and is discarded below.
-                key = self.storage.commit(staged)
-                staged = None
-                c.execute("""INSERT INTO ops_ticket_attachments(id,ticket_id,uploader_subject_id,uploader_role,uploader_display,filename,
-                             media_type,byte_size,sha256,storage_key,scan,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                          (attachment_id, ticket_id, identity.subject_id, _role_label(identity), identity.display_name, name, media,
-                           len(data), digest, key, json.dumps({"engine": receipt.engine, "database_version": receipt.database_version,
-                                                               "scanned_at": receipt.scanned_at, "result": receipt.result}), now_iso()))
-                c.execute("""INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at)
-                             VALUES(?,?,?,?,?,'ATTACHMENT',?,'PUBLIC',?)""",
-                          (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, f"Đính kèm tệp: {name}", now_iso()))
-                if identity.subject_id == t["owner_subject_id"]:
-                    self.ops.resume_after_file(c, t, identity)
-                    if t["assignee_subject_id"]:
-                        self.store.notify(c, t["assignee_subject_id"], "TICKET", f"Sinh viên gửi thêm tệp cho hồ sơ {t['code']}", name, f"/staff?id={ticket_id}")
-                else:
-                    self.store.notify(c, t["owner_subject_id"], "TICKET", f"Cán bộ gửi tệp cho hồ sơ {t['code']}", name, f"/tickets?id={ticket_id}")
-                self.store.audit(c, identity.subject_id, "ticket.attach", ticket_id, {"attachment": attachment_id, "bytes": len(data), "type": media})
-                row = dict(c.execute("SELECT * FROM ops_ticket_attachments WHERE id=?", (attachment_id,)).fetchone())
+            row = await asyncio.to_thread(self._keep, identity, ticket_id, filename, data, kind, staged, receipt)
             return self.view(row, identity)
         finally:
-            if staged is not None:
-                self.storage.discard(staged)
+            self.storage.discard(staged)  # nothing is left there once the file was kept
+
+    def _keep(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes, kind: tuple[str, str], staged: Any, receipt: Any) -> dict[str, Any]:
+        digest = hashlib.sha256(data).hexdigest()
+        if receipt.sha256 and receipt.sha256 != digest:
+            raise OpsError(409, "SCAN_MISMATCH", "Kết quả quét không khớp tệp đã gửi; hãy gửi lại.")
+        media, ext = kind
+        name = clean_filename(filename, ext)
+        attachment_id = uuid7()
+        with self.store.tx() as c:
+            found = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
+            t = dict(found) if found is not None else None
+            self._writable(t, identity)  # closed, or taken by another officer, while the scan ran
+            # Counted again inside the write lock: uploads sent together all passed the early count while scanning.
+            if c.execute("SELECT COUNT(*) n FROM ops_ticket_attachments WHERE ticket_id=?", (ticket_id,)).fetchone()["n"] >= MAX_PER_TICKET:
+                raise OpsError(409, "ATTACHMENT_LIMIT", f"Mỗi hồ sơ có tối đa {MAX_PER_TICKET} tệp.")
+            self._within_daily_bytes(c.execute(DAILY_BYTES, (identity.subject_id, _a_day_ago())).fetchall(), identity, len(data))
+            # Kept only now: a file refused by the checks above stays in staging and is discarded below.
+            key = self.storage.commit(staged)
+            c.execute("""INSERT INTO ops_ticket_attachments(id,ticket_id,uploader_subject_id,uploader_role,uploader_display,filename,
+                         media_type,byte_size,sha256,storage_key,scan,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (attachment_id, ticket_id, identity.subject_id, _role_label(identity), identity.display_name, name, media,
+                       len(data), digest, key, json.dumps({"engine": receipt.engine, "database_version": receipt.database_version,
+                                                           "scanned_at": receipt.scanned_at, "result": receipt.result}), now_iso()))
+            c.execute("""INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at)
+                         VALUES(?,?,?,?,?,'ATTACHMENT',?,'PUBLIC',?)""",
+                      (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, f"Đính kèm tệp: {name}", now_iso()))
+            if identity.subject_id == t["owner_subject_id"]:
+                self.ops.resume_after_file(c, t, identity)
+                if t["assignee_subject_id"]:
+                    self.store.notify(c, t["assignee_subject_id"], "TICKET", f"Sinh viên gửi thêm tệp cho hồ sơ {t['code']}", name, f"/staff?id={ticket_id}")
+            else:
+                self.store.notify(c, t["owner_subject_id"], "TICKET", f"Cán bộ gửi tệp cho hồ sơ {t['code']}", name, f"/tickets?id={ticket_id}")
+            self.store.audit(c, identity.subject_id, "ticket.attach", ticket_id, {"attachment": attachment_id, "bytes": len(data), "type": media})
+            row = dict(c.execute("SELECT * FROM ops_ticket_attachments WHERE id=?", (attachment_id,)).fetchone())
+        return row
 
     def open(self, identity: IdentityContext, ticket_id: str, attachment_id: str) -> tuple[dict[str, Any], bytes]:
         self._ticket_for(identity, ticket_id)

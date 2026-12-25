@@ -10,8 +10,8 @@ from pydantic import Field, field_validator, model_validator
 
 from campus247.application.assistance.contracts import EvidenceRef, ResourceRef, StrictDTO
 from campus247.application.multi_agent.contracts import MultiAgentPolicy, TaskPlanProposal, validate_dag
+from campus247.domain.assistance_values import UUID
 
-UUID = Annotated[str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")]
 Hash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
 Scalar = str | int | bool | None

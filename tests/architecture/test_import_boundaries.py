@@ -7,11 +7,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 LAYERS_CONFIG = Path(__file__).parent / "layers.yaml"
+KNOWN_CROSSINGS = 19  # lower it together with the list
 
 
 def get_imports(filepath: Path) -> set[str]:
     """Parse a python file and return all imported top-level modules."""
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(filepath, "r", encoding="utf-8-sig") as f:
         tree = ast.parse(f.read(), filename=str(filepath))
 
     imports = set()
@@ -49,6 +50,24 @@ def test_import_boundaries_enforced():
                         f"Layer boundary violation in {py_file.relative_to(ROOT)}: "
                         f"Layer '{layer}' is forbidden from importing '{forbidden}', but imports '{imp}'"
                     )
+
+
+def crossings(config: dict) -> set[str]:
+    """Each file of a layer and the layer it should not import, however it imports it (also inside a function)."""
+    src_root = ROOT / config["source_root"]
+    return {f"{py_file.relative_to(src_root).as_posix()} -> {target}"
+            for layer, targets in config["no_new_imports"].items()
+            for py_file in (src_root / layer).rglob("*.py")
+            for imported in get_imports(py_file)
+            for target in targets if (imported + ".").startswith(f"campus247.{target}.")}
+
+
+def test_known_crossings_only_get_fewer():
+    config = yaml.safe_load(LAYERS_CONFIG.read_text(encoding="utf-8"))
+    known, found = config["known_crossings"], crossings(config)
+    assert not found - set(known), "a new import against the direction of the layers"
+    assert not set(known) - found, "no longer there: take it off the list in layers.yaml"
+    assert len(known) <= KNOWN_CROSSINGS
 
 
 def test_negative_path_violation_caught():

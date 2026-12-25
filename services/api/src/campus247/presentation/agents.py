@@ -15,8 +15,9 @@ ASSISTANT_TOOLS = frozenset({"answer_question", "rule_check"})  # these run a tu
 
 
 def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurrency: int = 2, admission=None,
-                         chat_enabled=lambda actor: True) -> APIRouter:
-    """`admission` is the chat's own gate and `chat_enabled` its feature switch: a turn asked for over MCP obeys both."""
+                         chat_enabled=lambda actor: True, turn_limit=None) -> APIRouter:
+    """`admission` is the chat's own gate and `chat_enabled` its feature switch: a turn asked for over MCP obeys both.
+    `turn_limit` (AiTurnLimit) counts such a turn, and a staff brief, against the person's questions of the day."""
     router = APIRouter()
     in_flight = asyncio.Semaphore(mcp_concurrency)
     asking: set[str] = set()  # one call at a time for each person, so that nobody holds every place
@@ -26,6 +27,8 @@ def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurre
         if agent_mode("staff_brief") == "off" or staff_brief is None:
             raise HTTPException(404, "Trợ lý hồ sơ chưa bật.")
         identity = get_current_identity(request)
+        if turn_limit is not None:
+            await turn_limit.take(identity.subject_id)
         try:
             brief = await staff_brief.brief(identity, ticket_id)
         except PermissionError:
@@ -70,6 +73,8 @@ def create_agents_router(*, staff_brief=None, mcp_tool_runner=None, mcp_concurre
             if admission is not None and slot is None:
                 raise RuntimeError("the assistant is busy")
             try:
+                if turn_limit is not None:
+                    await turn_limit.take(identity.subject_id)
                 return await mcp_tool_runner(identity, name, arguments)
             finally:
                 if slot is not None:

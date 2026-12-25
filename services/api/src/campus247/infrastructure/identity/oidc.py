@@ -9,8 +9,6 @@ Errors carry a short machine code (`OidcError.code`) and never the provider's te
 """
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import secrets
 import time

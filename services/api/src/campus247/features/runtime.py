@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from campus247.observability.logs import note_failure
+
 _service = None
 
 
@@ -25,6 +27,7 @@ def value(key: str, fallback: Any) -> Any:
     try:
         return _service.value(key)
     except Exception:  # noqa: BLE001 -- a failing flag lookup must never break an answer
+        note_failure("feature.value")
         return fallback
 
 
@@ -38,6 +41,7 @@ def page_open(link: str | None, actor=None) -> bool:
         key = feature_for_page(link.split("?", 1)[0].split("#", 1)[0])
         return key is None or _service.enabled(key, actor)
     except Exception:  # noqa: BLE001
+        note_failure("feature.lookup")
         return True
 
 
@@ -47,4 +51,5 @@ def tool_allowed(tool_id: str) -> bool:
     try:
         return _service.tool_enabled(tool_id)
     except Exception:  # noqa: BLE001
+        note_failure("feature.lookup")
         return True

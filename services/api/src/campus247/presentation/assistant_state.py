@@ -165,7 +165,8 @@ def create_assistant_state_router(*, preferences, imports, grants=None, context=
                 tool_version="state-service.v1", policy_version="internal-state-only.v1",
                 normalized_payload=body.normalized_payload,
                 payload_hash="sha256:"+hashlib.sha256(body.normalized_payload.encode()).hexdigest(),
-                policy_decision="allow", confirmation_secret_hash="unused", created_at=now, expires_at=now+timedelta(seconds=1))
+                policy_decision="allow", confirmation_secret_hash="unused",  # noqa: S106 - no secret: the token was checked above
+                created_at=now, expires_at=now+timedelta(seconds=1))
         except (ValueError, TypeError, KeyError):
             raise CertificateError(422, "PREVIEW_INVALID", "Preview không hợp lệ") from None
         if namespace == "chat_preferences":

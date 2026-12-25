@@ -5,11 +5,9 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import threading
-from typing import Any
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from campus247.domain.shared.values import generate_uuid7
 
 
 class BookingOverlapError(Exception):

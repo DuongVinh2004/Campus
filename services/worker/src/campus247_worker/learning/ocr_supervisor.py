@@ -138,6 +138,39 @@ def contains_page_image(raw: bytes, geometry: PageGeometry) -> bool:
     return False
 
 
+def read_page(run, programs: str, language_data: str, pdf: str, there: str, output: Path, page: int, page_count: int, language: str) -> dict:
+    """The commands that read one page. `run` starts each of them inside a sandbox, where the folder `output` is called `there`."""
+    pages = ["-f", str(page), "-l", str(page)]
+    with (output / "info.txt").open("xb") as stdout:
+        run([programs + "pdfinfo", *pages, "-box", pdf], stdout)
+    geometry = parse_page_info(output / "info.txt", page, page_count)
+    run([programs + "pdftotext", *pages, "-cropbox", "-bbox-layout", "-enc", "UTF-8", pdf, there + "/native.xml"])
+    native_xml = bounded_read(output / "native.xml")
+    needs_ocr = not native_is_usable(native_xml)
+    if not needs_ocr:
+        with (output / "images.txt").open("xb") as stdout:
+            run([programs + "pdfimages", *pages, "-list", pdf], stdout)
+        needs_ocr = contains_page_image(bounded_read(output / "images.txt", 512 * 1024), geometry)
+    result = {"width": geometry.width, "height": geometry.height, "rotation": geometry.rotation,
+              "native_sha256": hashlib.sha256(native_xml).hexdigest(), "ocr": None}
+    if needs_ocr:
+        # Cap raster dimensions independently of unusual PDF dimensions or DPI requests.
+        max_side = max(1, min(2700, math.ceil(max(geometry.width, geometry.height) * DPI / 72)))
+        run([programs + "pdftoppm", *pages, "-cropbox", "-singlefile", "-scale-to", str(max_side), "-png", pdf, there + "/page"])
+        raster = bounded_read(output / "page.png")
+        if len(raster) < 24 or raster[:8] != b"\x89PNG\r\n\x1a\n" or raster[12:16] != b"IHDR":
+            raise OcrCandidateError("OCR_RASTER_RESULT_INVALID")
+        width, height = struct.unpack(">II", raster[16:24])
+        if not 0 < width <= max_side or not 0 < height <= max_side or width * height > MAX_RASTER_PIXELS:
+            raise OcrCandidateError("OCR_RASTER_LIMIT")
+        run([programs + "tesseract", there + "/page.png", there + "/result", "--tessdata-dir", language_data, "-l", language,
+             "--dpi", str(DPI), "--psm", "3", "tsv"])
+        tsv = bounded_read(output / "result.tsv")
+        result["ocr"] = {"width": width, "height": height, "raster_sha256": hashlib.sha256(raster).hexdigest(),
+                         "tsv_sha256": hashlib.sha256(tsv).hexdigest()}
+    return result
+
+
 def execute(request_path: Path) -> dict:
     request_path = scoped_path(request_path, WORKSPACE)
     request = json.loads(bounded_read(request_path, 65536))
@@ -156,41 +189,10 @@ def execute(request_path: Path) -> dict:
     check_runtime(bundle, request["pins"])
     prefix = sandbox_prefix(bundle, source_path, output)
     deadline = time.monotonic() + LIMITS["timeout_seconds"]
-    pages = ["-f", str(page), "-l", str(page)]
-    pdf = "/input/source.pdf"
-    with (output / "info.txt").open("xb") as stdout:
-        run_owned(prefix + ["/bundle/usr/bin/pdfinfo", *pages, "-box", pdf], scope, output, deadline, stdout)
-    geometry = parse_page_info(output / "info.txt", page, source.page_count)
-    run_owned(prefix + ["/bundle/usr/bin/pdftotext", *pages, "-cropbox", "-bbox-layout", "-enc", "UTF-8",
-                        pdf, "/output/native.xml"], scope, output, deadline)
-    native_xml = bounded_read(output / "native.xml")
-    needs_ocr = not native_is_usable(native_xml)
-    if not needs_ocr:
-        with (output / "images.txt").open("xb") as stdout:
-            run_owned(prefix + ["/bundle/usr/bin/pdfimages", *pages, "-list", pdf], scope, output, deadline, stdout)
-        needs_ocr = contains_page_image(bounded_read(output / "images.txt", 512 * 1024), geometry)
-    result = {"network_disabled": True, "resource_limits_enforced": True, "owned_tree_terminated": True,
-              "width": geometry.width, "height": geometry.height, "rotation": geometry.rotation,
-              "native_sha256": hashlib.sha256(native_xml).hexdigest(), "ocr": None}
-    if needs_ocr:
-        # Cap raster dimensions independently of unusual PDF dimensions or DPI requests.
-        max_side = max(1, min(2700, math.ceil(max(geometry.width, geometry.height) * DPI / 72)))
-        run_owned(prefix + ["/bundle/usr/bin/pdftoppm", *pages, "-cropbox", "-singlefile", "-scale-to",
-                            str(max_side), "-png", pdf, "/output/page"], scope, output, deadline)
-        raster = bounded_read(output / "page.png")
-        if len(raster) < 24 or raster[:8] != b"\x89PNG\r\n\x1a\n" or raster[12:16] != b"IHDR":
-            raise OcrCandidateError("OCR_RASTER_RESULT_INVALID")
-        width, height = struct.unpack(">II", raster[16:24])
-        if not 0 < width <= max_side or not 0 < height <= max_side or width * height > MAX_RASTER_PIXELS:
-            raise OcrCandidateError("OCR_RASTER_LIMIT")
-        run_owned(prefix + ["/bundle/usr/bin/tesseract", "/output/page.png", "/output/result", "--tessdata-dir",
-                            "/bundle/usr/share/tesseract-ocr/5/tessdata", "-l", language, "--dpi", str(DPI),
-                            "--psm", "3", "tsv"], scope, output, deadline)
-        tsv = bounded_read(output / "result.tsv")
-        result["ocr"] = {"width": width, "height": height, "raster_sha256": hashlib.sha256(raster).hexdigest(),
-                         "tsv_sha256": hashlib.sha256(tsv).hexdigest()}
+    result = read_page(lambda command, stdout=None: run_owned(prefix + command, scope, output, deadline, stdout), "/bundle/usr/bin/",
+                       "/bundle/usr/share/tesseract-ocr/5/tessdata", "/input/source.pdf", "/output", output, page, source.page_count, language)
     verify_source(source)
-    return result
+    return {"network_disabled": True, "resource_limits_enforced": True, "owned_tree_terminated": True, **result}
 
 
 if __name__ == "__main__":

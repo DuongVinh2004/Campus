@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog } from "lucide-react";
+import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog, CircleHelp, CircleUserRound } from "lucide-react";
 import { useLanguage, type MessageKey } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -18,6 +18,8 @@ export interface AccountMenuProps {
   detail: string;
   /** The student code. It has no room under the name in the sidebar, so it is shown where the menu opens. */
   code?: string | null;
+  /** The page with one's own details and password is switched on. */
+  ownPage?: boolean;
   /** Still asking who is signed in: a placeholder, not "Bạn chưa đăng nhập". */
   waiting?: boolean;
   signedIn: boolean;
@@ -32,7 +34,7 @@ export interface AccountMenuProps {
 }
 
 /** Who is signed in, with everything that belongs to the account rather than to a page: privacy, language, theme, sign-out. */
-export function AccountMenu({ name, detail, code, waiting = false, signedIn, canSignOut, signingOut, onSignOut, onNavigate, onShortcuts, layout }: AccountMenuProps) {
+export function AccountMenu({ name, detail, code, ownPage = false, waiting = false, signedIn, canSignOut, signingOut, onSignOut, onNavigate, onShortcuts, layout }: AccountMenuProps) {
   const { language, setLanguage, switchable, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -71,6 +73,8 @@ export function AccountMenu({ name, detail, code, waiting = false, signedIn, can
   );
   const choices = (
     <>
+      {signedIn && ownPage && <Link href="/account" className="campus-account-action" onClick={leave}><CircleUserRound size={18} aria-hidden="true" />{label("nav.account")}</Link>}
+      <Link href="/help" className="campus-account-action" onClick={leave}><CircleHelp size={18} aria-hidden="true" />{label("nav.help")}</Link>
       <Link href="/privacy" className="campus-account-action" onClick={leave}><ShieldCheck size={18} aria-hidden="true" />{label("nav.privacy")}</Link>
       {switchable && <button type="button" className="campus-account-action" onClick={() => setLanguage(language === "vi" ? "en" : "vi")}
         aria-label={language === "vi" ? t("lang.switchToEnglish") : t("lang.switchToVietnamese")}>

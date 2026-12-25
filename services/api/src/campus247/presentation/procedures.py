@@ -7,7 +7,6 @@ from fastapi import APIRouter, Header, Request
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
-from campus247.ports.campus_ops import OpsError
 from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
@@ -32,16 +31,6 @@ class FieldsBody(BaseModel):
 class ConfirmBody(BaseModel):
     preview_id: str
     confirmation_token: str = ""
-
-
-def register_procedure_errors(app) -> None:
-    @app.exception_handler(OpsError)
-    async def ops_error(request: Request, exc: OpsError):
-        body = {"type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail, "status": exc.status,
-                "detail": exc.detail, "code": exc.code, "retryable": exc.status in (503, 429)}
-        if getattr(exc, "errors", None):
-            body["errors"] = exc.errors
-        return JSONResponse(status_code=exc.status, headers=NO_STORE, content=body)
 
 
 def create_procedures_router(service) -> APIRouter:

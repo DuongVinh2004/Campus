@@ -52,7 +52,7 @@ describe("what a page sends before it works", () => {
   it.each([
     "app/layout.tsx", "components/shells/PlatformShell.tsx", "components/AppShell.tsx", "features/home/TodayHome.tsx",
     "features/documents/OperationalServiceWorkspace.tsx", "app/login/page.tsx", "app/schedule/page.tsx", "app/rooms/page.tsx",
-    "app/tickets/page.tsx", "app/staff/page.tsx", "app/privacy/page.tsx", "app/learning/page.tsx", "app/notifications/page.tsx",
+    "app/tickets/page.tsx", "app/staff/page.tsx", "app/classes/page.tsx", "app/grades/page.tsx", "app/account/page.tsx", "app/privacy/page.tsx", "app/learning/page.tsx", "app/notifications/page.tsx",
   ])("%s brings none of the heavy modules", entry => {
     expect(heavyIn(entry)).toEqual([]);
   });

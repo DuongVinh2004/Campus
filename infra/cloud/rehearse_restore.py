@@ -3,7 +3,8 @@
   python infra/cloud/rehearse_restore.py --root /opt/campus247 --backups /var/backups/campus247 [--pg-bin DIR] [--admin-prefix "runuser -u postgres --"]
 
 What it does, in order, recording each step in <backups>/REHEARSAL.json:
-  1. pick the newest backup folder and verify every checksum;
+  1. with --offsite, bring the newest copy back from the off-site storage (what would be left after losing the server) into the
+     drill's own folder; else pick the newest backup folder here. Verify every checksum;
   2. restore it into a NEW empty root and a NEW database named campus247_rehearsal_<stamp> (never the live ones);
   3. compare: same set of tables as the live database, every restored SQLite store passes its integrity check, and every
      learning file the restored learning database names is there with the recorded size and checksum;
@@ -50,6 +51,7 @@ class Steps:
     sqlite_check: Callable[[Path], dict]
     drop_database: Callable[[str], None]
     learning_check: Callable[[Path, Path, str], dict] | None = None  # folder, new root, database name
+    fetch: Callable[[Path], Path] | None = None  # new folder -> the backup folder brought back from the off-site storage
 
 
 def learning_files(root: Path, config: str, *, postgres_rows: Callable[[str], list[dict]]) -> dict:
@@ -115,6 +117,7 @@ def rehearse(*, backups: Path, work_dir: Path, steps: Steps, now: Callable[[], d
     work_dir.mkdir(parents=True, exist_ok=True)
     work_dir = work_dir.resolve()  # mkdtemp returns an absolute path; a relative --work-dir must still compare equal
     new_root = Path(tempfile.mkdtemp(prefix=ROOT_PREFIX, dir=work_dir))
+    fetched = work_dir / f"{ROOT_PREFIX}offsite-{stamp}"
     created_database = False
 
     def step(name: str, action):
@@ -129,7 +132,15 @@ def rehearse(*, backups: Path, work_dir: Path, steps: Steps, now: Callable[[], d
 
     try:
         assert database.startswith(DATABASE_PREFIX) and new_root.name.startswith(ROOT_PREFIX) and new_root.parent == work_dir
-        folder = step("pick", lambda: newest_backup(backups))
+        record["source"] = "offsite" if steps.fetch else "local"
+        if steps.fetch:
+            # Two copies of the data are on the disk for a while: the one brought back and what is restored from it.
+            needed = 3 * sum(p.stat().st_size for p in newest_backup(backups).rglob("*") if p.is_file())
+            if shutil.disk_usage(work_dir).free < needed:
+                raise RehearsalError("not enough free disk space for the off-site copy")
+            folder = step("fetch_offsite", lambda: steps.fetch(fetched))
+        else:
+            folder = step("pick", lambda: newest_backup(backups))
         record["backup"] = folder.name
         step("verify", lambda: steps.verify(folder))
         step("create_database", lambda: steps.create_database(database))
@@ -167,9 +178,10 @@ def rehearse(*, backups: Path, work_dir: Path, steps: Steps, now: Callable[[], d
             except BaseException as error:  # noqa: BLE001
                 cleanup.append("database_drop_failed:" + type(error).__name__)
                 record["ok"] = False
-        if new_root.exists() and new_root.name.startswith(ROOT_PREFIX) and new_root.parent == work_dir:
-            shutil.rmtree(new_root)
-            cleanup.append("root_removed")
+        for own, label in ((new_root, "root_removed"), (fetched, "offsite_copy_removed")):
+            if own.exists() and own.name.startswith(ROOT_PREFIX) and own.parent == work_dir:
+                shutil.rmtree(own)
+                cleanup.append(label)
         record["cleanup"] = cleanup
         record["seconds"] = round(time.time() - started, 1)
         target = backups / STATUS_FILE
@@ -181,8 +193,9 @@ def rehearse(*, backups: Path, work_dir: Path, steps: Steps, now: Callable[[], d
 
 # ---------------------------------------------------------------------------------------------- the real steps
 
-def real_steps(root: Path, pg_bin: str | None, admin: list[str] | None) -> Steps:
+def real_steps(root: Path, pg_bin: str | None, admin: list[str] | None, offsite: bool = False) -> Steps:
     sys.path.insert(0, str(HERE))
+    import offsite as offsite_tool
     import backup as backup_tool
     import compare_restore
 
@@ -232,7 +245,8 @@ def real_steps(root: Path, pg_bin: str | None, admin: list[str] | None) -> Steps
 
     return Steps(verify=backup_tool.verify, create_database=create_database, restore=restore,
                  live_tables=lambda: compare_restore.pg_counts(live_connection), restored_tables=restored_tables,
-                 sqlite_check=sqlite_check, drop_database=drop_database, learning_check=learning_check)
+                 sqlite_check=sqlite_check, drop_database=drop_database, learning_check=learning_check,
+                 fetch=(lambda into: offsite_tool.fetch(into, dict(os.environ))) if offsite else None)
 
 
 def main() -> int:
@@ -242,10 +256,11 @@ def main() -> int:
     parser.add_argument("--work-dir", type=Path, help="where the temporary root is created (default: next to the backups)")
     parser.add_argument("--pg-bin")
     parser.add_argument("--admin-prefix", default="")
+    parser.add_argument("--offsite", action="store_true", help="restore the copy kept off the server (settings: offsite.py)")
     args = parser.parse_args()
     record = rehearse(backups=args.backups, work_dir=args.work_dir or args.backups / "rehearsal-work",
-                      steps=real_steps(args.root, args.pg_bin, args.admin_prefix.split() or None))
-    print(json.dumps({key: record[key] for key in ("ok", "backup", "database", "cleanup", "seconds") if key in record}))
+                      steps=real_steps(args.root, args.pg_bin, args.admin_prefix.split() or None, args.offsite))
+    print(json.dumps({key: record[key] for key in ("ok", "source", "backup", "database", "cleanup", "seconds") if key in record}))
     return 0 if record["ok"] else 1
 
 

@@ -37,4 +37,15 @@ describe("AgentBriefPanel", () => {
     await waitFor(() => expect(screen.getByText("Chưa tìm thấy quy định phù hợp trong kho tài liệu.")).toBeTruthy());
     expect(screen.queryByTestId("agent-brief-use")).toBeNull();
   });
+
+  it("says in the server's words when the rules can be asked again", async () => {
+    const text = "Hôm nay hệ thống đã dùng hết lượt hỏi AI nên mình chưa trả lời được câu này. Bạn vui lòng hỏi lại vào ngày mai.";
+    vi.mocked(staffApi.agentBrief).mockResolvedValue({
+      ticket_id: "t-3", facts: [], rules: { response_class: "system_error", text, citations: [] }, draft_reply: null, note: "n",
+    });
+    render(<AgentBriefPanel ticketId="t-3" onUseDraft={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("agent-brief-load"));
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByText(/ít phút/)).toBeNull();
+  });
 });

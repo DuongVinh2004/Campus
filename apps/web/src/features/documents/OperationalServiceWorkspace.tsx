@@ -1,9 +1,11 @@
 "use client";
 
+import { DoneMark } from "@/components/brand/DoneMark";
+import { PageMark } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, CheckCircle2, FileText, Info, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText, Info, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { assistantClientId } from "@/lib/assistant-state-service";
@@ -91,7 +93,7 @@ function PageHead({ history, action = null }: { history: boolean; action?: React
   return (
     <header className="campus-page-heading">
       <div>
-        <h1>{history ? t("osw.33") : t("osw.34")}</h1>
+        <h1><PageMark />{history ? t("osw.33") : t("osw.34")}</h1>
         <p className="campus-data-note"><Info size={16} aria-hidden="true" />{t("oswx.2")}</p>
       </div>
       {action}
@@ -171,6 +173,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         if (!active) return;
         const params = new URLSearchParams(window.location.search);
         const requestId = params.get("request");
+        const course = params.get("course")?.trim();
         const kind = params.has("new") ? "STUDENT_CERTIFICATE" : params.get("kind");
         const requestedKind = !requestId && kind && Object.hasOwn(titles, kind) ? kind as Kind : null;
         const switchKind = requestedKind && (!hasDraft || form.kind !== requestedKind || selected !== null);
@@ -201,6 +204,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
           const restored = retained["new:" + requestedKind] || { selected: null, form: blank(requestedKind) };
           const handover = takeHandover();
           if (handover && !restored.form.reason.trim()) restored.form = { ...restored.form, reason: handoverReason(handover) };
+          // The mark page names the course the student wants marked again.
+          if (requestedKind === "GRADE_APPEAL" && course && !restored.form.course.trim()) restored.form = { ...restored.form, course: course.slice(0, 500) };
           setEntries(retained); setSelected(restored.selected); setForm(restored.form);
           setEditing(true); setHasDraft(true); setPreview(null); setPending(null); setReviewed(false);
         }
@@ -346,12 +351,13 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     {error && <p role="alert" className="campus-alert" data-tone="danger"><span>{error} {editing && t("oswx.3")}</span></p>}
     {busy && <p role="status" className="sr-only">{t("osw.2")}</p>}
     {notice && <p role="status" className="campus-alert" data-tone="success"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></p>}
-    {submitResult && <div role={submitResult.ok ? "status" : "alert"} data-testid="draft-submit-result" className="campus-alert" data-tone={submitResult.ok ? "success" : "danger"}>
-      {submitResult.ok && <CheckCircle2 size={18} aria-hidden="true" />}
+    {submitResult && <div role={submitResult.ok ? "status" : "alert"} data-testid="draft-submit-result" className={submitResult.ok ? "sent-card" : "campus-alert"} data-tone={submitResult.ok ? "success" : "danger"}>
+      {submitResult.ok && <DoneMark />}
       <div>
         <strong>{submitResult.message}</strong>
         {submitResult.ok && submitResult.dueAt && <p data-testid="draft-submit-due">{t("oswx.7")}: <strong>{whenIn(submitResult.dueAt, t)}</strong>.{submitResult.provisional ? ` ${t("stx.45")}` : ""}</p>}
-        {submitResult.ok && submitResult.ticketId && !history && <p><Link href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}</Link></p>}
+        {submitResult.ok && <p>{t("oswx.28")}</p>}
+        {submitResult.ok && submitResult.ticketId && !history && <Link className="fluent-btn-primary" href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}<ArrowRight size={17} aria-hidden="true" /></Link>}
         {!submitResult.ok && editing && selected && !isSent(selected) && <button type="button" className="fluent-btn-secondary" data-testid={`draft-submit-${selected.id}`} disabled={busy || !!submittingId}
           onClick={() => void submitDraft(selected).then(done => { if (done && mounted.current) setEditing(false); })}>{submittingId ? t("osw.28") : t("oswx.22")}</button>}
       </div>
@@ -364,7 +370,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       <section ref={formPanel} tabIndex={-1} aria-label={t("osw.30")} className="draft">
         <button type="button" className="case-back" data-always disabled={busy || uncertain} onClick={goBack}><ArrowLeft size={18} aria-hidden="true" />{history ? t("osw.26") : t("osw.27")}</button>
         <header>
-          <h1>{t(titleKeys[form.kind])}</h1>
+          <h1><PageMark />{t(titleKeys[form.kind])}</h1>
           <ol className="campus-steps">
             <li aria-current={preview ? undefined : "step"} data-done={preview ? true : undefined}><span>1</span>{t("oswx.12")}</li>
             <li aria-current={preview ? "step" : undefined}><span>2</span>{t("oswx.13")}</li>

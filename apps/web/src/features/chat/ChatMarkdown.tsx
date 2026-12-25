@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Lightbulb, Mail, Phone } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { answerShapes } from "./answer-shapes";
 import { copyText } from "./chat-text";
 
 export type AssistantBlock =
@@ -52,14 +53,22 @@ function Link({ href = "", children }: { href?: string; children?: ReactNode }) 
     const n = Number(href.slice(CITE.length));
     return <button type="button" className="chat-cite" onClick={() => onCite?.(n)} aria-label={t("chatx.cite", { n })}>{children}</button>;
   }
+  if (/^(?:tel|mailto):/.test(href)) return <a href={href} className="chat-contact">{href.startsWith("tel:") ? <Phone size={14} aria-hidden="true" /> : <Mail size={14} aria-hidden="true" />}{children}</a>;
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
+
+/** The library drops every address it does not know; a telephone number found by answer-shapes is digits only. */
+const keepUrl = (url: string) => /^tel:\d+$/.test(url) ? url : defaultUrlTransform(url);
+const WRITING = [[answerShapes, { writing: true }]] as const;
+const WRITTEN = [answerShapes] as const;
 
 const MARKDOWN: Components = {
   a: Link,
   // The page already has its h1; a heading inside an answer starts one level lower.
   h1: ({ children }) => <h2>{children}</h2>,
   table: Table,
+  li: ({ className, children }) => className?.includes("answer-derived")
+    ? <li className={className}><Lightbulb size={19} aria-hidden="true" /><div>{children}</div></li> : <li className={className}>{children}</li>,
   code: ({ className, children }) => {
     const language = /language-(\w+)/.exec(className || "")?.[1];
     return language || String(children).includes("\n")
@@ -68,8 +77,10 @@ const MARKDOWN: Components = {
   pre: ({ children }) => <>{children}</>,
 };
 
-export function AssistantContent({ content, blocks = [], audience, components, onCite }: {
+export function AssistantContent({ content, blocks = [], audience, components, onCite, answered = false }: {
   content: string; blocks?: AssistantBlock[]; audience?: "student" | "staff"; components?: Components; onCite?: (index: number) => void;
+  /** A finished answer with sources: its lists of amounts, dates and steps get their own form. */
+  answered?: boolean;
 }) {
   const t = useT();
   const text = (value: unknown): value is string => typeof value === "string" && value.length <= 4000;
@@ -80,7 +91,7 @@ export function AssistantContent({ content, blocks = [], audience, components, o
           : block.type === "proposal" ? block.action_authority === "none" && text(block.title) && Array.isArray(block.changes) && block.changes.length <= 30 && block.changes.every(change => text(change.field) && text(change.before) && text(change.after))
             : block.type === "navigation" && block.audience === audience && text(block.label) && (audience === "student" ? ["/services", "/my-requests", "/privacy", "/student/certificate", "/student/complaint"] : ["/staff", "/privacy"]).includes(block.path)));
   return <div className="chat-prose">
-    <CiteContext.Provider value={onCite}><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={{ ...MARKDOWN, ...components,
+    <CiteContext.Provider value={onCite}><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[...(answered ? WRITTEN : WRITING)] as never} urlTransform={keepUrl} components={{ ...MARKDOWN, ...components,
       img: ({ alt }) => <span>{alt || t("chat.43")}</span>,
     }}>{content}</ReactMarkdown></CiteContext.Provider>
     {safe.map((block, index) => <div key={index} className="chat-block">{block.type === "steps" ? <ol>{block.items.map((item, i) => <li key={i}>{item}</li>)}</ol>

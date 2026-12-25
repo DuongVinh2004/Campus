@@ -4,11 +4,13 @@ version: "1.0.0"
 status: "draft"
 owner: "Application Architect"
 approvers: ["Architecture Lead", "Security Lead", "Privacy Owner", "Operations Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "amended"
 ---
 
 # ADR-011 — Scoped cache-aside và cấm shared personal/AI-answer cache
+
+> **24/12/2026.** Không có Redis; bộ nhớ đệm nằm trong từng tiến trình API, xem [ADR-018](ADR-018_WHERE_STATE_LIVES.md).
 
 ## Context
 

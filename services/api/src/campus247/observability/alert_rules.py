@@ -27,10 +27,13 @@ THRESHOLDS = {
     "min_retrievals_for_rate": 25,
     "loop_blocked_ms_warn": 3000,
     "cap_near_fraction": 0.8,
+    "provider_failures_in_a_row": 5,
     "disk_warn_pct": 15,
     "disk_crit_pct": 5,
     "backup_max_age_hours": 26,
     "rehearsal_max_age_days": 35,
+    "offsite_check_max_age_days": 10,
+    "sign_in_refused_warn": 30,
 }
 
 
@@ -69,6 +72,21 @@ def gateway_unreachable(status):
     if gateway.get("reachable") is None:
         return None
     return Reading(gateway["reachable"] is False, "không kết nối được cổng gọi model" if gateway["reachable"] is False else "kết nối được", Severity.CRITICAL)
+
+
+_PROVIDER_SAYS = {"402": "tài khoản nhà cung cấp hết số dư", "401": "khóa của nhà cung cấp không còn hiệu lực", "403": "nhà cung cấp từ chối khóa",
+                  "429": "nhà cung cấp báo gọi quá nhanh"}
+
+
+def provider_refusing(status):
+    """The gateway runs and is under its cap, yet every call fails: the assistant answers nobody while all other lights are green."""
+    counters = (status.get("gateway") or {}).get("counters") or {}
+    in_a_row = counters.get("failed_in_a_row")
+    if in_a_row is None:
+        return None
+    last = str(counters.get("last_failure") or "")
+    return Reading(in_a_row >= THRESHOLDS["provider_failures_in_a_row"], f"{in_a_row} lượt gọi mô hình liên tiếp thất bại"
+                   + (f": {_PROVIDER_SAYS.get(last.rpartition(':')[2], last)}" if in_a_row else ""), Severity.CRITICAL)
 
 
 def _today(status):
@@ -120,6 +138,15 @@ def slow_p95(status):
     return Reading(bound > THRESHOLDS["p95_seconds_warn"], f"p95 ≤ {bound:g} giây")
 
 
+def lecture_assistant_failing(status):
+    """Its replies are 503 or "not verified": nothing else on this page moves when it stops being of use."""
+    row = (status["turns"]["last_10m"].get("agents") or {}).get("study_assistant")
+    if not row or row["runs"] < THRESHOLDS["min_turns_for_rate"]:
+        return None
+    failed, withheld = row["errors"] / row["runs"], row["fallback"] / row["runs"]
+    return Reading(failed > 0.2 or withheld > 0.5, f"{_pct(failed)} câu lỗi, {_pct(withheld)} câu không kiểm chứng được")
+
+
 def vector_lost(status):
     retrieval = status["retrieval"]
     if retrieval["retrievals"] < THRESHOLDS["min_retrievals_for_rate"]:
@@ -156,6 +183,11 @@ def backup_stale(status):
     offsite = backup.get("offsite")
     if offsite is not None and not offsite.get("ok"):
         problems.append("bản sao ngoài máy lỗi")
+    checked = backup.get("offsite_check")  # weekly; absent until the first one has run
+    if checked is not None and not checked.get("ok"):
+        problems.append("bản sao ngoài máy không đọc lại được")
+    elif checked is not None and (checked.get("age_hours") or 0) > THRESHOLDS["offsite_check_max_age_days"] * 24:
+        problems.append(f"bản sao ngoài máy chưa được kiểm {checked['age_hours'] / 24:.0f} ngày")
     return Reading(bool(problems), "; ".join(problems) or "đủ mới")
 
 
@@ -185,6 +217,22 @@ def quality_regression(status):
     return Reading(bool(regressions), regressions[0] if regressions else "truy hồi không giảm so với mốc")
 
 
+def sign_in_refused(status):
+    """Guessing spread over many addresses is not refused by the throttle (it counts per address), so somebody must hear of it."""
+    log = status.get("sign_in") or {}
+    if not log:
+        return None
+    refused = log["wrong"] + log["throttled"]
+    return Reading(refused >= THRESHOLDS["sign_in_refused_warn"], f"{refused} lần đăng nhập sai trong {log['minutes']} phút, {log['names_refused']} tên tài khoản")
+
+
+def admin_new_network(status):
+    log = status.get("sign_in") or {}
+    if not log:
+        return None
+    return Reading(log["admin_new_network"] > 0, f"{log['admin_new_network']} lần quản trị viên đăng nhập từ mạng chưa từng dùng")
+
+
 def no_worker_reporting(status):
     return Reading(status["workers_reporting"] == 0, f"{status['workers_reporting']} tiến trình API báo số liệu", Severity.CRITICAL)
 
@@ -193,10 +241,12 @@ RULES: tuple[Rule, ...] = (
     Rule("no_worker_reporting", "Không có tiến trình API nào báo số liệu", no_worker_reporting, for_s=120),
     Rule("model_down", "Model embedding hoặc rerank ngừng", model_down, for_s=120),
     Rule("gateway_unreachable", "Không kết nối được cổng gọi model", gateway_unreachable, for_s=120),
+    Rule("provider_refusing", "Mô hình không trả lời lượt nào", provider_refusing),
     Rule("gateway_cap_reached", "Đã chạm trần chi phí trong ngày", gateway_cap_reached),
     Rule("gateway_cap_near", "Sắp chạm trần chi phí trong ngày", gateway_cap_near),
     Rule("overload_503", "Hệ thống bận, nhiều lượt bị từ chối", overload_503),
     Rule("turn_errors", "Tỉ lệ lượt lỗi cao", turn_errors),
+    Rule("lecture_assistant_failing", "Trợ giảng bài giảng lỗi nhiều", lecture_assistant_failing),
     Rule("slow_p95", "Thời gian trả lời chậm", slow_p95),
     Rule("vector_lost", "Truy hồi mất nhánh vector", vector_lost),
     Rule("loop_blocked", "Vòng lặp xử lý bị chặn lâu", loop_blocked),
@@ -204,6 +254,8 @@ RULES: tuple[Rule, ...] = (
     Rule("backup_stale", "Sao lưu cũ hoặc lỗi", backup_stale),
     Rule("rehearsal_failed", "Diễn tập khôi phục lỗi hoặc quá cũ", rehearsal_failed),
     Rule("learning_worker_down", "Tiến trình học liệu ngừng", learning_worker_down, for_s=600),
+    Rule("sign_in_refused", "Nhiều lần đăng nhập sai", sign_in_refused),
+    Rule("admin_new_network", "Quản trị viên đăng nhập từ nơi mới", admin_new_network),
     Rule("quality_regression", "Chất lượng truy hồi giảm so với mốc", quality_regression),
 )
 RULES_BY_ID = {rule.id: rule for rule in RULES}

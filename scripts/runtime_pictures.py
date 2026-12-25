@@ -1,0 +1,48 @@
+"""The assistant's figure for the pages the API writes itself (runtime_routes.py): they have to stand while the web is down, so the drawing
+is part of the page. Taken from apps/web/src/components/brand/Mascot.tsx, the poses "missing" and "search"."""
+
+MISSING = (
+    '<svg class="mark" width="148" height="148" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><defs>'
+    '<linearGradient id="chest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="1" stop-color="#E6EDFC"></stop>'
+    '</linearGradient></defs><ellipse class="ground" cx="80" cy="154" rx="44" ry="4.5"></ellipse><g>'
+    '<rect x="72" y="99" width="16" height="12" fill="#C9D7F7"></rect>'
+    '<path d="M52 126c0-11 8-19 19-19h18c11 0 19 8 19 19v20a7 7 0 0 1-7 7H59a7 7 0 0 1-7-7z" fill="url(#chest)" stroke="#C9D7F7" stroke-width="2"></path>'
+    '<path d="M66 119.5 80 113l14 6.5-14 6.5z" fill="#2250D3"></path><path d="M72 124.5v5.5c4.5 3.5 11.5 3.5 16 0v-5.5l-8 3.7z" fill="#1A3DA6"></path><g>'
+    '<rect x="36" y="67" width="11" height="21" rx="5.5" fill="#2250D3"></rect><rect x="113" y="67" width="11" height="21" rx="5.5" fill="#2250D3"></rect>'
+    '<rect x="42" y="46" width="76" height="58" rx="23" fill="#FFFFFF" stroke="#C9D7F7" stroke-width="2"></rect>'
+    '<rect x="50" y="62" width="60" height="34" rx="15" fill="#13213F"></rect><g fill="#9CC8FF"><circle cx="66" cy="76" r="4.5"></circle>'
+    '<circle cx="94" cy="76" r="4.5"></circle></g><path d="M76 90c2.5-2 5.5-2 8 0" fill="none" stroke="#9CC8FF" stroke-width="3" stroke-linecap="round">'
+    '</path><path d="M45 53c0-21 15-35 35-35s35 14 35 35z" fill="#2250D3"></path>'
+    '<path d="M91 19.6c14 4.3 24 16.5 24 33.4h-13c0-14-3-25.5-11-33.4z" fill="#1A3DA6" opacity=".55"></path>'
+    '<path d="M72.5 22a7.5 7.5 0 0 1 15 0v31h-15z" fill="#6F96FA"></path><rect x="38" y="49.5" width="84" height="9" rx="4.5" fill="#1A3DA6"></rect></g>'
+    '<path d="M54 120c-6 4-8 8-7 13" fill="none" stroke="#C9D7F7" stroke-width="11" stroke-linecap="round"></path>'
+    '<path d="M106 120c6 4 8 8 7 13" fill="none" stroke="#C9D7F7" stroke-width="11" stroke-linecap="round"></path>'
+    '<path d="M50 124h20l5 5h35a4 4 0 0 1 4 4v14a5 5 0 0 1-5 5H51a5 5 0 0 1-5-5v-19a4 4 0 0 1 4-4z" fill="#A9C0F8"></path>'
+    '<path d="M46 134h68v13a5 5 0 0 1-5 5H51a5 5 0 0 1-5-5z" fill="#2250D3"></path>'
+    '<path d="M76 139a4.2 4.2 0 1 1 5.6 4c-1.2.5-1.6 1.2-1.6 2.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"></path>'
+    '<circle cx="80" cy="148.7" r="1.7" fill="#fff"></circle><circle cx="47" cy="139" r="7" fill="#FFFFFF" stroke="#C9D7F7" stroke-width="2"></circle>'
+    '<circle cx="113" cy="139" r="7" fill="#FFFFFF" stroke="#C9D7F7" stroke-width="2"></circle></g></svg>'
+)
+
+SEARCH = (
+    '<svg class="mark" width="148" height="148" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><defs>'
+    '<linearGradient id="chest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"></stop><stop offset="1" stop-color="#E6EDFC"></stop>'
+    '</linearGradient></defs><ellipse class="ground" cx="80" cy="154" rx="44" ry="4.5"></ellipse><g>'
+    '<rect x="72" y="99" width="16" height="12" fill="#C9D7F7"></rect>'
+    '<path d="M52 126c0-11 8-19 19-19h18c11 0 19 8 19 19v20a7 7 0 0 1-7 7H59a7 7 0 0 1-7-7z" fill="url(#chest)" stroke="#C9D7F7" stroke-width="2"></path>'
+    '<path d="M66 119.5 80 113l14 6.5-14 6.5z" fill="#2250D3"></path><path d="M72 124.5v5.5c4.5 3.5 11.5 3.5 16 0v-5.5l-8 3.7z" fill="#1A3DA6"></path><g>'
+    '<rect x="36" y="67" width="11" height="21" rx="5.5" fill="#2250D3"></rect><rect x="113" y="67" width="11" height="21" rx="5.5" fill="#2250D3"></rect>'
+    '<rect x="42" y="46" width="76" height="58" rx="23" fill="#FFFFFF" stroke="#C9D7F7" stroke-width="2"></rect>'
+    '<rect x="50" y="62" width="60" height="34" rx="15" fill="#13213F"></rect><g fill="#9CC8FF"><rect x="66" y="72" width="8" height="12" rx="4"></rect>'
+    '<rect x="94" y="72" width="8" height="12" rx="4"></rect></g><path d="M79 89h8" fill="none" stroke="#9CC8FF" stroke-width="3" stroke-linecap="round">'
+    '</path><path d="M45 53c0-21 15-35 35-35s35 14 35 35z" fill="#2250D3"></path>'
+    '<path d="M91 19.6c14 4.3 24 16.5 24 33.4h-13c0-14-3-25.5-11-33.4z" fill="#1A3DA6" opacity=".55"></path>'
+    '<path d="M72.5 22a7.5 7.5 0 0 1 15 0v31h-15z" fill="#6F96FA"></path><rect x="38" y="49.5" width="84" height="9" rx="4.5" fill="#1A3DA6"></rect></g>'
+    '<path d="M54 120c-9 3-13 9-13 16" fill="none" stroke="#C9D7F7" stroke-width="11" stroke-linecap="round"></path>'
+    '<circle cx="41" cy="137" r="7.5" fill="#FFFFFF" stroke="#C9D7F7" stroke-width="2"></circle><g>'
+    '<path d="M106 121c8 3 14 2 19-3" fill="none" stroke="#C9D7F7" stroke-width="11" stroke-linecap="round"></path>'
+    '<path d="M127 117l-6 11" stroke="#1A3DA6" stroke-width="6" stroke-linecap="round"></path>'
+    '<circle cx="133" cy="103" r="14" fill="#E9F1FF" fill-opacity=".9" stroke="#2250D3" stroke-width="5"></circle>'
+    '<path d="M125.5 101a8 8 0 0 1 6-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"></path>'
+    '<circle cx="125" cy="119" r="7.5" fill="#FFFFFF" stroke="#C9D7F7" stroke-width="2"></circle></g></g></svg>'
+)

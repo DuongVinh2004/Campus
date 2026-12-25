@@ -1,8 +1,9 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import { useWide } from "@/lib/use-wide";
 import { useT } from "@/lib/i18n";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
@@ -31,8 +32,10 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
   const [error, setError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState<boolean>(false);
 
+  const latest = useRef(0); // the answer for the other filter, or an older poll, may arrive after the one on screen
   const loadNotifications = useCallback(
     async (showSkeleton = true) => {
+      const request = ++latest.current;
       if (showSkeleton) {
         setLoading(true);
       }
@@ -41,12 +44,13 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
         const res = await notificationsApi.list({
           unreadOnly: filter === "unread",
         });
+        if (request !== latest.current) return;
         setItems(res.items);
         setUnreadCount(res.unread_count);
       } catch (err) {
-        setError(problemMessage(err));
+        if (request === latest.current) setError(problemMessage(err));
       } finally {
-        setLoading(false);
+        if (request === latest.current) setLoading(false);
       }
     },
     [filter]
@@ -145,7 +149,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
     <div className="campus-page inbox" data-testid="notifications-inbox">
       <header className="campus-page-heading">
         <div>
-          <h1>{t("inbox.title")}</h1>
+          <h1><PageMark />{t("inbox.title")}</h1>
           <p>{t("inbox.subtitle")}</p>
         </div>
         {settings && !wide && <button type="button" className="fluent-btn-secondary" onClick={() => setSettingsOpen(true)}><Settings2 size={18} aria-hidden="true" />{t("inbox.settings")}</button>}

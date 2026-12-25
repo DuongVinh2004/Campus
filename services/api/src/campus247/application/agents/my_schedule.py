@@ -18,7 +18,9 @@ from campus247.application.agents.schedule_reader import OWN_COURSES, OWN_EXAMS
 from campus247.application.agents.time_phrases import PARTS, WEEKDAYS, Period, day_label, find, mentions, plain, slot
 from campus247.domain.training.model import ICT, Section, Snapshot, Term
 
-PRIVATE_HEADINGS = ("**Lịch của bạn", "**Lịch thi của bạn", "**Học phần của bạn", "**Lịch dạy của bạn", "**Lớp bạn dạy")
+PRIVATE_HEADINGS = ("**Lịch của bạn", "**Lịch thi của bạn", "**Học phần của bạn", "**Lịch dạy của bạn", "**Lớp bạn dạy",
+                    "**Điểm danh của bạn", "**Điểm của bạn", "**Kết quả học tập của bạn", "**Sĩ số lớp học phần",  # my_records.py
+                    "**Tiến độ học tập của bạn", "**Tình hình học tập của bạn", "**Cố vấn học tập của bạn", "**Số báo danh của bạn", "**Bài tập của bạn")  # my_study.py
 _SIMULATED = "đây là dữ liệu mô phỏng trong Campus 24/7, lịch chính thức vẫn là cổng sinh viên HUCE"
 _EXAM = re.compile(r"(?<![a-z0-9])(?:lich thi|thi (?:gi|mon|cuoi|giua|hom nao|ngay nao|khi nao|luc nao|bao gio|o dau|phong|may gio|vao|ket thuc|"
                    r"xong|nao|thu|khong|hoc phan|chua)|(?:co|phai|di|bao gio|khi nao|ngay|phong|mon|buoi|ca|gio|sap|se|duoc|hom nao|ngay nao|"
@@ -57,6 +59,21 @@ def _has(text: str, phrase: str) -> bool:
 
 def _without(text: str, phrase: str) -> str:
     return re.sub(r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])", " ", text)
+
+
+def _asked_term(period: Period | None) -> tuple[str | None, int | None]:
+    return (period.term, period.school_year) if period is not None and period.kind == "TERM" else (None, None)
+
+
+def school_year_of(term: Term) -> int:
+    """The year a term's school year begins in: 2026 for the terms of 2026-2027 (it begins in the second half of the year)."""
+    return term.starts_on.year if term.starts_on.month >= 7 and term.kind != "SUMMER" else term.starts_on.year - 1
+
+
+def _no_term(period: Period | None) -> str:
+    year = f" năm học {period.school_year}–{period.school_year + 1}" if period is not None and period.school_year else ""
+    asked = f"Học kỳ {period.term[-1]}{year}" if period is not None and period.term in {"HK1", "HK2"} else "Học kỳ bạn hỏi"
+    return f"{asked} chưa có trong thời khóa biểu đã công bố."
 
 
 def _moment(text: str) -> datetime:
@@ -281,7 +298,9 @@ class MySchedule:
         if period is not None and period.kind in _DATED:
             start, end, label = period.start, period.end, period.label
         else:
-            term = self._term(snapshot, period.term if period is not None and period.kind == "TERM" else None)
+            term = self._term(snapshot, *_asked_term(period))
+            if term is None and period is not None and period.school_year:
+                return ("MY_EXAMS", f"**Lịch thi của bạn**\n{_no_term(period)} " + self._source(True), {"events": [], "past": [], "course_code": course}, ())
             start, end = (term.starts_on, term.ends_on) if term else (today, today + timedelta(days=200))
             label = (term.name or term.code) if term else "sắp tới"
         events, _, simulated = self._rows(identity, start, end)
@@ -314,13 +333,14 @@ class MySchedule:
         return ("MY_EXAMS", "\n".join(lines), {"events": [e["id"] for e in coming], "past": [e["id"] for e in past], "course_code": course},
                 (term.id,) if term else ())
 
-    def _term(self, snapshot: Snapshot, asked: str | None) -> Term | None:
-        """The published term asked for: the one running today (else the next to start), the one after it, or HK1/HK2 by name."""
+    def _term(self, snapshot: Snapshot, asked: str | None, school_year: int | None = None) -> Term | None:
+        """The published term asked for: the one running today (else the next to start), the one after it, or HK1/HK2 by name (of
+        the school year the question names; one that is not published is not replaced by another year's)."""
         published = sorted((t for t in snapshot.terms if t.status in ("PUBLISHED", "FINALIZED")), key=lambda t: t.starts_on)
         today = self._today()
         open_terms = [t for t in published if t.ends_on >= today]
         if asked in {"HK1", "HK2"}:
-            named = [t for t in published if t.code.upper().replace(" ", "") == asked]
+            named = [t for t in published if t.code.upper().replace(" ", "") == asked and school_year in (None, school_year_of(t))]
             return next((t for t in named if t.ends_on >= today), named[-1] if named else None)
         if asked == "NEXT":
             later = [t for t in open_terms if t.starts_on > today]
@@ -328,11 +348,11 @@ class MySchedule:
         return open_terms[0] if open_terms else (published[-1] if published else None)
 
     def _sections(self, identity, snapshot: Snapshot, period: Period | None, course: str | None):
-        term = self._term(snapshot, period.term if period is not None else None)
+        term = self._term(snapshot, *_asked_term(period))
         teaching = self.view(identity) == "TEACHING"
         heading = "Lớp bạn dạy" if teaching else "Học phần của bạn"
         if term is None:
-            return ("MY_COURSES", f"**{heading}**\nChưa có học kỳ nào như bạn hỏi trong thời khóa biểu đã công bố. "
+            return ("MY_COURSES", f"**{heading}**\n{_no_term(period)} "
                     + self._source(True), {"sections": []}, ())
         mine = [s for s in self.own_sections(identity, snapshot) if course is None or s.course_code == course]
         in_term = [s for s in mine if s.term_id == term.id]

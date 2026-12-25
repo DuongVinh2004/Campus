@@ -13,6 +13,7 @@ import httpx
 
 from campus247.infrastructure.llm.gateway_wire import (
     MAX_BODY_BYTES, WireError, request_to_json, response_from_json)
+from campus247.observability.logs import REQUEST_ID
 from campus247.ports.llm import LlmRequest, LlmResponse, ModelCapabilities
 
 QUEUE_ALLOWANCE_S = 5.0  # the sidecar's provider deadline starts after its own queue; this bounds that wait for the API
@@ -65,7 +66,7 @@ class RemoteGateway:
     async def generate(self, request: LlmRequest) -> LlmResponse:
         timeout = request.deadline_ms / 1000 + QUEUE_ALLOWANCE_S
         try:
-            reply = await self._http().post("/v1/generate", json=request_to_json(request), timeout=timeout)
+            reply = await self._http().post("/v1/generate", json=request_to_json(request), timeout=timeout, headers={"X-Request-Id": REQUEST_ID.get()})
         except (httpx.TimeoutException, httpx.TransportError) as error:
             raise GatewayUnavailable(f"gateway sidecar unavailable ({type(error).__name__})") from None
         if reply.status_code == 429:

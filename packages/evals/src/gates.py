@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 import yaml
 
 DEFAULT_GATE_CONFIG = Path(__file__).resolve().parents[1] / "gates" / "v1.yaml"

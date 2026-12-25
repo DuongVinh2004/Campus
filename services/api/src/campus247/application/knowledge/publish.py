@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
 
 from campus247.application.audit.writer import AuditWriter
 from campus247.ports.identity import IdentityContext, IdentityRole

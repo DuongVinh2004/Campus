@@ -1,0 +1,11 @@
+[Unit]
+Description=Campus 24/7 weekly check of the off-site backup copy
+
+[Timer]
+# Sunday morning, after the 03:10 backup and the 04:20 compaction.
+OnCalendar=Sun *-*-* 05:30:00
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

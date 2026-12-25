@@ -51,8 +51,9 @@ After=network.target
 # Run through bash: a checkout or bundle made on Windows does not keep the executable bit (status 203/EXEC otherwise).
 ExecStart=/bin/bash {root}/infra/cloud/start_models.sh {python} {root}
 TimeoutStartSec=300
-# Active only when the server really answers, so units ordered after it never start against a model server still loading.
-ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do (echo > /dev/tcp/127.0.0.1/18082) 2>/dev/null && exit 0; sleep 1; done; exit 1'
+# Active only when the server really answers, so units ordered after it never start against a model server still loading. An open
+# port is not an answer: right after a restart it is still the one of the process that is ending (deploy of 25 December 2026).
+ExecStartPost=/bin/bash -c 'for i in $$(seq 1 280); do curl -sf -m 3 http://127.0.0.1:18082/info >/dev/null && exit 0; sleep 1; done; exit 1'
 
 [Install]
 WantedBy=multi-user.target
@@ -80,8 +81,8 @@ Wants=campus247-gateway.service campus247-models.service clamav-daemon.service c
 {common}
 Environment=CAMPUS247_RAG_ENGINE=v2
 # Learning materials (owner decision 2026-12-07: on). Loaded only when CAMPUS_LEARNING_CONFIG (environment file) names a config
-# made by infra/cloud/install_learning.sh: synthetic accounts, SQLite store, uploads scanned by the packaged clamd. Its OCR and
-# PowerPoint sandboxes are Windows/WSL builds, so accessible text and slide renditions stay unconfigured here.
+# made by infra/cloud/install_learning.sh: synthetic accounts, SQLite store, uploads scanned by the packaged clamd. Scanned pages and
+# PowerPoint go through campus247-reader.socket once `enable_lecture_assistant.py read-files` has put it in that config.
 Environment=CAMPUS_LEARNING_ENABLED=true
 Environment=CAMPUS247_PROFILE={profile.name}
 # Alerts raised inside the API (backup, spend, error rate, quality) go to the same channels as the watchdog's. Optional file.
@@ -93,6 +94,7 @@ SupplementaryGroups=clamav
 Environment=CAMPUS247_RAG_V2_INDEX={root}/{INDEX}
 Environment=CAMPUS247_CHAT_MAX_IN_FLIGHT={profile.max_in_flight_per_worker}
 Environment=CAMPUS247_RATE_LIMIT_STORE=postgres
+Environment=CAMPUS247_AI_TURNS_PER_PERSON={profile.ai_turns_per_person}
 # One BLAS thread per worker. numpy's OpenBLAS otherwise starts a spinning thread per core in every worker for the
 # query-vector product (a few ms on one core): at 1000 load-test users on 16 vCPU the API used 12-13 cores with
 # its default and 3-4 with this, and chat p95 fell from 10.5 s to 6.1 s (docs/LOAD_CAPACITY_PLAN_20261216.md).
@@ -146,6 +148,9 @@ KillMode=mixed
 Nice=10
 IOSchedulingClass=idle
 OOMScoreAdjust=500
+# When the kernel ends the process that reads one file, only that document fails: by default systemd would stop the whole worker, which
+# gives the document back to the queue and meets it again first at the next start.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

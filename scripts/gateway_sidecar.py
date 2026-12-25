@@ -17,7 +17,9 @@ import argparse
 import hmac
 import json
 import logging
+import logging.config
 import os
+import re
 import secrets
 import sys
 import time
@@ -34,12 +36,14 @@ from fastapi.responses import JSONResponse  # noqa: E402
 
 from campus247.infrastructure.llm.gateway_wire import (  # noqa: E402
     MAX_BODY_BYTES, WireError, request_from_json, response_to_json)
+from campus247.observability.logs import REQUEST_ID, log_config  # noqa: E402
 
 STATE = ROOT / "infra/local/public-rag-20261013"
 TOKEN_FILE = STATE / "gateway-sidecar.token"
 CAP_FILE = STATE / "gateway-daily-cap.json"
 ICT = timezone(timedelta(hours=7))
 LOG = logging.getLogger("campus247.gateway")
+PLAIN_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class CapReached(Exception):
@@ -90,8 +94,20 @@ def load_or_create_token(path: Path = TOKEN_FILE) -> str:
 def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
     """The HTTP surface; `gateway` is the retained Gateway (or a test double with the same generate/capabilities)."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    counters = {"ok": 0, "refused": 0, "failed": 0, "in_flight": 0}
+    counters: dict = {"ok": 0, "refused": 0, "failed": 0, "in_flight": 0, "failed_in_a_row": 0, "last_failure": None}
     app.state.counters = counters
+
+    def failed(error: Exception, started: float):
+        """What failed, by kind only. The status of an HTTP refusal is part of the kind: 402 (no balance), 401 (key) and 429 (too fast) ask
+        for three different things of whoever is on duty, and "HTTPStatusError" alone names none of them."""
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        kind = type(error).__name__ + (f":{status}" if type(status) is int else "")
+        counters["failed"] += 1
+        if kind != "EgressViolationError":   # our own policy; the provider was not asked
+            counters["failed_in_a_row"] += 1
+            counters["last_failure"] = kind
+        LOG.warning("gateway_call failed kind=%s ms=%d", kind, (time.monotonic() - started) * 1000)
+        return JSONResponse({"error_type": kind}, status_code=502)
 
     def authorized(request: Request) -> bool:
         return hmac.compare_digest(request.headers.get("x-gateway-token", "").encode(), token.encode())
@@ -124,6 +140,8 @@ def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
     async def generate(request: Request):
         if not authorized(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
+        given = request.headers.get("x-request-id", "")
+        REQUEST_ID.set(given if PLAIN_ID.fullmatch(given) else "-")
         raw = await request.body()
         if len(raw) > MAX_BODY_BYTES:
             return JSONResponse({"error": "body too large"}, status_code=413)
@@ -146,16 +164,13 @@ def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
             if "operation bound" in str(error):
                 counters["refused"] += 1
                 return JSONResponse({"error": "operation bound"}, status_code=400)
-            counters["failed"] += 1
-            LOG.warning("gateway_call failed kind=%s ms=%d", type(error).__name__, (time.monotonic() - started) * 1000)
-            return JSONResponse({"error_type": type(error).__name__}, status_code=502)
+            return failed(error, started)
         except Exception as error:  # noqa: BLE001 -- the provider side failed; the retained gateway already settled the ledger
-            counters["failed"] += 1
-            LOG.warning("gateway_call failed kind=%s ms=%d", type(error).__name__, (time.monotonic() - started) * 1000)
-            return JSONResponse({"error_type": type(error).__name__}, status_code=502)
+            return failed(error, started)
         finally:
             counters["in_flight"] -= 1
         counters["ok"] += 1
+        counters["failed_in_a_row"] = 0
         return response_to_json(response)
 
     return app
@@ -185,7 +200,7 @@ def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.concurrency <= 200 or args.daily_call_cap < 0 or Decimal(args.daily_usd_cap) < 0:
         raise SystemExit("invalid limits")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.config.dictConfig(log_config())
     import uvicorn
     gateway = build_gateway(args.concurrency)  # takes the ledger lease first: a second sidecar fails closed here
     try:
@@ -193,7 +208,7 @@ def main() -> None:
         cap = DailySpendCap(CAP_FILE, gateway.budget.snapshot, usd_cap=Decimal(args.daily_usd_cap), call_cap=args.daily_call_cap)
         LOG.warning("gateway_sidecar_started port=%d concurrency=%d daily_usd_cap=%s daily_call_cap=%d", args.port,
                     args.concurrency, args.daily_usd_cap, args.daily_call_cap)
-        uvicorn.run(create_sidecar_app(gateway, token, cap), host="127.0.0.1", port=args.port, log_level="warning")
+        uvicorn.run(create_sidecar_app(gateway, token, cap), host="127.0.0.1", port=args.port, log_level="warning", log_config=None)
     finally:
         gateway.close()
 

@@ -15,6 +15,7 @@ from campus247.application.single_agent.contracts import digest
 from campus247.application.multi_agent.orchestrator import MultiAgentOrchestrator
 from campus247.application.single_agent.controller import EvidenceController
 from campus247.application.single_agent.resources import AgentStop, BoundedGateway, RunResources
+from campus247.observability.logs import note_failure
 
 
 class RunSession:
@@ -182,7 +183,8 @@ class MultiAgentWorkflow(CampusAgentWorkflow):
             result = EvidenceController.stop(initial, "DEADLINE_EXCEEDED")
         except AgentStop as failure:
             result = EvidenceController.stop(initial, failure.code)
-        except Exception:
+        except Exception:  # noqa: BLE001
+            note_failure("chat.multi_agent")
             result = EvidenceController.stop(initial, "WORKFLOW_FAILURE")
         finally:
             self.active.pop(turn.turn_id, None)

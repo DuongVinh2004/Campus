@@ -69,11 +69,11 @@ class BackgroundLeader:
             await asyncio.gather(*tasks, return_exceptions=True)
             try:
                 await connection.execute("SELECT pg_advisory_unlock($1)", self.lock_id, timeout=2)
-            except Exception:  # noqa: BLE001 -- a dead session has no lock left to release
+            except Exception:  # noqa: BLE001, S110 -- a dead session has no lock left to release
                 pass
             try:
                 await pool.release(connection)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110
                 pass
             if tasks:
                 LOG.warning("leader_released name=%s", self.name)

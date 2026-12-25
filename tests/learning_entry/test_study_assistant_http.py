@@ -13,6 +13,8 @@ import pytest
 
 from campus247.application.learning import study_assistant as study
 from campus247.application.learning.study_assistant import INPUT_BYTES
+from campus247.infrastructure.llm.egress_policy import EgressPolicy
+from campus247.infrastructure.llm.openai_adapter import OpenAICompatibleAdapter
 from campus247.ports.llm import LlmResponse, LlmResponseStatus
 from test_session_revocation_boundary import Class, call, confirmed, env, make_pdf  # noqa: F401
 
@@ -25,13 +27,30 @@ PAGES = [
 ANSWER_QUOTE = "Trong giới hạn đàn hồi, σ = E · ε, với E là mô đun đàn hồi của vật liệu."
 
 
+ADAPTER = OpenAICompatibleAdapter("deepseek", "https://api.deepseek.com", "x", "deepseek-flash", default_timeout_sec=5,
+                                  disable_thinking=True, json_mode=True)
+
+
+def leaves_the_server(request):
+    """What the gateway does before any network call: the real outbound policy and the real bound of one call. Without it a request
+    the provider gateway refuses looks fine here (that is how lectures of more than a few pages came to be refused)."""
+    payload = ADAPTER._build_payload(request)
+    EgressPolicy().validate_and_minimize({"purpose": "FAQ_ANSWERING", **payload})
+    assert len(json.dumps(payload, ensure_ascii=False).encode()) + 512 <= 28_000
+
+
+def content(request):
+    return json.loads("".join(item["content"] for item in request.input_items))
+
+
 class FakeGateway:
     def __init__(self, draft=None, supported=True):
         self.draft, self.supported, self.requests = draft, supported, []
 
     async def generate(self, request):
+        leaves_the_server(request)
         self.requests.append(request)
-        body = json.loads(request.input_items[0]["content"])
+        body = content(request)
         if request.route_id == "learning_study_verification":
             value = {"supported": self.supported, "answers_question": True}
         else:
@@ -39,7 +58,7 @@ class FakeGateway:
         return LlmResponse(LlmResponseStatus.COMPLETED, "fake", "fake-model", output_text=json.dumps(value, ensure_ascii=False))
 
     def main(self):
-        return [json.loads(r.input_items[0]["content"]) for r in self.requests if r.route_id == "learning_study_assistant"]
+        return [content(r) for r in self.requests if r.route_id == "learning_study_assistant"]
 
 
 def answered(page=3, quote=ANSWER_QUOTE, **extra):
@@ -109,7 +128,7 @@ def test_a_question_is_answered_from_another_page_of_the_lecture(room):
     assert sent["current_page"] == 1
     assert {s["page_no"] for s in sent["sources"]} >= {1, 3}            # the page on screen and the page that answers
     assert [r.route_id for r in room.gateway.requests] == ["learning_study_assistant", "learning_study_verification"]
-    verify = json.loads(room.gateway.requests[1].input_items[0]["content"])
+    verify = content(room.gateway.requests[1])
     assert {s["page_no"] for s in verify["sources"]} == {3}            # the checker sees only the cited pages
 
 
@@ -118,7 +137,8 @@ def test_a_quote_that_is_not_on_the_named_page_is_never_shown(room):
     body = ask(room).json()
     assert body["status"] == "UNVERIFIED" and body["answer"] is None and body["citations"] == []
     assert 3 in [p["page_no"] for p in body["related_pages"]]          # the student still gets where to look
-    assert len(room.gateway.requests) == 1                               # no second call for an answer with no valid quote
+    assert [r.route_id for r in room.gateway.requests] == ["learning_study_assistant"] * 2   # written once more, never checked
+    assert "nguyên văn" in room.gateway.requests[1].system_instructions.splitlines()[-1]
 
 
 def test_an_answer_the_checker_does_not_support_is_withheld(room):
@@ -170,7 +190,7 @@ def test_the_request_stays_under_the_provider_byte_bound(room):
     assert ask(room, mode="summary", scope="document").status_code == 200
     request = room.gateway.requests[0]
     size = len(json.dumps([request.system_instructions, request.input_items], ensure_ascii=False).encode())
-    assert size < INPUT_BYTES
+    assert INPUT_BYTES * 0.7 < size < INPUT_BYTES                         # full, and within the bound
 
 
 def test_the_daily_limit_counts_per_student(room):
@@ -208,7 +228,7 @@ def test_an_illustrative_example_is_flagged_only_in_example_mode(room):
 # ------------------------------------------------------------------------------------------------ lecturer switch (Q10)
 def test_the_lecturer_switch_needs_a_confirmation_and_is_audited(room):
     current = capability(room, room.teacher)
-    assert current["manage"] is True and current["settings"]["enabled"] is False
+    assert current["manage"] is True and current["settings"]["enabled"] is True   # a sample file is on until set
     assert current["can_enable"] is True                                   # what the switch asks before offering to turn on
     direct = call(room.client, "PUT", f"/materials/{room.material_id}/study-assistant", room.teacher,
                   json={"revision": 0, "enabled": True, "modes": ["ask"]})
@@ -311,4 +331,43 @@ def test_a_provider_failure_is_reported_as_busy_not_as_a_crash(room):
         return await answer.generate(request)
 
     room.gateway.generate = checker_fails
-    assert ask(room).json()["status"] == "UNVERIFIED"                     # an unchecked answer is never shown
+    unchecked = ask(room)                                                # an unchecked answer is never shown
+    assert unchecked.status_code == 503 and "answer" not in unchecked.json()
+    room.gateway.generate = answer.generate
+    assert ask(room).json()["remaining_today"] == study.DAILY_LIMIT - 1    # and what failed was not counted
+
+
+def test_a_lecture_whose_embedding_failed_once_is_embedded_a_minute_later(room, monkeypatch):
+    calls, now = [], [1000.0]
+
+    class Embedder:
+        async def passages(self, digest, texts):
+            calls.append(len(texts))
+            if len(calls) == 1:
+                raise ConnectionError("the embedding service is restarting")
+            return [[1.0] for _ in texts]
+    snapshot = {"version_id": "v", "storage_key": "k", "sha256": "s", "byte_size": 1, "page_count": 1, "ocr_key": "r", "ocr": {}, "notes": {}}
+
+    async def verify(*args):
+        return None
+
+    async def extract_pages(storage_key, page_count):
+        return ["Định luật Hooke: ứng suất tỉ lệ với biến dạng."]
+
+    room.service.blobs.verify, room.service.blobs.extract_pages = verify, extract_pages
+    room.service.study_embedder = Embedder()
+    room.service.__dict__.pop("_study_indexes", None)
+    monkeypatch.setattr(study.time, "monotonic", lambda: now[0])
+
+    async def index_vectors():
+        index = await room.service.study_index(snapshot)
+        await asyncio.gather(*room.service.__dict__.get("_study_tasks", ()))
+        return index.vectors
+
+    async def run():
+        assert await index_vectors() is None
+        assert await index_vectors() is None and len(calls) == 1  # not again at once
+        now[0] += study.EMBED_RETRY_S
+        assert await index_vectors() and len(calls) == 2
+        assert await index_vectors() and len(calls) == 2
+    asyncio.run(run())

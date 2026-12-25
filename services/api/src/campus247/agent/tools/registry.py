@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, TypeVar, Awaitable
 
 T = TypeVar("T")
@@ -71,9 +71,9 @@ class ToolRegistry:
                 result = await asyncio.wait_for(fn(*args, **kwargs), timeout=timeout_seconds)
                 self.record_success(tool_id)
                 return result
-            except asyncio.TimeoutError as e:
+            except asyncio.TimeoutError:
                 last_error = ToolExecutionError(f"Tool {tool_id} timed out after {tool.timeout_ms}ms")
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 last_error = ToolExecutionError(f"Tool {tool_id} failed: {e}")
                 
         self.record_failure(tool_id)

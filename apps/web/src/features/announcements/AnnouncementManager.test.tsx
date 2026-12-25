@@ -8,6 +8,8 @@ const flags = vi.hoisted(() => ({ secondApproval: true }));
 vi.mock("../../lib/features", () => ({ useFeature: () => flags.secondApproval }));
 import { AnnouncementManager as Manager } from "./AnnouncementManager";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { ApiClientError } from "@/lib/api/client";
+const refused = (status: number) => new ApiClientError({ type: "", title: "", status, detail: "", code: "X" });
 const AnnouncementManager = (props: React.ComponentProps<typeof Manager>) => <ConfirmProvider><Manager {...props} /></ConfirmProvider>;
 
 const item = (over = {}) => ({ id: "a1", code: "TB-2026-000001", title: "Lịch thi cuối kỳ", category: "EXAM", priority: "NORMAL", issuer_unit: "Phòng Đào tạo",
@@ -20,13 +22,23 @@ const waiting = (over = {}) => ({ ...item({ status: "PENDING_APPROVAL" }), body:
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
   flags.secondApproval = true;
-  api.approvals.mockRejectedValue(new Error("403"));
+  api.approvals.mockRejectedValue(refused(403));
   api.stats.mockResolvedValue({ delivered: 120, read: 90, acked: 0, read_rate: 0.75,
     by_faculty: [{ key: "CNTT", delivered: 100, read: 80, acked: 0 }, { key: "khác", delivered: 20, read: 10, acked: 0 }], by_cohort: [], timeline: [] });
 });
 afterEach(cleanup);
 
 describe("AnnouncementManager", () => {
+  it("says that the approval queue could not be read instead of showing that nothing waits", async () => {
+    api.authored.mockResolvedValue({ items: [] });
+    api.approvals.mockRejectedValueOnce(refused(503)).mockResolvedValue({ items: [waiting()] });
+    render(<AnnouncementManager />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Chưa tải được danh sách thông báo chờ duyệt");
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Chờ duyệt (1)")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows the reach of a sent announcement with small groups merged", async () => {
     api.authored.mockResolvedValue({ items: [item()] });
     render(<AnnouncementManager />);

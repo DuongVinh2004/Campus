@@ -7,7 +7,7 @@ import time
 from dataclasses import replace
 
 from campus247.agent.nodes import definitions as nodes
-from campus247.agent.state import DraftResponse, RetrievalState, Terminal, ToolFlowState
+from campus247.agent.state import DraftResponse, RetrievalState, ToolFlowState
 from campus247.application.multi_agent.contracts import (
     CoordinatorDecision, CoordinatorDecisionProposal, EvidenceRecord, ResearchQuery, ResearchReport, SpanSupport,
     TaskPlan, TaskPlanProposal, TaskResult, TaskSpec, fit_initial_plan, fit_supplemental_tasks, validate_dag,
@@ -119,7 +119,7 @@ class MultiAgentOrchestrator:
             record["result_sha256"] = digest(result.model_dump(exclude={"run"}))
             record["evidence_binding"] = result.workflow.binding.model_dump() if result.workflow and result.workflow.binding else None
             blockers = result.blockers or ["INSTITUTIONAL_RULES_UNVERIFIED"]
-        except Exception:
+        except Exception:  # noqa: BLE001
             if claimed is not None:
                 store.finish_task(operation_id, spec.id, claimed, TaskResult(task_id=spec.id, status="failed", error_code="RESOURCE_REVALIDATION_REQUIRED"))
             store.close_pending_tasks(operation_id, "RESOURCE_REVALIDATION_REQUIRED")
@@ -386,7 +386,8 @@ class MultiAgentOrchestrator:
             "effective_until": row["effective_until"] or "", "source_status": row["source_status"]}
 
     def add_evidence(self, row):
-        typed = EvidenceRecord(evidence_id=row["chunk_id"], source_id=row["source_id"],
+        EvidenceRecord(  # built for its checks: a row that is not valid evidence stops here
+            evidence_id=row["chunk_id"], source_id=row["source_id"],
             document_version_id=row["document_version_id"], chunk_id=row["chunk_id"], parent_id=row["chunk_id"],
             excerpt=row["content_text"], locator=row["locator"], content_sha256=row["quote_span_hash"].removeprefix("sha256:"),
             publication=row["source_status"], effective_from=row["effective_from"], effective_until=row["effective_until"],
@@ -568,7 +569,7 @@ class MultiAgentOrchestrator:
             result = TaskResult(task_id=spec.id, status="failed", error_code=failure.code)
         except TimeoutError:
             result = TaskResult(task_id=spec.id, status="failed", error_code="TOOL_TIMEOUT")
-        except Exception:
+        except Exception:  # noqa: BLE001
             result = TaskResult(task_id=spec.id, status="failed", error_code="TASK_FAILURE")
         self.session.store.finish_task(self.session.run_id, spec.id, version, result)
         self.results[spec.id] = result
@@ -940,5 +941,5 @@ class MultiAgentOrchestrator:
             return EvidenceController.stop(state, "PLAN_INVALID_OUTPUT")
         except TimeoutError:
             return EvidenceController.stop(state, "DEADLINE_EXCEEDED")
-        except Exception:
+        except Exception:  # noqa: BLE001
             return EvidenceController.stop(state, "WORKFLOW_FAILURE")

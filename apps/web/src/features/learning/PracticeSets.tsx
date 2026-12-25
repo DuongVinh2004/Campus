@@ -1,9 +1,10 @@
 "use client";
 
+import { DoneMark } from "@/components/brand/DoneMark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial } from "../../lib/data/api/learning-gateway";
-import { CheckCircle2, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { IconButton } from "../../components/shared/IconButton";
 import styles from "./learning.module.css";
@@ -48,7 +49,7 @@ function StudentSession({ set, onDone }: { set: SetRow; onDone: () => void }) {
   if (!items) return <p role="status">{t("psx.11")}</p>;
   if (items.length === 0) return <div className={styles.stack}><p>{t("psx.12")}</p><div className={styles.row}><button type="button" onClick={onDone}>{t("psx.13")}</button></div></div>;
   if (index >= items.length) {
-    return <div className="campus-done" data-testid="practice-summary"><CheckCircle2 size={40} aria-hidden="true" /><p>{t("psx.5", { n: items.length, s: score })}</p><button type="button" onClick={onDone}>{t("psx.13")}</button></div>;
+    return <div className="campus-done" data-testid="practice-summary"><DoneMark size={60} /><p>{t("psx.5", { n: items.length, s: score })}</p><button type="button" onClick={onDone}>{t("psx.13")}</button></div>;
   }
   const item = items[index];
 

@@ -37,6 +37,13 @@ describe("WeekGrid", () => {
     expect(onSelect).toHaveBeenCalledWith(0, 1, []);
   });
 
+  it("reads out the room, the lecturer and the broken rule of a cell, not only the class", () => {
+    render(<WeekGrid label="Lưới" periods={periods} entries={[{ id: "a", weekday: 0, period_from: 1, period_to: 2, title: "IT3090-01", subtitle: ["H3-204", "Nguyễn An"],
+      findings: [{ code: "ROOM_CLASH", level: "BLOCK", message: "Trùng", basis: "", ref: "" }] }]} />);
+    expect(screen.getByTestId("cell-0-2")).toHaveAccessibleName(/IT3090-01, H3-204, Nguyễn An, có lỗi phải sửa: .+/);
+    expect(screen.getByTestId("cell-1-2")).toHaveAccessibleName(/trống$/);
+  });
+
   it("shows findings on the cells: red for BLOCK, amber for WARN, with the rule named and the clause on hover", () => {
     render(<WeekGrid label="Lưới" periods={periods} entries={[
       { id: "a", weekday: 0, period_from: 1, period_to: 2, title: "IT3090 01",
@@ -67,7 +74,7 @@ describe("WeekGrid details", () => {
     render(<WeekGrid label="Lưới" periods={periods} entries={entries} />);
     expect(screen.getAllByText("IT3090-01")).toHaveLength(1);
     expect(screen.getByTestId("cell-0-3")).toHaveTextContent(/^MI2020-03$/);
-    expect(screen.getByTestId("cell-0-3")).toHaveAccessibleName("Thứ Hai, tiết 3: IT3090-01, MI2020-03");
+    expect(screen.getByTestId("cell-0-3")).toHaveAccessibleName("Thứ Hai, tiết 3: IT3090-01, Cơ sở dữ liệu, H3-204; MI2020-03");
     expect(screen.getByTestId("cell-0-5")).toHaveTextContent("EN2010-02");
   });
 

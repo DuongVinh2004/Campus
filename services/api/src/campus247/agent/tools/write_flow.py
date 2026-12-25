@@ -283,7 +283,7 @@ class WriteToolFlowBroker:
                 raise ValueError
             if datetime.fromisoformat(claims["expires_at"]) <= at_time:
                 raise ValueError
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise ConfirmationBindingError("Confirmation token invalid") from None
 
     def resume_with_confirmation(

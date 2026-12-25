@@ -14,6 +14,7 @@ from typing import Any, Callable
 from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.domain import announcements as dom
 from campus247.domain.announcements import AnnouncementInvalid, AudienceSpec, Recipient
+from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import OpsError, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -53,8 +54,9 @@ CREATE TABLE IF NOT EXISTS ann_previews(
   id TEXT PRIMARY KEY, actor_subject_id TEXT NOT NULL, action TEXT NOT NULL, announcement_id TEXT NOT NULL,
   payload TEXT NOT NULL DEFAULT '{}', payload_hash TEXT NOT NULL, row_version INTEGER NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);
 CREATE TABLE IF NOT EXISTS ann_idempotency(
-  actor_subject_id TEXT NOT NULL, key TEXT NOT NULL, result TEXT NOT NULL, at TEXT NOT NULL,
-  PRIMARY KEY(actor_subject_id, key))
+  actor_subject_id TEXT NOT NULL, key TEXT NOT NULL, result TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(actor_subject_id, key));
+CREATE TABLE IF NOT EXISTS ann_requests(
+  actor_subject_id TEXT NOT NULL, key TEXT NOT NULL, request TEXT NOT NULL, PRIMARY KEY(actor_subject_id, key))
 """
 
 STAFF = {IdentityRole.SUPPORT_OFFICER, IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.SYSTEM_ADMIN}
@@ -398,19 +400,26 @@ class AnnouncementService:
         c.execute("UPDATE ann_previews SET used_at=? WHERE id=?", (_iso(self.clock()), preview_id))
         return dict(p)
 
-    def _idempotent(self, actor: IdentityContext, key: str, c) -> dict | None:
+    def _idempotent(self, actor: IdentityContext, key: str, c, request: str) -> dict | None:
+        """The answer already given for `key`. `request` (what is confirmed) must be the one the key was first used for."""
         if not key or len(key) > 200:
             raise AnnouncementError(422, "IDEMPOTENCY_KEY_REQUIRED", "Thiếu Idempotency-Key.")
-        prior = c.execute("SELECT result FROM ann_idempotency WHERE actor_subject_id=? AND key=?", (actor.subject_id, key)).fetchone()
-        return json.loads(prior[0]) if prior else None
+        prior = c.execute("""SELECT i.result, r.request FROM ann_idempotency i LEFT JOIN ann_requests r USING(actor_subject_id, key)
+                             WHERE i.actor_subject_id=? AND i.key=?""", (actor.subject_id, key)).fetchone()
+        if prior and prior["request"] not in (None, request):  # None: kept before the request was
+            raise AnnouncementError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một thao tác khác. Hãy xem trước lại rồi xác nhận.")
+        return json.loads(prior["result"]) if prior else None
 
-    def _remember(self, actor: IdentityContext, key: str, result: dict, c) -> dict:
-        c.execute("INSERT INTO ann_idempotency VALUES(?,?,?,?)", (actor.subject_id, key, json.dumps(result), _iso(self.clock())))
+    def _remember(self, actor: IdentityContext, key: str, result: dict, c, request: str) -> dict:
+        # What was asked is kept beside, not in a new column: code before 2026-12-24 writes this table without naming its columns, and
+        # has to work again after a rollback.
+        c.execute("INSERT INTO ann_idempotency(actor_subject_id, key, result, at) VALUES(?,?,?,?)", (actor.subject_id, key, json.dumps(result), _iso(self.clock())))
+        c.execute("INSERT INTO ann_requests(actor_subject_id, key, request) VALUES(?,?,?)", (actor.subject_id, key, request))
         return result
 
     def publish_confirm(self, actor: IdentityContext, preview_id: str, token: str, idempotency_key: str) -> dict:
         with self.store.tx() as c:
-            prior = self._idempotent(actor, idempotency_key, c)
+            prior = self._idempotent(actor, idempotency_key, c, preview_id)
             if prior:
                 return {**prior, "replayed": True}
             preview = self._consume(actor, preview_id, token, "publish", c)
@@ -429,7 +438,7 @@ class AnnouncementService:
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_SUBMITTED", row["id"], {"status": new})
             if new == "PENDING_APPROVAL":
                 self._tell_approvers(c, {actor.subject_id, row["author_subject_id"], row["edited_by"]}, row, "Thông báo chờ duyệt: ")
-            result = self._remember(actor, idempotency_key, {"id": row["id"], "status": new}, c)
+            result = self._remember(actor, idempotency_key, {"id": row["id"], "status": new}, c, preview_id)
         if new == "PUBLISHING":
             self.publish_step(row["id"])
             result["status"] = self._row(row["id"])["status"]
@@ -626,8 +635,8 @@ class AnnouncementService:
         if version_id and self.knowledge_sync is not None:
             try:
                 self.knowledge_sync.revoke(version_id, reason)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:  # noqa: BLE001 - the announcement is withdrawn all the same
+                note_failure("announcement.knowledge_revoke")
 
     def run_reconcile_once(self) -> int:
         """Add people who now match the audience (never remove anyone who already received it)."""
@@ -729,7 +738,7 @@ class AnnouncementService:
 
     def revision_confirm(self, actor: IdentityContext, preview_id: str, token: str, idempotency_key: str) -> dict:
         with self.store.tx() as c:
-            prior = self._idempotent(actor, idempotency_key, c)
+            prior = self._idempotent(actor, idempotency_key, c, preview_id)
             if prior:
                 return {**prior, "replayed": True}
             preview = self._consume(actor, preview_id, token, "revision", c)
@@ -746,10 +755,10 @@ class AnnouncementService:
                 c.execute("UPDATE ann_announcements SET updated_at=?,row_version=row_version+1 WHERE id=?", (now, row["id"]))
                 self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_REVISION_SUBMITTED", row["id"], {"material": bool(m["material"])})
                 self._tell_approvers(c, {actor.subject_id}, row, "Bản sửa chờ duyệt: ")
-                return self._remember(actor, idempotency_key, {"id": row["id"], "revision": row["revision"], "pending_approval": True}, c)
+                return self._remember(actor, idempotency_key, {"id": row["id"], "revision": row["revision"], "pending_approval": True}, c, preview_id)
             self._discard_pending(c, row["id"], actor.subject_id, "superseded")  # left over from when the rule applied
             revision = self._apply_revision(c, row, m, actor.subject_id, actor.subject_id, {})
-            result = self._remember(actor, idempotency_key, {"id": row["id"], "revision": revision, "pending_approval": False}, c)
+            result = self._remember(actor, idempotency_key, {"id": row["id"], "revision": revision, "pending_approval": False}, c, preview_id)
         self._sync_revision(row["id"], m)
         return result
 
@@ -766,7 +775,7 @@ class AnnouncementService:
 
     def withdraw_confirm(self, actor: IdentityContext, preview_id: str, token: str, idempotency_key: str) -> dict:
         with self.store.tx() as c:
-            prior = self._idempotent(actor, idempotency_key, c)
+            prior = self._idempotent(actor, idempotency_key, c, preview_id)
             if prior:
                 return {**prior, "replayed": True}
             preview = self._consume(actor, preview_id, token, "withdraw", c)
@@ -779,7 +788,7 @@ class AnnouncementService:
             for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
                 self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, _page_link(row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
-            result = self._remember(actor, idempotency_key, {"id": row["id"], "status": "WITHDRAWN"}, c)
+            result = self._remember(actor, idempotency_key, {"id": row["id"], "status": "WITHDRAWN"}, c, preview_id)
         self._snapshots.pop(row["id"], None)
         self._revoke_knowledge(row["knowledge_version_id"], "withdrawn")
         return result

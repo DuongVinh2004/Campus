@@ -40,7 +40,8 @@ def mask_contacts(text: str) -> str:
     """Public contacts (phone, e-mail ...) replaced before any model call, with the recognizer of the egress gate.
 
     The gate refuses a payload with contact values; quotes are then checked against this masked text."""
-    from campus247.domain.contact_values import contact_matches
+    from campus247.domain.contact_values import GROUPED_PHONE_PATTERN, contact_matches
+    text = GROUPED_PHONE_PATTERN.sub("[liên hệ]", text)   # "0912 345 678": the gate knows only a number written together
     for _, value in sorted(contact_matches(text), key=lambda pair: -len(pair[1])):
         text = re.sub(r"(?<!\w)" + re.escape(value) + r"(?!\w)", "[liên hệ]", text)
     return text
@@ -190,7 +191,7 @@ def conflicts(metadata: dict, title: str, served: Sequence[ServedDocument]) -> l
 def served_documents(node) -> list[ServedDocument]:
     """Titles and families of the documents the serving RAG node holds (API process)."""
     current = getattr(node, "current", node)
-    seen = {}
+    seen: dict = {}
     for uid in current.index.all_ids():
         unit = current.index.get(uid)
         seen.setdefault(unit.document_id, ServedDocument(unit.doc_title, unit.doc_family))
@@ -232,6 +233,7 @@ class KnowledgeOpsAgent:
     async def review(self, title: str, units: dict[str, str], *, max_case_units: int = 9, batch: int = 3) -> dict:
         """The review report of one document (units: unit or chunk id -> exact text)."""
         units = {key: mask_contacts(text) for key, text in units.items()}
+        title = mask_contacts(title)  # a title with a number like a telephone's had every request about it refused, again and again
         document_text = "\n".join(units.values())
         with span("extract_metadata", "knowledge_ops") as out:
             # Title, number, dates and scope are on the first pages of an academic document.
@@ -243,7 +245,7 @@ class KnowledgeOpsAgent:
                 raw = None
             metadata, meta_counts = check_metadata(raw, title + "\n" + document_text)
             meta_counts["failed_calls"] = int(raw is None)
-            out.update(proposed=meta_counts["proposed"], kept=meta_counts["kept"])
+            out.update(proposed=meta_counts["proposed"], kept=meta_counts["kept"], source="code" if raw is None else "model")
         # Units with numbers, conditions or deadlines are what students ask about; others make weak cases.
         candidates = sorted(units.items(), key=lambda kv: (-len(_ATOM.findall(kv[1])), kv[0]))[:max_case_units]
         cases, case_counts = [], {"proposed": 0, "kept": 0, "failed_calls": 0}

@@ -12,6 +12,7 @@ const flags = { on: true };
 vi.mock("../../lib/features", async (original) => ({
   ...(await original<typeof import("../../lib/features")>()),
   useNavEnabled: () => () => flags.on,
+  useFeaturesLoaded: () => true,
   FeatureGate: ({ children, fallback }: { children: React.ReactNode; fallback?: React.ReactNode }) => <>{flags.on ? children : fallback}</>,
 }));
 

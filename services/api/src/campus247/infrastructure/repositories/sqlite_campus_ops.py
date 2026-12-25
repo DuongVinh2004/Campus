@@ -115,6 +115,9 @@ class CampusOpsStore:
             # A case closed before resolved_at existed has none, so the on-time SLA rate counted none of them (0/0 on the
             # server's 172 closed cases). Its closing moment is the last status change on its timeline; a case with no such
             # event keeps its last update. Only empty values are filled, so this runs once in effect.
+            # 2026-12-24: the sender's Idempotency-Key of a reply, so a reply sent again after a lost answer is not kept twice.
+            if "client_key" not in {r["name"] for r in c.execute("PRAGMA table_info(ops_ticket_events)").fetchall()}:
+                c.execute("ALTER TABLE ops_ticket_events ADD COLUMN client_key TEXT")
             # 2026-12-15 (UAM room.request_teaching / room.approve): who decided a teaching-room request, when and why.
             booked = {r["name"] for r in c.execute("PRAGMA table_info(ops_room_bookings)").fetchall()}
             for column in ("decided_by", "decided_by_display", "decided_at", "decision_note"):

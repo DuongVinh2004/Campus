@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 import logging
-from typing import Any
 
 from campus247.ports.llm import (
     LlmEvent,
@@ -57,7 +56,7 @@ class MultiProviderFallbackGateway(LlmGateway):
                 if resp.status == LlmResponseStatus.COMPLETED:
                     return resp
                 errors.append(f"{name}: response status {resp.status}")
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 err_msg = f"{name} ({'free' if is_free else 'paid'}): {type(e).__name__} - {e}"
                 logger.warning(f"[LLM Gateway Fallback] Provider failed: {err_msg}. Escalating to next provider...")
                 errors.append(err_msg)
@@ -82,7 +81,7 @@ class MultiProviderFallbackGateway(LlmGateway):
                 async for event in provider.stream(request):
                     yield event
                 return
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 err_msg = f"{name}: {type(e).__name__} - {e}"
                 logger.warning(f"[LLM Gateway Fallback] Stream failed with {err_msg}. Escalating to next provider...")
                 errors.append(err_msg)

@@ -193,6 +193,8 @@ Mỗi phát hiện có mã, mức (`BLOCK` hoặc `WARN`), câu tiếng Việt v
 | `MEETING_OUTSIDE_TERM` | BLOCK khi xếp buổi, WARN khi dời học kỳ | Buổi học ở tuần không thuộc học kỳ (tuần học và tuần thi). Dời học kỳ hoặc tuần 1 thì bản xem trước nêu các lớp có buổi học, lịch thi không còn khớp | Điều 6.2 |
 | `MIDTERM_OUTSIDE_TERM` | BLOCK | Thi giữa kỳ nằm ngoài học kỳ | Điều 6.2 |
 | `EXAM_CLASS_CLASH` | WARN | Buổi thi trùng giờ buổi học của lớp khác có chung sinh viên; ghi số sinh viên | — |
+| `CLASS_GRADED` | BLOCK; WARN khi duyệt rút bớt mà điểm chưa công bố | Bảng điểm của lớp đã gửi duyệt: không thêm sinh viên, sinh viên không tự hủy, không hủy lớp. Điểm đã công bố: không rút bớt | — (thêm 24/12, [kế hoạch hồ sơ học tập](ACADEMIC_RECORDS_PLAN_20261224.md)) |
+| `CLASS_RECORDED` | WARN | Hủy lớp hoặc bỏ buổi học đã có điểm danh hay điểm nhập | — |
 
 **Mức trung bình một học kỳ** = tổng tín chỉ tính tích lũy của chương trình ÷ số học kỳ của chương trình (Điều 7.3). Kiểm trên PDF KHGD ngành Khoa học máy tính K71: 9 cột học kỳ, 62 học phần, 180 tín chỉ. Trung bình là 20, nên giới hạn là **13,3 đến 30 tín chỉ** (mỗi học kỳ trong sơ đồ có 16–24 tín chỉ).
 

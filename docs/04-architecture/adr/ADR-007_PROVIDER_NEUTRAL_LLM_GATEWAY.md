@@ -4,8 +4,8 @@ version: "1.0.0"
 status: "draft"
 owner: "AI Platform Lead"
 approvers: ["Architecture Lead", "AI Quality Lead", "Security Lead", "Privacy Owner"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-007 — Provider-neutral LLM gateway với DeepSeek là provider đầu tiên

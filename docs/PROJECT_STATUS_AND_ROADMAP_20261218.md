@@ -1,6 +1,12 @@
-# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 22/12/2026
+# Trạng thái dự án và lộ trình tiếp theo — 18/12/2026, cập nhật 24/12/2026
 
-## 0a. Cập nhật 22/12/2026 (mới nhất)
+## 0b. Cập nhật 24/12/2026 (mới nhất)
+
+`main` `0d6b44b4` là bản đang chạy trên máy chủ từ 00:09 ngày 24/12. Đợt kiểm định và nâng cấp cùng ngày nằm ở [PR 144](https://github.com/DuongVinh2004/Campus/pull/144), chưa deploy: điểm theo 16 tiêu chí, bằng chứng, việc còn lại và hai thay đổi cần biết trước khi deploy ở [báo cáo 24/12](08-quality/AUDIT_REPORT_20261224.md).
+
+Nhánh `feat/academic-records` (gồm cả phần của PR 144) thêm lớp của tôi, điểm danh, đơn xin nghỉ, sổ điểm, kết quả học tập, hồ sơ sinh viên, thông tin cá nhân và quản lý tài khoản. Mọi công tắc đang tắt; chưa đẩy lên GitHub, chưa deploy. Kết quả, chỗ làm khác kế hoạch và cách bật: [kế hoạch, mục 16](ACADEMIC_RECORDS_PLAN_20261224.md). Đợt 2 mới có khung ở mục 14.
+
+## 0a. Cập nhật 22/12/2026
 
 Mục này mới hơn mục 0 và các mục 1–7; chỗ nào khác nhau thì theo mục này. Số liệu lấy từ 08:00 đến 09:00 ngày 22/12 bằng `git`, `gh` và các lệnh chỉ đọc trên VM.
 
@@ -67,7 +73,7 @@ Bước dữ liệu của đợt này đã chạy trên VM ngày 23/12, được
 
 - **C2.** Học liệu trên VM: 48 lớp HK1 đã nối nhưng chưa có buổi học nào; 48 lớp HK2 chưa có lớp học liệu. Tạo chúng là ghi dữ liệu production.
 - **C4.** Chưa đổi được giảng viên sau khi chốt học kỳ ([kế hoạch](TIMETABLE_BUSINESS_PLAN_20261221.md), mục 13). Chưa có quy định nghiệp vụ để làm theo.
-- **C7.** OCR và PowerPoint của Học liệu chưa chạy trên cloud; chờ duyệt [thiết kế worker OCR](CLOUD_OCR_WORKER_DESIGN_20261219.md).
+- **C7.** Đã làm 25/12/2026: PDF quét và PowerPoint của Học liệu chạy trên cloud qua dịch vụ cách ly `campus247-reader` ([thiết kế](CLOUD_OCR_WORKER_DESIGN_20261219.md)).
 
 - **C8. Nhập từ kế hoạch giảng dạy trên VM luôn báo lỗi 422.** Máy chủ thiếu danh mục học phần và 96 PDF nguồn (khoảng 59 MB). Bản tách biệt có tệp thì chạy đúng; chép lên máy chủ cần chủ dự án duyệt. Chi tiết: [báo cáo kiểm định các module ngoài RAG, 22/12](08-quality/AUDIT_REPORT_MODULES_20261222.md).
 - **C9. Nhỏ, từ cùng báo cáo.** 4 trang còn xô nhẹ khi tải; AI lỗi vẫn trừ một lượt hỏi trợ giảng; danh sách tính năng báo bộ nhớ trợ lý bật dù API chưa mở.

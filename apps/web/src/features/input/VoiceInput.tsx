@@ -1,6 +1,6 @@
 "use client";
 
-import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
+import { sessionExpiredMessage } from "@/lib/api/session-message";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle, Mic, Square } from "lucide-react";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
@@ -18,7 +18,7 @@ export async function transcribe(audio: Blob): Promise<VoiceResult> {
   form.append("audio", audio, audio.type.includes("ogg") ? "voice.ogg" : "voice.webm");
   const response = await fetch(`${CAMPUS_API_BASE_URL.replace(/\/$/, "")}/v1/input/voice:transcribe`, { method: "POST", body: form, credentials: "include" });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(response.status === 401 ? SESSION_EXPIRED_MESSAGE : body.detail || "Không nhận dạng được giọng nói.");
+  if (!response.ok) throw new Error(response.status === 401 ? sessionExpiredMessage() : body.detail || "Không nhận dạng được giọng nói.");
   return body as VoiceResult;
 }
 

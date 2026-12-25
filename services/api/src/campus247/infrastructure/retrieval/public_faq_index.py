@@ -51,7 +51,7 @@ class PublicFaqIndex:
                              and c.get("page") == item["pdf_page"]), None)
             if original is None or hashlib.sha256(original["text"].encode()).hexdigest() != item["source_text_sha256"]:
                 raise ValueError("FAQ source binding changed")
-        self.exact = {}
+        self.exact: dict = {}
         for entry in self.entries:
             key = " ".join(words(entry["question"]))
             if key in self.exact or entry["scope"] != "public_general_information":
@@ -94,7 +94,7 @@ class PublicFaqIndex:
         scores.sort(key=lambda pair: pair[0], reverse=True)
         if not scores:
             return []
-        result = []
+        result: list = []
         for score, entry in scores[:3]:
             if score < scores[0][0] * .8:
                 break

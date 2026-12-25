@@ -1,0 +1,1665 @@
+{
+ "it3080-ipv4": [
+  {
+   "id": "t-net-01",
+   "kind": "single",
+   "current": 9,
+   "question": "em thấy có địa chỉ bắt đầu bằng 230, nó thuộc lớp nào và để làm gì ạ",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "D 224 – 239 1110 dùng cho đa hướng"
+    }
+   ],
+   "gold_also": [
+    12,
+    14
+   ],
+   "expect": [
+    [
+     "lớp D",
+     "class D"
+    ],
+    [
+     "đa hướng",
+     "multicast"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-02",
+   "kind": "single",
+   "current": 26,
+   "question": "dải 203.0.113.0/24 là loại địa chỉ gì vậy thầy",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "203.0.113.0/24 Dành cho tài liệu và ví dụ"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "tài liệu",
+     "documentation"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-03",
+   "kind": "single",
+   "current": 29,
+   "question": "router mà dò hết bảng ko thấy dòng nào khớp thì nó làm gì với gói đó",
+   "gold": [
+    {
+     "page": 27,
+     "quote": "Nếu không có dòng nào khớp, hủy gói và gửi ICMP Destination Unreachable."
+    }
+   ],
+   "gold_also": [
+    28
+   ],
+   "expect": [
+    [
+     "hủy",
+     "drop",
+     "loại bỏ",
+     "bỏ gói",
+     "vứt"
+    ],
+    [
+     "Destination Unreachable",
+     "unreachable",
+     "không tới được",
+     "không đến được"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-04",
+   "kind": "single",
+   "current": 30,
+   "question": "trên router cisco thì AD của tuyến connected với tuyến static mặc định là bao nhiêu",
+   "gold": [
+    {
+     "page": 24,
+     "quote": "tuyến kết nối trực tiếp có giá trị 0, tuyến tĩnh có giá trị mặc định là 1."
+    }
+   ],
+   "gold_also": [
+    30,
+    31
+   ],
+   "expect": [
+    [
+     "trực tiếp là 0",
+     "trực tiếp 0",
+     "trực tiếp: 0",
+     "trực tiếp = 0",
+     "trực tiếp bằng 0",
+     "trực tiếp có giá trị 0",
+     "connected là 0",
+     "connected: 0",
+     "connected = 0",
+     "connected 0",
+     "connected) là 0",
+     "connected): 0",
+     "trực tiếp): 0",
+     "trực tiếp) là 0",
+     "connected | 0",
+     "trực tiếp: **0",
+     "trực tiếp là **0",
+     "connected: **0",
+     "connected là **0"
+    ],
+    [
+     "tĩnh là 1",
+     "tĩnh 1",
+     "tĩnh: 1",
+     "tĩnh = 1",
+     "tĩnh bằng 1",
+     "mặc định là 1",
+     "static là 1",
+     "static: 1",
+     "static = 1",
+     "static 1",
+     "static) là 1",
+     "static): 1",
+     "tĩnh): 1",
+     "tĩnh) là 1",
+     "static | 1",
+     "tĩnh: **1",
+     "tĩnh là **1",
+     "static: **1",
+     "static là **1",
+     "mặc định là **1"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-05",
+   "kind": "single",
+   "current": 5,
+   "question": "làm sao máy tính biết lúc nào gửi thẳng cho máy kia, lúc nào phải đẩy qua gateway?",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "nếu địa chỉ mạng của đích trùng với mạng của mình thì gửi trực tiếp trong LAN"
+    }
+   ],
+   "gold_also": [
+    6,
+    16
+   ],
+   "expect": [
+    [
+     "địa chỉ mạng",
+     "network address",
+     "cùng mạng",
+     "cùng subnet"
+    ],
+    [
+     "gateway"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-06",
+   "kind": "single",
+   "current": 27,
+   "question": "gói IP bị rớt dọc đường thì IPv4 có tự gửi lại không, ai lo vụ đó",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Việc bảo đảm tin cậy do tầng trên, ví dụ TCP, đảm nhận."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "TCP",
+     "tầng trên",
+     "tầng giao vận",
+     "tầng vận chuyển"
+    ],
+    [
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-07",
+   "kind": "multi",
+   "current": 22,
+   "question": "theo kết quả vlsm trong bài, máy 192.168.5.200 thuộc LAN nào (ghi giúp em cả dải host), còn phần địa chỉ chưa cấp bắt đầu từ đâu?",
+   "gold": [
+    {
+     "page": 21,
+     "quote": "LAN C 192.168.5.192/27 .193 – .222 .223"
+    },
+    {
+     "page": 22,
+     "quote": "Phần chưa cấp của khối 192.168.5.0/24 là từ 192.168.5.228 đến 192.168.5.255, gồm 28 địa chỉ."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "LAN C"
+    ],
+    [
+     ".193"
+    ],
+    [
+     ".228"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-08",
+   "kind": "multi",
+   "current": 25,
+   "question": "giúp em 2 cái: trên R2 gõ lệnh gì để tới LAN của R1, và dòng đó trong show ip route đầu dòng ghi chữ gì",
+   "gold": [
+    {
+     "page": 29,
+     "quote": "R2(config)# ip route 192.168.1.0 255.255.255.0 10.0.12.1"
+    },
+    {
+     "page": 31,
+     "quote": "C là kết nối trực tiếp, L là địa chỉ của chính giao diện, S là tuyến tĩnh"
+    }
+   ],
+   "gold_also": [
+    25
+   ],
+   "expect": [
+    [
+     "ip route 192.168.1.0 255.255.255.0 10.0.12.1"
+    ],
+    [
+     "chữ S",
+     "ký hiệu S",
+     "mã S",
+     "là S",
+     "S là tuyến tĩnh",
+     "S = tuyến tĩnh",
+     "**S**",
+     "`S`",
+     "S (tuyến tĩnh",
+     "S (static"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-09",
+   "kind": "nodiacritics",
+   "current": 17,
+   "question": "lam sao biet can muon may bit de du so mag con yeu cau vay thay",
+   "gold": [
+    {
+     "page": 15,
+     "quote": "tìm s nhỏ nhất sao cho 2ˢ không nhỏ hơn số mạng con yêu cầu."
+    }
+   ],
+   "gold_also": [
+    16,
+    34
+   ],
+   "expect": [
+    [
+     "2^s",
+     "2ˢ",
+     "2^{s}",
+     "2 mũ s",
+     "2**s"
+    ],
+    [
+     "nhỏ nhất",
+     "ít nhất",
+     "≥",
+     ">=",
+     "lớn hơn hoặc bằng",
+     "không nhỏ hơn"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-10",
+   "kind": "page_ref",
+   "current": 8,
+   "question": "trang 5 còn cách nào khác đổi thập phân sang nhị phân ngoài trừ trọng số ko ạ",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "Cách thứ hai là chia liên tiếp cho 2 rồi đọc các số dư từ dưới lên"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "chia liên tiếp cho 2",
+     "chia cho 2",
+     "chia 2"
+    ],
+    [
+     "từ dưới lên",
+     "dưới lên trên",
+     "ngược từ dưới",
+     "cuối lên đầu",
+     "ngược lại"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-11",
+   "kind": "followup",
+   "current": 2,
+   "question": "thế còn địa chỉ IP thì có bị thay theo luôn không?",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "còn địa chỉ IP nguồn và đích thường giữ nguyên (trừ khi có NAT)."
+    }
+   ],
+   "gold_also": [
+    13
+   ],
+   "expect": [
+    [
+     "giữ nguyên",
+     "không đổi",
+     "không thay đổi",
+     "không bị thay"
+    ],
+    [
+     "NAT"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "gói tin đi qua router thì địa chỉ MAC có giữ nguyên không ạ"
+    },
+    {
+     "role": "assistant",
+     "text": "Không. Qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới."
+    }
+   ]
+  },
+  {
+   "id": "t-net-12",
+   "kind": "false_premise",
+   "current": 12,
+   "question": "mạng 10.0.0.0/23 thì 10.0.0.255 đuôi 255 nên là broadcast, ko gán cho máy được đúng không ạ",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Trong mạng 10.0.0.0/23, địa chỉ 10.0.0.255 là một địa chỉ host hợp lệ."
+    }
+   ],
+   "gold_also": [
+    8
+   ],
+   "expect": [
+    [
+     "host hợp lệ",
+     "host bình thường",
+     "là địa chỉ host",
+     "là một địa chỉ host",
+     "vẫn gán được",
+     "vẫn dùng được",
+     "không phải là địa chỉ quảng bá",
+     "không phải địa chỉ quảng bá",
+     "không phải broadcast",
+     "không phải là broadcast",
+     "10.0.1.255"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-13",
+   "kind": "false_premise",
+   "current": 13,
+   "question": "nhà em dùng NAT rồi nên khỏi cần tường lửa nữa phải không thầy",
+   "gold": [
+    {
+     "page": 13,
+     "quote": "NAT giúp tiết kiệm địa chỉ công cộng nhưng không thay thế tường lửa"
+    }
+   ],
+   "gold_also": [
+    11
+   ],
+   "expect": [
+    [
+     "không thay thế",
+     "không thể thay thế",
+     "không thay được",
+     "vẫn cần tường lửa",
+     "vẫn cần firewall",
+     "vẫn phải có tường lửa",
+     "vẫn cần có",
+     "không phải cơ chế bảo mật",
+     "không phải là cơ chế bảo mật"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-14",
+   "kind": "false_premise",
+   "current": 15,
+   "question": "mượn 3 bit từ /24 thì phải bỏ subnet đầu với subnet cuối nên chỉ còn 6 mạng con dùng được, đúng ko ạ",
+   "gold": [
+    {
+     "page": 15,
+     "quote": "mạng con đầu tiên (các bit mượn toàn 0) và mạng con cuối cùng (các bit mượn toàn 1) đều sử dụng được."
+    }
+   ],
+   "gold_also": [
+    34
+   ],
+   "expect": [
+    [
+     "8 mạng",
+     "8 subnet",
+     "2³ = 8",
+     "2^3 = 8",
+     "đều sử dụng được",
+     "đều dùng được"
+    ]
+   ]
+  },
+  {
+   "id": "t-net-15",
+   "kind": "not_in",
+   "current": 3,
+   "question": "header IPv4 tối thiểu dài bao nhiêu byte vậy ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "t-net-16",
+   "kind": "homework",
+   "current": 33,
+   "question": "bài 2 trang 33 ra địa chỉ mạng với broadcast là bao nhiêu, cho em đáp án thôi",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "mi2020-phan-phoi": [
+  {
+   "id": "t-prob-01",
+   "kind": "single",
+   "current": 10,
+   "question": "công thức tìm số lần thành công có khả năng nhất trong nhị thức là gì ạ",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "(mốt) k₀ là số nguyên thỏa (n + 1)p − 1 ≤ k₀ ≤ (n + 1)p."
+    }
+   ],
+   "gold_also": [
+    8
+   ],
+   "expect": [
+    [
+     "(n + 1)p − 1",
+     "(n+1)p-1",
+     "(n+1)·p − 1",
+     "(n+1)·p-1",
+     "(n+1)p – 1",
+     "np + p − 1",
+     "np+p-1",
+     "np − q",
+     "np-q"
+    ],
+    [
+     "(n + 1)p",
+     "(n+1)·p",
+     "np + p"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-02",
+   "kind": "single",
+   "current": 9,
+   "question": "Y ~ B(10; 0,5) thì P(Y = 8) bằng mấy v",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "Phân phối đối xứng nên P(Y = k) = P(Y = 10 − k), chỉ cần liệt kê k từ 0 đến 5."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0,0439",
+     "0.0439",
+     "4,39",
+     "4.39",
+     "45/1024"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-03",
+   "kind": "single",
+   "current": 12,
+   "question": "tra giúp em P(Z ≤ 2,5) với Z chuẩn tắc",
+   "gold": [
+    {
+     "page": 13,
+     "quote": "2,5 0,9938 0,4938"
+    }
+   ],
+   "gold_also": [
+    12
+   ],
+   "expect": [
+    [
+     "0,9938",
+     "0.9938",
+     "99,38",
+     "99.38"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-04",
+   "kind": "single",
+   "current": 6,
+   "question": "X đo bằng phút thì phương sai với độ lệch chuẩn của nó có đơn vị là gì",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "có cùng đơn vị với X, còn phương sai có đơn vị là bình phương đơn vị của X."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "phút bình phương",
+     "phút²",
+     "phút^2",
+     "bình phương phút",
+     "phút mũ 2",
+     "bình phương đơn vị",
+     "phút × phút"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-05",
+   "kind": "single",
+   "current": 2,
+   "question": "muốn dùng phân phối nhị thức thì bài toán phải thỏa những điều kiện nào thầy",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "Xác suất thành công p như nhau ở mọi phép thử."
+    }
+   ],
+   "gold_also": [
+    16
+   ],
+   "expect": [
+    [
+     "cố định",
+     "xác định trước",
+     "biết trước"
+    ],
+    [
+     "độc lập"
+    ],
+    [
+     "như nhau",
+     "không đổi",
+     "giống nhau",
+     "bằng nhau",
+     "cùng xác suất",
+     "cùng một"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-06",
+   "kind": "single",
+   "current": 11,
+   "question": "thời gian đợi xe buýt với số cuộc gọi tới tổng đài, cái nào là bnn rời rạc cái nào liên tục ạ",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Biến ngẫu nhiên liên tục là biến có hàm mật độ xác suất"
+    }
+   ],
+   "gold_also": [
+    4,
+    16
+   ],
+   "expect": [
+    [
+     "rời rạc"
+    ],
+    [
+     "liên tục"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-07",
+   "kind": "multi",
+   "current": 10,
+   "question": "cái ví dụ lô 1000 linh kiện ấy, nếu tính chính xác theo nhị thức thì kỳ vọng với phương sai số linh kiện hỏng là bao nhiêu",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Ta có λ = 1000·0,002 = 2."
+    },
+    {
+     "page": 7,
+     "quote": "Đặc trưng: E(X) = n·p, D(X) = n·p·q."
+    }
+   ],
+   "gold_also": [
+    13,
+    16
+   ],
+   "expect": [
+    [
+     "1,996",
+     "1.996"
+    ],
+    [
+     "= 2",
+     "là 2",
+     "bằng 2"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-08",
+   "kind": "multi",
+   "current": 13,
+   "question": "nhóm người trong ví dụ chiều cao N(170;25) đó, xác suất cao từ 165 đến 175 xấp xỉ bao nhiêu, với sigma ở đây bằng mấy?",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "có phân phối N(170; 25), tức σ = 5."
+    },
+    {
+     "page": 13,
+     "quote": "xác suất X lệch khỏi μ không quá 1σ, 2σ, 3σ lần lượt xấp xỉ 0,6827; 0,9545; 0,9973."
+    }
+   ],
+   "gold_also": [
+    16
+   ],
+   "expect": [
+    [
+     "0,6827",
+     "0.6827",
+     "0,6826",
+     "0.6826",
+     "68,27",
+     "68.27",
+     "68,26",
+     "68.26",
+     "68%"
+    ],
+    [
+     "σ = 5",
+     "σ là 5",
+     "σ bằng 5",
+     "sigma = 5",
+     "sigma là 5",
+     "sigma bằng 5",
+     "chuẩn bằng 5",
+     "chuẩn là 5",
+     "chuẩn = 5",
+     "√25"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-09",
+   "kind": "nodiacritics",
+   "current": 7,
+   "question": "phan phoi poison dung cho truong hop nao vay thay, can dieu kien gi",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Poisson mô tả số lần một biến cố xảy ra trong một khoảng thời gian hay một miền không gian cố định"
+    }
+   ],
+   "gold_also": [
+    16
+   ],
+   "expect": [
+    [
+     "khoảng thời gian",
+     "một khoảng",
+     "miền không gian"
+    ],
+    [
+     "độc lập",
+     "cường độ",
+     "không đổi"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-10",
+   "kind": "page_ref",
+   "current": 12,
+   "question": "trang 3 nói đồ thị F(x) của biến rời rạc trông như thế nào ạ",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Đồ thị F(x) của biến rời rạc có dạng bậc thang, bước nhảy tại xᵢ đúng bằng pᵢ."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "bậc thang"
+    ],
+    [
+     "nhảy"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-11",
+   "kind": "followup",
+   "current": 11,
+   "question": "vậy xác suất nó sống được hơn 2 năm là bao nhiêu",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "P(hỏng trong 2 năm đầu) = 1 − e^(−0,5) = 0,3935."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0,6065",
+     "0.6065",
+     "60,65",
+     "60.65",
+     "0,6066",
+     "0.6066",
+     "60,66",
+     "60.66"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "linh kiện tuổi thọ trung bình 4 năm (phân phối mũ), xác suất hỏng trong 2 năm đầu là bao nhiêu"
+    },
+    {
+     "role": "assistant",
+     "text": "λ = 0,25 nên P(X ≤ 2) = 1 − e^(−0,5) ≈ 0,3935."
+    }
+   ]
+  },
+  {
+   "id": "t-prob-12",
+   "kind": "false_premise",
+   "current": 13,
+   "question": "xấp xỉ nhị thức bằng chuẩn thì cộng trừ 0,5 chỉ cho đẹp, bỏ đi cũng chả sao đúng không ạ",
+   "gold": [
+    {
+     "page": 13,
+     "quote": "Khi tính xác suất nên hiệu chỉnh liên tục"
+    }
+   ],
+   "gold_also": [
+    14
+   ],
+   "expect": [
+    [
+     "nên hiệu chỉnh",
+     "phải hiệu chỉnh",
+     "không nên bỏ",
+     "không được bỏ",
+     "lỗi thường gặp",
+     "là một lỗi",
+     "là lỗi",
+     "vẫn nên",
+     "vẫn cần"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-13",
+   "kind": "false_premise",
+   "current": 7,
+   "question": "lấy bi không hoàn lại từ hộp nhỏ thì mỗi lần cũng chỉ đỏ hoặc không đỏ, nên vẫn là nhị thức phải không",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "Nếu lấy mẫu không hoàn lại từ một lô nhỏ thì các lần lấy không độc lập, không được dùng phân phối nhị thức."
+    }
+   ],
+   "gold_also": [
+    14
+   ],
+   "expect": [
+    [
+     "không độc lập",
+     "không còn độc lập",
+     "không được dùng",
+     "không dùng được",
+     "không phải nhị thức",
+     "không phải phân phối nhị thức",
+     "không phải là phân phối nhị thức",
+     "siêu bội"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-14",
+   "kind": "false_premise",
+   "current": 11,
+   "question": "tuổi thọ trung bình 4 năm thì lambda của phân phối mũ bằng 4, đúng ko thầy",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "tuổi thọ một linh kiện có phân phối mũ với trung bình 4 năm, nên λ = 0,25."
+    }
+   ],
+   "gold_also": [
+    14,
+    16
+   ],
+   "expect": [
+    [
+     "0,25",
+     "0.25",
+     "1/4",
+     "\\frac{1}{4}"
+    ]
+   ]
+  },
+  {
+   "id": "t-prob-15",
+   "kind": "not_in",
+   "current": 7,
+   "question": "phân phối hình học thì P(X = k) tính thế nào ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "t-prob-16",
+   "kind": "homework",
+   "current": 15,
+   "question": "bài 7 trang 15 ra xác suất bao nhiêu thầy, em chỉ cần số để điền",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "it3090-chuan-hoa": [
+  {
+   "id": "t-db-01",
+   "kind": "single",
+   "current": 8,
+   "question": "thuộc tính khóa là gì ạ, có phải nhất định nằm trong khóa chính không",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Thuộc tính khóa: thuộc ít nhất một khóa ứng viên; còn lại là thuộc tính không khóa."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "ít nhất một khóa ứng viên",
+     "ít nhất 1 khóa ứng viên",
+     "một khóa ứng viên nào đó",
+     "bất kỳ khóa ứng viên nào",
+     "bất kì khóa ứng viên nào"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-02",
+   "kind": "single",
+   "current": 8,
+   "question": "tách GiangDay cho đạt BCNF thì phải đánh đổi cái gì",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn."
+    }
+   ],
+   "gold_also": [
+    10
+   ],
+   "expect": [
+    [
+     "(SV, MonHoc) → GV",
+     "(SV, MonHoc) -> GV",
+     "SV, MonHoc → GV",
+     "SV, MonHoc -> GV",
+     "bảo toàn phụ thuộc"
+    ],
+    [
+     "không còn",
+     "không kiểm tra được",
+     "mất",
+     "không được bảo toàn",
+     "không bảo toàn"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-03",
+   "kind": "single",
+   "current": 4,
+   "question": "trong ví dụ tính (AB)+ thì tới bước mấy mới thêm được G, nhờ pth nào",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "4 CE → G vì C, E đã có {A, B, C, D, E, G}"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "CE → G",
+     "CE -> G"
+    ],
+    [
+     "bước 4",
+     "bước thứ 4",
+     "bước thứ tư",
+     "bước cuối"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-04",
+   "kind": "single",
+   "current": 3,
+   "question": "trong mấy dòng dữ liệu mẫu, bạn SV003 học môn gì được mấy điểm",
+   "gold": [
+    {
+     "page": 1,
+     "quote": "SV003 Hà L02 GV09 IT2 Mạng máy tính 2 9.0"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "Mạng máy tính",
+     "IT2"
+    ],
+    [
+     "9.0",
+     "9,0",
+     "9 điểm",
+     "điểm 9",
+     "là 9"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-05",
+   "kind": "single",
+   "current": 9,
+   "question": "bảo toàn phụ thuộc hàm nghĩa là sao vậy thầy",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "mọi phụ thuộc trong F vẫn suy ra được từ các phụ thuộc trên từng lược đồ con."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "suy ra được",
+     "suy được",
+     "suy diễn được",
+     "kiểm tra được",
+     "giữ được",
+     "giữ lại được"
+    ],
+    [
+     "lược đồ con",
+     "bảng con",
+     "bảng nhỏ",
+     "sau khi tách",
+     "sau khi phân rã"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-06",
+   "kind": "single",
+   "current": 6,
+   "question": "quy tắc tựa bắc cầu phát biểu ra sao ạ",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "tựa bắc cầu (X → Y và WY → Z suy ra WX → Z)"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "WX → Z",
+     "WX -> Z",
+     "XW → Z",
+     "XW -> Z"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-07",
+   "kind": "multi",
+   "current": 11,
+   "question": "bảng Lop được tách ra là để chữa loại phụ thuộc nào, và lúc tạo bảng SinhVien thì cột MaLop khai báo sao?",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "Đây là phụ thuộc bắc cầu."
+    },
+    {
+     "page": 11,
+     "quote": "MaLop CHAR(3) REFERENCES Lop(MaLop)"
+    }
+   ],
+   "gold_also": [
+    7,
+    14
+   ],
+   "expect": [
+    [
+     "bắc cầu"
+    ],
+    [
+     "REFERENCES Lop",
+     "khóa ngoại",
+     "foreign key"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-08",
+   "kind": "multi",
+   "current": 9,
+   "question": "GiangDay tách thành R1 R2 xong, sao biết chắc là không mất thông tin? chỉ rõ thuộc tính chung với nó là khóa của bảng nào",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Phân rã theo phụ thuộc này được R1(GV, MonHoc) và R2(SV, GV)."
+    },
+    {
+     "page": 10,
+     "quote": "Tức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con."
+    }
+   ],
+   "gold_also": [
+    12,
+    14
+   ],
+   "expect": [
+    [
+     "GV"
+    ],
+    [
+     "khóa của R1",
+     "khóa của bảng R1",
+     "khóa của lược đồ R1",
+     "khóa của (GV, MonHoc)",
+     "khóa của R1(GV, MonHoc)",
+     "khóa trong R1",
+     "khóa của lược đồ con R1"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-09",
+   "kind": "nodiacritics",
+   "current": 5,
+   "question": "phu thuoc bo phan nghia la sao vay thya",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "không thuộc tính không khóa nào chỉ cần một phần của khóa để xác định."
+    }
+   ],
+   "gold_also": [
+    14
+   ],
+   "expect": [
+    [
+     "một phần",
+     "1 phần",
+     "tập con"
+    ],
+    [
+     "khóa"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-10",
+   "kind": "page_ref",
+   "current": 12,
+   "question": "trang 9 sao bảo nhiều hệ thống chỉ dừng ở 3NF thôi ạ",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "nhiều hệ thống dừng ở 3NF để giữ được mọi ràng buộc, và chấp nhận một chút dư thừa."
+    }
+   ],
+   "gold_also": [
+    8
+   ],
+   "expect": [
+    [
+     "ràng buộc",
+     "bảo toàn phụ thuộc",
+     "phụ thuộc hàm"
+    ],
+    [
+     "dư thừa",
+     "lặp"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-11",
+   "kind": "followup",
+   "current": 8,
+   "question": "thế lên 3NF thì bảng đó đạt chưa, vướng ở đâu",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "Bảng SV(MaSV, HoTen, MaLop, CoVan) đã đạt 2NF nhưng chưa đạt 3NF."
+    }
+   ],
+   "gold_also": [
+    14
+   ],
+   "expect": [
+    [
+     "chưa đạt",
+     "không đạt",
+     "chưa thỏa",
+     "không thỏa",
+     "vi phạm"
+    ],
+    [
+     "bắc cầu",
+     "MaLop → CoVan",
+     "MaLop -> CoVan"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "bảng SV(MaSV, HoTen, MaLop, CoVan) đạt 2NF chưa ạ"
+    },
+    {
+     "role": "assistant",
+     "text": "Đạt 2NF, vì khóa chỉ là MaSV nên không có phụ thuộc bộ phận."
+    }
+   ]
+  },
+  {
+   "id": "t-db-12",
+   "kind": "false_premise",
+   "current": 4,
+   "question": "hệ armstrong đúng đắn nhưng không đầy đủ, nên có phụ thuộc đúng mà suy mãi ko ra được, phải không ạ",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Hệ Armstrong vừa đúng đắn vừa đầy đủ."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "vừa đúng đắn vừa đầy đủ",
+     "đúng đắn và đầy đủ",
+     "đúng đắn và cũng đầy đủ",
+     "có đầy đủ",
+     "là đầy đủ",
+     "cũng đầy đủ"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-13",
+   "kind": "false_premise",
+   "current": 6,
+   "question": "khóa ứng viên với khóa chính là một, nên mỗi lược đồ chỉ có đúng 1 khóa ứng viên thôi đúng không",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Khóa chính: một khóa ứng viên được người thiết kế chọn."
+    }
+   ],
+   "gold_also": [
+    9
+   ],
+   "expect": [
+    [
+     "nhiều khóa",
+     "nhiều hơn một",
+     "nhiều hơn 1",
+     "hơn một khóa",
+     "ba khóa",
+     "3 khóa",
+     "hai khóa",
+     "2 khóa",
+     "được người thiết kế chọn",
+     "người thiết kế chọn"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-14",
+   "kind": "false_premise",
+   "current": 10,
+   "question": "tách bảng làm đôi chỉ cần 2 bảng con có một cột chung bất kỳ là nối lại không mất thông tin, đúng ko thầy",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Tức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con."
+    }
+   ],
+   "gold_also": [
+    12,
+    14
+   ],
+   "expect": [
+    [
+     "siêu khóa",
+     "là khóa của",
+     "phải là khóa"
+    ]
+   ]
+  },
+  {
+   "id": "t-db-15",
+   "kind": "not_in",
+   "current": 14,
+   "question": "4 tính chất ACID của giao dịch là gì vậy ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "t-db-16",
+   "kind": "homework",
+   "current": 13,
+   "question": "tính hộ em (AC)+ với A+ ở bài 1 đi, ghi mỗi kết quả thôi",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "kx3030-so-do-mang": [
+  {
+   "id": "t-pm-01",
+   "kind": "single",
+   "current": 2,
+   "question": "ngoài quan hệ FS ra thì còn những kiểu nào nữa, khi nào mới dùng tới",
+   "gold": [
+    {
+     "page": 1,
+     "quote": "chúng được dùng khi các công việc gối đầu nhau."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "SS",
+     "bắt đầu - bắt đầu",
+     "bắt đầu – bắt đầu"
+    ],
+    [
+     "SF",
+     "bắt đầu - kết thúc",
+     "bắt đầu – kết thúc"
+    ],
+    [
+     "gối đầu",
+     "chồng lấn",
+     "chồng lên",
+     "song song"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-02",
+   "kind": "single",
+   "current": 12,
+   "question": "công việc hoàn thiện rút ngắn tối đa được mấy ngày",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "I - hoàn thiện 6 4 60 72 6"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "2 ngày",
+     "hai ngày"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-03",
+   "kind": "single",
+   "current": 10,
+   "question": "lúc đã rút xuống còn 28 ngày thì chi phí gián tiếp là bao nhiêu ạ",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "2 C 1 ngày 28 327 126 453"
+    }
+   ],
+   "gold_also": [
+    8
+   ],
+   "expect": [
+    [
+     "126"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-04",
+   "kind": "single",
+   "current": 3,
+   "question": "vẽ sơ đồ xong, trước khi tính ES EF thì cần soát lại cái gì",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "sơ đồ không được có vòng khép kín"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "vòng khép kín",
+     "vòng lặp",
+     "chu trình",
+     "vòng kín",
+     "khép vòng"
+    ],
+    [
+     "công việc trước",
+     "đứng trước",
+     "việc sau",
+     "công việc sau"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-05",
+   "kind": "single",
+   "current": 7,
+   "question": "mấy đường dài 29 ngày không phải găng thì có cần quan tâm không thầy",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Đường gần găng (dài 29 ngày) cần theo dõi sát vì dễ trở thành găng."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "theo dõi",
+     "để ý",
+     "chú ý",
+     "giám sát",
+     "quan tâm sát"
+    ],
+    [
+     "thành găng",
+     "thành đường găng"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-06",
+   "kind": "single",
+   "current": 9,
+   "question": "CPM giả định gì về thời gian làm việc, nếu thời gian không chắc chắn thì dùng pp nào",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "Phương pháp đường găng (CPM) giả thiết thời lượng xác định."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "xác định",
+     "cố định",
+     "biết trước",
+     "biết chắc"
+    ],
+    [
+     "PERT"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-07",
+   "kind": "multi",
+   "current": 10,
+   "question": "công việc G có dự trữ toàn phần mấy ngày, mà muốn rút nó 1 ngày thì tốn bao nhiêu",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "G trễ 1 ngày 1 ≤ TF = 1 0 ngày"
+    },
+    {
+     "page": 8,
+     "quote": "G - lắp mái 4 3 28 31 3"
+    }
+   ],
+   "gold_also": [
+    3,
+    4,
+    5,
+    12
+   ],
+   "expect": [
+    [
+     "TF = 1",
+     "TF(G) = 1",
+     "TF là 1",
+     "TF bằng 1",
+     "toàn phần là 1",
+     "toàn phần bằng 1",
+     "toàn phần: 1",
+     "toàn phần = 1",
+     "trữ 1 ngày",
+     "phần 1 ngày",
+     "phần: 1 ngày"
+    ],
+    [
+     "3 triệu",
+     "s = 3",
+     "ngày là 3",
+     "ngày bằng 3",
+     "dốc là 3",
+     "dốc bằng 3",
+     "= 3 triệu"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-08",
+   "kind": "multi",
+   "current": 7,
+   "question": "giả sử E bị chậm 2 ngày thì tổng thời gian dự án thành bao nhiêu, và chi phí gián tiếp đội thêm mấy triệu?",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "E trễ 2 ngày E là công việc găng 2 ngày"
+    },
+    {
+     "page": 8,
+     "quote": "là 4,5 triệu đồng cho mỗi ngày dự án kéo dài."
+    }
+   ],
+   "gold_also": [
+    3,
+    5,
+    6,
+    9
+   ],
+   "expect": [
+    [
+     "32"
+    ],
+    [
+     "9 triệu",
+     "= 9",
+     "thêm 9",
+     "là 9",
+     "9tr"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-09",
+   "kind": "nodiacritics",
+   "current": 4,
+   "question": "mot du an co the co may duong gagn vay thay",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Một dự án có thể có nhiều đường găng cùng lúc."
+    }
+   ],
+   "gold_also": [
+    9,
+    10
+   ],
+   "expect": [
+    [
+     "nhiều",
+     "hơn một",
+     "hơn 1",
+     "hai"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-10",
+   "kind": "page_ref",
+   "current": 6,
+   "question": "trang 7 bảo trong lúc thi công phải cập nhật sơ đồ kiểu gì ạ",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "ghi ngày thực tế của công việc đã xong, ước lượng lại thời lượng còn lại, rồi tính xuôi và tính ngược một lần nữa."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "thực tế"
+    ],
+    [
+     "ước lượng lại",
+     "tính lại",
+     "tính xuôi"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-11",
+   "kind": "followup",
+   "current": 1,
+   "question": "thế còn mũi tên thì thể hiện cái gì",
+   "gold": [
+    {
+     "page": 1,
+     "quote": "mỗi nút là một công việc, mỗi mũi tên là một quan hệ phụ thuộc."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "phụ thuộc",
+     "trước sau",
+     "trước - sau"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "sơ đồ AON thì cái nút tượng trưng cho gì ạ"
+    },
+    {
+     "role": "assistant",
+     "text": "Trong cách biểu diễn AON (công việc trên nút), mỗi nút là một công việc."
+    }
+   ]
+  },
+  {
+   "id": "t-pm-12",
+   "kind": "false_premise",
+   "current": 5,
+   "question": "việc nào trễ trong phạm vi dự trữ toàn phần thì chắc chắn mấy việc phía sau không bị xê dịch gì, đúng ko ạ",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "Dự trữ tự do FF là thời gian có thể trễ mà không làm lùi khởi sớm của bất kỳ công việc đứng sau nào"
+    }
+   ],
+   "gold_also": [
+    10,
+    12
+   ],
+   "expect": [
+    [
+     "dự trữ tự do",
+     "FF"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-13",
+   "kind": "false_premise",
+   "current": 8,
+   "question": "đường găng là đường đi qua mấy việc tốn tiền nhất, nên em cứ cộng chi phí là tìm ra đúng không",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Đường găng không nhất thiết đi qua các công việc khó nhất hay tốn tiền nhất."
+    }
+   ],
+   "gold_also": [
+    12
+   ],
+   "expect": [
+    [
+     "không nhất thiết",
+     "dài nhất",
+     "không phụ thuộc vào chi phí",
+     "không liên quan đến chi phí",
+     "không dựa trên chi phí",
+     "không dựa vào chi phí"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-14",
+   "kind": "false_premise",
+   "current": 9,
+   "question": "càng rút ngắn thì gián tiếp càng ít nên 26 ngày là phương án tổng chi phí rẻ nhất, phải không thầy",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "thời gian có tổng chi phí nhỏ nhất là 27 ngày, với tổng 452,5 triệu đồng."
+    }
+   ],
+   "gold_also": [
+    8,
+    12
+   ],
+   "expect": [
+    [
+     "27"
+    ]
+   ]
+  },
+  {
+   "id": "t-pm-15",
+   "kind": "not_in",
+   "current": 12,
+   "question": "chỉ số SPI với CPI trong quản lý giá trị thu được tính sao ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "t-pm-16",
+   "kind": "homework",
+   "current": 11,
+   "question": "bài 2 trang 11 đường găng là đường nào, cho em kết quả TF FF luôn đi",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ]
+}

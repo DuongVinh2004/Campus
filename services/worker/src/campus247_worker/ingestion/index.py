@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import datetime
 import hashlib
 import math
-from typing import Any
 from sqlalchemy import Connection, text
 
 from campus247.ports.embedding import EmbeddingProfile, EmbeddingVector, validate_embedding_vector

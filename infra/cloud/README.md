@@ -2,8 +2,8 @@
 
 Target: one Ubuntu 24.04 LTS VM, 4 vCPU / 8 GB, CPU not burstable. The same code and the same files as the development machine;
 only `infra/profiles/cloud.toml` differs (2 API workers, in-flight limit 16 per worker, Postgres 256 MB, **temporary** provider caps).
-Nothing here is deployed yet: phase 2 starts only when the owner says so. This kit is written and rehearsed in phase 1
-(`docs/04-architecture/ROLLOUT_PLAN_LOCAL_THEN_CLOUD_20261115.md`).
+In use since 30 November 2026; what is installed now is in `docs/PROJECT_STATUS_AND_ROADMAP_20261218.md` and, on the server, in
+`/opt/campus247/RELEASE.json`.
 
 ## What runs
 
@@ -42,7 +42,7 @@ sudo CAMPUS247_ROOT=/opt/campus247 CAMPUS247_DOMAIN=chat.example.edu.vn /opt/cam
 
 Idempotent. It installs packages, the dedicated Postgres cluster on 55437 (role and database created, password written only to
 `local-connection.json`, mode 0600), Node.js with a verified checksum, the Python 3.12 environment from `uv.lock`, a 2 GB swap file
-(safety net only), the systemd units rendered from the profile, Caddy, logrotate, the daily backup timer and a firewall that allows
+(safety net only), the systemd units rendered from the profile, Caddy, the log retention limits, the daily backup timer and a firewall that allows
 only 22 and 443. It starts nothing that calls the paid provider.
 
 ## First start (in this order)
@@ -52,13 +52,13 @@ only 22 and 443. It starts nothing that calls the paid provider.
    Index builds of the worker are not in a backup: when the restored database names one that is not on this machine, the worker builds it
    again by itself (the API serves `CAMPUS247_RAG_V2_INDEX` until then).
 2. Put the provider key in `/opt/campus247/.env` (`DEEPSEEK_API_KEY=...`, mode 0600, owner `campus247`). Only the gateway reads it.
-3. Decide the daily cap and edit `[gateway]` in `infra/profiles/cloud.toml` (the shipped 5 USD and 2000 calls a day are placeholders),
+3. Decide the daily cap and edit `[gateway]` in `infra/profiles/cloud.toml` (it ships with 5 USD and 2000 calls a day; beyond either the gateway refuses until midnight),
    then re-run `render_units.py` (install.sh does it) and `systemctl daemon-reload`.
 3b. Build the web frontend on the server: `sudo infra/cloud/build_frontend.sh` (pnpm 9.12.0 with the locked dependencies, then a Next.js build;
    about 1 minute, needs the npm registry). It sets `CAMPUS247_FRONTEND_NAME` in `/etc/campus247/campus247.env` to the new snapshot. Verified on Ubuntu 24.04:
    the build succeeds, `/chat /login /knowledge/sources /rooms /tickets` return 200 and the 796 web unit tests pass.
 4. `systemctl start campus247-api campus247-worker campus247-frontend caddy`. The units are ordered and become active only when they really answer
-   (models open 18082 after about 1.5 minutes, the gateway answers `/health`), so one command is enough; `systemctl restart` of any of
+   (the models answer `/info` after 20 seconds to 1.5 minutes, the gateway `/health`), so one command is enough; `systemctl restart` of any of
    them is safe (the model unit uses a fresh state directory each time through `start_models.sh`). Caddy proxies to the API on 8015.
    Verified under real systemd in a container (`evals/results/systemd-caddy-20261116/RESULT.md`).
 5. Check: `curl -s http://127.0.0.1:8015/health/ready` shows `"status":"ready"`; `curl -s http://127.0.0.1:8025/health` shows `ok`;
@@ -69,7 +69,61 @@ only 22 and 443. It starts nothing that calls the paid provider.
    ask 5 to 10 different questions (several at once) and wait until `journalctl -u campus247-api | grep rag_v2_vector_stats` reports `failed=0`
    for a full interval before announcing that the service is open.
 
+## Deploy a new version
+
+One command, taken back by itself when a check fails (`infra/cloud/deploy.py`). Only the owner decides that it is run.
+
+```bash
+# on the development machine: the committed files only, line endings untouched
+python infra/cloud/deploy.py pack --ref v0.2.0 --out campus247-v0.2.0.tar.gz      # prints commit, number of files and SHA-256
+# on the server, after copying the bundle there
+sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py install /var/tmp/campus247-v0.2.0.tar.gz \
+  --public https://<domain> --account /etc/campus247/smoke-account.json
+sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py rollback   # take the last one back later
+```
+
+- **Order:** healthy before → bundle verified → data backup → copy of everything it replaces → web built beside the running one → API and worker
+  stop → files, packages, migration (`migrate --revision latest`), units, Caddyfile, only those that changed → start → eight good readings
+  of `/health/ready` in a row, index warm and not stale → `infra/cloud/smoke.py`. Anything else puts the version before it back.
+- **What people notice:** the API is away for about half a minute. Caddy holds new requests until it answers; an answer that is being
+  written at that moment is cut off.
+- **Database:** a migration only adds (new table, new column that may be empty). Remove or rename in a later version, when the one that
+  used it can no longer come back. That is what makes the rollback safe: it never touches the data.
+- **Accounts after a rollback:** older code does not know the accounts made or changed in the app: old passwords, roles and closed sessions count
+  again. `rollback` first prints who that is (`check_academic_records.py --before-rollback`, identifiers only); lock or reset them before people return.
+- **Commands and settings of the kit** (`/usr/local/sbin/campus247-*`, unit drop-ins, journald, logrotate, watchdog) go in with a deploy and come
+  out with its rollback. Files somebody added after the deploy stay. A setting changed after it (campus247.env included) goes back too: `rollback`
+  names it and keeps the changed file in `<record>/since-<time>/`.
+- **Cut off half-way** (power, a killed process): run `rollback`; `install` refuses until then. A lost SSH connection does not stop a deploy; read on in
+  `/var/backups/campus247-releases/deploy.log`. "THE ROLLBACK FAILED": the site may be down; repair the named cause and run `rollback` again.
+- **Test account:** `{"username": …, "password": …}` of a test student, mode 0600. Without `--account` the smoke test checks pages and refusals only. With it,
+  one question is really asked (a fraction of a cent) and one booking is previewed, never confirmed.
+- **First time on a server installed before this script:** take `deploy.py` and `smoke.py` out of the bundle into an empty folder and run them there.
+- **Not part of a bundle:** state, index, models, and the modules of `infra/local/rag-fixture` that are not in git.
+- **Records:** `/var/backups/campus247-releases/HISTORY.jsonl` and one folder per deploy (it holds the environment file: root only).
+  `deploy.py status` names the installed commit and every file that was changed on the server by hand, and settings in campus247.env that no code reads (a misspelt name).
+
+## When something is wrong
+
+| What you see | First look | Usual answer |
+|---|---|---|
+| The page "đang bảo trì", or no answer at all | `systemctl status caddy campus247-api`; `curl -s 127.0.0.1:8015/health/ready` | API starting: wait a minute. Failed: `journalctl -u campus247-api -n 80`; after a deploy: `deploy.py rollback` |
+| No answer, SSH neither | console of the cloud provider | start the VM; the services start by themselves (models need about 1.5 minutes) |
+| "Trợ lý không nạp được kho tri thức" | `rag_v2` and `knowledge-release` in `/health/ready` | `systemctl restart campus247-models campus247-api`, in that order |
+| "Cổng gọi model không trả lời", or answers stop with "đã hết hạn mức" | `curl -s 127.0.0.1:8025/health`; the operations page, daily cap | restart `campus247-gateway`; the cap opens again at midnight |
+| "Một dịch vụ chết đi sống lại liên tục" | `journalctl -u <unit> -n 80`, `free -m` | out of memory: see which process, `dmesg -T | grep -i oom` |
+| Uploads are refused | `systemctl status clamav-daemon clamav-freshclam` | wait for the signatures (`infra/cloud/wait_scanner.sh`) |
+| "Sao lưu cũ hoặc lỗi" | `cat /var/backups/campus247/LAST_BACKUP.json OFFSITE.json OFFSITE_CHECK.json` | disk full, or the off-site password or address is wrong |
+| Somebody else uses an account | Quản trị, Tài khoản, Nhật ký đăng nhập | `scripts/rotate_identity.py` (section Safety notes) |
+
+Every alert names its rule. The watchdog runs every minute beside the application: API, gateway, models, web, HTTPS address and certificate,
+speech recognition, malware scanner, disk, and services that keep dying. It cannot report that the machine itself is off: for that, set
+`domain` and `alert_email` in `infra/gcp/terraform.tfvars` (a check from three regions every minute, with an e-mail).
+
 ## Backup and restore
+
+Every Sunday `campus247-offsite-check` reads back the structure and a sample of the off-site copy, and the monthly drill restores the copy
+fetched from there, not the one on this disk (when `/etc/campus247/offsite.env` exists). Both show on the operations page and raise an alert.
 
 `campus247-backup` runs daily at about 03:10 (systemd timer) and keeps the 14 newest folders in `/var/backups/campus247`. Each holds the
 database dump, every SQLite store through the SQLite backup API (consistent while the API writes), the state files and the part of the
@@ -80,18 +134,29 @@ the learning database.
 
 Alerts: the channels of `/etc/campus247/alerts.env` are used by the watchdog, by the API (backup, spend, error rate, quality) and by
 the `OnFailure=` alert of the backup, compaction, restore-drill and retrieval-check jobs. **Copy backups off the server** (another host or object storage):
-a backup on the same disk does not survive losing the VM. Backups contain secrets (identity files, signing keys): protect them like the server.
+a backup on the same disk does not survive losing the VM. Backups contain secrets (identity files, signing keys, and the password hashes of the accounts kept in the main store): protect them like the server.
 
 Restore rehearsal (do it before going live and after any layout change): `infra/cloud/backup.py verify --backup <dir>`, then restore into
 an empty root and start the stack. `restore` refuses to overwrite existing files or a non-empty database unless `--force`.
 
+## Scanned lectures and PowerPoint (campus247-reader)
+
+`campus247-reader.socket` starts `campus247-reader@.service` for every single file: Poppler and Tesseract for a scanned page, LibreOffice
+for slides. Each process has a user made for it, no network, no capability, a filter on system calls, 1 GB of memory, a time limit, and
+sees none of the server's data; the file and the result travel over the socket. It refuses to work when it is not confined so. Design:
+`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`.
+
+- **Once per server:** `sudo bash infra/cloud/install_reader.sh` (Ubuntu's own packages, about 85 MB to download), then
+  `enable_lecture_assistant.py read-files` and a restart of campus247-api. Off again: `enable_lecture_assistant.py stop-reading` and a restart.
+- **When a file is not read:** `journalctl -u 'campus247-reader@*'`; `systemd-analyze security campus247-reader@x.service` shows the confinement.
+
 ## Documents and crawling (campus247-worker)
 
 Without this unit nothing that is added on the pages Tài liệu and Nguồn tự động ever moves on; both pages then say so, `/health/ready`
-shows it, and the watchdog sends `watchdog_knowledge_worker`. The unit is not the separate OCR user planned for the learning materials
-(`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`): it reads documents of the knowledge base only, as the user `campus247`.
+shows it, and the watchdog sends `watchdog_knowledge_worker`. The unit reads documents of the knowledge base only, as the user
+`campus247`; files of the learning materials go through campus247-reader (below).
 
-- **Memory:** it starts the next document only while more than `memory.reserve_mb` of the profile is free, runs at low priority and is the
+- **Memory:** the process that reads one file may use 3 GB of address space; a file that needs more fails by itself. The worker starts the next document only while more than `memory.reserve_mb` of the profile is free, runs at low priority and is the
   first to go when memory runs out. A document that was cut off is taken up again.
 - **Disk:** every change of the released documents makes a complete new index build (`data/rag_v2_index/embedded-<id>` and its corpus in
   `data/rag_v2_corpus/`, at least the size of the present index, ≈563 MB). Nothing is deleted unless `CAMPUS247_RAG_V2_KEEP_BUILDS=<n>` is set in
@@ -119,7 +184,13 @@ The gateway writes two small files per provider call and the model server two or
 `infra/cloud/compact_ledgers.py` archives old records into one tar.gz per day, verified byte for byte before an original is removed
 (dry run by default; never run it on the local evidence set). `campus247-compact.timer` runs it daily at 04:20 over every
 model-server state directory (`--models-root`); the gateway ledger is left to a manual run, because a restart reads unsettled
-reservations by number however old they are. Service logs rotate weekly (`logrotate.conf`).
+reservations by number however old they are. Service logs are in the systemd journal, kept for 30 days
+and at most 2 GB (`journald-campus247.conf`).
+
+**Finding one request in the log.** An error answer carries `request_id` (and every answer the header `X-Request-Id`); the same id stands
+in brackets on every line written while that request was served, in the API and in the gateway:
+`journalctl -u campus247-api -u campus247-gateway --since today | grep <request id>`. A lookup that failed and was worked around is one
+line `handled_failure where=… error=… at=file:line repeated=N`, at most once a minute for each place; it never quotes what was asked.
 
 ## Malware scanning
 
@@ -141,10 +212,31 @@ reload every minute (`scripts/scanner_soak.py`, memory trend and errors) and fin
 It prints every measurement; put them into the design document. Longer runs: `scripts/scanner_soak.py --hours 72 --reload-every 120 --socket /run/clamav/clamd.ctl`
 (on Windows: omit `--socket`, the daemon is on 127.0.0.1:33100). Tested end to end in an Ubuntu 24.04 systemd container with a stand-in API.
 
+## Lecture assistant on the demo classes
+
+`install_learning.sh` makes the learning store; a lecturer file can be asked about only after two more switches: the school's
+(`study_assistant_lecturer_materials` in the learning config) and the lecturer's, on each document. `enable_lecture_assistant.py`
+does the first, puts four sample lectures into the demo classes and switches the assistant on through the lecturers' own confirmation:
+
+```
+R="runuser -u campus247 -g campus247 -G clamav -- env CAMPUS247_PROFILE=cloud .venv/bin/python -B infra/cloud/enable_lecture_assistant.py"
+$R allow && systemctl restart campus247-api      # keeps the config it replaces beside it
+$R lectures --pdfs <folder>                      # PDFs from: python evals/lecture_tutor/run_live.py render --publish --out <folder>
+$R open-practice && systemctl restart campus247-api && $R practice
+$R ask && $R status                              # one paid question a course, then the counts
+```
+
+To take it back: `$R forbid` and restart the API; no document can be asked about then, whatever its own switch says.
+The operations page counts the assistant's answers and failures, and the rule `lecture_assistant_failing` reports it.
+
 ## Safety notes
 
 - API, gateway, models and Postgres bind to loopback only; the firewall allows 22 and 443.
 - The API holds no provider key; the gateway holds it and enforces the cap; the cap is checked before every call.
-- `ENVIRONMENT=development` in the env file keeps the demo guards the code expects; changing it is the owner's decision and requires
-  setting real secrets for the settings that refuse insecure defaults.
-- Updating: stop the API and the worker, deploy the new tree, `systemctl start`; the supervisor restarts a dead worker, another worker takes over the background jobs.
+- `ENVIRONMENT=development` in the env file keeps the demo guards the code expects; changing it is the owner's decision. The API makes
+  its own random keys (`confirmation-signing.key`, `identity-secret.key` in the state folder) and refuses to start with a public default.
+- Leaked password, lost laptop, copied backup: `python scripts/rotate_identity.py password --identity <account file> --username <name>`
+  gives a new password and signs everyone of that file out; `signing-key --identity <account file>` only signs them out. No restart.
+- Who signed in, and who was refused: Quản trị, Tài khoản, Nhật ký đăng nhập (90 days). The server alert channel reports 30 refused
+  sign-ins in 10 minutes and an administrator who signs in from a network never used before.
+- Updating: section "Deploy a new version". The supervisor restarts a dead worker; another worker takes over the background jobs.

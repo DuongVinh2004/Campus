@@ -20,9 +20,10 @@ from campus247.application.training.service import (
     OFFICE_READ,
     STUDENT_ACTIONS,
     TrainingError,
-    TrainingService,
 )
+from campus247.application.training.teaching_changes import TrainingOffice
 from campus247.ports.identity import IdentityContext
+from campus247.presentation.errors import refusal
 from campus247.presentation.identity import get_current_identity
 from campus247.presentation.middleware.abuse_limits import RateLimitRule
 
@@ -107,6 +108,13 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _T + "/assignments"): ("training.assign",),
     ("POST", _T + "/sections/{section_id}/assignment"): _act("section.assign"),
     ("GET", _T + "/published/terms/{term_id}"): ("training.view_plan",),
+    ("GET", _T + "/teaching-requests"): ("teaching.request", "training.schedule", "training.assign"),
+    ("POST", _T + "/teaching-requests"): _act("teaching.request"),
+    ("DELETE", _T + "/teaching-requests/{request_id}"): _act("teaching.retract"),
+    ("POST", _T + "/teaching-requests/{request_id}:decide"): _act("teaching.decide"),
+    ("GET", _T + "/makeups/rooms"): ("training.schedule",),
+    ("POST", _T + "/makeups"): _act("makeup.set"),
+    ("POST", _T + "/makeups:cancel"): _act("makeup.cancel"),
     ("GET", _R + "/current"): ("registration.enrol",),
     ("POST", _R + "/enrolments"): _act("enrol.create"),
     ("DELETE", _R + "/enrolments/{enrolment_id}"): _act("enrol.cancel"),
@@ -124,9 +132,7 @@ def register_training_errors(app: FastAPI) -> None:
     """problem+json for a refusal backed by rule findings (OpsError itself is handled by register_ops_errors)."""
     @app.exception_handler(TrainingError)
     async def training_error(request: Request, exc: TrainingError):
-        return JSONResponse(status_code=exc.status, headers=NO_STORE, content={
-            "type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail,
-            "status": exc.status, "detail": exc.detail, "code": exc.code, "retryable": False, "findings": exc.findings})
+        return refusal(request, exc.status, exc.code, exc.detail, extra={"findings": exc.findings}, retryable=False)
 
 
 def _json(content: Any, status: int = 200) -> JSONResponse:
@@ -335,6 +341,39 @@ class DecideBody(_Body):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class MakeupPlace(_Body):
+    day: str = Field(max_length=10)
+    period_from: int
+    period_to: int
+    room_code: str | None = Field(default=None, max_length=40)
+
+
+class TeachingRequestBody(_Body):
+    meeting_id: str = Field(max_length=64)
+    week: int
+    reason: str = Field(max_length=1000)
+    makeup: MakeupPlace | None = None
+
+
+class TeachingDecideBody(_Body):
+    approve: bool
+    note: str | None = Field(default=None, max_length=1000)
+    makeup: MakeupPlace | None = None  # absent: as the lecturer proposed; null: without a session to make it up
+
+
+class MakeupBody(_Body):
+    meeting_id: str = Field(max_length=64)
+    week: int
+    reason: str = Field(max_length=1000)
+    makeup: MakeupPlace
+
+
+class MakeupCancelBody(_Body):
+    meeting_id: str = Field(max_length=64)
+    week: int
+    reason: str = Field(max_length=1000)
+
+
 class ConfirmBody(_Body):
     preview_id: str = Field(max_length=64)
 
@@ -347,7 +386,7 @@ def _payload(body: BaseModel | None, **path: Any) -> dict[str, Any]:
     return {**data, **path}
 
 
-def create_training_router(service: TrainingService, identity: IdentityDependency = get_current_identity) -> APIRouter:
+def create_training_router(service: TrainingOffice, identity: IdentityDependency = get_current_identity) -> APIRouter:
     router = APIRouter(tags=["training"])
     base = "/v1/training"
 
@@ -604,6 +643,35 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     def assign(section_id: str, body: AssignBody, request: Request):
         return preview(request, "section.assign", body, section_id=section_id)
 
+    # --- sessions called off and made up (application/training/teaching_changes.py) ---------------------------
+    @router.get(base + "/teaching-requests")
+    def teaching_requests(request: Request):
+        return _json(service.teaching_changes(identity(request)))
+
+    @router.post(base + "/teaching-requests")
+    def ask_teaching(body: TeachingRequestBody, request: Request):
+        return preview(request, "teaching.request", body)
+
+    @router.delete(base + "/teaching-requests/{request_id}")
+    def retract_teaching(request_id: str, request: Request):
+        return preview(request, "teaching.retract", None, id=request_id)
+
+    @router.post(base + "/teaching-requests/{request_id}:decide")
+    def decide_teaching(request_id: str, body: TeachingDecideBody, request: Request):
+        return preview(request, "teaching.decide", body, id=request_id)
+
+    @router.get(base + "/makeups/rooms")
+    def makeup_rooms(request: Request, term: str = Query(max_length=64), day: str = Query(max_length=10), period_from: int = Query(ge=1, le=20), period_to: int = Query(ge=1, le=20)):
+        return _json({"items": service.free_rooms_on(identity(request), term, day, period_from, period_to)})
+
+    @router.post(base + "/makeups")
+    def set_makeup(body: MakeupBody, request: Request):
+        return preview(request, "makeup.set", body)
+
+    @router.post(base + "/makeups:cancel")
+    def cancel_makeup(body: MakeupCancelBody, request: Request):
+        return preview(request, "makeup.cancel", body)
+
     # --- everyone ------------------------------------------------------------------------------------------
     @router.get(base + "/published/terms/{term_id}")
     def published(term_id: str, request: Request):
@@ -612,7 +680,7 @@ def create_training_router(service: TrainingService, identity: IdentityDependenc
     return router
 
 
-def build_training_routers(service: TrainingService, identity: IdentityDependency = get_current_identity) -> tuple[APIRouter, APIRouter]:
+def build_training_routers(service: TrainingOffice, identity: IdentityDependency = get_current_identity) -> tuple[APIRouter, APIRouter]:
     """(training office router, student registration router), both on one TrainingService."""
     from campus247.presentation.registration import create_registration_router
     return create_training_router(service, identity), create_registration_router(service, identity)

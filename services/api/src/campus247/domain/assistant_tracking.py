@@ -3,8 +3,7 @@ from datetime import datetime
 from typing import Literal
 from pydantic import Field, model_validator
 
-from campus247.application.assistance.contracts import StrictDTO, ResourceRef
-from campus247.application.assistance.unified_contracts import UUID
+from campus247.domain.assistance_values import UUID, ResourceRef, StrictDTO
 
 
 class SubscriptionSpec(StrictDTO):

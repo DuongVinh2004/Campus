@@ -1,3 +1,4 @@
+"""Skeleton of the first worker design; only tests use it. The worker that runs is knowledge.py (docs/04-architecture/adr/ADR-020)."""
 from __future__ import annotations
 
 import logging

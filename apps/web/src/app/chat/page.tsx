@@ -1,6 +1,7 @@
 "use client";
 import { useT } from "@/lib/i18n";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
+import { limitMessage } from "@/lib/api/client";
 import { ApiCertificateGateway, CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
 import { ApiServiceGateway, SERVICE_DEMO, type ServiceKind } from "../../lib/data/api/service-gateway";
 import { caseIntent, leaveHandover, type CaseKind } from "../../features/chat/case-intent";
@@ -189,7 +190,7 @@ function ExistingChatPage() {
                 status: !message.final ? "unknown" : message.final.finishStatus === "cancelled" ? "stopped"
                   : message.final.phase === "failed" ? "failed" : message.final.phase === "abstained" ? "abstained" : "success",
                 responseClass: message.final?.responseClass,
-                citations: mapped.map(item => ({ id: item.id, title: item.title, index: item.index!, place: item.locator })),
+                citations: mapped.map(item => ({ id: item.id, title: item.title, index: item.index!, place: item.locator, sourceBinding: item.sourceBinding })),
               } : {}),
             });
             lastSequence = message.sequence;
@@ -282,7 +283,7 @@ function ExistingChatPage() {
         id: nextId, role: "assistant", content: text, status: messageStatus, timestamp: userMessage.timestamp,
         responseClass,
         agentProgress,
-        citations: mapped.map((item, index) => ({ id: item.id, title: item.title, index: item.index ?? index + 1, place: item.locator })),
+        citations: mapped.map((item, index) => ({ id: item.id, title: item.title, index: item.index ?? index + 1, place: item.locator, sourceBinding: item.sourceBinding })),
       };
       setMessages((previous) => previous.some((item) => item.id === targetId)
         ? previous.map((item) => item.id === targetId ? message : item) : [...previous, message]);
@@ -426,6 +427,17 @@ function ExistingChatPage() {
         setErrorMessage(t("cpage2.1"));
         setCitations([]);
         showAssistant(t("cpage2.1"), "failed");
+        return;
+      }
+
+      if (response.status === 429) {
+        // Refused before anything was saved, too: the limit of a minute, or of a day, which says so itself.
+        const limit = limitMessage((await response.json().catch(() => null))?.detail);
+        if (!current()) return;
+        setStatus("error");
+        setErrorMessage(limit);
+        setCitations([]);
+        showAssistant(limit, "failed");
         return;
       }
 

@@ -241,6 +241,94 @@ resource "google_billing_budget" "budget" {
   depends_on = [google_project_service.apis]
 }
 
+# ---------------------------------------------------------------- who watches the watchman
+# The watchdog runs on the server itself, so it is silent when the server, its disk or its network is gone. This check comes from
+# outside, through DNS and HTTPS with a valid certificate, and writes an e-mail.
+resource "google_monitoring_uptime_check_config" "ready" {
+  count            = var.domain != "" && var.alert_email != "" ? 1 : 0
+  display_name     = "${var.name} ready"
+  timeout          = "10s"
+  period           = "60s"
+  selected_regions = ["ASIA_PACIFIC", "EUROPE", "USA_OREGON"]
+  http_check {
+    path         = "/health/ready"
+    port         = 443
+    use_ssl      = true
+    validate_ssl = true
+    accepted_response_status_codes {
+      status_class = "STATUS_CLASS_2XX"
+    }
+  }
+  monitored_resource {
+    type = "uptime_url"
+    labels = {
+      project_id = var.project_id
+      host       = var.domain
+    }
+  }
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_monitoring_notification_channel" "email" {
+  count        = var.alert_email != "" ? 1 : 0
+  display_name = "${var.name} owner"
+  type         = "email"
+  labels = {
+    email_address = var.alert_email
+  }
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_monitoring_alert_policy" "unreachable" {
+  count                 = var.domain != "" && var.alert_email != "" ? 1 : 0
+  display_name          = "${var.name}: the site cannot be reached from outside"
+  combiner              = "OR"
+  notification_channels = [google_monitoring_notification_channel.email[0].name]
+  conditions {
+    display_name = "refused from more than one region for five minutes"
+    condition_threshold {
+      filter = join(" AND ", [
+        "resource.type = \"uptime_url\"",
+        "metric.type = \"monitoring.googleapis.com/uptime_check/check_passed\"",
+        "metric.labels.check_id = \"${google_monitoring_uptime_check_config.ready[0].uptime_check_id}\"",
+      ])
+      comparison      = "COMPARISON_GT"
+      threshold_value = 1
+      duration        = "300s" # a deploy keeps the port closed for less than a minute
+      aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
+        cross_series_reducer = "REDUCE_COUNT_FALSE"
+        group_by_fields      = ["resource.label.host"]
+      }
+    }
+  }
+  # The certificate: Caddy renews 30 days before the end, so ten days left means that renewing does not work.
+  conditions {
+    display_name = "the certificate ends within ten days"
+    condition_threshold {
+      filter = join(" AND ", [
+        "resource.type = \"uptime_url\"",
+        "metric.type = \"monitoring.googleapis.com/uptime_check/time_until_ssl_cert_expires\"",
+        "metric.labels.check_id = \"${google_monitoring_uptime_check_config.ready[0].uptime_check_id}\"",
+      ])
+      comparison      = "COMPARISON_LT"
+      threshold_value = 10
+      duration        = "600s"
+      aggregations {
+        alignment_period     = "1200s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
+        cross_series_reducer = "REDUCE_MEAN"
+        group_by_fields      = ["resource.label.host"]
+      }
+    }
+  }
+  documentation {
+    content   = "Open infra/cloud/README.md, section 'When something is wrong'. First: is the VM running, does `systemctl status caddy campus247-api` say active?"
+    mime_type = "text/markdown"
+  }
+}
+
 data "google_project" "this" {
   project_id = var.project_id
 }

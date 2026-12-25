@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { focusBack, placeOf, type Place } from "./focus";
 
 interface AccessibleDialogProps {
   open: boolean;
@@ -46,7 +47,10 @@ export function AccessibleDialog({
 }: AccessibleDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  // Read while the dialog is first drawn: children that take focus by themselves do it before any effect here runs.
+  const openerRef = useRef<Place | null | undefined>(undefined);
+  if (!open) openerRef.current = undefined;
+  else if (openerRef.current === undefined && typeof document !== "undefined") openerRef.current = placeOf(document.activeElement);
   const onCloseRef = useRef(onClose);
   const preventCloseRef = useRef(preventClose);
 
@@ -58,13 +62,12 @@ export function AccessibleDialog({
   useEffect(() => {
     if (!open) return;
 
-    previousFocusRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-
     const dialog = dialogRef.current;
     const overlay = overlayRef.current;
     if (!dialog || !overlay) return;
+    // An opener that left the page together with an earlier dialog: that dialog has just put focus somewhere better.
+    const held = placeOf(document.activeElement);
+    const opener = openerRef.current?.element.isConnected || !held || dialog.contains(held.element) ? openerRef.current ?? null : held;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -119,8 +122,7 @@ export function AccessibleDialog({
       openDialogs.splice(openDialogs.indexOf(dialog), 1);
       background.forEach(({ element, wasInert }) => { element.inert = wasInert; });
       document.body.style.overflow = previousOverflow;
-      previousFocusRef.current?.focus();
-      previousFocusRef.current = null;
+      focusBack(opener);
     };
   }, [open]);
 

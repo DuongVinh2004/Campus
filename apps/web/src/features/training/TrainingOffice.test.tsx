@@ -344,6 +344,29 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(api.writes()[0].body).toEqual({ weeks: [24], cancel: true, reason: "Giảng viên đi công tác" });
   });
 
+  it("calls off a make-up session under the week it counts for, and offers no other change of it", async () => {
+    const finalized = term({ status: "FINALIZED" });
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [finalized] })],
+      "GET /v1/training/years/y1/terms": () => [finalized],
+      "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24({}, { made_up: true, planned_week: 22 }),
+      "POST /v1/training/meetings/m1/changes": () => ({ status: 409, body: { status: 409, code: "OCCURRENCE_PAST", detail: "Buổi tuần 22 đã diễn ra." } }),
+    }));
+    show("timetable");
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    fireEvent.click(screen.getByTestId("cell-0-1"));
+    expect(await screen.findByText(/bù cho buổi nghỉ của tuần 22/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh buổi" })).toBeNull();
+    expect(screen.queryByText("Các tuần")).toBeNull(); // it is held once, not in the weeks of the class
+    fireEvent.click(screen.getByRole("button", { name: "Hủy buổi bù" })); // its own page is switched off here
+    const form = screen.getByRole("form", { name: "Điều chỉnh buổi" });
+    expect(within(form).queryByRole("radio", { name: /Đổi phòng/ })).toBeNull();
+    fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "Phòng đang sửa chữa" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Hủy buổi" }));
+    expect(await screen.findByText("Buổi tuần 22 đã diễn ra.")).toBeInTheDocument();
+    expect(api.writes()[0].body).toEqual({ weeks: [22], cancel: true, reason: "Phòng đang sửa chữa" });
+  });
+
   it("creates a second school year from the year select and selects it afterwards", async () => {
     let created = false;
     const api = fakeApi(base({
@@ -428,6 +451,22 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const card = await dialog();
     expect(within(card).getByText(/Gửi thông báo tới 30 sinh viên/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Mở đợt" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-o:confirm"));
+  });
+
+  it("reopens a round that was closed by mistake", async () => {
+    const round = { id: "r1", term_id: "t1", kind: "ENROL", planned_from: "2026-11-23", planned_to: "2026-12-31", opened_at: "2026-11-23T00:00:00+00:00", closed_at: "2026-12-01T00:00:00+00:00", notice: {} };
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED" })],
+      "GET /v1/training/terms/t1/rounds": () => [round],
+      "POST /v1/training/rounds/r1:open": () => preview({ preview_id: "pv-o", effects: [] }),
+      "POST /v1/training/previews/pv-o:confirm": () => ({ id: "r1" }),
+    }));
+    show("rounds");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở lại đợt" }));
+    const card = await dialog();
+    expect(within(card).getByRole("heading", { name: /Mở lại đợt/ })).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Mở lại đợt" }));
     await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-o:confirm"));
   });
 

@@ -8,14 +8,16 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
-from campus247.application.campus_ops.audit_names import TABLES, training_names
+from campus247.application.campus_ops.audit_names import OF_TRAINING, SOURCE_READ, TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.timetable import room_codes
+from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -49,7 +51,7 @@ REPLY_TITLES = {"NEED_INFO": "Hồ sơ {code} cần bạn bổ sung thông tin",
 STATUS_LABELS = {"SUBMITTED": "Đã gửi, chờ tiếp nhận", "IN_REVIEW": "Đang xử lý", "NEED_INFO": "Cần bổ sung thông tin",
                  "RESOLVED": "Đã giải quyết", "REJECTED": "Từ chối", "CANCELLED": "Đã hủy"}
 ROLE_LABELS = {"STUDENT": "Sinh viên", "SUPPORT_OFFICER": "Cán bộ Một cửa", "SYSTEM_ADMIN": "Quản trị hệ thống",
-               "KNOWLEDGE_ADMIN": "Quản trị tri thức"}
+               "KNOWLEDGE_ADMIN": "Quản trị tri thức", "TRAINING_OFFICER": "Phòng Đào tạo"}
 SLA_DAYS = 7
 # The resolution clock stops while the student owes information and while the case stands resolved; reopening or answering
 # starts it again and pushes the due time by the stopped span (SLA_CATALOG §5: pause only for waiting_student, reopen continues).
@@ -75,7 +77,7 @@ DEFAULT_TEMPLATES = (
 # Lecturers hold class materials, room requests and lecture settings, so an administrator must be able to stop a
 # compromised lecturer account too; administrators stay unlockable here (no one locks out the people who unlock).
 # The training office, the academic board and department heads (always lecturers) are not administrators either.
-ACCOUNT_LOCKABLE_ROLES = {"STUDENT", "SUPPORT_OFFICER", "LECTURER", "DEPARTMENT_HEAD", "TRAINING_OFFICER", "ACADEMIC_BOARD"}
+ACCOUNT_LOCKABLE_ROLES = {"STUDENT", "SUPPORT_OFFICER", "LECTURER", "DEPARTMENT_HEAD", "TRAINING_OFFICER", "ACADEMIC_BOARD", "KNOWLEDGE_CONTRIBUTOR"}
 
 
 def _parse(value: str, field: str) -> datetime:
@@ -151,6 +153,9 @@ class CampusOpsService:
         # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
         # None: no directory, so self-approval stays forbidden.
         self.accounts = accounts
+        # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
+        # Not at the lock: until then its open pages are told that the account is locked, not only that nobody is signed in.
+        self.on_unlock: Callable[[Any, str], None] | None = None
         # With a configured business calendar the resolution target counts working time (SLA_CATALOG §6) and rooms close
         # on its closed days; without one the older rule applies (SLA_DAYS calendar days, rooms open every day).
         self.calendar = calendar if calendar is not None and calendar.configured else None
@@ -398,7 +403,7 @@ class CampusOpsService:
         opens = datetime.combine(day, OPEN_TIME, tzinfo=ICT).astimezone(timezone.utc)
         closes = datetime.combine(day, CLOSE_TIME, tzinfo=ICT).astimezone(timezone.utc)
         now, step = datetime.now(timezone.utc), timedelta(minutes=STEP_MINUTES)
-        candidates = []
+        candidates: list = []
         k = 1
         while len(candidates) < 2 and k * step <= closes - opens:
             for s in (starts + k * step, starts - k * step):
@@ -415,9 +420,13 @@ class CampusOpsService:
         with self.store.tx() as c:
             replay = c.execute("SELECT * FROM ops_room_bookings WHERE owner_subject_id=? AND idempotency_key=?",
                                (identity.subject_id, idempotency_key)).fetchone()
-            if replay is not None:
-                return {**self._booking_view(dict(replay)), "replayed": True}
             preview = c.execute("SELECT * FROM ops_booking_previews WHERE id=?", (preview_id,)).fetchone()
+            if replay is not None:
+                asked = json.loads(preview["payload"]) if preview is not None and preview["owner_subject_id"] == identity.subject_id else None
+                # The same key for another room or hour is another booking: the first one is not its answer.
+                if asked is not None and any(asked[k] != replay[k] for k in ("room_id", "starts_at", "ends_at")):
+                    raise OpsError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một lượt đặt khác. Hãy xem trước lại rồi xác nhận.")
+                return {**self._booking_view(dict(replay)), "replayed": True}
             if preview is None or preview["owner_subject_id"] != identity.subject_id:
                 raise OpsError(404, "PREVIEW_NOT_FOUND", "Không tìm thấy bản xem trước; hãy xem trước lại.")
             if preview["used_at"] is not None:
@@ -802,20 +811,31 @@ class CampusOpsService:
             return t["due_at"]
         return _iso(self._shifted_due(_parse(t["due_at"], "due_at"), _parse(t["paused_at"], "paused_at"), datetime.now(timezone.utc)))
 
+    def _after_pause(self, due_at: str | None, paused_at: str, paused_seconds: int, until: datetime) -> tuple[int, str | None]:
+        """(pause total, due time) once the pause that began at `paused_at` is counted up to `until`."""
+        began = _parse(paused_at, "paused_at")
+        seconds = paused_seconds + int(max(until - began, timedelta(0)).total_seconds())
+        return seconds, _iso(self._shifted_due(_parse(due_at, "due_at"), began, until)) if due_at else due_at
+
+    def count_missed_pauses(self) -> int:
+        """Cases resolved straight from "waiting for the student" before 24/12/2026 kept that wait out of their pause, so the
+        service figures called them late. Such a row has a pause that began before it was resolved; running this again changes nothing."""
+        rows = self.store.query("SELECT id, due_at, paused_at, paused_seconds, resolved_at FROM ops_tickets_live WHERE status='RESOLVED' AND paused_at<resolved_at")
+        if rows:
+            with self.store.tx() as c:
+                for r in rows:
+                    seconds, due_at = self._after_pause(r["due_at"], r["paused_at"], int(r["paused_seconds"] or 0), _parse(r["resolved_at"], "resolved_at"))
+                    c.execute("UPDATE ops_tickets SET paused_seconds=?, due_at=?, paused_at=resolved_at WHERE id=? AND paused_at=?",
+                              (seconds, due_at, r["id"], r["paused_at"]))
+        return len(rows)
+
     def _set_status(self, c, t: dict[str, Any], status: str, *, assignee: tuple[str | None, str | None] | None = None) -> None:
         """One place that changes a ticket's status and keeps the SLA clock, the pause total and resolved_at right."""
         now = datetime.now(timezone.utc)
         paused_at, paused_seconds, due_at = t.get("paused_at"), int(t.get("paused_seconds") or 0), t["due_at"]
-        was_stopped, stops = t["status"] in CLOCK_STOPPED, status in CLOCK_STOPPED
-        if stops and not (was_stopped and paused_at):
-            paused_at = _iso(now)
-        elif was_stopped and not stops:
-            if paused_at:
-                span = max(now - _parse(paused_at, "paused_at"), timedelta(0))
-                paused_seconds += int(span.total_seconds())
-                if due_at:
-                    due_at = _iso(self._shifted_due(_parse(due_at, "due_at"), _parse(paused_at, "paused_at"), now))
-            paused_at = None
+        if t["status"] in CLOCK_STOPPED and paused_at:  # also from one stopped status to another: waiting for the student, then resolved
+            paused_seconds, due_at = self._after_pause(due_at, paused_at, paused_seconds, now)
+        paused_at = _iso(now) if status in CLOCK_STOPPED else None
         resolved_at = _iso(now) if status in ("RESOLVED", "REJECTED") else (None if status in TICKET_OPEN else t.get("resolved_at"))
         who = assignee if assignee is not None else (t["assignee_subject_id"], t["assignee_display"])
         c.execute("""UPDATE ops_tickets SET status=?, assignee_subject_id=?, assignee_display=?, paused_at=?, paused_seconds=?,
@@ -841,9 +861,22 @@ class CampusOpsService:
                  "visibility": e["visibility"], "created_at": e["created_at"]} for e in self.store.query(sql, (ticket_id,))]
 
     @staticmethod
-    def _add_event(c, ticket_id: str, identity: IdentityContext, kind: str, body: str, visibility: str = "PUBLIC") -> None:
-        c.execute("INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                  (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, kind, body, visibility, now_iso()))
+    def _add_event(c, ticket_id: str, identity: IdentityContext, kind: str, body: str, visibility: str = "PUBLIC", key: str = "") -> None:
+        c.execute("INSERT INTO ops_ticket_events(id,ticket_id,actor_subject_id,actor_role,actor_display,kind,body,visibility,created_at,client_key) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (uuid7(), ticket_id, identity.subject_id, _role_label(identity), identity.display_name, kind, body, visibility, now_iso(), key or None))
+
+    @staticmethod
+    def _reply_kept(c, ticket_id: str, identity: IdentityContext, text: str, key: str) -> bool:
+        """True when this very reply is already on the case: the first answer was lost on the way and the person sent it again."""
+        if len(key) > 120:
+            raise OpsError(422, "INVALID_BODY", "Khóa chống gửi trùng dài quá 120 ký tự.")
+        kept = key and c.execute("SELECT body FROM ops_ticket_events WHERE ticket_id=? AND actor_subject_id=? AND client_key=?",
+                                 (ticket_id, identity.subject_id, key)).fetchone()
+        if not kept:
+            return False
+        if kept["body"] != text:
+            raise OpsError(409, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một phản hồi khác. Hãy tải lại trang rồi gửi lại.")
+        return True
 
     def submit_ticket(self, identity: IdentityContext, body: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         code = require_student(identity)
@@ -948,7 +981,7 @@ class CampusOpsService:
         if t["assignee_subject_id"]:
             self.store.notify(c, t["assignee_subject_id"], "TICKET", title, body, f"/staff?id={t['id']}")
 
-    def student_reply(self, identity: IdentityContext, ticket_id: str, text: str) -> dict[str, Any]:
+    def student_reply(self, identity: IdentityContext, ticket_id: str, text: str, key: str = "") -> dict[str, Any]:
         text = text.strip()
         if not 1 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_BODY", "Nội dung phản hồi cần từ 1 đến 2000 ký tự.")
@@ -956,14 +989,15 @@ class CampusOpsService:
             t = c.execute("SELECT * FROM ops_tickets_live WHERE id=? AND owner_subject_id=?", (ticket_id, identity.subject_id)).fetchone()
             if t is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
-            if t["status"] not in TICKET_OPEN:
-                raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm phản hồi được.")
-            t = dict(t)
-            self._add_event(c, ticket_id, identity, "STUDENT_REPLY", text)
-            new_status = "IN_REVIEW" if t["status"] == "NEED_INFO" else t["status"]
-            self._set_status(c, t, new_status)
-            self._notify_assignee(c, t, f"Sinh viên phản hồi hồ sơ {t['code']}", text[:140])
-            self.store.audit(c, identity.subject_id, "ticket.student_reply", ticket_id, {})
+            if not self._reply_kept(c, ticket_id, identity, text, key):
+                if t["status"] not in TICKET_OPEN:
+                    raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm phản hồi được.")
+                t = dict(t)
+                self._add_event(c, ticket_id, identity, "STUDENT_REPLY", text, key=key)
+                new_status = "IN_REVIEW" if t["status"] == "NEED_INFO" else t["status"]
+                self._set_status(c, t, new_status)
+                self._notify_assignee(c, t, f"Sinh viên phản hồi hồ sơ {t['code']}", text[:140])
+                self.store.audit(c, identity.subject_id, "ticket.student_reply", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
     def resume_after_file(self, c, t: dict[str, Any], identity: IdentityContext) -> None:
@@ -1080,7 +1114,17 @@ class CampusOpsService:
                 self.store.audit(c, identity.subject_id, "ticket.claim", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
-    def staff_reply(self, identity: IdentityContext, ticket_id: str, text: str, set_status: str | None) -> dict[str, Any]:
+    @staticmethod
+    def _heard_since(c, t: dict[str, Any], last_event: str) -> bool:
+        """The student wrote or sent a file after the last event the officer had on screen."""
+        return c.execute("SELECT 1 FROM ops_ticket_events WHERE ticket_id=? AND actor_subject_id=? AND rowid > "
+                         "COALESCE((SELECT rowid FROM ops_ticket_events WHERE id=? AND ticket_id=?), 0) LIMIT 1",
+                         (t["id"], t["owner_subject_id"], last_event, t["id"])).fetchone() is not None
+
+    def staff_reply(self, identity: IdentityContext, ticket_id: str, text: str, set_status: str | None, key: str = "",
+                    last_event: str = "") -> dict[str, Any]:
+        """Answer the student and, when asked, move the case. `last_event` is the newest line the officer had read: a
+        decision is not taken over something the student sent in the meantime, because a refused case never reopens."""
         require_staff(identity)
         text = text.strip()
         if not 1 <= len(text) <= 2000:
@@ -1088,18 +1132,36 @@ class CampusOpsService:
         if set_status is not None and set_status not in STAFF_TARGETS:
             raise OpsError(422, "INVALID_STATUS", "Trạng thái đích không hợp lệ.")
         with self.store.tx() as c:
-            t = self._workable(c, identity, ticket_id)
-            self._add_event(c, ticket_id, identity, "STAFF_REPLY", text)
-            status = set_status or ("IN_REVIEW" if t["status"] == "SUBMITTED" else t["status"])
-            assignee = (identity.subject_id, identity.display_name) if t["assignee_subject_id"] is None else (t["assignee_subject_id"], t["assignee_display"])
-            t = dict(t)
-            self._set_status(c, t, status, assignee=assignee)
-            if status != t["status"]:
-                self._add_event(c, ticket_id, identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS[status]}")
-            title = REPLY_TITLES.get(set_status or "", "Phản hồi mới cho hồ sơ {code}").format(code=t["code"])
-            self.store.notify(c, t["owner_subject_id"], "TICKET", title, text[:140], f"/tickets?id={ticket_id}")
-            self.store.audit(c, identity.subject_id, "ticket.staff_reply", ticket_id, {"status": status})
+            # Before the checks below: the first sending may have closed the case, and that is a success, not a refusal.
+            if not self._reply_kept(c, ticket_id, identity, text, key):
+                t = dict(self._workable(c, identity, ticket_id))
+                if set_status is not None and last_event and self._heard_since(c, t, last_event):
+                    raise OpsError(409, "TICKET_CHANGED", "Sinh viên vừa gửi thêm nội dung cho hồ sơ này. Đọc phần mới rồi hãy đổi trạng thái.")
+                self._add_event(c, ticket_id, identity, "STAFF_REPLY", text, key=key)
+                status = set_status or ("IN_REVIEW" if t["status"] == "SUBMITTED" else t["status"])
+                assignee = (identity.subject_id, identity.display_name) if t["assignee_subject_id"] is None else (t["assignee_subject_id"], t["assignee_display"])
+                self._set_status(c, t, status, assignee=assignee)
+                if status != t["status"]:
+                    self._add_event(c, ticket_id, identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS[status]}")
+                title = REPLY_TITLES.get(set_status or "", "Phản hồi mới cho hồ sơ {code}").format(code=t["code"])
+                self.store.notify(c, t["owner_subject_id"], "TICKET", title, text[:140], f"/tickets?id={ticket_id}")
+                self.store.audit(c, identity.subject_id, "ticket.staff_reply", ticket_id, {"status": status})
         return self.ticket_detail(identity, ticket_id)
+
+    def close_from_records(self, c, code: str, identity: IdentityContext, text: str) -> bool:
+        """The class records answered what a case asked for (a new marking): the student reads the answer in the case and it closes.
+        Runs in the caller's transaction; False when the case is closed already. Who holds the case keeps it and is told."""
+        t = c.execute("SELECT * FROM ops_tickets_live WHERE code=?", (code,)).fetchone()
+        if t is None or t["status"] not in TICKET_OPEN:
+            return False
+        t = dict(t)
+        self._add_event(c, t["id"], identity, "STAFF_REPLY", text)
+        self._set_status(c, t, "RESOLVED")
+        self._add_event(c, t["id"], identity, "STATUS_CHANGE", f"Trạng thái: {STATUS_LABELS[t['status']]} → {STATUS_LABELS['RESOLVED']}")
+        self.store.notify(c, t["owner_subject_id"], "TICKET", REPLY_TITLES["RESOLVED"].format(code=t["code"]), "Phòng Đào tạo đã trả lời hồ sơ của bạn.", f"/tickets?id={t['id']}")
+        self._notify_assignee(c, t, f"Hồ sơ {t['code']} đã được giải quyết", "Phòng Đào tạo đã trả lời từ bảng điểm; bạn không cần làm gì thêm.")
+        self.store.audit(c, identity.subject_id, "ticket.closed_from_records", t["id"], {"status": "RESOLVED"})
+        return True
 
     def staff_takeover(self, identity: IdentityContext, ticket_id: str, reason: str) -> dict[str, Any]:
         """Another officer holds the case (absent, overloaded, wrong unit): take it over with a reason, both people told."""
@@ -1183,7 +1245,7 @@ class CampusOpsService:
         try:  # people who never sent or handled a case are known to the account directory only
             names.update({a["subject_id"]: a["display_name"] for a in (self.accounts() if self.accounts else [])})
         except Exception:  # noqa: BLE001 - an unreadable directory must not hide the log
-            pass
+            note_failure("audit.directory_names")
         names[identity.subject_id] = identity.display_name
         return names
 
@@ -1195,11 +1257,12 @@ class CampusOpsService:
         codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ops_rooms")})
         if self.store.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ann_announcements'"):
             codes.update({r["id"]: r["code"] for r in self.store.query("SELECT id, code FROM ann_announcements")})
-        codes.update(training_names(self.store, (r["resource"] for r in rows if str(r["action"]).startswith("training."))))
+        codes.update(training_names(self.store, (r["resource"] for r in rows if str(r["action"]).startswith(OF_TRAINING))))
         codes.update(TABLES)
         kinds = (("schedule.", "Sự kiện lịch cá nhân"), ("reminders.", "Cài đặt nhắc nhở"), ("ticket.", "Hồ sơ"), ("room.", "Đặt phòng"),
-                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"),
-                 ("PROCEDURE_", "Thủ tục"), ("privacy.", "Dữ liệu cá nhân"))
+                 ("template.", "Mẫu trả lời"), ("training.", "Đào tạo"), ("ANNOUNCEMENT_", "Thông báo"), ("grades.", "Điểm"), ("attendance.", "Điểm danh"),
+                 ("leave.", "Đơn xin nghỉ"), ("classes.", "Lớp học phần"), ("account.", "Tài khoản"),
+                 ("PROCEDURE_", "Thủ tục"), ("privacy.", "Dữ liệu cá nhân"), ("source.", "Nguồn trích dẫn"))
 
         def resource(row: dict[str, Any]) -> str:
             value = row["resource"]
@@ -1211,7 +1274,7 @@ class CampusOpsService:
                 return next((label for prefix, label in kinds if str(row["action"]).startswith(prefix)), "—")
             return value
 
-        return [{**r, "actor": "Hệ thống" if str(r["actor"]).startswith("system") else names.get(r["actor"]) or f"Tài khoản …{str(r['actor'])[-4:]}",
+        return [{**r, "actor": "Hệ thống" if str(r["actor"]).startswith("system") or r["actor"] == "training-outbox" else names.get(r["actor"]) or f"Tài khoản …{str(r['actor'])[-4:]}",
                  "resource": resource(r)} for r in rows]
 
     # ------------------------------------------------------------------ admin
@@ -1223,7 +1286,7 @@ class CampusOpsService:
         bookings = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_room_bookings_live GROUP BY status")}
         upcoming = self.store.one("SELECT COUNT(*) n FROM ops_room_bookings_live WHERE status='CONFIRMED' AND starts_at>?", (now,))["n"]
         rooms = {r["status"]: r["n"] for r in self.store.query("SELECT status, COUNT(*) n FROM ops_rooms_live GROUP BY status")}
-        audit = self.store.query("SELECT at, actor, action, resource FROM ops_audit ORDER BY id DESC LIMIT 20")
+        audit = self.store.query("SELECT at, actor, action, resource FROM ops_audit WHERE action<>? ORDER BY id DESC LIMIT 20", (SOURCE_READ,))
         audit = self._readable_audit(identity, audit)
         return {"tickets": {"by_status": statuses, "overdue": overdue, "total": sum(statuses.values())},
                 "bookings": {"by_status": bookings, "upcoming": upcoming},
@@ -1411,6 +1474,9 @@ class CampusOpsService:
         if action:
             clauses.append("action LIKE ?")
             args.append(action.replace("%", "") + "%")  # prefix match ("ticket." finds every case action)
+        elif not actor and not resource:
+            clauses.append("action<>?")
+            args.append(SOURCE_READ)
         if resource:
             clauses.append("resource=?")
             args.append(resource)
@@ -1510,6 +1576,8 @@ class CampusOpsService:
                 c.execute("DELETE FROM ops_push_outbox WHERE subject_id=? AND sent_at IS NULL", (account["subject_id"],))
             else:
                 c.execute("DELETE FROM ops_account_locks WHERE subject_id=?", (account["subject_id"],))
+                if self.on_unlock is not None:
+                    self.on_unlock(c, account["subject_id"])
             self.store.audit(c, identity.subject_id, "account.lock" if locked else "account.unlock", account["subject_id"],
                              {"reason": reason} if locked else {})
         return {"subject_id": account["subject_id"], "locked": locked}

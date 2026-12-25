@@ -84,3 +84,15 @@ variable "install_ops_agent" {
   type        = bool
   default     = true
 }
+
+variable "alert_email" {
+  description = "Address that is told when the site cannot be reached from outside. Empty = no check from outside."
+  type        = string
+  default     = ""
+}
+
+variable "domain" {
+  description = "Public name of the site (the one in the Caddyfile), checked from outside. Empty = no check from outside."
+  type        = string
+  default     = ""
+}

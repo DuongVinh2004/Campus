@@ -448,6 +448,7 @@ Toàn bộ học liệu nằm dưới `/v1/learning/*`. Tiền tố con lấy t�
 | `policy.impact_user_notices` | F3.6 (cần duyệt) | policy.impact, notifications.inbox, chat.history |
 | `chat.evidence_receipts` | F4 | chat.assistant |
 | `chat.evidence_ui` | F4 | chat.evidence_receipts |
+| `chat.source_pages` | 25/12 | chat.assistant (ảnh trang của tệp gốc đã trích dẫn, vẽ khi người đọc bấm xem) |
 | `agent.procedures` | F5 | policy.rules, services.preparations, tickets.student |
 | `proactive.nudges` | F6 | notifications.inbox |
 | `proactive.digest` | F6 | proactive.nudges |

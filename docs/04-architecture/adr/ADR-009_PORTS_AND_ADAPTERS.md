@@ -4,8 +4,8 @@ version: "1.0.0"
 status: "draft"
 owner: "Integration Architect"
 approvers: ["Architecture Lead", "Backend Lead", "Security Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-009 — Ports/adapters cho simulation và institutional integrations

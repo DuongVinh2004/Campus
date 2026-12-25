@@ -4,8 +4,8 @@ version: "1.0.0"
 status: "draft"
 owner: "Application Architect"
 approvers: ["Architecture Lead", "Web Lead", "Backend Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "accepted"
 ---
 
 # ADR-003 — Next.js presentation và FastAPI application API

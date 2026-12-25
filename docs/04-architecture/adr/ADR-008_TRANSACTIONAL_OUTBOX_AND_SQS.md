@@ -4,11 +4,14 @@ version: "1.0.0"
 status: "draft"
 owner: "Backend Architecture Lead"
 approvers: ["Architecture Lead", "Data Lead", "Operations Lead"]
-last_updated: "2026-09-21"
-decision_status: "proposed"
+last_updated: "2026-12-24"
+decision_status: "superseded"
+superseded_by: "ADR-020"
 ---
 
 # ADR-008 — Transactional outbox và SQS at-least-once
+
+> **24/12/2026.** Không có SQS và không có outbox trong bản đang chạy. Việc nền chạy theo [ADR-020](ADR-020_BACKGROUND_JOBS.md).
 
 ## Context
 

@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 
 from campus247.application.announcements.service import AnnouncementError, AnnouncementService
 from campus247.domain.announcements import AnnouncementInvalid, error_text
+from campus247.presentation.errors import create_problem_details, refusal
 from campus247.presentation.fields import StoredInt
 from campus247.presentation.identity import get_current_identity
 
@@ -18,16 +19,12 @@ NO_STORE = {"Cache-Control": "no-store"}
 def register_announcement_errors(app: FastAPI) -> None:
     @app.exception_handler(AnnouncementError)
     async def announcement_error(request: Request, exc: AnnouncementError):
-        body = {"type": f"https://campus247.example/problems/{exc.code.lower().replace('_', '-')}", "title": exc.detail, "status": exc.status,
-                "detail": exc.detail, "code": exc.code, "retryable": exc.status == 429, **exc.extra}
-        if exc.errors:
-            body["errors"] = exc.errors
-        return JSONResponse(status_code=exc.status, headers=NO_STORE, content=body)
+        return refusal(request, exc.status, exc.code, exc.detail, errors=exc.errors or None, extra=exc.extra)
 
     @app.exception_handler(AnnouncementInvalid)
     async def invalid(request: Request, exc: AnnouncementInvalid):
-        return JSONResponse(status_code=422, headers=NO_STORE, content={"title": "Nội dung chưa hợp lệ.", "status": 422, "detail": error_text(exc.errors),
-                                                                       "code": "ANNOUNCEMENT_INVALID", "errors": exc.errors})
+        return create_problem_details(422, "ANNOUNCEMENT_INVALID", "Nội dung chưa hợp lệ.", error_text(exc.errors), request, errors=exc.errors,
+                                      headers=NO_STORE)
 
 
 class DraftBody(BaseModel):

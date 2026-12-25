@@ -114,7 +114,7 @@ class TestSpacing:
             state = next_review(state, correct=False, now=NOW)
         assert state.ease == pytest.approx(1.3)
         for _ in range(40):
-            state = next_review(state, correct=True, now=NOW)
+            state = next_review(state, correct=True, now=max(NOW, state.due_at))
         assert state.ease == pytest.approx(3.0) and state.interval_days == 365
 
     def test_naive_now_is_rejected(self):

@@ -63,6 +63,7 @@ export const FEATURE_KEYS = [
   "policy.impact_user_notices",
   "chat.evidence_receipts",
   "chat.evidence_ui",
+  "chat.source_pages",
   "agent.procedures",
   "proactive.nudges",
   "proactive.digest",
@@ -72,7 +73,22 @@ export const FEATURE_KEYS = [
   "input.voice",
   "output.read_aloud",
   "training.office",
-  "training.registration"
+  "training.registration",
+  "training.teaching_changes",
+  "classes.workspace",
+  "classes.attendance",
+  "grades.book",
+  "grades.transcript",
+  "grades.student_record",
+  "grades.programme",
+  "advising.workspace",
+  "classes.assignments",
+  "exams.lists",
+  "exams.deferrals",
+  "grades.appeals",
+  "overview.weekly",
+  "account.profile",
+  "account.management"
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
@@ -139,6 +155,7 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
   "policy.impact_user_notices": false,
   "chat.evidence_receipts": false,
   "chat.evidence_ui": false,
+  "chat.source_pages": false,
   "agent.procedures": false,
   "proactive.nudges": false,
   "proactive.digest": false,
@@ -148,7 +165,22 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
   "input.voice": false,
   "output.read_aloud": false,
   "training.office": false,
-  "training.registration": false
+  "training.registration": false,
+  "training.teaching_changes": false,
+  "classes.workspace": false,
+  "classes.attendance": false,
+  "grades.book": false,
+  "grades.transcript": false,
+  "grades.student_record": false,
+  "grades.programme": false,
+  "advising.workspace": false,
+  "classes.assignments": false,
+  "exams.lists": false,
+  "exams.deferrals": false,
+  "grades.appeals": false,
+  "overview.weekly": false,
+  "account.profile": false,
+  "account.management": false
 };
 export const NAV_FEATURE: Record<string, FeatureKey> = {
   "chat": "chat.assistant",
@@ -169,7 +201,17 @@ export const NAV_FEATURE: Record<string, FeatureKey> = {
   "training": "training.office",
   "trainingApprovals": "training.office",
   "trainingAssignments": "training.office",
-  "registration": "training.registration"
+  "registration": "training.registration",
+  "teaching": "training.teaching_changes",
+  "classes": "classes.workspace",
+  "gradeApprovals": "grades.book",
+  "grades": "grades.transcript",
+  "studentRecords": "grades.student_record",
+  "programme": "grades.programme",
+  "advising": "advising.workspace",
+  "exams": "exams.lists",
+  "overview": "overview.weekly",
+  "account": "account.profile"
 };
 export const PAGE_FEATURE: Record<string, FeatureKey> = {
   "chat": "chat.assistant",
@@ -196,5 +238,15 @@ export const PAGE_FEATURE: Record<string, FeatureKey> = {
   "knowledge/policy-impact": "policy.impact",
   "services/procedures": "agent.procedures",
   "training": "training.office",
-  "registration": "training.registration"
+  "registration": "training.registration",
+  "teaching": "training.teaching_changes",
+  "classes": "classes.workspace",
+  "grades/approvals": "grades.book",
+  "grades": "grades.transcript",
+  "student-records": "grades.student_record",
+  "programme": "grades.programme",
+  "advising": "advising.workspace",
+  "exams": "exams.lists",
+  "overview": "overview.weekly",
+  "account": "account.profile"
 };

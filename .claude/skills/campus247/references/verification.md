@@ -61,10 +61,13 @@ Chọn dòng gần nhất; chỉ chạy thứ liên quan.
 |---|---|
 | Văn bản, CSS, style nhỏ ở web | `pnpm lint` (tsc), test vitest của file liên quan |
 | Component/tính năng web | `pnpm --filter web test` (vitest), `pnpm lint`; xem trên trình duyệt nếu đổi giao diện |
-| Luồng người dùng, responsive | Playwright. `apps/web/e2e/*.spec.ts` chưa có config mặc định; `e2e-live/*.pw.ts` dùng `playwright.live.config.ts` (Chrome cục bộ, `baseURL` còn trỏ cổng cũ 3115, cần đổi sang 8015 khi chạy). Cần runtime đang chạy |
+| Luồng người dùng, responsive | `apps/web/e2e-ci` (`playwright.ci.config.ts`): chạy trên bản web đã build và ứng dụng thật ghép bằng `scripts/ci/deployed_app.py --serve`, không cần Postgres hay mô hình. `e2e/` và `e2e-live/` là ca cũ, không chạy trong CI |
 | Route/logic API | `.venv/Scripts/python.exe -B -m pytest -q tests/<thư mục liên quan>` |
+| Thêm hoặc đổi route, ghép nối trong `make_app` | `-m pytest -q tests/journeys` (chạy riêng, vì nó ghép cả ứng dụng); route đổi thì `python scripts/ci/deployed_app.py --write` rồi xem khác biệt của `contracts/openapi/v1/runtime.json` |
+| Test cần Postgres | `python scripts/ci/postgres_tests.py` trên một cụm tạm, không phải cụm 55437 có dữ liệu |
+| Lint và kiểu | `ruff check`, `mypy --config-file mypy.toml`; danh sách ngoại lệ chỉ được ngắn đi (`tests/architecture/test_static_checks.py`) |
 | Đổi hợp đồng API | Cập nhật `contracts/`, chạy `tests/contract`, `tests/contracts` |
-| Đổi import/lớp | `-m pytest -q tests/architecture`. Hiện đã có 1 vi phạm cũ (kiểm 2026-11-25): `presentation/oidc.py` import `infrastructure.identity.oidc*`, nên test này đang đỏ. Đừng gây thêm vi phạm; sửa bằng cách đưa qua `ports` khi đụng tới file đó |
+| Đổi import/lớp | `-m pytest -q tests/architecture`. Các chỗ vượt lớp còn lại nằm trong `KNOWN_CROSSINGS`; sửa được chỗ nào thì xóa dòng đó, không thêm dòng mới |
 | Migration | Test migration trong `tests/` liên quan; kiểm trên DB tạm, không chạm DB có dữ liệu thật (chu trình up/down/up mẫu: `infra/local/audit-20261125/migration_roundtrip.sh`; `env.py` tự tạo extension `vector` khi DB chưa có revision) |
 | OCR native, ClamAV thật | `LEARNING_OCR_NATIVE_HTTP=1 LEARNING_OCR_RUNTIME_DIR=... LEARNING_OCR_FIXTURE_PDF=... LEARNING_TEST_ROOT=... PYTHONPATH=services/worker/src pytest tests/learning_entry/test_accessible_text_http.py tests/learning_entry/test_scan_real_daemon.py` (thiếu `PYTHONPATH` worker thì báo `No module named 'campus247_worker'`) |
 | RAG, prompt, guardrail, grounding | Test `tests/evals`, `tests/knowledge_platform`; `evals/validate_contracts.py`; gate trong `evals/gates` |

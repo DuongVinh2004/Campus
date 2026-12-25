@@ -2,10 +2,12 @@
 import React, { useEffect, useState } from "react";
 import { Eye, EyeOff, ArrowRight, BookOpenCheck, ClipboardList, CalendarDays, GraduationCap } from "lucide-react";
 import { announceSessionChange } from "../learning/learning-session";
+import { Mascot } from "../../components/brand/Mascot";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { ownPage } from "../../lib/app-pages";
 import { useT } from "../../lib/i18n";
+import { say } from "@/lib/api/page-language";
 
 export function OwnerLogin() {
   const t = useT();
@@ -33,6 +35,7 @@ export function OwnerLogin() {
             {features.map(({ icon: Icon, text }) => <li key={text}><span><Icon size={20} /></span>{text}</li>)}
           </ul>
         </div>
+        <Mascot pose="hello" size={196} onBrand className="campus-login-mascot" />
         <p className="campus-login-panel-foot">{t("auth.footer")}</p>
       </section>
 
@@ -58,12 +61,18 @@ export function OwnerLogin() {
             try {
               const response = await fetch("/v1/knowledge/platform/session", { method: "POST", credentials: "include",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: String(data.get("username") ?? "").trim(), password: data.get("password") }) });
-              if (!response.ok) throw new Error(response.status === 401 || response.status === 403
+              if (response.status === 403) {  // the server says when an administrator locked the account; any other 403 is a refusal like a wrong password
+                const detail = (await response.json().catch(() => null))?.detail;
+                throw new Error(typeof detail === "string" && detail.startsWith("Tài khoản đã bị khóa") ? say(detail, "This account has been locked. Please contact the administrator.")
+                  : typeof detail === "string" && detail.startsWith("Mật khẩu tạm đã hết hạn") ? say(detail, "The temporary password has expired. Please ask the administrator for a new one.") : t("login.badCredentials"));
+              }
+              if (!response.ok) throw new Error(response.status === 401
                 ? t("login.badCredentials")
                 : response.status === 429 ? t("login.rateLimited")
                 : t("login.unavailable"));
               const result = await response.json();
               announceSessionChange();
+              if (result.must_change_password) { window.location.assign("/account"); return; }
               const asked = ownPage(new URLSearchParams(window.location.search).get("redirect") ?? "");
               window.location.assign(asked ?? (result.roles?.includes("SUPPORT_OFFICER") ? "/staff" : result.roles?.includes("TRAINING_OFFICER") ? "/training" : result.roles?.includes("ACADEMIC_BOARD") ? "/training/approvals" : result.roles?.some((role: string) => ["LECTURER", "SYSTEM_ADMIN", "STUDENT"].includes(role)) ? "/" : result.roles?.includes("KNOWLEDGE_CONTRIBUTOR") ? "/knowledge/documents" : "/knowledge/sources"));
             } catch (e) { setError(e instanceof Error ? e.message : t("login.unavailable")); } finally { setBusy(false); }
@@ -86,6 +95,7 @@ export function OwnerLogin() {
             <span>{t("login.openChat")}</span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>
+          <p className="campus-login-help">{t("login.forgot")} <a href="/help">{t("nav.help")}</a> · <a href="/privacy">{t("nav.privacy")}</a></p>
         </div>
       </section>
     </main>

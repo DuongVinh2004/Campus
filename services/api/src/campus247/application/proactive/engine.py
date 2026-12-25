@@ -6,7 +6,6 @@ quiet hours 22:00-07:00 Vietnam time except CRITICAL, at most 3 non-critical nud
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Literal, Protocol, Sequence

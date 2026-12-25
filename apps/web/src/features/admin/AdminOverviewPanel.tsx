@@ -2,7 +2,8 @@
 
 import React, { useCallback, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Lock, RefreshCw } from "lucide-react";
+import { AlertTriangle, Building2, CalendarCheck, CalendarDays, FolderOpen, Lock, RefreshCw } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
 import { IconButton } from "@/components/shared/IconButton";
 import { isOpenStatus } from "@/features/tickets/CaseStatus";
 import { adminApi, ApiClientError, auditActionLabel, problemMessage, TICKET_STATUS_LABEL, type AdminOverview, type TicketStatus } from "@/lib/campus-ops-api";
@@ -86,23 +87,23 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
 
       <div className="campus-figures">
         <Link href="/staff" data-testid="admin-stat-tickets" className="campus-figure adm-link">
-          <span>Hồ sơ đang mở</span>
+          <span>Hồ sơ đang mở</span><AreaIcon icon={FolderOpen} area="tickets" size={18} />
           <strong>{number(open)}</strong>
           <small>trong tổng số {number(data.tickets.total)} hồ sơ</small>
           {data.tickets.overdue > 0 ? <small data-tone="danger">{number(data.tickets.overdue)} hồ sơ quá hạn</small> : <small>Không có hồ sơ quá hạn</small>}
         </Link>
         <Link href="/rooms" data-testid="admin-stat-bookings" className="campus-figure adm-link">
-          <span>Lượt đặt phòng sắp tới</span>
+          <span>Lượt đặt phòng sắp tới</span><AreaIcon icon={CalendarCheck} area="schedule" size={18} />
           <strong>{number(data.bookings.upcoming)}</strong>
           <small>từ trước đến nay: {number(confirmed)} lượt, {number(cancelled)} lượt đã hủy</small>
         </Link>
         <div data-testid="admin-stat-rooms" className="campus-figure">
-          <span>Phòng học</span>
+          <span>Phòng học</span><AreaIcon icon={Building2} area="rooms" size={18} />
           <strong>{number(data.rooms.total)}</strong>
           <small>{maintenance > 0 ? `${number(maintenance)} phòng đang bảo trì` : "Tất cả phòng đang hoạt động"}</small>
         </div>
         <div className="campus-figure">
-          <span>Buổi học và thi trong lịch</span>
+          <span>Buổi học và thi trong lịch</span><AreaIcon icon={CalendarDays} area="classes" size={18} />
           <strong>{number(data.schedule_entries)}</strong>
           <small>lịch của mọi lớp và giảng viên</small>
         </div>
@@ -118,7 +119,7 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
                 <li key={status}>
                   <span>{TICKET_STATUS_LABEL[status]}</span>
                   <strong>{number(count(status))} <small>{share}%</small></strong>
-                  <span role="img" aria-label={`${TICKET_STATUS_LABEL[status]}: ${count(status)} (${share}%)`} className="adm-track" data-tone={TICKET_TONE[status] ?? "muted"}><i style={{ width: `${share}%` }} /></span>
+                  <span role="img" aria-label={`${TICKET_STATUS_LABEL[status]}: ${count(status)} (${share}%)`} className="adm-track" data-tone={TICKET_TONE[status] ?? "muted"}>{count(status) > 0 && <i style={{ width: `${share}%` }} />}</span>
                 </li>
               );
             })}

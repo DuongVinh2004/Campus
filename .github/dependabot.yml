@@ -18,8 +18,8 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm # pnpm workspace (pnpm-lock.yaml)
-    # apps/web is a workspace member: the root entry updates it together with pnpm-lock.yaml.
-    directories: [/, /infra/cdk]
+    # apps/web is a workspace member: the root entry updates it together with pnpm-lock.yaml. infra/cdk was never deployed.
+    directory: /
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]

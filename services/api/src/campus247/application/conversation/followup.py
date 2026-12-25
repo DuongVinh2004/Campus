@@ -125,7 +125,7 @@ def prepare_followup_question(question: str, *, history: HistoryContext | None) 
         return None
     current_topics = question_topics(question)
     goal = None
-    qualifiers = []
+    qualifiers: list = []
     for value in reversed(goals):
         topics = question_topics(value)
         scholarship_condition = (topics == frozenset({"hoc bong"})

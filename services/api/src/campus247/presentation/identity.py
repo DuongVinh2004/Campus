@@ -27,30 +27,64 @@ class IdentityMiddleware(BaseHTTPMiddleware):
             token = request.cookies["auth_token"]
 
         identity: IdentityContext | None = None
-        def revalidate_identity():
+        def revalidate_identity(recheck=True):
             session_svc = getattr(request.app.state, "current_session_service", None)
             if session_svc is None:
                 session_svc = self._session_service if self._session_service is not None else get_session_service()
             if not token or session_svc.is_revoked(token):
                 raise ValueError("Current session unavailable")
-            return self._adapter.resolve_token(token)
+            identity = self._adapter.resolve_token(token)
+            if recheck and is_account_locked(request, identity.subject_id):
+                raise ValueError("Account locked")
+            return identity
         if token:
             # Revocation boundary: Revoked sessions fail closed immediately
             try:
-                identity = revalidate_identity()
+                identity = revalidate_identity(recheck=False)  # a locked account gets its own 403 in get_current_identity
             except RevocationStoreError:
                 from campus247.presentation.errors import create_problem_details
                 response = create_problem_details(request=request,status=503,code="DEPENDENCY_UNAVAILABLE",
                     title="Không thể kiểm tra phiên",detail="Session storage chưa sẵn sàng; quyền truy cập chưa được xác nhận.")
                 response.headers["Cache-Control"] = "no-store"
                 return response
-            except Exception:
+            except Exception:  # noqa: BLE001
                 identity = None
+
+        if identity is not None and _needs_own_password(request) and must_change_password(request, identity):
+            from campus247.presentation.errors import create_problem_details
+            response = create_problem_details(request=request, status=403, code="PASSWORD_CHANGE_REQUIRED", title="Cần đổi mật khẩu",
+                detail="Bạn đang dùng mật khẩu tạm. Đổi mật khẩu trước khi dùng các chức năng khác.")
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
         request.state.identity = identity
         # Request-local closure only: never serialized in run/task state.
         request.state.revalidate_identity = revalidate_identity
         return await call_next(request)
+
+
+# What a session opened with a temporary password reaches: the password change, the sign-out, and the two reads the pages start with.
+WITH_TEMPORARY_PASSWORD = frozenset({"/v1/account/password", "/v1/auth/logout", "/v1/logout", "/v1/knowledge/platform/session"})
+READ_WITH_TEMPORARY_PASSWORD = frozenset({"/v1/users/me", "/v1/features", "/v1/account/profile"})
+
+
+def _needs_own_password(request: Request) -> bool:
+    path = request.url.path.rstrip("/")
+    if path in WITH_TEMPORARY_PASSWORD or request.method in ("GET", "HEAD") and path in READ_WITH_TEMPORARY_PASSWORD:
+        return False
+    return path.startswith(("/v1/", "/mcp"))
+
+
+def must_change_password(request: Request, identity: IdentityContext) -> bool:
+    must = getattr(getattr(request.scope.get("app"), "state", None), "must_change_password", None)
+    return callable(must) and bool(must(identity.subject_id))
+
+
+def is_account_locked(request: Request, subject_id: str) -> bool:
+    """An administrator can lock a simulated account; a locked account's live session stops working at once.
+    Read through the scope: a request built outside an application (tests, internal calls) has no "app" key."""
+    locked = getattr(getattr(request.scope.get("app"), "state", None), "account_locked", None)
+    return callable(locked) and bool(locked(subject_id))
 
 
 def get_current_identity(request: Request) -> IdentityContext:
@@ -67,11 +101,7 @@ def get_current_identity(request: Request) -> IdentityContext:
             retryable=False,
         )
         raise HTTPException(status_code=401, detail=problem.to_dict())
-    # An administrator can lock a simulated account; a locked account's live session stops working at once.
-    # Read through the scope: a request built outside an application (tests, internal calls) has no "app" key.
-    app = request.scope.get("app")
-    locked = getattr(getattr(app, "state", None), "account_locked", None)
-    if callable(locked) and locked(identity.subject_id):
+    if is_account_locked(request, identity.subject_id):
         problem = ProblemDetails(
             type="https://campus247.example/problems/account-locked",
             title="Account Locked",
@@ -138,6 +168,8 @@ def create_identity_router(adapter: Any | None = None, environment: str = "local
             content["faculty_code"] = identity.faculty_code
         if identity.student_code:
             content["student_code"] = identity.student_code
+        if must_change_password(request, identity):
+            content["must_change_password"] = True
 
         return JSONResponse(
             status_code=200,
