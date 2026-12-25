@@ -39,13 +39,14 @@ export function AgentBriefPanel({ ticketId, onUseDraft }: { ticketId: string; on
       </div>
     );
   }
-  const known = brief.rules.response_class === "grounded_answer" || brief.rules.response_class === "partial_answer";
+  // An answer, or why there is none right now: the server knows whether to come back in minutes or tomorrow.
+  const said = ["grounded_answer", "partial_answer", "system_error"].includes(brief.rules.response_class);
   return (
     <section className="desk-brief" aria-label="Tóm tắt của trợ lý" data-testid="agent-brief">
       <header><h4><Sparkles size={18} aria-hidden="true" />Tóm tắt của trợ lý</h4><IconButton label="Đóng tóm tắt" onClick={() => setBrief(null)} icon={<X size={18} />} /></header>
       {brief.facts.length > 0 && <ul>{brief.facts.map((fact, index) => <li key={index}>{inWords(fact)}</li>)}</ul>}
       <h5>Quy định liên quan</h5>
-      <p>{known ? brief.rules.text : brief.rules.response_class === "system_error" ? "Chưa tra được quy định lúc này. Hãy đóng tóm tắt rồi thử lại sau ít phút." : "Chưa tìm thấy quy định phù hợp trong kho tài liệu."}</p>
+      <p>{said ? brief.rules.text : "Chưa tìm thấy quy định phù hợp trong kho tài liệu."}</p>
       {brief.draft_reply && (
         <>
           <h5>Bản nháp trả lời</h5>

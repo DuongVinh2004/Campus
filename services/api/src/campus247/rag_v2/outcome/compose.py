@@ -33,6 +33,9 @@ RETRY_HINT = "Bạn vui lòng thử lại sau ít phút."
 # The turn ran out of its time budget while checking sources; nothing unverified is shown.
 TIMEOUT_MESSAGE = "Câu hỏi này cần đối chiếu nhiều nguồn nên mình chưa kịp xác minh xong trong thời gian cho phép."
 TIMEOUT_HINT = "Bạn thử hỏi từng ý riêng, hoặc hỏi lại sau ít phút."
+# The day's shared allowance of model calls is spent. It opens again at midnight, so "in a few minutes" would be untrue.
+DAY_SPENT_MESSAGE = "Hôm nay hệ thống đã dùng hết lượt hỏi AI nên mình chưa trả lời được câu này."
+DAY_SPENT_HINT = "Bạn vui lòng hỏi lại vào ngày mai."
 
 
 def build_outcome(
