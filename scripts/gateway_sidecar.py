@@ -94,8 +94,20 @@ def load_or_create_token(path: Path = TOKEN_FILE) -> str:
 def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
     """The HTTP surface; `gateway` is the retained Gateway (or a test double with the same generate/capabilities)."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    counters = {"ok": 0, "refused": 0, "failed": 0, "in_flight": 0}
+    counters: dict = {"ok": 0, "refused": 0, "failed": 0, "in_flight": 0, "failed_in_a_row": 0, "last_failure": None}
     app.state.counters = counters
+
+    def failed(error: Exception, started: float):
+        """What failed, by kind only. The status of an HTTP refusal is part of the kind: 402 (no balance), 401 (key) and 429 (too fast) ask
+        for three different things of whoever is on duty, and "HTTPStatusError" alone names none of them."""
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        kind = type(error).__name__ + (f":{status}" if type(status) is int else "")
+        counters["failed"] += 1
+        if kind != "EgressViolationError":   # our own policy; the provider was not asked
+            counters["failed_in_a_row"] += 1
+            counters["last_failure"] = kind
+        LOG.warning("gateway_call failed kind=%s ms=%d", kind, (time.monotonic() - started) * 1000)
+        return JSONResponse({"error_type": kind}, status_code=502)
 
     def authorized(request: Request) -> bool:
         return hmac.compare_digest(request.headers.get("x-gateway-token", "").encode(), token.encode())
@@ -152,16 +164,13 @@ def create_sidecar_app(gateway, token: str, cap: DailySpendCap | None = None):
             if "operation bound" in str(error):
                 counters["refused"] += 1
                 return JSONResponse({"error": "operation bound"}, status_code=400)
-            counters["failed"] += 1
-            LOG.warning("gateway_call failed kind=%s ms=%d", type(error).__name__, (time.monotonic() - started) * 1000)
-            return JSONResponse({"error_type": type(error).__name__}, status_code=502)
+            return failed(error, started)
         except Exception as error:  # noqa: BLE001 -- the provider side failed; the retained gateway already settled the ledger
-            counters["failed"] += 1
-            LOG.warning("gateway_call failed kind=%s ms=%d", type(error).__name__, (time.monotonic() - started) * 1000)
-            return JSONResponse({"error_type": type(error).__name__}, status_code=502)
+            return failed(error, started)
         finally:
             counters["in_flight"] -= 1
         counters["ok"] += 1
+        counters["failed_in_a_row"] = 0
         return response_to_json(response)
 
     return app

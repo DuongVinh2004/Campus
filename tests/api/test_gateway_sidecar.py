@@ -130,6 +130,17 @@ async def test_operation_bound_is_a_refusal_and_provider_failure_carries_only_th
 
 
 @pytest.mark.asyncio
+async def test_a_refusal_of_the_provider_says_which_one_and_how_many_in_a_row():
+    refusal = httpx.HTTPStatusError("body with a secret", request=httpx.Request("POST", "https://provider.test"), response=httpx.Response(402))
+    remote, app, _ = client_for(CountingGateway(refusal))
+    for _ in range(3):
+        with pytest.raises(GatewayCallFailed) as raised:
+            await remote.generate(make_request())
+    assert raised.value.error_type == "HTTPStatusError:402" and "secret" not in str(raised.value)
+    assert (app.state.counters["failed_in_a_row"], app.state.counters["last_failure"]) == (3, "HTTPStatusError:402")
+
+
+@pytest.mark.asyncio
 async def test_capabilities_come_from_the_sidecar():
     remote, _, _ = client_for(CountingGateway())
     http = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(

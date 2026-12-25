@@ -166,3 +166,21 @@ def test_log_notifier_writes_the_message(caplog):
     with caplog.at_level(logging.WARNING, logger="campus247.alerts"):
         LogNotifier().send(AlertMessage("r", "firing", Severity.WARNING, "Tiêu đề", "giá trị", T0))
     assert "Tiêu đề · giá trị" in caplog.text
+
+
+def test_a_provider_that_refuses_every_call_is_an_alarm_with_its_reason():
+    from campus247.observability.alert_rules import lecture_assistant_failing, provider_refusing
+
+    def gateway(**counters):
+        return {"gateway": {"reachable": True, "counters": counters}}
+    paid_out = provider_refusing(gateway(failed_in_a_row=6, last_failure="HTTPStatusError:402"))
+    assert paid_out.breached and paid_out.severity == Severity.CRITICAL and "hết số dư" in paid_out.value
+    assert not provider_refusing(gateway(failed_in_a_row=1, last_failure="TimeoutError")).breached
+    assert not provider_refusing(gateway(failed_in_a_row=0, last_failure="HTTPStatusError:402")).breached
+    assert provider_refusing(gateway(ok=3)) is None and provider_refusing({}) is None        # an older gateway says nothing
+
+    def assistant(**row):
+        return {"turns": {"last_10m": {"agents": {"study_assistant": {"runs": 0, "errors": 0, "fallback": 0} | row}}}}
+    assert lecture_assistant_failing(assistant(runs=30, errors=10)).breached and lecture_assistant_failing(assistant(runs=30, fallback=20)).breached
+    assert not lecture_assistant_failing(assistant(runs=30, errors=1, fallback=3)).breached
+    assert lecture_assistant_failing(assistant(runs=5, errors=5)) is None and lecture_assistant_failing({"turns": {"last_10m": {}}}) is None
