@@ -34,7 +34,7 @@ from pathlib import Path
 from uuid import uuid4
 
 ROOT = Path(os.environ.get("CAMPUS247_ROOT") or Path(__file__).resolve().parents[2])
-sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "scripts")]
+sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "services/worker/src"), str(ROOT / "scripts")]
 TENANT = "huce-local-public"
 STATE = ROOT / "infra/local/knowledge-platform-20261023"
 READER = "/run/campus247-reader.sock"
