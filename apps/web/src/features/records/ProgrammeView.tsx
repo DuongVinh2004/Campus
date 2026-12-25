@@ -4,7 +4,8 @@
 // Nothing here is a decision: the conditions of QĐ 1486 Điều 11.1 are shown with the student's own figures.
 import React from "react";
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { Award, BookCheck, ChevronDown, Route } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { progressApi, type Condition, type ConditionCode, type CourseState, type Programme, type StudyWarning } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
@@ -36,9 +37,9 @@ export function ProgrammeView({ data, own }: { data: Programme; own?: boolean })
       <section className="campus-panel rec-panel" aria-label={t("prg.progress")}>
         <h2>{plan ? plan.name : t("prg.noPlan")}</h2>
         <div className="campus-figures">
-          <div className="campus-figure"><span>{t("prg.earned")}</span><strong>{data.earned_credits}{data.total_credits ? `/${data.total_credits}` : ""}</strong><small>{data.percent !== null ? t("prg.percent", { n: data.percent }) : t("prg.credits")}</small></div>
-          <div className="campus-figure"><span>{t("trs.average")}</span><strong>{average(data.average_x100)}</strong><small>{data.year_level ? t("prg.year", { n: data.year_level }) : t("prg.fourPoint")}</small></div>
-          {data.required_left !== null && <div className="campus-figure"><span>{t("prg.left")}</span><strong>{data.required_left}</strong><small>{t("prg.credits")}</small></div>}
+          <div className="campus-figure"><span>{t("prg.earned")}</span><AreaIcon icon={BookCheck} area="classes" size={18} /><strong>{data.earned_credits}{data.total_credits ? `/${data.total_credits}` : ""}</strong><small>{data.percent !== null ? t("prg.percent", { n: data.percent }) : t("prg.credits")}</small></div>
+          <div className="campus-figure"><span>{t("trs.average")}</span><AreaIcon icon={Award} area="grades" size={18} /><strong>{average(data.average_x100)}</strong><small>{data.year_level ? t("prg.year", { n: data.year_level }) : t("prg.fourPoint")}</small></div>
+          {data.required_left !== null && <div className="campus-figure"><span>{t("prg.left")}</span><AreaIcon icon={Route} area="schedule" size={18} /><strong>{data.required_left}</strong><small>{t("prg.credits")}</small></div>}
         </div>
         {data.percent !== null && <div role="meter" aria-label={t("prg.progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.percent} aria-valuetext={t("prg.percent", { n: data.percent })} className="reg-meter"><span style={{ width: `${data.percent}%` }} /></div>}
         {data.since && <p>{t("prg.since", { term: termName({ name: data.since.term_name, year_code: data.since.year_code }) })}</p>}

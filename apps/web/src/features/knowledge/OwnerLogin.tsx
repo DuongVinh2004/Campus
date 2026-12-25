@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Eye, EyeOff, ArrowRight, BookOpenCheck, ClipboardList, CalendarDays, GraduationCap } from "lucide-react";
 import { announceSessionChange } from "../learning/learning-session";
+import { Mascot } from "../../components/brand/Mascot";
 import { LanguageToggle } from "../../components/LanguageToggle";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { ownPage } from "../../lib/app-pages";
@@ -34,6 +35,7 @@ export function OwnerLogin() {
             {features.map(({ icon: Icon, text }) => <li key={text}><span><Icon size={20} /></span>{text}</li>)}
           </ul>
         </div>
+        <Mascot pose="hello" size={196} onBrand className="campus-login-mascot" />
         <p className="campus-login-panel-foot">{t("auth.footer")}</p>
       </section>
 

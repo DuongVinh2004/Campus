@@ -18,14 +18,14 @@ html [data-campus-ui] table.campus-rows thead th[data-num] { text-align: right; 
 
 /* My classes */
 .rec-classes { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.rec-class { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, auto) 20px; align-items: center; gap: 6px 20px; padding: 16px 18px; border: 1px solid var(--border-color); border-radius: var(--radius-card); background: var(--surface-card); color: var(--text-secondary); text-decoration: none; }
+.rec-class { display: grid; grid-template-columns: 48px minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0, auto) 20px; align-items: center; gap: 6px 20px; padding: 16px 18px; border: 1px solid var(--border-color); border-radius: var(--radius-card); background: var(--surface-card); color: var(--text-secondary); text-decoration: none; }
 .rec-class:hover { border-color: var(--color-primary-border); }
-.rec-class > svg { grid-column: 4; color: var(--text-muted); }
+.rec-class > svg { grid-column: 5; color: var(--text-muted); }
 .rec-class-what, .rec-class-when { display: grid; gap: 1px; min-width: 0; font-size: 15px; line-height: 1.5; }
 .rec-class-what strong { font-size: 17px; font-weight: 650; line-height: 1.35; color: var(--text-primary); }
 .rec-class-when small { font-size: 14px; color: var(--text-muted); }
 .rec-class-marks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.rec-head { grid-template-columns: minmax(0, 1fr) auto; }
+.rec-head { grid-template-columns: auto minmax(0, 1fr) auto; }
 .rec-head h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.3; }
 .rec-head p { margin: 2px 0 0; font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
 .rec-head-side { display: grid; align-content: start; justify-items: end; gap: 2px; font-size: 15px; color: var(--text-secondary); }
@@ -197,11 +197,13 @@ html .campus-dialog.adm-account-sheet { max-width: 640px; }
 
 @media (max-width: 760px) {
   .rec-work-form { grid-template-columns: minmax(0, 1fr); }
-  .rec-class { grid-template-columns: minmax(0, 1fr) 20px; }
-  .rec-class > :is(.rec-class-when, .rec-class-marks) { grid-column: 1; justify-content: flex-start; }
-  .rec-class > svg { grid-column: 2; grid-row: 1; }
+  .rec-class { grid-template-columns: 48px minmax(0, 1fr) 20px; column-gap: 14px; }
+  .rec-class > .course-mark { align-self: start; }
+  .rec-class > :is(.rec-class-when, .rec-class-marks) { grid-column: 2; justify-content: flex-start; }
+  .rec-class > svg { grid-column: 3; grid-row: 1; }
   .rec-class-marks:empty { display: none; }
-  .rec-head { grid-template-columns: minmax(0, 1fr) !important; }
+  .rec-head { grid-template-columns: auto minmax(0, 1fr) !important; }
+  .rec-head > .rec-head-side { grid-column: 1 / -1; }
   .rec-head-side { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
   .rec-roll > li { grid-template-columns: minmax(0, 1fr); padding: 12px 0; }
   .rec-roll-state { text-align: left; }

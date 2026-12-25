@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React from "react";
 import { AppShell } from "../../../components/AppShell";
 import { PolicySimulator } from "../../../features/policy/PolicySimulator";
@@ -18,7 +19,7 @@ function SimulatorHeading() {
   return (
     <header className="campus-page-heading">
       <div>
-        <h1>Kiểm tra điều kiện theo quy chế</h1>
+        <h1><PageMark />Kiểm tra điều kiện theo quy chế</h1>
         <p data-testid="simulator-intro">{SIMULATOR_INTRO[role ?? "student"] ?? SIMULATOR_INTRO.student}</p>
       </div>
     </header>

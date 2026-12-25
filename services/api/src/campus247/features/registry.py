@@ -167,6 +167,8 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        jobs=("answer_source_notices",)),
     _f("chat.evidence_receipts", "Biên nhận nguồn của câu trả lời", "chat", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/answer-receipts",)),
     _f("chat.evidence_ui", "Hiện nguồn của câu trả lời", "chat", kind="ui", default=False, depends_on=("chat.evidence_receipts",)),
+    _f("chat.source_pages", "Ảnh trang văn bản gốc dưới câu trả lời", "chat", default=False, depends_on=("chat.assistant",),
+       api_patterns=(r"^/v1/conversations/[^/]+/messages/[^/]+/citations/[^/]+/page$",)),
     _f("agent.procedures", "Trợ lý làm thủ tục cùng sinh viên", "agent", kind="ai", default=False, depends_on=("policy.rules", "services.preparations", "tickets.student"), api_prefixes=("/v1/procedures",), pages=("services/procedures",), tools=("procedure_check", "procedure_draft"), cost="model_calls", jobs=("procedure_expiry",), limitation="Trợ lý chưa có công cụ thủ tục riêng; thẻ gợi ý trong chat và trang thủ tục vẫn chạy."),
     _f("proactive.nudges", "Nhắc việc chủ động", "proactive", default=False, depends_on=("notifications.inbox",), api_prefixes=("/v1/nudges",), jobs=("proactive_nudges",)),
     _f("proactive.digest", "Bản tin mỗi sáng", "proactive", default=False, depends_on=("proactive.nudges",), jobs=("proactive_digest",)),

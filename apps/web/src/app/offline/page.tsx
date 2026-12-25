@@ -1,4 +1,5 @@
-import { RefreshCw, WifiOff } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { Mascot } from "@/components/brand/Mascot";
 
 export const metadata = { title: "Không có kết nối · Campus 24/7" };
 
@@ -7,7 +8,7 @@ export default function OfflinePage() {
   return (
     <main className="offline">
       <section>
-        <span className="offline-mark"><WifiOff size={30} aria-hidden="true" /></span>
+        <Mascot pose="error" size={148} />
         <h1>Bạn đang ngoại tuyến</h1>
         <p>Chưa kết nối được tới Campus 24/7. Hãy bật Wi-Fi hoặc dữ liệu di động rồi thử lại.</p>
         <a href="/" className="fluent-btn-primary"><RefreshCw size={18} aria-hidden="true" />Thử lại</a>

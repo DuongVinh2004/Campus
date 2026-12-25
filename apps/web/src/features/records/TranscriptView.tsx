@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { Award, BookCheck } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
 import Link from "next/link";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { accountApi } from "@/lib/account-api";
@@ -45,8 +47,8 @@ export function TranscriptView({ data, own, who }: { data: Transcript; own?: boo
       </div>
       <section className="campus-panel rec-panel" aria-label={t("trs.summary")}>
         <div className="campus-figures">
-          <div className="campus-figure"><span>{t("trs.average")}</span><strong>{average(data.average_x100)}</strong><small>{data.rank ? t("trs.rank", { rank: RANK[data.rank] ? t(RANK[data.rank]) : data.rank }) : t("trs.noAverage")}</small></div>
-          <div className="campus-figure"><span>{t("trs.credits")}</span><strong>{data.earned_credits}</strong><small>{t("trs.creditsNote")}</small></div>
+          <div className="campus-figure"><span>{t("trs.average")}</span><AreaIcon icon={Award} area="grades" size={18} /><strong>{average(data.average_x100)}</strong><small>{data.rank ? t("trs.rank", { rank: RANK[data.rank] ? t(RANK[data.rank]) : data.rank }) : t("trs.noAverage")}</small></div>
+          <div className="campus-figure"><span>{t("trs.credits")}</span><AreaIcon icon={BookCheck} area="classes" size={18} /><strong>{data.earned_credits}</strong><small>{t("trs.creditsNote")}</small></div>
         </div>
         <p className="campus-note">{data.since ? t("trs.since", { term: data.since }) : t("trs.partial")}</p>
       </section>

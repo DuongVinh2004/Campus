@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { Award, SpellCheck2 } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
 import Link from "next/link";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { gradesApi, type Standing } from "@/lib/records-api";
@@ -25,8 +27,8 @@ export function MyMarks({ sectionId, courseName }: { sectionId: string; courseNa
       <h2>{t(status === "PUBLISHED" ? "grd.result" : status === "SHARED" ? "grd.sharedTitle" : "grd.waitTitle")}</h2>
       {result && (
         <div className="campus-figures">
-          <div className="campus-figure"><span>{t("grd.score")}</span><strong>{mark(result.score_x10)}</strong><small>{t("grd.published", { day: fullDate(result.published_at) })}</small></div>
-          <div className="campus-figure"><span>{t("grd.letter")}</span><strong>{result.letter}</strong>{result.standing !== "NORMAL" && <small>{standingText(result.standing, t)}</small>}</div>
+          <div className="campus-figure"><span>{t("grd.score")}</span><AreaIcon icon={Award} area="grades" size={18} /><strong>{mark(result.score_x10)}</strong><small>{t("grd.published", { day: fullDate(result.published_at) })}</small></div>
+          <div className="campus-figure"><span>{t("grd.letter")}</span><AreaIcon icon={SpellCheck2} area="classes" size={18} /><strong>{result.letter}</strong>{result.standing !== "NORMAL" && <small>{standingText(result.standing, t)}</small>}</div>
         </div>
       )}
       {status === "WAITING" && <p className="campus-note">{t("grd.waitNote")}</p>}

@@ -171,10 +171,12 @@ html [data-campus-ui] .campus-section-eyebrow { display: none; }
 :where(html [data-campus-ui] a:not([class])) { color: var(--color-primary); font-weight: 500; text-underline-offset: 3px; }
 
 @media (max-width: 640px) {
-  /* One main action sits beside the title instead of taking a row of its own. */
-  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  /* The title and what the page is for have the whole width, the one main action comes under them: a title is never squeezed. */
+  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) { display: flex; flex-wrap: wrap; gap: 6px 12px; }
   html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child { display: contents; }
-  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child > p { grid-column: 1 / -1; order: 1; margin: 0; }
+  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child > p { flex: 1 0 100%; order: 1; margin: 0; }
+  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child > h1 { flex: 1 0 100%; }
+  html [data-campus-ui] .campus-page-heading > :is(button, a):last-child { order: 2; margin-top: 6px; }
   html [data-campus-ui] .campus-page-heading > :is(.fluent-btn-primary, .fluent-btn-secondary):last-child { padding: 10px 15px; }
 }
 

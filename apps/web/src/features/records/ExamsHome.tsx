@@ -9,7 +9,8 @@ import { useFeature } from "@/lib/features";
 import { useT } from "@/lib/i18n";
 import { examsApi, type OwnExam } from "@/lib/study-api";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
-import { slotText } from "@/lib/vn-date";
+import { vnDayMonth } from "@/lib/schedule-time";
+import { slotText, weekdayName } from "@/lib/vn-date";
 import { ExamArranging } from "./ExamArranging";
 import { ExamRequests } from "./ExamRequests";
 import { ExamRoomSheet } from "./ExamRoomSheet";
@@ -56,7 +57,8 @@ function MyExams() {
 function Mine({ exam }: { exam: OwnExam }) {
   const t = useT();
   return (
-    <li className="campus-entry rec-exam">
+    <li className="campus-entry rec-exam" data-muted={exam.past || undefined}>
+      <span className="campus-date-chip" aria-hidden="true"><small>{weekdayName(exam.starts_at, t)}</small><strong>{vnDayMonth(exam.starts_at)}</strong></span>
       <div className="campus-entry-what"><strong>{exam.course_name}</strong><span>{t(exam.kind === "FINAL" ? "cls.examFinal" : "cls.examMid")} · {slotText(exam.starts_at, exam.ends_at, t)}</span>{exam.note && <span>{exam.note}</span>}</div>
       {exam.moved && <span className="campus-warn">{t("exm.moved", { rooms: exam.rooms.join(", ") || "–" })}</span>}
       {exam.candidate_no ? <dl className="rec-seat"><div><dt>{t("exm.number")}</dt><dd>{exam.candidate_no}</dd></div>{!exam.moved && <div><dt>{t("exm.room")}</dt><dd>{exam.room_code}</dd></div>}</dl>

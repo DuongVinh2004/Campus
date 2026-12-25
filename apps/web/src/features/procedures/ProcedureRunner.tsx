@@ -1,11 +1,12 @@
 "use client";
 
+import { DoneMark } from "@/components/brand/DoneMark";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { caseFacts } from "../tickets/TicketDetailView";
 import { proceduresApi, type ProcedureField, type ProcedureInfo, type ProcedurePreview, type ProcedureRun } from "../../lib/procedures-api";
 import { ApiClientError } from "../../lib/api/client";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT } from "@/lib/i18n";
@@ -189,7 +190,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
 
   if (run.state === "SUBMITTED") return (
     <section className="campus-panel campus-done" role="status">
-      <CheckCircle2 size={44} aria-hidden="true" />
+      <DoneMark size={64} />
       <h2>{run.ticket?.code ? t("proc.sentCode", { code: run.ticket.code }) : t("proc.sent")}</h2>
       <p>{t("proc.sentNote")}</p>
       <a className="fluent-btn-primary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("oswx.8")}</a>

@@ -33,7 +33,7 @@ export function AsyncState({
 
   useEffect(() => {
     if (autoFocusRetry && (status === "error" || status === "offline" || status === "result-unknown") && onRetry) {
-      retryRef.current?.focus();
+      retryRef.current?.focus({ preventScroll: true }); // the page stays where the reader is
     }
   }, [status, autoFocusRetry, onRetry]);
 

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A face for the assistant and marks for the site, all drawn in the code (rules: `apps/web/DESIGN.md`): the assistant in five poses, an icon with the
+  colour of its area beside every page title, marks for courses and people, drawings for empty parts, and a tick when something was really sent. Amounts,
+  dates, steps and phone numbers in an answer get a clearer form; the words of the answer stay as they are.
+- "Xem trang văn bản gốc": the page of the original PDF a cited passage stands on, as a picture under the answer and in the source drawer. The same
+  checks as for reading the passage apply, and only the cited page is drawn. Switch `chat.source_pages`, off by default, on in the cloud and audit profiles.
 - Lecture assistant, after a review by four experts (`docs/05-ai/LECTURE_TUTOR_DESIGN_20261215.md`, section 9): lectures of any length, questions
   about a page by its number, a summary that reads the whole lecture and names the pages it read, a question back when a question is unclear, and no
   homework answers. A failure of the system no longer counts as one of the day's questions. Documents that can be asked about are marked in the class,

@@ -1274,7 +1274,7 @@ class CampusOpsService:
                 return next((label for prefix, label in kinds if str(row["action"]).startswith(prefix)), "—")
             return value
 
-        return [{**r, "actor": "Hệ thống" if str(r["actor"]).startswith("system") else names.get(r["actor"]) or f"Tài khoản …{str(r['actor'])[-4:]}",
+        return [{**r, "actor": "Hệ thống" if str(r["actor"]).startswith("system") or r["actor"] == "training-outbox" else names.get(r["actor"]) or f"Tài khoản …{str(r['actor'])[-4:]}",
                  "resource": resource(r)} for r in rows]
 
     # ------------------------------------------------------------------ admin

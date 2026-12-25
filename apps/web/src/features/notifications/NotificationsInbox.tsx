@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import { useWide } from "@/lib/use-wide";
 import { useT } from "@/lib/i18n";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -148,7 +149,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
     <div className="campus-page inbox" data-testid="notifications-inbox">
       <header className="campus-page-heading">
         <div>
-          <h1>{t("inbox.title")}</h1>
+          <h1><PageMark />{t("inbox.title")}</h1>
           <p>{t("inbox.subtitle")}</p>
         </div>
         {settings && !wide && <button type="button" className="fluent-btn-secondary" onClick={() => setSettingsOpen(true)}><Settings2 size={18} aria-hidden="true" />{t("inbox.settings")}</button>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { AppShell } from "../../components/AppShell";
@@ -18,7 +19,7 @@ function Content() {
       {id !== undefined && actor?.loaded !== false && <AnnouncementInbox initialId={id} publicOnly={visitor} heading={(
         <header className="campus-page-heading">
           <div>
-            <h1>{t("annc.title")}</h1>
+            <h1><PageMark />{t("annc.title")}</h1>
             <p>{t(visitor ? "annc.leadPublic" : "annc.lead")}</p>
           </div>
         </header>
