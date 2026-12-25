@@ -52,9 +52,10 @@ def sessions(term: Term, meeting: Meeting, periods: Mapping[int, Period]) -> lis
             p_from = change.period_from if change.period_from is not None else p_from
             p_to = change.period_to if change.period_to is not None else p_to
             room = change.room_code or room
-        day = term.day(week, weekday)
+        held_in = change.to_week if change is not None and change.to_week is not None else week
+        day = term.day(held_in, weekday)
         minutes = sum(periods[n].minutes for n in range(p_from, p_to + 1))
-        out.append(Session(meeting.section_id, meeting.id, meeting.key(week), week, day,
+        out.append(Session(meeting.section_id, meeting.id, meeting.key(week), held_in, day,
                            datetime.combine(day, periods[p_from].starts, tzinfo=ICT), datetime.combine(day, periods[p_to].ends, tzinfo=ICT),
                            room, meeting.kind, minutes))
     return out

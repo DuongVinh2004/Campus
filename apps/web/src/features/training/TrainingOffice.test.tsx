@@ -344,6 +344,29 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(api.writes()[0].body).toEqual({ weeks: [24], cancel: true, reason: "Giảng viên đi công tác" });
   });
 
+  it("calls off a make-up session under the week it counts for, and offers no other change of it", async () => {
+    const finalized = term({ status: "FINALIZED" });
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [finalized] })],
+      "GET /v1/training/years/y1/terms": () => [finalized],
+      "GET /v1/training/terms/t1/grid\\?by=room&week=24": () => gridWeek24({}, { made_up: true, planned_week: 22 }),
+      "POST /v1/training/meetings/m1/changes": () => ({ status: 409, body: { status: 409, code: "OCCURRENCE_PAST", detail: "Buổi tuần 22 đã diễn ra." } }),
+    }));
+    show("timetable");
+    await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24/ });
+    fireEvent.click(screen.getByTestId("cell-0-1"));
+    expect(await screen.findByText(/bù cho buổi nghỉ của tuần 22/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Điều chỉnh buổi" })).toBeNull();
+    expect(screen.queryByText("Các tuần")).toBeNull(); // it is held once, not in the weeks of the class
+    fireEvent.click(screen.getByRole("button", { name: "Hủy buổi bù" })); // its own page is switched off here
+    const form = screen.getByRole("form", { name: "Điều chỉnh buổi" });
+    expect(within(form).queryByRole("radio", { name: /Đổi phòng/ })).toBeNull();
+    fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "Phòng đang sửa chữa" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Hủy buổi" }));
+    expect(await screen.findByText("Buổi tuần 22 đã diễn ra.")).toBeInTheDocument();
+    expect(api.writes()[0].body).toEqual({ weeks: [22], cancel: true, reason: "Phòng đang sửa chữa" });
+  });
+
   it("creates a second school year from the year select and selects it afterwards", async () => {
     let created = false;
     const api = fakeApi(base({

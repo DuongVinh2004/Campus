@@ -57,6 +57,7 @@ import {
   PanelLeftOpen,
   RefreshCw,
   CircleHelp,
+  CalendarSync, ChartColumn, HeartHandshake, PencilRuler, Route,
 } from "lucide-react";
 import { AccountMenu } from "./AccountMenu";
 import { useT, type MessageKey } from "../lib/i18n";
@@ -119,6 +120,11 @@ const knowledgeNavigation: NavigationItem[] = [
   // Classes, attendance and marks (docs/ACADEMIC_RECORDS_PLAN_20261224.md section 8). The system administrator is left out on purpose.
   { key: "classes", label: "nav.classes", href: "/classes", icon: UsersRound, roles: ["student", "lecturer", "training"], grantedTo: ["STUDENT", "LECTURER", "DEPARTMENT_HEAD", "TRAINING_OFFICER"] },
   { key: "grades", label: "nav.grades", href: "/grades", icon: Award, roles: ["student"], grantedTo: ["STUDENT"] },
+  { key: "programme", label: "nav.programme", href: "/programme", icon: Route, roles: ["student"], grantedTo: ["STUDENT"] },
+  { key: "exams", label: "nav.exams", href: "/exams", icon: PencilRuler, roles: ["student", "lecturer", "training"], grantedTo: ["STUDENT", "LECTURER", "TRAINING_OFFICER"] },
+  { key: "advising", label: "nav.advising", href: "/advising", icon: HeartHandshake, roles: ["lecturer", "training"], grantedTo: ["LECTURER", "TRAINING_OFFICER"] },
+  { key: "teaching", label: "nav.teaching", href: "/teaching", icon: CalendarSync, roles: ["lecturer", "training", "admin"], grantedTo: ["LECTURER", "TRAINING_OFFICER", "SYSTEM_ADMIN"] },
+  { key: "overview", label: "nav.overview", href: "/overview", icon: ChartColumn, roles: ["board", "training"], grantedTo: ["ACADEMIC_BOARD", "TRAINING_OFFICER"] },
   { key: "gradeApprovals", label: "nav.gradeApprovals", href: "/grades/approvals", icon: FileCheck2, roles: ["lecturer", "training"], grantedTo: ["DEPARTMENT_HEAD", "TRAINING_OFFICER"] },
   { key: "studentRecords", label: "nav.studentRecords", href: "/student-records", icon: ContactRound, roles: ["staff", "training"], grantedTo: ["SUPPORT_OFFICER", "TRAINING_OFFICER"] },
   { key: "registration", label: "nav.registration", href: "/registration", icon: ListChecks, roles: ["student"], grantedTo: ["STUDENT"] },
@@ -141,8 +147,8 @@ const knowledgeNavigation: NavigationItem[] = [
 // work, study, procedures and messages. An entry missing here still shows, in the first block, so none can get lost.
 const NAV_GROUPS: { label: MessageKey | null; keys: string[] }[] = [
   { label: null, keys: ["home", "chat"] },
-  { label: "navGroup.work", keys: ["staff", "training", "trainingApprovals", "trainingAssignments", "gradeApprovals", "studentRecords", "announcementsManage"] },
-  { label: "navGroup.study", keys: ["schedule", "classes", "grades", "learning", "registration", "rooms"] },
+  { label: "navGroup.work", keys: ["staff", "overview", "training", "trainingApprovals", "trainingAssignments", "teaching", "gradeApprovals", "advising", "studentRecords", "announcementsManage"] },
+  { label: "navGroup.study", keys: ["schedule", "classes", "exams", "grades", "programme", "learning", "registration", "rooms"] },
   { label: "navGroup.service", keys: ["services", "tickets", "policySimulator"] },
   { label: "navGroup.news", keys: ["notifications", "announcements"] },
   { label: "navGroup.manage", keys: ["admin", "knowledge", "documents", "crawl"] },
@@ -158,7 +164,7 @@ const TAB_KEYS: Record<Role, string[]> = {
   admin: ["home", "admin", "chat", "staff", "notifications"],
   contributor: ["home", "documents", "chat", "notifications"],
   training: ["home", "training", "chat", "rooms"],
-  board: ["home", "trainingApprovals", "chat", "notifications"],
+  board: ["home", "trainingApprovals", "chat", "overview", "notifications"],
 };
 /** A page that is another thing for one role: a lecturer's schedule is what they teach, the office's classes are everybody's. */
 export const ROLE_LABELS: Record<string, Record<string, MessageKey> | undefined> = { lecturer: { schedule: "rooms4.23" }, training: { classes: "nav.classesAll" } };
@@ -197,7 +203,7 @@ const PAGE_TITLES: Record<string, MessageKey> = {
   announcements: "nav.announcements", announcementsManage: "nav.announcementsManage", policySimulator: "nav.policySimulator",
   memory: "memory.title", privacy: "nav.privacy", help: "nav.help", staff: "nav.staffQueue", admin: "nav.adminOverview",
   knowledge: "nav.knowledgeSources", documents: "nav.documents", crawl: "nav.crawl", account: "nav.account",
-  classes: "nav.classes", grades: "nav.grades", gradeApprovals: "nav.gradeApprovals", studentRecords: "nav.studentRecords",
+  classes: "nav.classes", grades: "nav.grades", gradeApprovals: "nav.gradeApprovals", studentRecords: "nav.studentRecords", programme: "nav.programme", exams: "nav.exams", advising: "nav.advising", teaching: "nav.teaching", overview: "nav.overview",
   training: "nav.training", trainingApprovals: "nav.trainingApprovals", trainingAssignments: "nav.trainingAssignments",
 };
 

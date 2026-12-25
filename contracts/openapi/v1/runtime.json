@@ -28,6 +28,32 @@
     "title": "AccountActionBody",
     "type": "object"
    },
+   "AdvisingActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "advising.assign",
+       "advising.end",
+       "advising.contact"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 6,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "AdvisingActionBody",
+    "type": "object"
+   },
    "AnalyzeBody": {
     "properties": {
      "new_release": {
@@ -137,6 +163,34 @@
      "lecturer_subject_id"
     ],
     "title": "AssignBody",
+    "type": "object"
+   },
+   "AssignmentActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "assignment.save",
+       "assignment.cancel",
+       "assignment.submit",
+       "assignment.mark",
+       "assignment.return"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 16,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "AssignmentActionBody",
     "type": "object"
    },
    "AudienceBody": {
@@ -1491,6 +1545,60 @@
     "title": "ExamBody",
     "type": "object"
    },
+   "ExamListActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "exam_list.build",
+       "exam_list.move",
+       "exam_list.proctors",
+       "exam_list.publish",
+       "exam_list.presence"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 8,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "ExamListActionBody",
+    "type": "object"
+   },
+   "ExamRequestActionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "exam_request.create",
+       "exam_request.cancel",
+       "exam_request.decide"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "maxProperties": 5,
+      "title": "Payload",
+      "type": "object"
+     }
+    },
+    "required": [
+     "action",
+     "payload"
+    ],
+    "title": "ExamRequestActionBody",
+    "type": "object"
+   },
    "ExamRoom": {
     "additionalProperties": false,
     "properties": {
@@ -1648,7 +1756,9 @@
        "grades.change_propose",
        "grades.change_withdraw",
        "grades.change_decide",
-       "grades.change_apply"
+       "grades.change_apply",
+       "grades.appeal_keep",
+       "grades.appeal_confirm"
       ],
       "title": "Action",
       "type": "string"
@@ -2108,6 +2218,127 @@
      "password"
     ],
     "title": "LoginBody",
+    "type": "object"
+   },
+   "MakeupBody": {
+    "additionalProperties": false,
+    "properties": {
+     "makeup": {
+      "$ref": "#/components/schemas/MakeupPlace"
+     },
+     "meeting_id": {
+      "maxLength": 64,
+      "title": "Meeting Id",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 1000,
+      "title": "Reason",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "meeting_id",
+     "week",
+     "reason",
+     "makeup"
+    ],
+    "title": "MakeupBody",
+    "type": "object"
+   },
+   "MakeupCancelBody": {
+    "additionalProperties": false,
+    "properties": {
+     "meeting_id": {
+      "maxLength": 64,
+      "title": "Meeting Id",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 1000,
+      "title": "Reason",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "meeting_id",
+     "week",
+     "reason"
+    ],
+    "title": "MakeupCancelBody",
+    "type": "object"
+   },
+   "MakeupPlace": {
+    "additionalProperties": false,
+    "properties": {
+     "day": {
+      "maxLength": 10,
+      "title": "Day",
+      "type": "string"
+     },
+     "period_from": {
+      "title": "Period From",
+      "type": "integer"
+     },
+     "period_to": {
+      "title": "Period To",
+      "type": "integer"
+     },
+     "room_code": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Room Code"
+     }
+    },
+    "required": [
+     "day",
+     "period_from",
+     "period_to"
+    ],
+    "title": "MakeupPlace",
+    "type": "object"
+   },
+   "MarksBody": {
+    "additionalProperties": false,
+    "properties": {
+     "component_key": {
+      "maxLength": 10,
+      "minLength": 1,
+      "title": "Component Key",
+      "type": "string"
+     },
+     "missing_as_zero": {
+      "default": false,
+      "title": "Missing As Zero",
+      "type": "boolean"
+     },
+     "revision": {
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "component_key",
+     "revision"
+    ],
+    "title": "MarksBody",
     "type": "object"
    },
    "MatchBody": {
@@ -3772,6 +4003,78 @@
      "text"
     ],
     "title": "StudyTurn",
+    "type": "object"
+   },
+   "TeachingDecideBody": {
+    "additionalProperties": false,
+    "properties": {
+     "approve": {
+      "title": "Approve",
+      "type": "boolean"
+     },
+     "makeup": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MakeupPlace"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "note": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     }
+    },
+    "required": [
+     "approve"
+    ],
+    "title": "TeachingDecideBody",
+    "type": "object"
+   },
+   "TeachingRequestBody": {
+    "additionalProperties": false,
+    "properties": {
+     "makeup": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MakeupPlace"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "meeting_id": {
+      "maxLength": 64,
+      "title": "Meeting Id",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 1000,
+      "title": "Reason",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "meeting_id",
+     "week",
+     "reason"
+    ],
+    "title": "TeachingRequestBody",
     "type": "object"
    },
    "TemplateBody": {
@@ -5839,6 +6142,198 @@
     ]
    }
   },
+  "/v1/advising/classes": {
+   "get": {
+    "operationId": "advised_classes_v1_advising_classes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Advised Classes",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
+  "/v1/advising/classes/{class_code}": {
+   "get": {
+    "operationId": "advised_class_v1_advising_classes__class_code__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "class_code",
+      "required": true,
+      "schema": {
+       "title": "Class Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Advised Class",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
+  "/v1/advising/previews": {
+   "post": {
+    "operationId": "preview_v1_advising_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AdvisingActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
+  "/v1/advising/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_v1_advising_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
+  "/v1/advising/students/{student_code}": {
+   "get": {
+    "operationId": "advised_student_v1_advising_students__student_code__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "student_code",
+      "required": true,
+      "schema": {
+       "title": "Student Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Advised Student",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
+  "/v1/advising/warnings": {
+   "get": {
+    "operationId": "warned_students_v1_advising_warnings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Warned Students",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
+  "/v1/advising/warnings:export": {
+   "get": {
+    "operationId": "export_warned_v1_advising_warnings_export_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export Warned",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
   "/v1/announcements/approvals": {
    "get": {
     "operationId": "approvals_v1_announcements_approvals_get",
@@ -6844,6 +7339,318 @@
     "summary": "Open Receipt",
     "tags": [
      "Answer evidence"
+    ]
+   }
+  },
+  "/v1/assignments": {
+   "get": {
+    "operationId": "assignments_v1_assignments_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "section_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Section Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Assignments",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/files/{file_id}": {
+   "delete": {
+    "operationId": "remove_file_v1_assignments_files__file_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Remove File",
+    "tags": [
+     "assignments"
+    ]
+   },
+   "get": {
+    "operationId": "read_file_v1_assignments_files__file_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Read File",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/previews": {
+   "post": {
+    "operationId": "preview_v1_assignments_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssignmentActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_v1_assignments_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/sections/{section_id}:marks-preview": {
+   "post": {
+    "operationId": "marks_preview_v1_assignments_sections__section_id__marks_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "section_id",
+      "required": true,
+      "schema": {
+       "title": "Section Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MarksBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Marks Preview",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/{assignment_id}": {
+   "get": {
+    "operationId": "one_v1_assignments__assignment_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "assignment_id",
+      "required": true,
+      "schema": {
+       "title": "Assignment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "One",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/{assignment_id}/files": {
+   "post": {
+    "operationId": "add_file_v1_assignments__assignment_id__files_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "assignment_id",
+      "required": true,
+      "schema": {
+       "title": "Assignment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "X-File-Name",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 600,
+       "title": "X-File-Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Add File",
+    "tags": [
+     "assignments"
+    ]
+   }
+  },
+  "/v1/assignments/{assignment_id}/submissions": {
+   "get": {
+    "operationId": "submissions_v1_assignments__assignment_id__submissions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "assignment_id",
+      "required": true,
+      "schema": {
+       "title": "Assignment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Submissions",
+    "tags": [
+     "assignments"
     ]
    }
   },
@@ -7960,6 +8767,311 @@
     ]
    }
   },
+  "/v1/exam-lists": {
+   "get": {
+    "operationId": "exams_v1_exam_lists_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "term_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Term Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Exams",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/me": {
+   "get": {
+    "operationId": "my_exams_v1_exam_lists_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Exams",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/previews": {
+   "post": {
+    "operationId": "preview_v1_exam_lists_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExamListActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_v1_exam_lists_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/requests": {
+   "get": {
+    "operationId": "requests_v1_exam_lists_requests_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 20,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Requests",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/requests/previews": {
+   "post": {
+    "operationId": "preview_request_v1_exam_lists_requests_previews_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExamRequestActionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Preview Request",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/requests/previews/{preview_id}:confirm": {
+   "post": {
+    "operationId": "confirm_request_v1_exam_lists_requests_previews__preview_id__confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preview_id",
+      "required": true,
+      "schema": {
+       "title": "Preview Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm Request",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/{exam_id}": {
+   "get": {
+    "operationId": "one_v1_exam_lists__exam_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "exam_id",
+      "required": true,
+      "schema": {
+       "title": "Exam Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "One",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
+  "/v1/exam-lists/{exam_id}:export": {
+   "get": {
+    "operationId": "export_list_v1_exam_lists__exam_id__export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "exam_id",
+      "required": true,
+      "schema": {
+       "title": "Exam Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Export List",
+    "tags": [
+     "exam lists"
+    ]
+   }
+  },
   "/v1/features": {
    "get": {
     "operationId": "features_v1_features_get",
@@ -7994,6 +9106,25 @@
     "summary": "Features",
     "tags": [
      "Feature flags"
+    ]
+   }
+  },
+  "/v1/grades/appeals": {
+   "get": {
+    "operationId": "appeals_v1_grades_appeals_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Appeals",
+    "tags": [
+     "grades"
     ]
    }
   },
@@ -14537,6 +15668,25 @@
     ]
    }
   },
+  "/v1/overview/week": {
+   "get": {
+    "operationId": "week_v1_overview_week_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Week",
+    "tags": [
+     "study progress"
+    ]
+   }
+  },
   "/v1/policy-conflicts": {
    "get": {
     "operationId": "conflicts_v1_policy_conflicts_get",
@@ -15858,6 +17008,25 @@
     "summary": "Submit Confirm",
     "tags": [
      "Procedures"
+    ]
+   }
+  },
+  "/v1/programme/me": {
+   "get": {
+    "operationId": "my_programme_v1_programme_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Programme",
+    "tags": [
+     "study progress"
     ]
    }
   },
@@ -18464,6 +19633,127 @@
     ]
    }
   },
+  "/v1/training/makeups": {
+   "post": {
+    "operationId": "set_makeup_v1_training_makeups_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MakeupBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Set Makeup",
+    "tags": [
+     "training"
+    ]
+   }
+  },
+  "/v1/training/makeups/rooms": {
+   "get": {
+    "operationId": "makeup_rooms_v1_training_makeups_rooms_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "term",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "title": "Term",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "day",
+      "required": true,
+      "schema": {
+       "maxLength": 10,
+       "title": "Day",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "period_from",
+      "required": true,
+      "schema": {
+       "maximum": 20,
+       "minimum": 1,
+       "title": "Period From",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "period_to",
+      "required": true,
+      "schema": {
+       "maximum": 20,
+       "minimum": 1,
+       "title": "Period To",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Makeup Rooms",
+    "tags": [
+     "training"
+    ]
+   }
+  },
+  "/v1/training/makeups:cancel": {
+   "post": {
+    "operationId": "cancel_makeup_v1_training_makeups_cancel_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MakeupCancelBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Cancel Makeup",
+    "tags": [
+     "training"
+    ]
+   }
+  },
   "/v1/training/meetings/{meeting_id}": {
    "delete": {
     "operationId": "delete_meeting_v1_training_meetings__meeting_id__delete",
@@ -19160,6 +20450,122 @@
      }
     },
     "summary": "Create Meeting",
+    "tags": [
+     "training"
+    ]
+   }
+  },
+  "/v1/training/teaching-requests": {
+   "get": {
+    "operationId": "teaching_requests_v1_training_teaching_requests_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Teaching Requests",
+    "tags": [
+     "training"
+    ]
+   },
+   "post": {
+    "operationId": "ask_teaching_v1_training_teaching_requests_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeachingRequestBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Ask Teaching",
+    "tags": [
+     "training"
+    ]
+   }
+  },
+  "/v1/training/teaching-requests/{request_id}": {
+   "delete": {
+    "operationId": "retract_teaching_v1_training_teaching_requests__request_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Retract Teaching",
+    "tags": [
+     "training"
+    ]
+   }
+  },
+  "/v1/training/teaching-requests/{request_id}:decide": {
+   "post": {
+    "operationId": "decide_teaching_v1_training_teaching_requests__request_id__decide_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeachingDecideBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Decide Teaching",
     "tags": [
      "training"
     ]

@@ -27,6 +27,7 @@ TIES: dict[str, frozenset[str]] = {
     "leave.request": frozenset({STUDIES}), "leave.decide": frozenset({TEACHES}),
     "grades.scheme": frozenset({HEADS}), "grades.enter": frozenset({TEACHES}), "grades.approve": frozenset({HEADS}),
     "grades.publish": frozenset(), "grades.view_own": frozenset({STUDIES}),
+    "assignments.manage": frozenset({TEACHES}), "assignments.submit": frozenset({STUDIES}),
 }
 _CLASS = """SELECT s.id, s.section_code, s.term_id, s.capacity, s.delivery, s.target_classes, s.lecturer_subject_id, s.lecturer_name,
                    s.learning_offering_id, k.code AS course_code, k.name AS course_name, k.credits, k.counts_toward_credits,

@@ -17,6 +17,14 @@ All notable changes to this project are documented here. The format follows [Kee
   - The assistant answers questions about one's own attendance and marks from the records; no model sees a mark.
   - Whoever typed, sent, proposed or approved marks does not take the last step on them. Recognised credit can be corrected after publication, a class
     whose lessons are over can get another lecturer, and absences, leave requests and typed marks stay when a student leaves a class and registers again.
+- Class records, second round, behind eight more switches that are all off (plan and results: `docs/ACADEMIC_RECORDS_ROUND2_PLAN_20261225.md`):
+  - "Chương trình của tôi" (`/programme`): what a student has passed and still has to study, and the figures beside the published conditions for an academic warning. It decides nothing.
+  - "Cố vấn học tập" (`/advising`): the training office assigns an advisor to a home class for a period; the advisor sees the students of that class only while assigned, and each opening of a record is logged.
+  - Coursework inside a class: set, hand in (files pass the malware scanner), late and repeated attempts, mark, return, and send into one component of the mark sheet through its usual preview.
+  - Examination lists (`/exams`): candidate numbers, rooms, invigilators, absences, a printed sheet and an Excel file. Missing more than 20% of the lessons only puts a flag on the list.
+  - Requests to sit an examination later, and appeals that reach the lecturer of the class and close with an answer.
+  - "Dạy và đổi buổi" (`/teaching`): a lecturer asks to call off a session and proposes another; the training office decides and the timetable follows.
+  - "Tình hình tuần" (`/overview`) for the academic board: numbers only, groups under five students are not given exactly.
 - `scripts/seed_academic_records.py` (sample records for the simulated semester) and `scripts/check_academic_records.py` (whether the records add up; `--before-rollback` lists the accounts to lock before older code runs).
 - `openpyxl` 3.1.5 for Excel files.
 - Sign-in log for the administrator (90 days), limits by name and network, two alert rules, and `scripts/rotate_identity.py` to replace passwords and signing keys.

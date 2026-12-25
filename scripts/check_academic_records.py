@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -48,12 +49,24 @@ _ROWS = (
         WHERE x.superseded_by IS NOT NULL AND (y.id IS NULL OR y.enrolment_id <> x.enrolment_id OR y.version <> x.version + 1)"""),
     ("sửa điểm đã áp dụng mà không có bản kết quả mới", """SELECT c.id FROM rec_grade_changes c WHERE c.status = 'APPLIED'
         AND NOT EXISTS (SELECT 1 FROM rec_results x WHERE x.enrolment_id = c.enrolment_id AND x.version > 1)"""),
+    ("bài nộp của người không ghi danh lớp đó", """SELECT x.id FROM rec_submissions x JOIN rec_assignments a ON a.id = x.assignment_id LEFT JOIN trn_enrolments e ON e.id = x.enrolment_id
+        WHERE e.id IS NULL OR e.section_id <> a.section_id OR e.student_code <> x.student_code"""),
+    ("tệp nằm ở bài nộp của người khác", """SELECT f.id FROM rec_submission_files f JOIN rec_submissions x ON x.id = f.submission_id
+        WHERE f.owner_subject_id <> x.subject_id OR f.assignment_id <> x.assignment_id"""),
+    ("điểm bài tập chấm cho lần nộp không có", """SELECT m.id FROM rec_assignment_marks m WHERE m.attempt > 0 AND NOT EXISTS (SELECT 1 FROM rec_submissions x
+        WHERE x.assignment_id = m.assignment_id AND x.student_code = m.student_code AND x.attempt = m.attempt)"""),
+    ("chỗ thi của người không ghi danh lớp đó", """SELECT x.id FROM rec_exam_seats x JOIN rec_exam_lists l ON l.id = x.list_id JOIN trn_exams d ON d.id = l.exam_id
+        LEFT JOIN trn_enrolments e ON e.id = x.enrolment_id WHERE e.id IS NULL OR e.section_id <> d.section_id OR e.student_code <> x.student_code"""),
+    ("giám thị ở phòng không có thí sinh", """SELECT p.id FROM rec_exam_proctors p WHERE NOT EXISTS (SELECT 1 FROM rec_exam_seats x WHERE x.list_id = p.list_id AND x.room_code = p.room_code)"""),
+    ("buổi bù của một buổi không nghỉ", """SELECT m.id FROM trn_makeups m JOIN trn_meetings t ON t.id = m.meeting_id
+        WHERE m.deleted_at IS NULL AND json_extract(t.changes, '$."' || m.week || '".cancelled') IS NOT 1"""),
 )
 
 
 def check(store: Any) -> list[str]:
-    """What does not add up, in words."""
-    found = [f"{what}: {row['id']}" for what, sql in _ROWS for row in store.query(sql)]
+    """What does not add up, in words. What rests on tables this store does not have yet is not asked."""
+    tables = {x["name"] for x in store.query("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
+    found = [f"{what}: {row['id']}" for what, sql in _ROWS if set(re.findall(r"(?:FROM|JOIN) (\w+)", sql)) <= tables for row in store.query(sql)]
     # The office may take a week out of a class that has been called in it (it is warned): that week still belongs to a session of the class.
     meetings = {(x["section_id"], x["id"]) for x in store.query("SELECT id, section_id FROM trn_meetings")}
     for sheet in store.query("SELECT id, section_id, meeting_key FROM rec_attendance_sheets"):

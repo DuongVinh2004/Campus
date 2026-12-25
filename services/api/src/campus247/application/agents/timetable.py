@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Any
@@ -38,6 +38,7 @@ from campus247.application.training.reads import TimetableReader, load_rooms
 from campus247.domain.training import rules
 from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
 from campus247.domain.training.rules import weeks_text
+from campus247.domain.training.timetable import snapshot_sessions
 
 PUBLISHED = ("PUBLISHED", "FINALIZED")
 WEEKDAYS = ("Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật")
@@ -527,14 +528,24 @@ class TimetableAnswers:
         terms = {t.id: t for t in current}
         open_sections = {s.id: s for s in snapshot.sections if s.term_id in terms and s.status == "OPEN"}
         rows = []
+        # On a date: what is held there that day, sessions moved or made up into the room included, those moved away or called off not.
+        there: dict[str, list[Any]] = {}
+        for x in [x for held in snapshot_sessions(snapshot).values() for x in held if x.day == on and x.room_code == room] if on else ():
+            there.setdefault(x.meeting_id, []).append(x)
         for m in snapshot.meetings:
             s = open_sections.get(m.section_id)
-            if s is None or m.room_code != room or (weekday is not None and m.weekday != weekday):
+            if s is None or (m.id not in there if on else m.room_code != room or (weekday is not None and m.weekday != weekday)):
                 continue
-            if on and not any(terms[s.term_id].day(week, m.weekday) == on and m.change(week) is None for week in m.weeks):
-                continue
-            rows.append({"section_code": s.section_code, "course_code": s.course_code, "term_id": s.term_id,
-                         **self._meeting_line(snapshot, terms[s.term_id], m)})
+            shown = [m]
+            if on:
+                hours = snapshot.period_sets.get(terms[s.term_id].period_set, {}).values()
+                shown = []
+                for held in there[m.id]:  # its own session of that day and one that is made up there are two lessons
+                    start, end = held.starts_at.astimezone(ICT).time(), held.ends_at.astimezone(ICT).time()
+                    shown.append(m if all(held.meeting_key != m.key(c.week) for c in m.changes) else replace(
+                        m, weekday=on.weekday(), room_code=room, weeks=frozenset({held.week}), changes=(),
+                        period_from=next((p.no for p in hours if p.starts == start), m.period_from), period_to=next((p.no for p in hours if p.ends == end), m.period_to)))
+            rows += [{"section_code": s.section_code, "course_code": s.course_code, "term_id": s.term_id, **self._meeting_line(snapshot, terms[s.term_id], one)} for one in shown]
         rows.sort(key=lambda r: (r["weekday"], r["period_from"], r["section_code"]))
         day = f" vào {day_label(on)}" if on else f" vào {WEEKDAYS[weekday]}" if weekday is not None else ""
         if not rows:

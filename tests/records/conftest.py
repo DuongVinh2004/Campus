@@ -21,8 +21,17 @@ spec.loader.exec_module(training_world)
 CALENDAR = BusinessCalendar.from_dict(json.loads((ROOT / "config/ops/business-calendar.json").read_text(encoding="utf-8")))
 
 
+def published_rule():
+    """The rule on academic warnings as the repository publishes it, asked the way the application does."""
+    from campus247.application.records.programme import rule_judge
+    from campus247.domain.policy_rules.variables import load_vocabulary
+    body = json.loads((ROOT / "config/policy/rules/academic-warning.json").read_text(encoding="utf-8"))
+    return rule_judge(load_vocabulary(ROOT / "config/policy/variables.toml"), lambda: [
+        {"body": body, "version": 1, "status": "PUBLISHED", "content_sha256": "x", "release_id": "r", "graph_version": "none"}])
+
+
 class RecordsWorld(training_world.World):
-    def __init__(self, tmp_path, *, students=5):
+    def __init__(self, tmp_path, *, students=5, **wired):
         from campus247.infrastructure.records.wiring import academic_records
         super().__init__(tmp_path)
         self.add("support", "SUPPORT_OFFICER", units=("CTSV",))
@@ -31,7 +40,7 @@ class RecordsWorld(training_world.World):
         self.add("sysadmin", "SYSTEM_ADMIN")
         self.off, self.locked = set(), set()
         self.records = academic_records(self.store, people=self.directory, is_active=lambda s: s not in self.locked, calendar=CALENDAR,
-                                        enabled=lambda key: key not in self.off, clock=self.clock)
+                                        enabled=lambda key: key not in self.off, clock=self.clock, **{"judge": published_rule(), **wired})
         self.approved_year()
         self.ai = self.section("608825", "AI-01")
         self.ml = self.section("608807", "ML-01", weekday=2, room="H3-203")
@@ -76,6 +85,18 @@ class RecordsWorld(training_world.World):
 
     def act(self, who, action, **payload):
         return self.agree(who, self.ask(who, action, **payload))
+
+    def exam(self, section, *, day=(2027, 11, 22), at=(9, 0), rooms=(("H3-201", 40),), kind="FINAL"):
+        """An exam of the class, written as the training office leaves it."""
+        from datetime import datetime, timedelta
+        from campus247.domain.training.model import ICT
+        from campus247.domain.training.timetable import iso
+        starts = datetime(*day, *at, tzinfo=ICT)
+        row = {"id": generate_uuid7(), "section_id": section, "kind": kind, "starts_at": iso(starts), "ends_at": iso(starts + timedelta(minutes=90)),
+               "rooms": json.dumps([{"room_code": c, "seats": n} for c, n in rooms]), "note": "", "created_at": iso(starts), "updated_at": iso(starts), "source": "TRAINING_OFFICE"}
+        with self.store.tx() as c:
+            c.execute(f"INSERT INTO trn_exams({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+        return row["id"]
 
     def key(self, section, week):
         """The session of a class in a week of the year (its one weekly meeting)."""

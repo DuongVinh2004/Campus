@@ -21,7 +21,7 @@ from typing import Callable, Iterator
 
 import httpx
 
-PAGES = ("/login", "/chat", "/schedule", "/rooms", "/training", "/registration", "/learning", "/knowledge/documents", "/privacy", "/staff", "/admin")
+PAGES = ("/login", "/chat", "/schedule", "/rooms", "/training", "/registration", "/learning", "/knowledge/documents", "/classes", "/exams", "/teaching", "/privacy", "/staff", "/admin")
 SIGNED_OUT = ("/v1/tickets", "/v1/training/years", "/v1/rooms")
 SESSION = "/v1/knowledge/platform/session"
 QUESTION = "Sinh viên vắng quá bao nhiêu phần trăm số tiết thì không được dự thi kết thúc học phần?"

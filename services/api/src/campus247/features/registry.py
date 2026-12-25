@@ -12,7 +12,7 @@ KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 FORBIDDEN_NAME_PARTS = ("confirm", "auth", "verify")  # a switch must never weaken a safety check (README §2, F0 §6)
 AREAS = {"core", "chat", "assistant", "services", "campus", "learning", "knowledge", "admin", "web", "ai",
          "announcements", "policy", "agent", "proactive", "input", "output", "identity", "notifications", "tickets",
-         "rooms", "schedule", "reminders", "ops", "training", "classes", "grades", "account"}
+         "rooms", "schedule", "reminders", "ops", "training", "classes", "grades", "account", "advising", "exams"}
 
 
 @dataclass(frozen=True)
@@ -185,6 +185,9 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
        api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),
        limitation="Kiểm tiên quyết dùng bảng điểm mô phỏng (gắn nhãn); chưa nối bảng điểm thật."),
+    _f("training.teaching_changes", "Nghỉ dạy, dạy bù", "training", default=False, depends_on=("training.office",),
+       api_patterns=(r"^/v1/training/(teaching-requests|makeups)(/.*|:.*)?$",), pages=("teaching",), nav_keys=("teaching",),
+       limitation="Luồng xin nghỉ và duyệt là đề xuất, chưa có quy định của trường trong tài liệu dự án."),
     # ---- class records and accounts (docs/ACADEMIC_RECORDS_PLAN_20261224.md section 7.5): off until the owner turns them on.
     # rec_* tables are created only when the API starts with classes.workspace on.
     _f("classes.workspace", "Lớp của tôi: lớp dạy, lớp học và danh sách lớp", "classes", default=False, startup_wired=True,
@@ -200,6 +203,23 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        limitation="Chỉ có kết quả đã công bố trong ứng dụng này, không phải bảng điểm toàn khóa của HUCE."),
     _f("grades.student_record", "Tra hồ sơ sinh viên cho cán bộ", "grades", default=False, depends_on=("grades.transcript",),
        api_prefixes=("/v1/student-records",), pages=("student-records",), nav_keys=("studentRecords",)),
+    # Round 2 (docs/ACADEMIC_RECORDS_ROUND2_PLAN_20261225.md section 7). Wired with classes.workspace.
+    _f("grades.programme", "Chương trình đào tạo của tôi, tiến độ, điều kiện cảnh báo học tập", "grades", default=False, depends_on=("grades.transcript",),
+       api_prefixes=("/v1/programme",), pages=("programme",), nav_keys=("programme",),
+       limitation="Chương trình K66 là mô phỏng. Hệ thống chỉ nêu điều kiện của quy chế, không ra quyết định cảnh báo học tập."),
+    _f("advising.workspace", "Cố vấn học tập theo lớp hành chính", "advising", default=False, depends_on=("grades.programme",),
+       api_prefixes=("/v1/advising",), pages=("advising",), nav_keys=("advising",)),
+    _f("classes.assignments", "Bài tập: giao, nộp, chấm, trả", "classes", default=False, depends_on=("classes.workspace",),
+       api_prefixes=("/v1/assignments",), limitation="Tệp nộp chỉ nhận khi dịch vụ quét mã độc đang chạy."),
+    _f("exams.lists", "Danh sách dự thi: phòng, số báo danh, giám thị, vắng thi", "exams", default=False, depends_on=("classes.workspace",),
+       api_prefixes=("/v1/exam-lists",), pages=("exams",), nav_keys=("exams",),
+       limitation="Cách đánh số báo danh và số giám thị là đề xuất, chưa có quy định của trường trong tài liệu dự án."),
+    _f("exams.deferrals", "Đơn xin hoãn thi", "exams", default=False, depends_on=("exams.lists",),
+       api_patterns=(r"^/v1/exam-lists/requests(/.*)?$",)),
+    _f("grades.appeals", "Phúc khảo tới giảng viên và Phòng Đào tạo", "grades", default=False, depends_on=("grades.book", "tickets.student"),
+       api_patterns=(r"^/v1/grades/appeals$",)),
+    _f("overview.weekly", "Tình hình tuần cho Ban giám hiệu", "ops", default=False, depends_on=("classes.workspace",), api_prefixes=("/v1/overview",),
+       pages=("overview",), nav_keys=("overview",)),
     _f("account.profile", "Thông tin cá nhân, đổi mật khẩu, phiên đăng nhập", "account", default=False,
        api_prefixes=("/v1/account",), pages=("account",), nav_keys=("account",)),
     _f("account.management", "Tạo, sửa tài khoản và cấp mật khẩu tạm", "account", default=False, depends_on=("account.profile",),

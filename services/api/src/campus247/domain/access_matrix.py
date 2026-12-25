@@ -144,6 +144,24 @@ MATRIX: tuple[Permission, ...] = (
     _p("student_record.view", "Hồ sơ sinh viên", "Tra hồ sơ một sinh viên", TRAINING_OFFICER=ALL, SUPPORT_OFFICER=REQUEST,
        note="Cán bộ phòng ban chỉ mở được khi sinh viên đó đang có hồ sơ gửi tới các phòng ban (hoặc vừa được trả lời trong 30 ngày), và không thấy điểm. "
             "Mỗi lần mở đều ghi nhật ký."),
+    # ---- Đợt 2 (docs/ACADEMIC_RECORDS_ROUND2_PLAN_20261225.md mục 4): cố vấn, bài tập, danh sách dự thi.
+    _p("advising.view", "Cố vấn học tập", "Xem tình hình học tập của lớp hành chính và hồ sơ học tập từng sinh viên",
+       LECTURER=MEMBER, TRAINING_OFFICER=ALL,
+       note="Giảng viên chỉ mở được lớp hành chính mình đang được phân công cố vấn (giáo viên chủ nhiệm); hết phân công thì hết quyền. "
+            "Mỗi lần mở đều ghi nhật ký."),
+    _p("advising.assign", "Cố vấn học tập", "Phân công và thôi phân công cố vấn học tập", TRAINING_OFFICER=ALL),
+    _p("assignments.manage", "Lớp học", "Giao bài tập, chấm, trả bài của lớp mình dạy", LECTURER=MEMBER),
+    _p("assignments.submit", "Lớp học", "Xem đề, nộp bài tập, xem điểm bài đã trả", STUDENT=OWN),
+    _p("exams.arrange", "Thi", "Chia phòng, đánh số báo danh, phân công giám thị, công bố danh sách dự thi", TRAINING_OFFICER=ALL),
+    _p("exams.invigilate", "Thi", "Xem danh sách phòng mình coi thi, ghi người vắng thi", LECTURER=MEMBER,
+       note="\"Lớp mình\" ở đây là phòng thi mình được phân công trong danh sách đã công bố."),
+    _p("exams.view_own", "Thi", "Xem số báo danh và phòng thi của mình", STUDENT=OWN),
+    _p("exams.defer_request", "Thi", "Gửi và hủy đơn xin hoãn thi", STUDENT=OWN),
+    _p("exams.defer_decide", "Thi", "Cho hoặc không cho hoãn thi", TRAINING_OFFICER=ALL, note="QĐ 1486 Điều 9.2: đơn gửi Phòng Quản lý đào tạo."),
+    _p("overview.view", "Tình hình tuần", "Xem số liệu tổng hợp về dạy, học, thi, điểm và hồ sơ (không có tên sinh viên)",
+       ACADEMIC_BOARD=ALL, TRAINING_OFFICER=ALL),
+    _p("teaching.request", "Đào tạo", "Xin nghỉ dạy một buổi và đề xuất buổi dạy bù", LECTURER=MEMBER,
+       note="Phòng Quản lý đào tạo quyết định (khóa Mở lớp, xếp lịch). Luồng này là đề xuất, chưa có văn bản của trường trong tài liệu dự án."),
     # ---- Tài khoản
     _p("account.profile", "Tài khoản", "Xem thông tin cá nhân, sửa liên hệ, xem và đóng phiên đăng nhập", **_EVERYONE_OWN),
     _p("account.password", "Tài khoản", "Tự đổi mật khẩu", **{r: OWN for r in BASE_ROLES if r not in (SYSTEM_ADMIN, KNOWLEDGE_ADMIN)},

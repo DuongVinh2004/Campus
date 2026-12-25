@@ -57,6 +57,19 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
     ("results", "Kết quả học tập đã công bố", ("rec_results", "trn_enrolments", "trn_sections", "trn_terms"),
      """SELECT t.name AS term, x.course_code, s.section_code, x.credits, x.version, x.score_x10 / 10.0 AS score, x.letter, x.standing, x.published_at,
         x.superseded_by IS NULL AS current FROM rec_results x """ + _OF_CLASS.format("x") + " ORDER BY x.published_at, x.course_code, x.version", ()),
+    ("coursework", "Bài tập đã nộp", ("rec_submissions", "rec_assignments", "trn_enrolments", "trn_sections", "trn_terms"),
+     """SELECT t.name AS term, e.course_code, s.section_code, a.title, x.attempt, x.body, julianday(x.submitted_at) > julianday(a.due_at) AS late, x.submitted_at,
+        (SELECT json_group_array(f.filename) FROM rec_submission_files f WHERE f.submission_id = x.id) AS files FROM rec_submissions x
+        JOIN rec_assignments a ON a.id = x.assignment_id """ + _OF_CLASS.format("x") + " ORDER BY x.submitted_at", ("files",)),
+    ("coursework_marks", "Điểm bài tập đã trả", ("rec_assignment_marks", "rec_assignments"),
+     """SELECT a.title, m.score_x10 / 10.0 AS score, m.feedback, m.returned_at FROM rec_assignment_marks m JOIN rec_assignments a ON a.id = m.assignment_id
+        WHERE m.student_code=?2 AND m.returned_at IS NOT NULL ORDER BY m.returned_at""", ()),
+    ("exam_seats", "Danh sách dự thi đã công bố", ("rec_exam_seats", "rec_exam_lists", "trn_exams", "trn_enrolments", "trn_sections", "trn_terms"),
+     """SELECT t.name AS term, e.course_code, s.section_code, d.starts_at, x.candidate_no, x.room_code, x.presence FROM rec_exam_seats x
+        JOIN rec_exam_lists l ON l.id = x.list_id AND l.status = 'PUBLISHED' JOIN trn_exams d ON d.id = l.exam_id """ + _OF_CLASS.format("x") + " ORDER BY d.starts_at", ()),
+    ("exam_requests", "Đơn xin hoãn thi", ("rec_exam_requests", "trn_enrolments", "trn_sections", "trn_terms"),
+     """SELECT t.name AS term, e.course_code, s.section_code, x.reason, x.status, x.note AS answer, x.created_at, x.decided_at FROM rec_exam_requests x """
+     + _OF_CLASS.format("x") + " ORDER BY x.created_at", ()),
     ("course_wishes", "Nguyện vọng mở lớp", ("trn_wishes",),
      "SELECT course_code, status, created_at FROM trn_wishes WHERE student_code=?2 AND deleted_at IS NULL ORDER BY created_at", ()),
     ("procedures", "Thủ tục có hướng dẫn", ("proc_runs",),
@@ -75,7 +88,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
         WHERE requester_subject_id=?1 ORDER BY received_at""", ()),
 )
 NOT_INCLUDED = ("Nội dung các tệp đính kèm: mở từng tệp trong hồ sơ.", "Ghi chú nội bộ của cán bộ và nhật ký kiểm toán.",
-                "Bản ghi quản trị viên đã gỡ khỏi ứng dụng.", "Điểm giảng viên đang nhập, chưa công bố.")
+                "Bản ghi quản trị viên đã gỡ khỏi ứng dụng.", "Điểm giảng viên đang nhập, chưa công bố hoặc chưa trả bài.",
+                "Nội dung các tệp bài tập đã nộp: mở từng tệp trong bài tập.")
 
 
 class PersonalDataExport:

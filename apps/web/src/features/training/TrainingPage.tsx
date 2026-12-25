@@ -28,7 +28,7 @@ export function FeatureOff() {
 
 /** The frame of a training office page: app shell, heading, and the screen while its feature flag is on. */
 export function TrainingPage({ activeNav, title, description, feature, children }:
-  { activeNav: string; title: ReactNode; description: string; feature: FeatureKey; children: ReactNode }) {
+  { activeNav: string; title: ReactNode; description: ReactNode; feature: FeatureKey; children: ReactNode }) {
   return (
     <AppShell activeNav={activeNav}>
       <div className="campus-page campus-training">

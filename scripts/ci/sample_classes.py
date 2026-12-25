@@ -1,7 +1,7 @@
 """Two classes for the throwaway application of deployed_app.py --serve, so that a browser can go through attendance and marks.
 
 PM-01 is taught by `lecturer` to 50 students, `student` and `student-two` among them; `head` leads the department. The class meets on
-yesterday's weekday since five weeks, so there is a session to record now and one ahead to ask leave for. Everything is invented.
+yesterday's weekday since five weeks, so there is a session to record now and one ahead to ask leave for; its exam is in three days. Everything is invented.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 CLASS, OTHER = "PM-01", "PM-02"
 COURSE = "Nhập môn phần mềm (dữ liệu thử)"
 CLASSMATES = 50
+HOME_CLASS = "66PM1"  # the administrative class of the two students who sign in
 
 
 def _accounts(folder: Path) -> dict[str, dict]:
@@ -23,6 +24,9 @@ def _accounts(folder: Path) -> dict[str, dict]:
     pattern = next(a for a in directory["accounts"] if a["username"] == "student")
     directory["accounts"] += [{**pattern, "username": f"mate-{n:02d}", "subject_id": generate_uuid7(), "display_name": f"Sinh viên thử {n:02d}",
                                "student_code": f"SIM-{2000 + n}"} for n in range(1, CLASSMATES + 1)]
+    for account in directory["accounts"]:
+        if account["username"] in ("student", "student-two"):
+            account |= {"class_code": HOME_CLASS, "program_code": "CNTT", "cohort": "K66"}
     path.write_text(json.dumps(directory), encoding="utf-8")
     return {a["username"]: a for a in directory["accounts"]}
 
@@ -58,5 +62,8 @@ def add(folder: Path) -> str:
             for name in students:
                 put("trn_enrolments", enrolled, section_id=section, term_id=term, course_code="PM1001", student_code=people[name]["student_code"],
                     subject_id=people[name]["subject_id"], enrol_source="STUDENT", status="ACTIVE")
+        # The final exam is three days ahead, in two rooms that hold the class together only.
+        day = f"{yesterday + timedelta(days=4)}T01:00:00+00:00", f"{yesterday + timedelta(days=4)}T02:30:00+00:00"
+        put("trn_exams", section_id=made[CLASS], kind="FINAL", starts_at=day[0], ends_at=day[1], rooms=json.dumps([{"room_code": "H1-101", "seats": 30}, {"room_code": "H1-102", "seats": 30}]))
     db.close()
     return made[CLASS]

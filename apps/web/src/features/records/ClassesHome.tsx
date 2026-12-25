@@ -27,7 +27,7 @@ export function ClassesHome() {
   if (gate === "deny") return <Forbidden who="sinh viên, giảng viên và Phòng Đào tạo" />;
   if (gate === "wait") return <Loading />;
   const id = params.get("id");
-  return id ? <ClassDetail key={id} id={id} tab={params.get("tab")} session={params.get("session")} /> : <ClassIndex />;
+  return id ? <ClassDetail key={id} id={id} tab={params.get("tab")} session={params.get("session")} assignment={params.get("assignment")} /> : <ClassIndex />;
 }
 
 function ClassIndex() {

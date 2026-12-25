@@ -9,12 +9,13 @@ from fastapi.testclient import TestClient
 
 from campus247.domain import access_matrix
 from campus247.infrastructure.records.workbook import read_table, write_table
-from campus247.presentation import classes, grades
+from campus247.presentation import assignments, classes, exam_lists, grades, study_progress
 from campus247.presentation.campus_ops import register_ops_errors
 
 ROLES = {"STUDENT": "sv001", "LECTURER": "gv_khmt", "LECTURER+DEPARTMENT_HEAD": "head_khmt", "SUPPORT_OFFICER": "support", "TRAINING_OFFICER": "qldt",
          "ACADEMIC_BOARD": "bgh", "KNOWLEDGE_ADMIN": "kadmin", "KNOWLEDGE_CONTRIBUTOR": "kcontrib", "SYSTEM_ADMIN": "sysadmin"}
-KEYS = {**classes.ROUTE_KEYS, **grades.ROUTE_KEYS}
+KEYS = {**classes.ROUTE_KEYS, **grades.ROUTE_KEYS, **study_progress.ROUTE_KEYS, **assignments.ROUTE_KEYS, **exam_lists.ROUTE_KEYS}
+BODY = {"/v1/assignments/sections/{section_id}:marks-preview": {"component_key": "QT", "revision": 0}}
 QUERY = {"/v1/grades/sections/{section_id}:import-preview": "?revision=0", "/v1/student-records": "?q=sv0"}
 FILE = "Mã SV;QT\n22710001;7\n".encode("utf-8-sig")
 
@@ -28,17 +29,19 @@ def web(rw):
     def who(request: Request):
         return rw[request.headers["X-Test-User"]]
 
-    rw.routers = [classes.create_classes_router(rw.records, write_table, who), grades.create_grades_router(rw.records, write_table, read_table, who)]
+    rw.routers = [classes.create_classes_router(rw.records, write_table, who), grades.create_grades_router(rw.records, write_table, read_table, who),
+                  study_progress.create_progress_router(rw.records, write_table, who), assignments.create_assignments_router(rw.records, who),
+                  exam_lists.create_exam_lists_router(rw.records, write_table, who)]
     for router in rw.routers:
         app.include_router(router)
-    rw.ids = {"section_id": rw.ai, "meeting_key": rw.key(rw.ai, 1), "student_code": "22710001"}
+    rw.ids = {"section_id": rw.ai, "meeting_key": rw.key(rw.ai, 1), "student_code": "22710001", "class_code": "71CS1", "exam_id": rw.exam(rw.ai)}
     rw.client = TestClient(app)
     return rw
 
 
 def call(rw, who, method, path, **ids):
     url = re.sub(r"\{(\w+)\}", lambda m: {**rw.ids, **ids}.get(m.group(1), "x"), path) + QUERY.get(path, "")
-    return rw.client.request(method, url, content=FILE if path.endswith(":import-preview") else None, headers={"X-Test-User": who})
+    return rw.client.request(method, url, content=FILE if path.endswith((":import-preview", "/files")) else None, json=BODY.get(path), headers={"X-Test-User": who})
 
 
 def test_every_route_is_declared(web):
@@ -60,7 +63,7 @@ def test_403_for_every_route_and_role_without_the_permission(web):
                 assert (response.status_code, response.json()["code"]) == (403, "FORBIDDEN"), told
             else:  # let in by the role; the pages about everybody still refuse the student who has only their own part
                 own_part_only = label == "STUDENT" and path in ("/v1/classes/{section_id}/attendance", "/v1/classes/{section_id}/sessions/{meeting_key}/attendance")
-                draft = path.endswith(":export") and response.json()["code"] == "NOT_SENT" if response.status_code == 409 else False
+                draft = response.status_code == 409 and response.json()["code"] in ("NOT_SENT", "NO_LIST", "NOTHING_TO_SEND")
                 assert response.status_code in (200, 404) or draft or own_part_only and response.status_code == 403, told
             if response.status_code == 200:
                 assert response.headers["cache-control"] == "no-store", told
@@ -86,14 +89,15 @@ def test_somebody_elses_class_does_not_exist(web):
 
 def test_every_action_is_refused_to_a_role_without_its_permission(web):
     asked = 0
-    for prefix, actions in (("classes", classes.CLASS_ACTIONS), ("grades", grades.GRADE_ACTIONS)):
+    for prefix, actions in (("classes", classes.CLASS_ACTIONS), ("grades", grades.GRADE_ACTIONS), ("advising", study_progress.ADVISING_ACTIONS),
+                            ("assignments", assignments.ASSIGNMENT_ACTIONS), ("exam-lists", exam_lists.EXAM_LIST_ACTIONS), ("exam-lists/requests", exam_lists.EXAM_REQUEST_ACTIONS)):
         for action in sorted(actions):
             for label, who in ROLES.items():
                 response = web.client.post(f"/v1/{prefix}/previews", json={"action": action, "payload": {}}, headers={"X-Test-User": who})
                 allowed = any(access_matrix.allows(web[who].roles, key) for key in web.records.k.steps[action].keys)
                 assert (response.status_code == 403) == (not allowed), f"{action} as {label}: {response.text[:200]}"
                 asked += 1
-    assert asked == 9 * 18
+    assert asked == 9 * 36
 
 
 def test_a_preview_belongs_to_the_person_and_the_side_that_made_it(web):

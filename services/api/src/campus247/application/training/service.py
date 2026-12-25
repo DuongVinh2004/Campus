@@ -81,7 +81,7 @@ STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create"
 # Writes whose outbox jobs (MATERIALIZE, NOTIFY) run right after the commit; the learning sync runs in the background.
 # Registrations after finalization are left to the background job: it folds a rush of them into one pass over the term,
 # instead of one pass (and one write lock) per student.
-AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide"})
+AFTER_COMMIT = frozenset({"term.finalize", "meeting.change", "withdrawal.decide", "teaching.decide", "makeup.set", "makeup.cancel"})
 # What an edit is called on the confirm card: the person reads which boxes change, never the column names.
 YEAR_STATE = {"DRAFT": "đang là bản nháp", "SUBMITTED": "đang chờ Ban Giám hiệu duyệt", "APPROVED": "đã được duyệt"}
 FIELD_LABELS = {
@@ -191,6 +191,12 @@ ACTIONS: dict[str, Action] = {
     "withdrawal.retract": Action("registration.enrol", "Rút lại yêu cầu rút bớt"),
     "wish.create": Action("registration.enrol", "Gửi nguyện vọng mở lớp"),
     "wish.retract": Action("registration.enrol", "Rút lại nguyện vọng mở lớp"),
+    # application/training/teaching_changes.py
+    "teaching.request": Action("teaching.request", "Gửi đơn xin nghỉ dạy"),
+    "teaching.retract": Action("teaching.request", "Rút lại đơn xin nghỉ dạy"),
+    "teaching.decide": Action("training.schedule", "Trả lời đơn xin nghỉ dạy"),
+    "makeup.set": Action("training.schedule", "Xếp buổi dạy bù"),
+    "makeup.cancel": Action("training.schedule", "Hủy buổi dạy bù"),
 }
 
 
@@ -350,13 +356,15 @@ class TrainingService:
                  days_off: Mapping[date, str] | None = None,
                  grades_for: Callable[[str, str], rules.GradesProvider | None] | None = None,
                  class_records: Callable[[Any, str], Mapping[str, Any]] | None = None,
+                 exam_watch: Callable[[Any], list[dict[str, Any]]] | None = None,
                  clock: Callable[[], datetime] | None = None):
         """``accounts`` rows carry subject_id, display_name, roles (UAM sole approver and the board's notifications);
         ``lecturers`` rows subject_id, display_name, department_code; ``students`` rows student_code, subject_id,
         display_name, class_code, program_code, cohort; ``khgd(catalog_id)`` reads a teaching-plan PDF from the
         document catalog. ``grades_for(student_code, term_id)`` gives a student's study results before that term (phase 7);
         without it, or when it returns None for a student, prerequisites and prior courses are not judged.
-        ``class_records(r, section_id)`` says what attendance and marks a class already has (infrastructure/training/class_records.py)."""
+        ``class_records(r, section_id)`` says what attendance and marks a class already has (infrastructure/training/class_records.py),
+        ``exam_watch(r)`` who watches which exam (same file)."""
         self.store = store
         self.allows = allows or (lambda key, identity: access_matrix.allows(identity.roles, key))
         self.scope = scope or (lambda key, identity: access_matrix.scope(identity.roles, key))
@@ -367,6 +375,7 @@ class TrainingService:
         self.days_off = dict(days_off or {})
         self.grades_for = grades_for
         self.class_records = class_records or (lambda r, section_id: {})
+        self.exam_watch = exam_watch or (lambda r: [])
         self.clock = clock or (lambda: datetime.now(UTC))
 
     # ------------------------------------------------------------------------------------------------ access
@@ -1758,7 +1767,19 @@ class TrainingService:
         if exam == old:
             return plan
         body = f"Ghi chú: {exam.note or 'đã bỏ ghi chú cũ'}." if replace(exam, note=old.note) == old else f"Trước: {_sitting(old)}. Nay: {_sitting(exam)}."
+        self._tell_watch(r, plan, section, row["id"], f"Đổi lịch {name} bạn coi: {section['section_code']}", body, old, exam)
         return self._announce(r, plan, section, term_row, f"Đổi lịch {name} lớp {self._named(r, section)}", body)
+
+    def _tell_watch(self, r, plan: Plan, section: Mapping[str, Any], exam_id: str, title: str, body: str, old=None, new=None) -> None:
+        """Those who watch the exam hear of the change too, and the office that the list of numbers no longer fits. The lecturer of the
+        class is told as its lecturer."""
+        if old is not None and new is not None and (old.starts_at, old.ends_at, old.rooms) == (new.starts_at, new.ends_at, new.rooms):
+            return
+        watch = [x for x in self.exam_watch(r) if x["exam_id"] == exam_id]
+        told = sorted({x["subject_id"] for x in watch if x["published"]} - {section["lecturer_subject_id"]})
+        plan.notices += [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body, "link": "/exams"} for who in told]
+        if watch:
+            plan.effects.append(f"Danh sách dự thi đã lập ({len(watch)} giám thị) không còn khớp: lập lại ở trang Lịch và danh sách thi.")
 
     def _apply_exam_update(self, c, r, identity, p, plan) -> dict:
         self._update(c, "trn_exams", p["id"], plan.extra)
@@ -1769,6 +1790,7 @@ class TrainingService:
         row, section, term_row, _ = self._exam(r, p.get("id"))
         name = EXAM_LABELS[row["kind"]].lower()
         plan = Plan([], [f"Xóa {name} lớp {section['section_code']}."], _rev("trn_exams", row))
+        self._tell_watch(r, plan, section, row["id"], f"Bỏ lịch {name} bạn coi: {section['section_code']}", "Phòng Đào tạo đã bỏ lịch thi này.")
         return self._announce(r, plan, section, term_row, f"Bỏ lịch {name} lớp {self._named(r, section)}",
                               f"Lịch đã bỏ: {_sitting(self._exam_obj(row['id'], section['id'], row))}. Phòng Đào tạo sẽ báo lịch mới nếu xếp lại.")
 
@@ -2063,8 +2085,12 @@ class TrainingService:
         meeting = next(m for m in snapshot.meetings if m.id == row["id"])
         periods = snapshot.period_sets[term.period_set]
         current = {c.week: c for c in meeting.changes}
+        # Cancelling is also how a make-up session is called off where its own page is switched off.
+        if (made_up := [w for w in weeks if w in current and current[w].to_week is not None]) and cancel is not True:
+            raise _conflict("MADE_UP", f"Buổi tuần {', '.join(str(w) for w in made_up)} đã có lịch dạy bù. Đổi buổi dạy bù ở mục Nghỉ dạy, dạy bù, hoặc hủy buổi đó.")
         for week in weeks:
-            old = current.get(week) or OccurrenceChange(week)
+            old = current.get(week) if week not in made_up else None
+            old = old or OccurrenceChange(week)
             new = replace(old, **fields, reason=reason.strip(), cancelled=bool(cancel) if cancel is not None else False)
             if new.as_dict().keys() <= {"reason"}:
                 current.pop(week, None)  # back to the planned session
@@ -2076,8 +2102,9 @@ class TrainingService:
             self._check_periods(r, term, replace(meeting, period_from=effective.period_from or meeting.period_from,
                                                  period_to=effective.period_to or meeting.period_to), week)
         planned_sessions = {s.week: s for s in sessions(term, replace(meeting, changes=()), periods)}
-        before = {s.week: s for s in sessions(term, meeting, periods)}
-        after = {s.week: s for s in sessions(term, changed, periods)}
+        week_of = {meeting.key(w): w for w in meeting.weeks}  # a made-up session is held in another week than the one it counts for
+        before = {week_of[s.meeting_key]: s for s in sessions(term, meeting, periods)}
+        after = {week_of[s.meeting_key]: s for s in sessions(term, changed, periods)}
         same = [w for w in weeks if before.get(w) == after.get(w)]
         if same:  # nothing to write, and people must not be told of a change that is none
             raise _conflict("NOTHING_CHANGED", f"Tuần {', '.join(str(w) for w in sorted(same))} không có gì thay đổi: buổi học đã đúng như vậy."
@@ -2114,11 +2141,18 @@ class TrainingService:
     def _apply_meeting_change(self, c, r, identity, p, plan) -> dict:
         now, term_id, section_id = self._now(), plan.extra["term_id"], plan.extra["section_id"]
         self._update(c, "trn_meetings", p["id"], {"changes": json.dumps(plan.extra["changes"], ensure_ascii=False, sort_keys=True)})
+        self._retire_makeups(c, r, p["id"], p["weeks"])
         outbox.enqueue(c, "MATERIALIZE", "term:" + term_id, {"term_id": term_id}, now)
         outbox.enqueue(c, "LEARNING_SYNC", "section:" + section_id, {"term_id": term_id, "section_id": section_id}, now)
         outbox.enqueue(c, "NOTIFY", "change:" + uuid7(), {"term_id": term_id, "items": plan.extra["items"]}, now)
         return {"id": p["id"], "meeting": _public(r.one("SELECT * FROM trn_meetings WHERE id=?", (p["id"],)), "weeks", "changes"),
                 "_audit": {"reason": p["reason"].strip(), "weeks": p["weeks"]}}
+
+    def _retire_makeups(self, c, r, meeting_id: str, weeks: Iterable[int]) -> None:
+        """Whatever is now said about these sessions replaces where they were to be made up."""
+        for old in r.query("SELECT id, week FROM trn_makeups WHERE meeting_id=? AND deleted_at IS NULL", (meeting_id,)):
+            if old["week"] in weeks:
+                self._update(c, "trn_makeups", old["id"], {"deleted_at": self._stamp()})
 
     @staticmethod
     def _term_finalized(r, term_id: str) -> bool:
@@ -2594,6 +2628,9 @@ class TrainingService:
                         "room_code": x.room_code, "lecturer_name": s.lecturer_name, "kind": x.kind, "classes": list(s.target_classes),
                         "meeting_id": x.meeting_id, "meeting_key": x.meeting_key, "period_from": by_start.get(local_start),
                         "period_to": by_end.get(local_end), "findings": list(cell_findings.values())}
+                planned = int(x.meeting_key.rsplit("W", 1)[1])
+                if planned != week or (moved := next(m for m in snapshot.meetings if m.id == x.meeting_id).change(planned)) is not None and moved.to_week is not None:
+                    cell |= {"made_up": True, "planned_week": planned}  # to be changed as a make-up session, not as the one of this week
                 if (x.meeting_id, week) in called_off:
                     cell |= {"cancelled": True, "cancel_reason": called_off[(x.meeting_id, week)]}
                 keys = {"room": [x.room_code], "lecturer": [s.lecturer_name or "(chưa phân công)"],

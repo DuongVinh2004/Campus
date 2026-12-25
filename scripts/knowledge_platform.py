@@ -809,6 +809,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                 notify_unless_off(ops_service.store, "LEARNING", messages, pref_kind=PREFERENCE)
 
         learning_service.inbox = learning_inbox
+
+    def own_advisor(actor):
+        records = getattr(app.state, "academic_records", None)
+        found = records.advising.for_student(actor) if records is not None and feature_service.enabled("advising.workspace") else None
+        return [found] if found else []
+
+    own_readers["advisor"] = ("Cố vấn học tập", own_advisor)
     app.include_router(create_privacy_desk_router(privacy_desk, PersonalDataExport(
         ops_service.store, readers=own_readers, not_included=("Hội thoại tạm thời và hội thoại đã quá 30 ngày: không còn mở được trong ứng dụng.",))))
     ops_branches = app.router.routes[ops_count:]
@@ -895,9 +902,19 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         from campus247.infrastructure.records.workbook import read_table, write_table
         from campus247.presentation.classes import create_classes_router
         from campus247.presentation.grades import create_grades_router
+        from campus247.application.records.programme import rule_judge
+        from campus247.presentation.assignments import create_assignments_router
+        from campus247.presentation.exam_lists import create_exam_lists_router
+        from campus247.presentation.study_progress import create_progress_router
         records = academic_records(
             ops_service.store, people=campus_adapter.people, is_active=lambda subject_id: not ops_service.is_locked(subject_id),
-            calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact)
+            calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact,
+            # The rules are loaded further down; they are asked when somebody opens a page.
+            judge=lambda *asked: rule_judge(app.state.policy_rules.vocab, app.state.policy_rules.records)(*asked),
+            storage=FileAttachmentStorage(checked_path(identity_root / "assignment-files", ROOT)), scanner=ops_scanner(), close_case=ops_service.close_from_records)
+        app.include_router(create_progress_router(records, write_table))
+        app.include_router(create_assignments_router(records))
+        app.include_router(create_exam_lists_router(records, write_table))
         app.include_router(create_classes_router(records, write_table))
         app.include_router(create_grades_router(records, write_table, read_table))
         app.state.academic_records = records
@@ -966,13 +983,15 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     # office was wired at startup.
     from campus247.application.agents.timetable import TimetableAnswers
     from campus247.application.agents.my_records import MyRecords
+    from campus247.application.agents.my_study import MyStudy, OwnRecords
     training = getattr(app.state, "training", None)
     timetable_answers = TimetableAnswers(training, ops_service.list_schedule) if training is not None else None
     class_records = app.state.academic_records
     app.state.agent_layer = AgentLayer(policy_rules=policy_rules, procedures=procedure_service,
                                        gateway=gateway if not isinstance(gateway, UnavailableGateway) else None,
                                        timetable=timetable_answers,
-                                       records=(MyRecords(class_records, names_other=timetable_answers.names_another_student, enabled=feature_service.enabled)
+                                       records=(OwnRecords(MyRecords(class_records, names_other=timetable_answers.names_another_student, enabled=feature_service.enabled),
+                                                           MyStudy(class_records, enabled=feature_service.enabled))
                                                 if class_records is not None and timetable_answers is not None else None))
     # AG5 staff case brief and AG8 read-only MCP (CAMPUS247_AGENT_STAFF_BRIEF / CAMPUS247_AGENT_MCP).
     from campus247.application.agents import tools as agent_tools

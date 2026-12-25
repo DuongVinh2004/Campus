@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect } from "react";
 import Link from "next/link";
-import { ArrowRight, Award, CalendarX2, ClipboardCheck, FileCheck2, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
+import { ArrowRight, Award, CalendarX2, ClipboardCheck, DoorOpen, FileCheck2, NotebookPen, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type WaitingItem, type WaitingKind } from "@/lib/records-api";
 import { vnDayMonth } from "@/lib/schedule-time";
@@ -21,10 +21,17 @@ const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: stri
   TO_APPROVE: { icon: ClipboardCheck, text: "wait.approve" },
   TO_PUBLISH: { icon: ClipboardCheck, text: "wait.publish" },
   TO_CORRECT: { icon: ClipboardCheck, text: "wait.correct" },
+  ASSIGNMENT_DUE: { icon: NotebookPen, text: "wait.assignmentDue", tab: "assignments" },
+  ASSIGNMENT_TO_MARK: { icon: NotebookPen, text: "wait.toMark", tab: "assignments" },
+  EXAM_WATCH: { icon: DoorOpen, text: "wait.watch" },
+  EXAM_WATCH_MOVED: { icon: DoorOpen, text: "wait.watchMoved" },
+  EXAM_RECORD: { icon: DoorOpen, text: "wait.record" },
 };
 
 const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string): { text: string; tone?: string } | null => {
   if (item.kind === "ABSENCE") return { text: t("att.share", { pct: share(item.percent_x10 ?? 0) }), tone: item.level === 3 ? "danger" : "warning" };
+  if (item.kind === "ASSIGNMENT_DUE" && item.due_at) return { text: t("wait.until", { day: vnDayMonth(item.due_at) }), tone: "warning" };
+  if (item.starts_at) return { text: vnDayMonth(item.starts_at) };
   if (item.kind !== "GRADES_DUE" || !item.due_on) return null;
   return (item.days_left ?? 0) < 0 ? { text: t("wait.late"), tone: "danger" } : { text: t("wait.until", { day: vnDayMonth(`${item.due_on}T00:00:00+07:00`) }) };
 };
@@ -50,10 +57,10 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
         <ul className="today-rows">
           {items.slice(0, SHOWN).map(item => {
             const row = ROWS[item.kind], tag = pill(item, t, share);
-            const href = item.section_id ? `/classes?id=${encodeURIComponent(item.section_id)}&tab=${row.tab}` : "/grades/approvals";
-            const what = t(row.text, { n: item.count ?? 0 });
+            const href = item.exam_id ? `/exams?id=${encodeURIComponent(item.exam_id)}` : item.section_id ? `/classes?id=${encodeURIComponent(item.section_id)}&tab=${row.tab}${item.assignment_id ? `&assignment=${encodeURIComponent(item.assignment_id)}` : ""}` : "/grades/approvals";
+            const what = t(row.text, { n: item.count ?? 0, title: item.title ?? "", room: item.room_code ?? "" });
             return (
-              <li key={`${item.kind}${item.section_id ?? ""}`}>
+              <li key={`${item.kind}${item.assignment_id ?? item.exam_id ?? item.section_id ?? ""}`}>
                 <Link href={href}>
                   <row.icon size={19} aria-hidden="true" />
                   <span><strong>{item.course_name ?? what}</strong>{item.course_name && <small>{what} · {item.section_code}</small>}</span>

@@ -3,9 +3,9 @@ import { say } from "./page-language";
 /** How long a request may go unanswered before the page says so. Without it a stalled connection left "đang gửi" on
  *  screen until the proxy gave up after two minutes. */
 export const ANSWER_WITHIN_MS = 30_000;
-/** The few calls that wait for a language model or build something. */
+/** The few calls that wait for a language model, build something, or send a file and wait for its scan. */
 export const SLOW_ANSWER_WITHIN_MS = 110_000;
-const SLOW = /\/(agent-brief|build|document-assistant|service-assistant|resolve-preview|publish-preview)$|:(from-text|publish-confirm)$|^\/v1\/training\/.*:(confirm|publish|finalize|import)$/;
+const SLOW = /\/(files|agent-brief|build|document-assistant|service-assistant|resolve-preview|publish-preview)$|:(from-text|publish-confirm)$|^\/v1\/training\/.*:(confirm|publish|finalize|import)$/;
 
 export function answerWithin(path: string): AbortSignal | undefined {
   const limit = SLOW.test(path.split("?")[0]) ? SLOW_ANSWER_WITHIN_MS : ANSWER_WITHIN_MS;

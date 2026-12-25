@@ -5,8 +5,10 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from campus247.application.records.assignments import Assignments
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.classes import Classes
+from campus247.application.records.exam_lists import ExamLists
 from campus247.application.records.gradebook import SHEETS
 from campus247.application.records.kernel import HEADS, OFFICE, STUDIES, TEACHES, Records
 from campus247.application.records.leave import STILL_IN
@@ -20,8 +22,8 @@ DUE_SOON_DAYS = 7
 
 
 class Waiting:
-    def __init__(self, k: Records, classes: Classes, attendance: Attendance, publishing: Publishing):
-        self.k, self.classes, self.attendance, self.publishing = k, classes, attendance, publishing
+    def __init__(self, k: Records, classes: Classes, attendance: Attendance, publishing: Publishing, assignments: Assignments, exam_lists: ExamLists):
+        self.k, self.classes, self.attendance, self.publishing, self.assignments, self.exam_lists = k, classes, attendance, publishing, assignments, exam_lists
 
     def of(self, identity: IdentityContext) -> Row:
         """{items}: the kind, the class and a count or a day. No mark and no name of a student is in it."""
@@ -41,6 +43,10 @@ class Waiting:
         studied = [i for key, i in infos.items() if STUDIES in ties[key]]
         if studied:
             self._studying(r, identity, studied, say)
+        if k.enabled("classes.assignments"):
+            self.assignments.waiting(r, identity, infos, ties, say)
+        if k.enabled("exams.lists"):
+            self.exam_lists.waiting(r, identity, say)
         if k.enabled("grades.book"):
             self._sheets(r, identity, {key: i for key, i in infos.items() if HEADS in ties[key] or OFFICE in ties[key]}, say)
         return {"items": found}

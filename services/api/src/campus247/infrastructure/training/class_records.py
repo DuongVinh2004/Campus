@@ -5,6 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 
+def exam_watch(r: Any) -> list[dict[str, Any]]:
+    """Who watches which exam: [{exam_id, subject_id, room_code, published}]; [] where no list was ever made."""
+    if r.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'rec_exam_proctors'") is None:
+        return []
+    return [{**x, "published": bool(x["published"])} for x in r.query(
+        "SELECT l.exam_id, p.subject_id, p.room_code, l.status = 'PUBLISHED' AS published FROM rec_exam_proctors p JOIN rec_exam_lists l ON l.id = p.list_id")]
+
+
 def class_records(r: Any, section_id: str) -> dict[str, Any]:
     """{sheet: how far the mark sheet is, scores: marks typed so far, sessions: keys of the sessions recorded}; {} where nothing of the
     kind was ever kept. Read from the tables, not from the switches: records made before a switch went off still stand."""

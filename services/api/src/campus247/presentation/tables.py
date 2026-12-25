@@ -22,14 +22,19 @@ def table_file(write: WriteTable, table: Mapping[str, Any]) -> Response:
         "Cache-Control": "no-store", "Content-Disposition": f"attachment; filename*=UTF-8''{name}", "X-Content-Type-Options": "nosniff"})
 
 
-async def table_bytes(request: Request) -> bytes:
-    """The raw request body, refused as soon as it passes 1 MB."""
+async def body_bytes(request: Request, limit: int) -> bytes:
+    """The raw request body, refused as soon as it passes the limit."""
+    too_large = OpsError(413, "FILE_TOO_LARGE", f"Tệp quá {limit // (1024 * 1024)} MB.")
     declared = request.headers.get("content-length")
-    if declared is not None and (not declared.isdigit() or int(declared) > MAX_BYTES):
-        raise OpsError(413, "FILE_TOO_LARGE", "Tệp quá 1 MB.")
+    if declared is not None and (not declared.isdigit() or int(declared) > limit):
+        raise too_large
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
-        if len(data) > MAX_BYTES:
-            raise OpsError(413, "FILE_TOO_LARGE", "Tệp quá 1 MB.")
+        if len(data) > limit:
+            raise too_large
     return bytes(data)
+
+
+async def table_bytes(request: Request) -> bytes:
+    return await body_bytes(request, MAX_BYTES)

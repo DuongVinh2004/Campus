@@ -38,9 +38,9 @@ def lessons(term: Term, meetings: Iterable[Meeting], periods: Mapping[int, Perio
     """Every session of a section in time order. A cancelled one keeps its planned day."""
     found = []
     for meeting in meetings:
-        gone = {c.week for c in meeting.changes if c.cancelled}
+        gone = {meeting.key(c.week) for c in meeting.changes if c.cancelled}
         planned = replace(meeting, changes=tuple(c for c in meeting.changes if not c.cancelled))
-        found += [Lesson(s, s.week in gone) for s in sessions(term, planned, periods)]
+        found += [Lesson(s, s.meeting_key in gone) for s in sessions(term, planned, periods)]
     return sorted(found, key=lambda x: (x.session.starts_at, x.key))
 
 

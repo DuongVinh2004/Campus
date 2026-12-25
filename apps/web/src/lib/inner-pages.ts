@@ -59,5 +59,5 @@ export const ALSO_CALLED: Record<string, MessageKey> = {
   schedule: "gsearch.also.schedule", registration: "gsearch.also.registration", services: "gsearch.also.services", tickets: "gsearch.also.tickets",
   learning: "gsearch.also.learning", rooms: "gsearch.also.rooms", notifications: "gsearch.also.notifications", policySimulator: "gsearch.also.policySimulator",
   privacy: "gsearch.also.privacy", help: "gsearch.also.help", trainingAssignments: "gsearch.also.trainingAssignments", trainingApprovals: "gsearch.also.trainingApprovals", staff: "gsearch.also.staff",
-  classes: "gsearch.also.classes", grades: "gsearch.also.grades", gradeApprovals: "gsearch.also.gradeApprovals", studentRecords: "gsearch.also.studentRecords", account: "gsearch.also.account",
+  classes: "gsearch.also.classes", grades: "gsearch.also.grades", gradeApprovals: "gsearch.also.gradeApprovals", studentRecords: "gsearch.also.studentRecords", programme: "gsearch.also.programme", advising: "gsearch.also.advising", exams: "gsearch.also.exams", teaching: "gsearch.also.teaching", overview: "gsearch.also.overview", account: "gsearch.also.account",
 };

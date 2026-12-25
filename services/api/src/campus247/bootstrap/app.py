@@ -300,10 +300,14 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     # Training office and registration (served only while their features are on; the limits are harmless otherwise).
     from campus247.presentation.account import ACCOUNT_RATE_LIMITS
     from campus247.presentation.classes import CLASS_RATE_LIMITS
+    from campus247.presentation.assignments import ASSIGNMENT_RATE_LIMITS
+    from campus247.presentation.exam_lists import EXAM_RATE_LIMITS
     from campus247.presentation.grades import GRADE_RATE_LIMITS
+    from campus247.presentation.study_progress import PROGRESS_RATE_LIMITS
     from campus247.presentation.training import TRAINING_RATE_LIMITS
     abuse_rules.extend(TRAINING_RATE_LIMITS)
     abuse_rules.extend((*CLASS_RATE_LIMITS, *GRADE_RATE_LIMITS, *ACCOUNT_RATE_LIMITS))
+    abuse_rules.extend((*PROGRESS_RATE_LIMITS, *ASSIGNMENT_RATE_LIMITS, *EXAM_RATE_LIMITS))
     if settings.remote_password_login:
         # Sign-in is open to the Internet: bound guesses per client address on top of the per-username limit (5 a minute).
         # 300 per 5 minutes lets a whole building behind one address sign in at the start of a class (owner, 2026-12-16).

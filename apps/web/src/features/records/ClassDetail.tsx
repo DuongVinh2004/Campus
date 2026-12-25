@@ -12,6 +12,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type ClassDetail as Detail, type ClassStudent } from "@/lib/records-api";
 import { termName } from "@/lib/training-api";
 import { slotText } from "@/lib/vn-date";
+import { AssignmentsPanel } from "./AssignmentsPanel";
 import { AttendancePanel } from "./AttendancePanel";
 import { LeavePanel } from "./LeavePanel";
 import { MarkSheet } from "./MarkSheet";
@@ -19,17 +20,17 @@ import { MyAttendance } from "./MyAttendance";
 import { MyMarks } from "./MyMarks";
 import { AbsencePill, Empty, Loading, LoadError, matches, RecordsNote, SaveFileButton, sessionDay, sessionTime, useLoad, useOpenPart } from "./shared";
 
-export const CLASS_TABS = ["students", "schedule", "attendance", "leave", "grades"] as const;
+export const CLASS_TABS = ["students", "schedule", "attendance", "leave", "assignments", "grades"] as const;
 export type ClassTab = (typeof CLASS_TABS)[number];
-const LABEL: Record<ClassTab, MessageKey> = { students: "cls.tabStudents", schedule: "cls.tabSchedule", attendance: "cls.tabAttendance", leave: "cls.tabLeave", grades: "cls.tabGrades" };
+const LABEL: Record<ClassTab, MessageKey> = { students: "cls.tabStudents", schedule: "cls.tabSchedule", attendance: "cls.tabAttendance", leave: "cls.tabLeave", assignments: "cls.tabAssignments", grades: "cls.tabGrades" };
 export const classHref = (id: string, tab: ClassTab, more = "") => `/classes?id=${encodeURIComponent(id)}&tab=${tab}${more}`;
 
-export function ClassDetail({ id, tab: asked, session }: { id: string; tab: string | null; session: string | null }) {
+export function ClassDetail({ id, tab: asked, session, assignment }: { id: string; tab: string | null; session: string | null; assignment?: string | null }) {
   const t = useT();
   const found = useLoad(`class:${id}`, () => classesApi.one(id));
   const data = found.data;
   const tabs = data ? CLASS_TABS.filter(key => key === "students" || key === "schedule" || (key === "attendance" && data.can.attendance)
-    || (key === "leave" && (data.can.ask_leave || data.can.decide_leave)) || (key === "grades" && data.can.grades)) : [];
+    || (key === "leave" && (data.can.ask_leave || data.can.decide_leave)) || (key === "assignments" && data.can.assignments) || (key === "grades" && data.can.grades)) : [];
   const tab = tabs.find(key => key === asked) ?? "students";
   const bar = useOpenPart(tab, data);
 
@@ -50,6 +51,7 @@ export function ClassDetail({ id, tab: asked, session }: { id: string; tab: stri
       {tab === "schedule" && <Days data={data} />}
       {tab === "attendance" && (student ? <MyAttendance section={data} /> : <AttendancePanel section={data} session={null} onChanged={found.reload} />)}
       {tab === "leave" && <LeavePanel section={data} />}
+      {tab === "assignments" && <AssignmentsPanel section={data} open={assignment ?? null} />}
       {tab === "grades" && (student ? <MyMarks sectionId={id} courseName={data.course_name} /> : <MarkSheet sectionId={id} onChanged={found.reload} />)}
       <RecordsNote />
     </div>

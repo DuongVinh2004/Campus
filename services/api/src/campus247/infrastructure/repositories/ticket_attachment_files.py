@@ -37,7 +37,13 @@ class FileAttachmentStorage:
         if staged.parent == self.root / "staging":
             staged.unlink(missing_ok=True)
 
-    def read(self, key: str) -> bytes:
+    def _file(self, key: str) -> Path:
         if len(key) != 32 or any(ch not in "0123456789abcdef" for ch in key):
             raise FileNotFoundError(key)
-        return (self.root / "files" / (key + ".bin")).read_bytes()
+        return self.root / "files" / (key + ".bin")
+
+    def remove(self, key: str) -> None:
+        self._file(key).unlink(missing_ok=True)
+
+    def read(self, key: str) -> bytes:
+        return self._file(key).read_bytes()

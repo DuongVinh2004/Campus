@@ -9,6 +9,7 @@
 // replayed, ...}`. A BLOCK finding means the confirmation would be refused (409 with the rule code and `findings`).
 // Routes: services/api/src/campus247/presentation/training.py and registration.py. Every write route answers with the
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
+import { serverText } from "@/lib/server-text";
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
 import { answerWithin, isTimeout, noConnection, unanswered } from "./api/timeout";
@@ -70,7 +71,7 @@ export function items<R>(value: R[] | { items?: R[] } | null | undefined): R[] {
 /** The Vietnamese sentence of a problem. The rule code stays out of it: `FindingList` names the rule in words. */
 export function trainingErrorMessage(error: unknown, fallback = "Không thực hiện được. Hãy thử lại."): string {
   if (!(error instanceof ApiClientError)) return fallback;
-  return error.message || fallback;
+  return error.message ? serverText(error.message) : fallback;
 }
 
 export function isForbidden(error: unknown): boolean {
@@ -219,6 +220,8 @@ export interface GridItem {
   meeting_id?: string; meeting_key?: string; period_from?: number | null; period_to?: number | null; findings?: TrainingFinding[];
   /** Cancelled for the shown week after the term was finalized; it can be restored. */
   cancelled?: boolean; cancel_reason?: string | null;
+  /** Held here instead of its own week (`planned_week`), because that session was called off. */
+  made_up?: boolean; planned_week?: number;
 }
 export interface TrainingGrid {
   term_id: string; term?: string; by: GridBy; week: number; period_set?: string;

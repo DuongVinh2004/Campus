@@ -96,6 +96,17 @@ def test_learning_admin_follows_the_matrix_for_every_role():
     assert allowed == set(uam.roles_with("learning.catalog")) == {"SYSTEM_ADMIN", "TRAINING_OFFICER"}
 
 
+def test_the_keys_of_round_two_are_pinned():
+    """docs/ACADEMIC_RECORDS_ROUND2_PLAN_20261225.md sections 4 and 13: every new grant, exactly; no administrator holds one."""
+    prefixes = ("advising.", "assignments.", "exams.", "overview.", "teaching.")
+    assert {k: dict(uam.BY_KEY[k].grants) for k in uam.BY_KEY if k.startswith(prefixes)} == {
+        "advising.view": {"LECTURER": uam.MEMBER, "TRAINING_OFFICER": uam.ALL}, "advising.assign": {"TRAINING_OFFICER": uam.ALL},
+        "assignments.manage": {"LECTURER": uam.MEMBER}, "assignments.submit": {"STUDENT": uam.OWN},
+        "exams.arrange": {"TRAINING_OFFICER": uam.ALL}, "exams.invigilate": {"LECTURER": uam.MEMBER}, "exams.view_own": {"STUDENT": uam.OWN},
+        "exams.defer_request": {"STUDENT": uam.OWN}, "exams.defer_decide": {"TRAINING_OFFICER": uam.ALL},
+        "overview.view": {"ACADEMIC_BOARD": uam.ALL, "TRAINING_OFFICER": uam.ALL}, "teaching.request": {"LECTURER": uam.MEMBER}}
+
+
 def test_training_office_roles_and_keys_are_pinned():
     """docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2: the role set and every new grant, exactly."""
     assert uam.ROLES == ("STUDENT", "LECTURER", "SUPPORT_OFFICER", "KNOWLEDGE_CONTRIBUTOR", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN",
@@ -114,13 +125,14 @@ def test_training_office_roles_and_keys_are_pinned():
     # The support office holds no training work key; a department head holds only what a head adds.
     training = [k for k in grants if k.startswith(("training.", "registration."))]
     assert [k for k in training if "SUPPORT_OFFICER" in grants[k]] == ["training.view_plan"]  # reading only, like everyone
-    records = {k for k in grants if k.startswith(("classes.", "attendance.", "leave.", "grades.", "student_record."))}  # pinned in the test below
+    records = {k for k in grants if k.startswith(("classes.", "attendance.", "leave.", "grades.", "student_record.",
+                                               "advising.", "assignments.", "exams.", "overview.", "teaching."))}  # pinned in the tests below
     assert sorted(k for k in grants if "DEPARTMENT_HEAD" in grants[k] and k not in records) == ["training.assign", "training.view_plan"]
     # The new roles get nothing they were not given: the plan's grants plus what every person has (chat, privacy...).
     everyone = {k for k in grants if set(uam.BASE_ROLES) <= set(grants[k])}
     assert {k for k in grants if "TRAINING_OFFICER" in grants[k]} - everyone - records - {"account.password"} == {
         "training.year_plan", "training.catalog", "training.schedule", "training.assign", "learning.catalog"}
-    assert {k for k in grants if "ACADEMIC_BOARD" in grants[k]} - everyone - {"account.password"} == {"training.year_approve"}
+    assert {k for k in grants if "ACADEMIC_BOARD" in grants[k]} - everyone - {"account.password"} == {"training.year_approve", "overview.view"}
     # A head signs in as LECTURER + DEPARTMENT_HEAD: the head's reach is their department, the lecturer's stays.
     assert uam.scope(["LECTURER", "DEPARTMENT_HEAD"], "training.assign") == uam.MEMBER
     assert uam.scope(["LECTURER"], "training.assign") is None
