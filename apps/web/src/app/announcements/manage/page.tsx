@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { AppShell } from "../../../components/AppShell";
@@ -36,12 +37,12 @@ function Content() {
   // A lecturer may write only to the class sections they teach: their form lists those instead of roles and faculties.
   const lecturer = shellAllows(actor, STAFF_ROLES) === false;
   const shown = tab === "approvals" && waiting === 0 ? "sent" : tab;
-  if (allowed === false) return <div className="campus-page"><header className="campus-page-heading"><div><h1>{t("annw.heading")}</h1></div></header><Forbidden who="cán bộ và giảng viên" /></div>;
+  if (allowed === false) return <div className="campus-page"><header className="campus-page-heading"><div><h1><PageMark />{t("annw.heading")}</h1></div></header><Forbidden who="cán bộ và giảng viên" /></div>;
   return (
     <div className="campus-page">
       <header className="campus-page-heading">
         <div>
-          <h1>{t("annw.heading")}</h1>
+          <h1><PageMark />{t("annw.heading")}</h1>
           <p>{t("annw.lead")}</p>
         </div>
       </header>

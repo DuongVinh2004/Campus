@@ -1,7 +1,9 @@
 "use client";
-import React, { useState } from "react";
-import { Bot, Check, ChevronRight, Copy, Headset, RefreshCw } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Check, ChevronRight, Copy, Headset, RefreshCw } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { Mascot, MascotHead, type MascotPose } from "../../components/brand/Mascot";
+import { DocumentIcon } from "../../components/brand/topics";
 import { FeatureGate } from "../../lib/features";
 import { ReadAloud } from "../input/ReadAloud";
 import { AnswerEvidence } from "./AnswerEvidence";
@@ -13,6 +15,7 @@ import type { ChatMessage } from "./ChatPanel";
 import { copyText, displayText, splitGuidance } from "./chat-text";
 import { groupCitations } from "./citation-groups";
 import { GapReport } from "./GapReport";
+import { SourcePages } from "./SourcePage";
 import { FAILED_GUIDANCE, type AgentProgress } from "./sse";
 
 /** An answer can only be rated once the server has stored it; until then its id is a local placeholder. */
@@ -31,20 +34,25 @@ export function UserTurn({ message }: { message: ChatMessage }) {
   </article>;
 }
 
-function Avatar() {
-  return <span className="chat-avatar" aria-hidden="true"><Bot size={18} /></span>;
+function Avatar({ pose = "hello" }: { pose?: MascotPose }) {
+  return <span className="chat-avatar" data-pose={pose} aria-hidden="true"><MascotHead pose={pose} size={34} /></span>;
 }
 
 function Dots() {
   return <span className="chat-dots" aria-hidden="true"><i /><i /><i /></span>;
 }
 
+/** After this long the reader is told that the wait is normal, instead of watching the same three words. */
+const LONG_WAIT_MS = 8000;
+
 /** Shown from sending until the first word of the answer. */
 export function WaitingTurn() {
   const t = useT();
+  const [long, setLong] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setLong(true), LONG_WAIT_MS); return () => window.clearTimeout(timer); }, []);
   return <div className="chat-turn" data-from="assistant" role="status" aria-live="polite">
-    <Avatar />
-    <div className="chat-turn-body" data-waiting><Dots /><span>{t("chat.21")}</span></div>
+    <Avatar pose="search" />
+    <div className="chat-turn-body" data-waiting><Dots /><span>{t(long ? "chatx.longer" : "chat.21")}</span></div>
   </div>;
 }
 
@@ -56,8 +64,9 @@ function Sources({ citations, onOpen }: { citations: NonNullable<ChatMessage["ci
       const places = [...new Set(citations.filter(item => group.indexes.includes(item.index)).map(item => item.place).filter(Boolean))];
       return <li key={group.id}><button type="button" className="chat-source" onClick={() => onOpen?.(group.id)}
         aria-label={t("chatm.8", { index: group.indexes.join(", "), title: group.title })}>
-        <span className="chat-source-nums">{group.indexes.map(n => <b key={n}>{n}</b>)}</span>
+        <DocumentIcon title={group.title} />
         <span className="chat-source-what"><strong>{group.title}</strong>{places.length > 0 && <small>{places.join("; ")}</small>}</span>
+        <span className="chat-source-nums">{group.indexes.map(n => <b key={n}>{n}</b>)}</span>
         <ChevronRight size={18} aria-hidden="true" />
       </button></li>;
     })}</ul>
@@ -105,7 +114,7 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
   };
 
   return <article className="chat-turn campus-assistant-message" data-from="assistant" aria-label={t("chatm.4", { text: message.content.slice(0, 30) })}>
-    <Avatar />
+    <Avatar pose={writing ? "search" : failed ? "error" : refused ? "missing" : "hello"} />
     <div className="chat-turn-body">
       <header>
         <strong>{t("chat.12")}</strong>
@@ -122,16 +131,20 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
         <p>{unknown ? FAILED_GUIDANCE : message.content}</p>
         {onRetry && <button type="button" className="fluent-btn-secondary" onClick={() => onRetry(message.id)}><RefreshCw size={17} aria-hidden="true" />{t("chat.15")}</button>}
       </div>
-        : body ? <AssistantContent content={linkCitations(body, new Set(citations.map(item => item.index)))} blocks={message.blocks} audience={audience} onCite={openByNumber} />
+        : body ? <AssistantContent content={linkCitations(body, new Set(citations.map(item => item.index)))} blocks={message.blocks} audience={audience} onCite={openByNumber} answered={done && citations.length > 0} />
           : writing && !progress && <p className="chat-writing" role="status"><Dots />{t("chat.21")}</p>}
 
       {stopped && onRetry && asked && <button type="button" className="campus-text-button" disabled={waiting} onClick={() => onRetry(message.id)}><RefreshCw size={17} aria-hidden="true" />{t("chatx.askAgain")}</button>}
 
       {done && citations.length > 0 && <Sources citations={citations} onOpen={onCitationClick} />}
+      {done && <FeatureGate feature="chat.source_pages"><SourcePages citations={citations} /></FeatureGate>}
 
       {refused && <div role="note" className="chat-help">
-        <h2>{t("chat.17")}</h2>
-        <ul><li>{t("chat.18")}</li><li>{t("chat.19")}</li><li>{t("chat.20")}</li></ul>
+        <div className="chat-help-lead">
+          <div><h2>{t("chat.17")}</h2>
+            <ul><li>{t("chat.18")}</li><li>{t("chat.19")}</li><li>{t("chat.20")}</li></ul></div>
+          <Mascot pose="missing" size={96} />
+        </div>
         <div className="chat-help-actions">
           {onHandover && <button type="button" className="fluent-btn-primary" onClick={onHandover}><Headset size={18} aria-hidden="true" />{t("chat.16")}</button>}
           {/* A refusal is where a missing source shows: let the student report it right here (opt-in, redacted). */}

@@ -9,6 +9,8 @@ import { SearchField } from "@/components/shared/fields";
 import { useNavEnabled } from "@/lib/features";
 import { NAV_FEATURE } from "@/lib/feature-registry.generated";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { PersonMark } from "@/components/brand/PersonMark";
+import { CourseMark } from "@/components/brand/CourseMark";
 import { classesApi, type ClassDetail as Detail, type ClassStudent } from "@/lib/records-api";
 import { termName } from "@/lib/training-api";
 import { slotText } from "@/lib/vn-date";
@@ -63,6 +65,7 @@ function ClassHead({ data }: { data: Detail }) {
   const learning = useNavEnabled(NAV_FEATURE)("learning") && data.learning_offering_id;
   return (
     <section className="campus-panel rec-head" aria-label={data.course_name}>
+      <CourseMark name={data.course_name} large />
       <div>
         <h2>{data.course_name}</h2>
         <p>{data.section_code} · {t("cls.credits", { n: data.credits })} · {termName({ name: data.term_name, year_code: data.year_code })}</p>
@@ -113,7 +116,7 @@ function StudentRow({ row, absence }: { row: ClassStudent; absence: boolean }) {
     <tr>
       <td className="rec-no">{row.no}</td>
       <td className="rec-code">{row.student_code}</td>
-      <th scope="row">{row.display_name ?? t("cls.noName")}{row.joined_at && <small>{t("cls.joined", { day: sessionDay({ starts_at: row.joined_at }, t) })}</small>}</th>
+      <th scope="row"><span className="person"><PersonMark name={row.display_name ?? ""} /><span>{row.display_name ?? t("cls.noName")}{row.joined_at && <small>{t("cls.joined", { day: sessionDay({ starts_at: row.joined_at }, t) })}</small>}</span></span></th>
       <td data-label={t("cls.homeClass")} data-empty={!row.class_code || undefined}>{row.class_code}</td>
       {absence && <td data-label={t("cls.away")}>{parts.length ? <span>{parts.join(", ")}</span> : <span>{t("att.never")}</span>} <AbsencePill absence={a} /></td>}
     </tr>

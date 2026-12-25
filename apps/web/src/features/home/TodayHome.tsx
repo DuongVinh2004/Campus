@@ -3,10 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, ArrowUp, Award, BookOpen, Building2, CalendarDays, CircleCheck, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
-  ContactRound, FileCheck2, ListChecks, MapPin, Megaphone, School, Settings2, ShieldCheck, Sparkles, UsersRound, type LucideIcon,
+  ArrowRight, ArrowUp, Award, BookOpen, Building2, CalendarDays, CircleCheck, CalendarCheck2, CalendarPlus, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
+  ContactRound, FileCheck2, ListChecks, MapPin, Megaphone, School, Settings2, ShieldCheck, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
+import { MascotHead } from "../../components/brand/Mascot";
+import { toneOf } from "../../components/brand/page-mark";
+import { TopicIcon } from "../../components/brand/topics";
 import { FeatureGate, useNavEnabled } from "../../lib/features";
 import { NAV_FEATURE } from "../../lib/feature-registry.generated";
 import { useLanguage, useT, type MessageKey } from "../../lib/i18n";
@@ -111,7 +114,7 @@ export function NextUp({ schedule, onRetry, now }: { schedule: Loaded<ScheduleIt
       <header><h2 id="today-next-title">{t("today.next")}</h2><Link href="/schedule" className="today-link">{t("today.nextAll")}<ArrowRight size={16} aria-hidden="true" /></Link></header>
       {schedule.state === "loading" && <><p role="status" className="sr-only">{t("today.nextLoading")}</p><Rows n={3} /></>}
       {schedule.state === "error" && <LoadProblem text={t("today.nextError")} onRetry={onRetry} />}
-      {schedule.state === "ready" && items.length === 0 && <p className="today-empty">{t("today.nextEmpty")}</p>}
+      {schedule.state === "ready" && items.length === 0 && <div className="today-empty" data-quiet><CalendarCheck2 size={19} aria-hidden="true" /><p>{t("today.nextHere")}</p><Link href="/schedule?add=1" className="fluent-btn-secondary"><CalendarPlus size={17} aria-hidden="true" />{t("quick.addEvent")}</Link></div>}
       {items.length > 0 && (
         <ul className="today-next">
           {items.slice(0, NEXT_SHOWN).map((item) => {
@@ -124,7 +127,7 @@ export function NextUp({ schedule, onRetry, now }: { schedule: Loaded<ScheduleIt
                   <strong>{item.course_name}</strong>
                   <span>
                     {vnTimeRange(item.starts_at, item.ends_at)}
-                    {item.location_label && <><MapPin size={15} aria-hidden="true" />{item.location_label}</>}
+                    {item.location_label && <span className="today-place"><MapPin size={15} aria-hidden="true" />{item.location_label}</span>}
                   </span>
                 </span>
                 <span className="today-when">{running ? t("today.now") : days <= 0 ? t("today.isToday") : days === 1 ? t("today.tomorrow") : t("today.inDays", { n: days })}</span>
@@ -151,7 +154,7 @@ function OpenCases() {
       {cases.state === "loading" && <Rows n={2} />}
       {cases.state === "error" && <LoadProblem text={t("today.casesError")} onRetry={retry} />}
       {cases.state === "ready" && open.length === 0 && (
-        <div className="today-empty"><p>{t("today.casesEmpty")}</p><Link href="/services" className="fluent-btn-secondary"><FilePlus2 size={17} aria-hidden="true" />{t("today.casesNew")}</Link></div>
+        <div className="today-empty" data-quiet><FolderOpen size={19} aria-hidden="true" /><p>{t("today.casesEmpty")}</p><Link href="/services" className="fluent-btn-secondary"><FilePlus2 size={17} aria-hidden="true" />{t("today.casesNew")}</Link></div>
       )}
       {open.length > 0 && (
         <ul className="today-rows">
@@ -260,7 +263,7 @@ function TodayContent() {
           <p className="today-summary">{summary}</p>
           <form action="/chat" method="GET" role="search" aria-label={t("today.askLabel")} className="today-ask"
             onSubmit={(event) => markAsk(String(new FormData(event.currentTarget).get("q") ?? ""))}>
-            <Sparkles size={20} aria-hidden="true" />
+            <MascotHead size={34} />
             <input name="q" required maxLength={1000} aria-label={t("today.askLabel")} placeholder={t("today.askPlaceholder")} autoComplete="off" />
             <button type="submit" aria-label={t("today.askSend")}><ArrowUp size={20} aria-hidden="true" /></button>
           </form>
@@ -279,7 +282,7 @@ function TodayContent() {
       )}
       {shortcuts.length > 0 && (
         <nav className="today-shortcuts" aria-label={t("today.shortcuts")}>
-          {shortcuts.map(item => <Link key={item.href + item.label} href={item.href}><span><item.icon size={21} aria-hidden="true" /></span><b>{t(item.label)}<small>{t(HINTS[item.feature])}</small></b></Link>)}
+          {shortcuts.map(item => <Link key={item.href + item.label} href={item.href}><span data-topic={toneOf(item.feature)}><item.icon size={21} aria-hidden="true" /></span><b>{t(item.label)}<small>{t(HINTS[item.feature])}</small></b></Link>)}
         </nav>
       )}
 
@@ -289,7 +292,7 @@ function TodayContent() {
           <div>
             {STARTER_GROUPS.map(group => (
               <section key={group.labelKey} className="campus-panel today-panel">
-                <h3>{t(group.labelKey)}</h3>
+                <h3><TopicIcon topic={group.topic} />{t(group.labelKey)}</h3>
                 <ul>{group.items.map(item => <li key={item.titleKey}><Link href={`/chat?q=${encodeURIComponent(item.prompt)}`} onClick={() => markAsk(item.prompt)}>{t(item.titleKey)}<ArrowRight size={16} aria-hidden="true" /></Link></li>)}</ul>
               </section>
             ))}

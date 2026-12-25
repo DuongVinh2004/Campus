@@ -49,7 +49,20 @@ Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus
 - Internal codes and history are folded away; people see names, dates and states in Vietnamese.
 - All buttons and navigation targets are at least 44px in their primary dimension.
 - Focus: visible 2px brand outline with offset.
-- Motion: 160–220ms opacity/color. Respect reduced motion; never animate essential content indefinitely.
+- Motion: 160–220ms opacity/color/transform. A panel comes from where it stands (a drawer from its side, a sheet from the bottom of a phone). The tick after something was really sent draws itself once, the assistant's figure blinks a few times and rests. Pages do not fade in: they are simply there. Respect reduced motion; never animate essential content indefinitely.
+
+## Pictures, icons and the assistant's figure
+All of it is drawn in the code (`src/components/brand/`, `src/styles/brand.css`); there are no image files to load and it follows the dark theme.
+- The assistant has one face: a small robot with a blue site helmet (`Mascot`, `MascotHead`), in five poses: hello, searching, nothing found, error, sleeping. It appears where the assistant speaks, on the sign-in page, on whole-page problems (404, offline, no access) and next to a refusal. Not in forms, lists, marks, exams or money.
+- A picture never carries trust or a state by itself: the words, the source and the status label say it. The figure does not look more certain than the answer.
+- Every page title has the mark of its area (`PageMark`): the icon of its menu entry on a white tile. The menu itself stays in one colour, where colour means "you are here".
+- Topic and area colours (`data-topic`: money, rules, time, life, papers) only help to find something again. Orange stays with exams and deadlines.
+- A course shows its initials (`CourseMark`, the colour comes from its name), a person shows theirs in one quiet colour (`PersonMark`). There are no photos of people.
+- The main figures of a page have a small icon in the corner; on a phone it goes, the number stays.
+- An empty part of a page has a small drawing and one sentence, an empty page the large one and the next step.
+- No emoji and no stickers in answers about rules, fees, marks or procedures.
+- The answer keeps its words: `answer-shapes.ts` only gives a short answer, dates, amounts, phone numbers and steps a clearer form. An answer that does not fit a form stays as it was written.
+- The original page of a cited document is shown only when asked for (`SourcePages`), with "Trang N của tệp": the number printed on the page can be another one.
 
 ## Words
 One thing has one name on every page. New text follows these; `src/lib/i18n/{vi,en}.ts` hold the shared sentences and `src/lib/role-labels.ts` the names of the roles.

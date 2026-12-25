@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useEffect, useState, type ReactNode } from "react";
 import { PowerOff } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
@@ -34,7 +35,7 @@ export function TrainingPage({ activeNav, title, description, feature, children 
       <div className="campus-page campus-training">
         <header className="campus-page-heading">
           <div>
-            <h1>{title}</h1>
+            <h1><PageMark />{title}</h1>
             <p>{description}</p>
           </div>
         </header>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import React, { useEffect, useState } from "react";
 import { AdminOverviewPanel } from "../../features/admin/AdminOverviewPanel";
 import { OperationsPanel } from "../../features/admin/OperationsPanel";
@@ -26,7 +27,7 @@ export default function AdminDashboardPage() {
     <div className="campus-page">
       <header className="campus-page-heading">
         <div>
-          <h1>Tổng quan vận hành</h1>
+          <h1><PageMark />Tổng quan vận hành</h1>
           {!OPS_ENABLED && <p role="status">Bản dựng này chưa bật dịch vụ vận hành (hồ sơ, phòng, lịch), nên chưa có số liệu để hiển thị.</p>}
         </div>
       </header>

@@ -190,7 +190,7 @@ function ExistingChatPage() {
                 status: !message.final ? "unknown" : message.final.finishStatus === "cancelled" ? "stopped"
                   : message.final.phase === "failed" ? "failed" : message.final.phase === "abstained" ? "abstained" : "success",
                 responseClass: message.final?.responseClass,
-                citations: mapped.map(item => ({ id: item.id, title: item.title, index: item.index!, place: item.locator })),
+                citations: mapped.map(item => ({ id: item.id, title: item.title, index: item.index!, place: item.locator, sourceBinding: item.sourceBinding })),
               } : {}),
             });
             lastSequence = message.sequence;
@@ -283,7 +283,7 @@ function ExistingChatPage() {
         id: nextId, role: "assistant", content: text, status: messageStatus, timestamp: userMessage.timestamp,
         responseClass,
         agentProgress,
-        citations: mapped.map((item, index) => ({ id: item.id, title: item.title, index: item.index ?? index + 1, place: item.locator })),
+        citations: mapped.map((item, index) => ({ id: item.id, title: item.title, index: item.index ?? index + 1, place: item.locator, sourceBinding: item.sourceBinding })),
       };
       setMessages((previous) => previous.some((item) => item.id === targetId)
         ? previous.map((item) => item.id === targetId ? message : item) : [...previous, message]);

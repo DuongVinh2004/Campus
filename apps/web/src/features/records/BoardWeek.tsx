@@ -2,6 +2,8 @@
 
 // /overview (Vietnamese only): the week in numbers for the academic board. Counts only; a number of students from 1 to 4 reads "dưới 5".
 import React from "react";
+import { CalendarSync, FileClock, Presentation, UserCheck } from "lucide-react";
+import { AreaIcon } from "@/components/brand/page-mark";
 import { overviewApi, type BoardWeek as Week, type PeopleCount } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";
@@ -28,10 +30,10 @@ function Numbers({ data }: { data: Week }) {
       <section className="campus-panel rec-panel" aria-label="Dạy và học trong tuần">
         <div className="campus-panel-head"><h2>Tuần {dayMonth(`${data.from}T12:00:00+07:00`)} đến {fullDate(`${data.to}T12:00:00+07:00`)}</h2>{data.term && <span>{termName({ name: data.term.name, year_code: data.term.year_code })}</span>}</div>
         <div className="campus-figures">
-          <div className="campus-figure"><span>Buổi học đã dạy</span><strong>{totals.held}/{totals.planned}</strong><small>{totals.cancelled > 0 ? `${totals.cancelled} buổi nghỉ trong tuần` : "không có buổi nghỉ"}</small></div>
-          <div className="campus-figure"><span>Buổi nghỉ chưa bù</span><strong>{data.to_make_up}</strong><small>từ đầu học kỳ</small></div>
-          {data.attendance && <div className="campus-figure"><span>Buổi chưa điểm danh</span><strong>{totals.not_taken}</strong><small>từ đầu học kỳ</small></div>}
-          {data.grades && <div className="campus-figure"><span>Bảng điểm quá hạn</span><strong>{totals.overdue}</strong><small>trong {totals.classes} lớp</small></div>}
+          <div className="campus-figure"><span>Buổi học đã dạy</span><AreaIcon icon={Presentation} area="classes" size={18} /><strong>{totals.held}/{totals.planned}</strong><small>{totals.cancelled > 0 ? `${totals.cancelled} buổi nghỉ trong tuần` : "không có buổi nghỉ"}</small></div>
+          <div className="campus-figure"><span>Buổi nghỉ chưa bù</span><AreaIcon icon={CalendarSync} area="teaching" size={18} /><strong>{data.to_make_up}</strong><small>từ đầu học kỳ</small></div>
+          {data.attendance && <div className="campus-figure"><span>Buổi chưa điểm danh</span><AreaIcon icon={UserCheck} area="advising" size={18} /><strong>{totals.not_taken}</strong><small>từ đầu học kỳ</small></div>}
+          {data.grades && <div className="campus-figure"><span>Bảng điểm quá hạn</span><AreaIcon icon={FileClock} area="grades" size={18} /><strong>{totals.overdue}</strong><small>trong {totals.classes} lớp</small></div>}
         </div>
       </section>
       <section className="campus-panel rec-panel" aria-label="Theo bộ môn">

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, MailOpen } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
 import { announcementsApi, type AnnouncementSummary } from "../../lib/announcements-api";
 
@@ -29,7 +29,7 @@ export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
         <Link href="/announcements" className="today-link">{t("newsCard.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
       </header>
       {error ? <p role="alert" className="campus-alert" data-tone="danger">{error}</p> : !items ? <p role="status" className="today-empty">{t("newsCard.loading")}</p> : items.length === 0 ? (
-        <p className="today-empty">{t("newsCard.empty")}</p>
+        <p className="today-empty" data-quiet><MailOpen size={19} aria-hidden="true" />{t("newsCard.empty")}</p>
       ) : (
         <ul className="today-news">
           {items.slice(0, SHOWN).map(item => (

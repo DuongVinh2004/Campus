@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -81,6 +82,10 @@ const minutesOfDay = (iso: string) => {
 };
 const overlaps = (a: ScheduleItem, b: ScheduleItem) =>
   new Date(a.starts_at).getTime() < new Date(b.ends_at).getTime() && new Date(b.starts_at).getTime() < new Date(a.ends_at).getTime();
+
+/** Whole lines of the name that fit a block of the week grid (62 px an hour, styles/screens.css) once the time, the kind, the room and a clash have theirs. */
+const nameLines = (hours: number, item: ScheduleItem, clash: boolean) =>
+  Math.max(1, Math.floor((hours * 62 - 35 - (hours >= 2 && item.kind !== "CLASS" ? 18 : 0) - (item.location_label ? 20 : 0) - (clash ? 20 : 0)) / 19));
 
 /** Entries that share time stand side by side: which lane each one takes, out of how many. `events` is sorted by start. */
 function lanesOf(events: ScheduleItem[]): Map<string, { lane: number; lanes: number }> {
@@ -461,7 +466,7 @@ export function WeekSchedule() {
     <div className="campus-page week min-w-0">
       <header className="campus-page-heading">
         <div>
-          <h1>{t(teaching ? "rooms4.23" : "week.1")}</h1>
+          <h1><PageMark />{t(teaching ? "rooms4.23" : "week.1")}</h1>
           {(simulated || !answered) && (
             <p role={answered ? "note" : undefined} aria-hidden={answered ? undefined : true} className={"campus-data-note" + (answered ? "" : " invisible")}>
               <Info size={16} aria-hidden="true" />{t(teaching ? "rooms4.25" : "week.11")}
@@ -581,11 +586,11 @@ export function WeekSchedule() {
                             const { lane, lanes: count } = lanes.get(item.id) ?? { lane: 0, lanes: 1 };
                             return (
                               <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} className="week-event"
-                                style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count } as React.CSSProperties}>
+                                style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count, "--lines": nameLines(length, item, clashes.length > 0) } as React.CSSProperties}>
                                 <p className="week-event-time"><b>{formatVnTime(item.starts_at)}</b><i> – </i><span>{formatVnTime(item.ends_at)}</span></p>
                                 <div className="week-event-body">
                                   <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
-                                  <h3><button type="button" onClick={() => setOpenItem(item)}>{item.course_name}</button></h3>
+                                  <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{item.course_name}</span></button></h3>
                                   {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" />{item.location_label}</p>}
                                   {clashes.length > 0 && (
                                     <p data-testid={`schedule-conflict-${item.id}`} className="week-event-clash" title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>

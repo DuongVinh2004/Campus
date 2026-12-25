@@ -4,8 +4,9 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { CitationSource, type CitationSourceBinding } from "./CitationSource";
 import { useSourceReviewStates } from "../../lib/use-source-review-states";
-import { useFeature } from "../../lib/features";
+import { FeatureGate, useFeature } from "../../lib/features";
 import { internalRef } from "./locator";
+import { SourcePages } from "./SourcePage";
 import { markNumbers } from "./markNumbers";
 
 export { internalRef };
@@ -87,6 +88,7 @@ export function CitationDrawer({ isOpen, citations, activeId, onClose, onReportI
               {cite.authority && <div><dt>{t("cite.1")}</dt><dd>{cite.authority}</dd></div>}
               {cite.effectiveDate && <div><dt>{t("cite.3")}</dt><dd>{cite.effectiveDate}</dd></div>}
             </dl>}
+            <FeatureGate feature="chat.source_pages"><SourcePages citations={[cite]} /></FeatureGate>
             <footer>
               {cite.sourceBinding && <CitationSource binding={cite.sourceBinding} />}
               {cite.canonicalUrl ? <a className="campus-text-button" href={cite.canonicalUrl} target="_blank" rel="noopener noreferrer">{t("c3CitationDrawer.39")}<ExternalLink size={16} aria-hidden="true" /></a>

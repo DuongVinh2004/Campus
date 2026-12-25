@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
+import { CourseMark } from "@/components/brand/CourseMark";
 import { SearchField } from "@/components/shared/fields";
 import { useFeature } from "@/lib/features";
 import { useT, type MessageKey } from "@/lib/i18n";
@@ -78,6 +79,7 @@ function ClassCard({ item }: { item: ClassItem }) {
   const next = item.next_session;
   return (
     <Link href={`/classes?id=${item.id}`} className="rec-class">
+      <CourseMark name={item.course_name} />
       <span className="rec-class-what">
         <strong>{item.course_name}</strong>
         <span>{item.section_code} · {t("cls.credits", { n: item.credits })}</span>

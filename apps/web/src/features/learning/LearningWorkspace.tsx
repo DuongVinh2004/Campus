@@ -1,5 +1,6 @@
 "use client";
 
+import { PageMark } from "@/components/brand/page-mark";
 import { useLanguage } from "../../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "../../components/shared/IconButton";
@@ -665,7 +666,7 @@ export function LearningWorkspace() {
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <AppShell activeNav="learning" userRole={role}><div className={styles.workspace} data-reading={reading||undefined}>
     <header className={styles.heading} hidden={reading}>
-      <div><h1>{t("lwx.18")}</h1><p>{t("lwx.19")}</p></div>
+      <div><h1><PageMark />{t("lwx.18")}</h1><p>{t("lwx.19")}</p></div>
       <div className={styles.headingTools}>
         {offerings.length > 0 && <label className={styles.offering}>
           <span>{t("lwx.27")}</span>
