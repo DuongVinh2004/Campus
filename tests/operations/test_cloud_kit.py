@@ -556,3 +556,29 @@ def test_the_reader_of_lecture_files_is_confined_installed_and_nothing_of_the_se
     assert "systemctl enable campus247-reader.socket" in install and "install_reader.sh" in install
     import deploy
     assert deploy.matches(["infra/cloud/campus247-reader.socket"], deploy.UNITS) and deploy.matches(["infra/cloud/campus247-reader@.service"], deploy.UNITS)
+
+
+def test_the_switch_on_tool_finds_the_code_the_reader_settings_need(tmp_path):
+    # The first rehearsal on the server stopped here: the API puts services/worker/src on its path, the tool did not.
+    command = "import enable_lecture_assistant, campus247_worker.learning.reader_socket"
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"} | {"CAMPUS247_ROOT": str(ROOT)}
+    done = subprocess.run([sys.executable, "-B", "-c", command], cwd=ROOT / "infra/cloud", env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_switch_on_tool_writes_settings_for_every_class_and_keeps_the_ones_before(tmp_path, monkeypatch, capsys):
+    import enable_lecture_assistant as tool
+    folder = tmp_path / "infra/local/learning"
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text('{"schema": "s", "accessible_text_offerings": ["z"]}', encoding="utf-8")
+    monkeypatch.setattr(tool, "ROOT", tmp_path)
+    classes = {"IT1": [({"id": "b"}, "t", []), ({"id": "a"}, "t", [])]}
+    monkeypatch.setattr(tool.Path, "is_socket", lambda _: False)
+    with pytest.raises(SystemExit, match="campus247-reader.socket"):
+        tool.read_files(classes, folder / "config.json")
+    monkeypatch.setattr(tool.Path, "is_socket", lambda _: True)
+    tool.read_files(classes, folder / "config.json")
+    written = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    assert written["accessible_text_offerings"] == ["a", "b", "z"] and written["pptx_converter"]["enabled"] is True
+    assert written["accessible_text_runtime"]["work_root"] == "infra/local/learning/reader-pages" and (folder / "reader-slides").is_dir()
+    assert len(list(folder.glob("config.json.before-*"))) == 1
