@@ -176,3 +176,37 @@ def test_a_case_the_student_took_back_blocks_nothing(ap):
     with ap.store.tx() as c:
         c.execute("UPDATE ops_tickets SET status='CANCELLED' WHERE code=?", (CODE,))
     ap.agree("gv_khmt", propose(ap, origin="ERROR"))
+
+
+def test_an_answer_is_given_once(ap):
+    answer = ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
+    assert any("Phúc khảo chờ xác nhận" in n["title"] for n in ap.notices("qldt"))
+    assert refused(ap.ask, "qldt", "grades.appeal_confirm", id=answer, approve="false") == (422, "INVALID_INPUT")
+    ap.act("qldt", "grades.appeal_confirm", id=answer, approve=False, note="Cần ghi rõ từng câu")
+    assert refused(ap.ask, "qldt", "grades.appeal_confirm", id=answer, approve=True) == (409, "ALREADY_DECIDED")
+
+
+@pytest.mark.parametrize("agreed", [False, True])
+def test_the_mark_does_not_stay_while_somebody_corrects_it(ap, agreed):
+    """A correction that was under way before (an older version did not stop it)."""
+    answer = ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
+    ap.records.publishing.before_change = lambda r, enrolment: None
+    change = ap.agree("gv_khmt", propose(ap, origin="ERROR"))["id"]
+    if agreed:
+        ap.act("head_khmt", "grades.change_decide", id=change, approve=True)
+    assert refused(ap.ask, "qldt", "grades.appeal_confirm", id=answer, approve=True) == (409, "CHANGE_OPEN")
+
+
+def test_a_correction_that_is_over_does_not_stand_in_the_way(ap):
+    change = ap.agree("gv_khmt", propose(ap, origin="APPEAL", ticket_code=CODE))["id"]
+    ap.act("head_khmt", "grades.change_decide", id=change, approve=False, note="Chưa đủ căn cứ để sửa")
+    preview = ap.ask("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")
+    with ap.store.tx() as c:
+        c.execute("UPDATE rec_results SET version = version + 1 WHERE enrolment_id = ?", (ap.enrolment["sv001", ap.ai],))
+    assert refused(ap.agree, "gv_khmt", preview) == (409, "STALE_PREVIEW"), "the mark on the card is not the one that would stay"
+
+
+def test_what_was_taught_so_far_this_week(rw):
+    rw.clock.set(2027, 8, 3, 12, 0)  # Tuesday: AI-01 was on Monday, ML-01 and WEB-01 are still to come
+    total = rw.records.overview.week(rw["bgh"])["totals"]
+    assert (total["planned"], total["held"], total["cancelled"]) == (3, 1, 0)

@@ -386,3 +386,50 @@ def test_taking_files_back_does_not_reset_the_day(cw, monkeypatch):
     cw.records.files.scanner.answer = None
     at(cw, cw.clock.moment + timedelta(days=1, minutes=1))
     upload(cw, "sv001", x)
+
+
+def test_a_file_belongs_to_one_attempt(cw):
+    x = give(cw)
+    f = upload(cw, "sv001", x)["id"]
+    hand_in(cw, "sv001", x, files=[f])
+    assert refused(cw.ask, "sv001", "assignment.submit", assignment_id=x, body="", file_ids=[f]) == (409, "FILE_GONE")
+
+
+def test_what_the_student_agreed_to_is_what_is_written(cw):
+    """Previewed in time, confirmed late: the penalty was not on the card."""
+    x = give(cw, late_until=(DUE + timedelta(days=2)).isoformat(), late_penalty_pct=30)
+    at(cw, DUE - timedelta(minutes=1))
+    preview = cw.ask("sv001", "assignment.submit", assignment_id=x, body="Bài làm")
+    at(cw, DUE + timedelta(minutes=1))
+    assert refused(cw.agree, "sv001", preview) == (409, "STALE_PREVIEW")
+
+
+def test_after_the_work_went_back(cw):
+    x = give(cw, late_until=(DUE + timedelta(days=2)).isoformat(), late_penalty_pct=30)
+    hand_in(cw, "sv001", x)
+    counts = lambda: cw.records.assignments.one(cw["gv_khmt"], x)["counts"]
+    assert counts()["to_mark"] == 1
+    mark(cw, x, {"sv001": "8"})
+    assert counts()["to_mark"] == 0
+    hand_in(cw, "sv001", x, body="Bài sửa")
+    assert counts()["to_mark"] == 1, "handed in again after it was marked"
+    mark(cw, x, {"sv001": "8"})
+    give_back(cw, x)
+    assert refused(later, cw, x, due_at=DUE.isoformat(), late_penalty_pct=10) == (409, "RETURNED")
+    before = len(cw.notices("sv001"))
+    same = cw.ask("gv_khmt", "assignment.mark", id=x, revision=rev(cw, x), marks=[{"student_code": "22710001", "value": "8", "feedback": "Tốt"}])
+    assert same["problems"][0]["code"] == "NOTHING_CHANGED" and len(cw.notices("sv001")) == before
+
+
+def test_the_class_hears_that_a_task_was_called_off(cw):
+    x = give(cw)
+    cw.act("gv_khmt", "assignment.cancel", id=x, reason="Trùng với bài của học phần khác")
+    assert all(any("đã hủy" in n["title"] for n in cw.notices(who)) for who in ("sv001", "sv005"))
+
+
+def test_a_file_that_was_altered_is_not_handed_out(cw):
+    x = give(cw)
+    f = upload(cw, "sv001", x)["id"]
+    assert cw.records.files.open(cw["sv001"], f)[1] == PDF
+    cw.records.files.storage.read = lambda key: PDF + b"!"
+    assert refused(cw.records.files.open, cw["sv001"], f) == (409, "FILE_CHANGED")

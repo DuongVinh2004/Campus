@@ -93,3 +93,27 @@ def test_the_student_sees_the_advisor_and_what_they_wrote(advised):
     assert refused(advised.ask, "gv_khmt", "advising.contact", class_code=CLASS, contact="x") == (404, "NOT_FOUND")
     assert refused(advised.ask, "qldt", "advising.contact", class_code=CLASS, contact="x") == (404, "NOT_FOUND")
     assert any("cố vấn" in n["title"] for n in advised.notices("gv_cnpm"))
+
+
+def test_an_old_preview_does_not_replace_a_newer_advisor(rw):
+    first = rw.ask("qldt", "advising.assign", class_code=CLASS, subject_id=rw["gv_khmt"].subject_id, reason="Phân công đầu năm học")
+    rw.act("qldt", "advising.assign", class_code=CLASS, subject_id=rw["gv_cnpm"].subject_id)
+    assert refused(rw.agree, "qldt", first) == (409, "STALE_PREVIEW") and rw.records.advising.one(rw["gv_cnpm"], CLASS)
+
+
+def test_both_advisors_hear_of_a_change(advised):
+    advised.act("qldt", "advising.assign", class_code=CLASS, subject_id=advised["gv_khmt2"].subject_id, reason="Giảng viên cũ đi công tác dài hạn")
+    assert any("Bạn là cố vấn" in n["title"] for n in advised.notices("gv_khmt2")) and any("Thôi làm cố vấn" in n["title"] for n in advised.notices("gv_cnpm"))
+    advised.act("qldt", "advising.end", class_code=CLASS, reason="Lớp đã tốt nghiệp ra trường")
+    assert any("Thôi làm cố vấn" in n["title"] for n in advised.notices("gv_khmt2"))
+
+
+def test_the_list_of_warnings_is_logged_and_a_class_that_was_left_is_not_shown(advised):
+    a = advised.records.advising
+    a.warnings(advised["gv_cnpm"])
+    assert advised.store.one("SELECT count(*) AS n FROM ops_audit WHERE action = 'advising.warnings'")["n"] == 1
+    running = lambda: {x["section_code"] for x in a.student(advised["gv_cnpm"], "22710001")["classes"]}
+    assert running() == {"AI-01", "ML-01", "WEB-01"}
+    with advised.store.tx() as c:
+        c.execute("UPDATE trn_enrolments SET status='CANCELLED' WHERE id=?", (advised.enrolment["sv001", advised.web],))
+    assert running() == {"AI-01", "ML-01"}

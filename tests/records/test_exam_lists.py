@@ -356,3 +356,77 @@ def test_a_student_asks_only_about_their_own_classes(ex, monkeypatch):
     before = count()
     ex.exam(ex.ml)  # sv003 is not in ML-01
     assert count() == before <= 10
+
+
+def test_only_an_approved_request_lets_somebody_off(ex):
+    ready(ex)
+    first, second = ask(ex), ask(ex, "sv002")
+    off = lambda: {s["student_code"] for code in ("H3-201", "H3-202") for s in room(ex, "qldt", code)["items"] if s["deferred"]}
+    assert off() == set() and any("Đơn hoãn thi mới" in n["title"] for n in ex.notices("qldt"))
+    ex.act("qldt", "exam_request.decide", id=second, approve=False, note="Không có giấy tờ kèm theo")
+    assert off() == set() and any("không được duyệt" in n["title"] for n in ex.notices("sv002"))
+    ex.act("qldt", "exam_request.decide", id=first, approve=True)
+    assert off() == {"22710001"} and any("được duyệt" in n["title"] for n in ex.notices("sv001"))
+    assert refused(ask, ex) == (409, "ALREADY_ASKED"), "one that was approved stands"
+
+
+def test_no_request_once_the_marks_were_sent(ex):
+    ex.scheme(ex.ai)
+    ex.marks("gv_khmt", ex.ai, {f"sv00{n}": ("8", "8") for n in range(1, 6)})
+    ex.act("gv_khmt", "grades.submit", section_id=ex.ai)
+    assert refused(ask, ex) == (409, "SHEET_SENT")
+
+
+def test_moving_a_candidate_is_told_and_ends_with_the_start(ex):
+    ready(ex)
+    code = room(ex, "qldt", "H3-201")["items"][0]["student_code"]
+    who = f"sv{int(code[-3:]):03d}"
+    move = lambda: ex.ask("qldt", "exam_list.move", exam_id=ex.exam_id, student_code=code, room_code="H3-202", reason="Đổi chỗ theo đề nghị")
+    ex.clock.set(2027, 11, 22, 9, 0)
+    assert refused(move) == (409, "EXAM_STARTED")
+    ex.clock.set(2027, 11, 21, 9, 0)
+    ex.agree("qldt", move())
+    assert any("Đổi phòng thi" in n["title"] and "H3-202" in n["body"] for n in ex.notices(who))
+
+
+def test_an_old_page_does_not_write_over_who_was_absent(ex):
+    ready(ex)
+    ex.clock.set(2027, 11, 22, 11, 0)
+    before = room(ex, "qldt", "H3-201")["revision"]
+    names = [f"sv{int(s['student_code'][-3:]):03d}" for s in room(ex, "qldt", "H3-201")["items"]]
+    absent(ex, "gv_cnpm", "H3-201", names[0])
+    assert refused(ex.ask, "gv_cnpm", "exam_list.presence", exam_id=ex.exam_id, room_code="H3-201", revision=before, absent=[]) == (409, "STALE_LIST")
+    ex.scheme(ex.ai)
+    ex.marks("gv_khmt", ex.ai, {f"sv00{n}": ("8", "8") for n in range(1, 6)})
+    ex.act("gv_khmt", "grades.submit", section_id=ex.ai)
+    changed = ex.ask("qldt", "exam_list.presence", exam_id=ex.exam_id, room_code="H3-201", revision=room(ex, "qldt", "H3-201")["revision"], absent=[], reason="Giám thị ghi nhầm người")
+    assert any("đã gửi duyệt" in w for w in changed["warnings"])
+
+
+def test_a_list_for_a_class_that_changed_meanwhile(ex):
+    preview = ex.ask("qldt", "exam_list.build", exam_ids=[ex.exam_id])
+    ex.join("sv009", ex.ai)
+    assert refused(ex.agree, "qldt", preview) == (409, "STALE_PREVIEW")
+    assert refused(ex.ask, "qldt", "exam_list.build", exam_ids=[ex.exam_id], renumber="false") == (422, "INVALID_INPUT")
+
+
+def test_the_proctors_hear_of_each_step(ex):
+    build(ex)
+    proctors(ex, ("gv_cnpm", "H3-201", "CHIEF"))
+    said = lambda who: [n["title"] for n in ex.notices(who) if "coi thi" in n["title"]]
+    assert said("gv_cnpm") == [] and not ex.records.exam_lists.mine(ex["sv001"])["items"][0]["published"], "a draft is told to nobody"
+    publish(ex)
+    assert len(said("gv_cnpm")) == 1 and ex.records.exam_lists.mine(ex["sv001"])["items"][0]["published"]
+    proctors(ex, ("gv_khmt2", "H3-201", "CHIEF"))
+    assert "Phân công" in said("gv_khmt2")[0] and any("Thôi coi thi" in t for t in said("gv_cnpm"))
+    ex.act("qldt", "exam_list.build", exam_ids=[ex.exam_id], renumber=True, prefix="K-", reason="Đánh lại theo mẫu mới")
+    assert any("thay đổi" in n["title"] for n in ex.notices("sv001")) and any("thay đổi" in n["title"] for n in ex.notices("gv_khmt2"))
+
+
+def test_the_assistant_leaves_past_exams_out(ex):
+    from campus247.application.agents.my_study import MyStudy
+    ready(ex)
+    answer = lambda: MyStudy(ex.records, enabled=lambda *_: True).answer(ex["sv001"], "Số báo danh của em")
+    assert answer().facts["items"] == 1
+    ex.clock.set(2027, 11, 23, 9, 0)
+    assert answer().facts["items"] == 0 and "không có kỳ thi nào sắp tới" in answer().text

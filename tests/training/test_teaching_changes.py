@@ -131,7 +131,7 @@ def test_what_each_role_reads(tw):
     ask(tw, makeup=FRIDAY)
     view = lambda who: tw.service.teaching_changes(tw[who])
     assert len(view("qldt")["items"]) == len(view("gv_khmt")["items"]) == len(view("head_khmt")["items"]) == 1 and view("gv_khmt2")["items"] == view("head_cnpm")["items"] == []
-    assert view("qldt")["can_decide"] and not view("gv_khmt")["can_decide"] and all(x["section_code"] == "AI-01" for x in view("gv_khmt")["mine"])
+    assert view("qldt")["can_decide"] and not view("gv_khmt")["can_decide"] and {x["section_code"] for x in view("gv_khmt")["mine"]} == {"AI-01"} and {4, 5} <= {x["week"] for x in view("gv_khmt")["mine"]}
     assert 3 not in {x["week"] for x in view("gv_khmt")["mine"]} and view("qldt")["mine"] == []
     assert view("gv_khmt")["items"][0]["proposed"] == {"day": "2027-08-20", "period_from": 1, "period_to": 3, "room_code": "H3-201"}
     assert refused(tw.service.teaching_changes, tw["sv001"]) == (403, "FORBIDDEN")
@@ -255,3 +255,38 @@ def test_the_assistant_names_both_lessons_of_a_room_on_one_day(tw):
     from campus247.application.agents.time_phrases import Period
     text = TimetableAnswers(tw.service)._room(load_snapshot(tw.store), own.room_code, None, Period("DAY", "", own.day, own.day)).text
     assert "có 2 buổi học" in text
+
+
+def test_what_has_begun_is_not_called_off_any_more(tw):
+    r = ask(tw, makeup=FRIDAY)
+    tw.clock.set(2027, 8, 16, 12, 0)  # the afternoon of the day of the session
+    assert refused(tw.preview, "qldt", "teaching.decide", id=r, approve=True) == (409, "OCCURRENCE_PAST")
+    tw.clock.set(2027, 8, 10, 9, 0)
+    tw.do("qldt", "teaching.decide", id=r, approve=True)
+    tw.clock.set(2027, 8, 20, 12, 0)
+    assert refused(tw.preview, "qldt", "makeup.cancel", meeting_id=tw.meeting, week=3, reason="Phòng bị ngập nước") == (409, "OCCURRENCE_PAST")
+    assert refused(tw.preview, "qldt", "makeup.set", meeting_id=tw.meeting, week=3, reason="Đổi sang ngày khác", makeup={**FRIDAY, "day": "2027-09-03"}) == (409, "OCCURRENCE_PAST")
+
+
+def test_a_session_that_stands_is_not_made_up(tw):
+    assert refused(tw.preview, "qldt", "makeup.set", meeting_id=tw.meeting, week=3, reason="Xếp thêm một buổi", makeup=FRIDAY) == (409, "NOT_CANCELLED")
+    assert refused(tw.preview, "qldt", "makeup.cancel", meeting_id=tw.meeting, week=3, reason="Phòng bị ngập nước") == (409, "NOT_MADE_UP")
+    tw.do("qldt", "meeting.change", id=tw.meeting, weeks=[4], room_code="H3-202", reason="Phòng cũ đang sửa")
+    assert refused(tw.preview, "qldt", "makeup.cancel", meeting_id=tw.meeting, week=4, reason="Phòng bị ngập nước") == (409, "NOT_MADE_UP")
+    view = tw.service.teaching_changes(tw["qldt"])
+    assert view["to_make_up"] == view["made_up"] == [], "another room is not a session that was called off"
+
+
+def test_when_there_is_nothing_to_ask_about(tw):
+    r = ask(tw)
+    tw.do("qldt", "teaching.decide", id=r, approve=False, note="Tuần này lớp có đoàn kiểm tra")
+    assert any("không được duyệt" in n["title"] and "đoàn kiểm tra" in n["body"] for n in tw.notices("gv_khmt"))
+    assert refused(tw.preview, "gv_khmt", "teaching.retract", id=r) == (409, "ALREADY_DECIDED")
+    make = lambda: tw.preview("gv_khmt", "teaching.request", meeting_id=tw.meeting, week=4, reason=WHY)
+    with tw.store.tx() as c:
+        c.execute("UPDATE trn_terms SET status='PUBLISHED' WHERE id=?", (tw.hk1,))
+    assert refused(make) == (409, "TERM_NOT_FINALIZED")
+    with tw.store.tx() as c:
+        c.execute("UPDATE trn_terms SET status='FINALIZED' WHERE id=?", (tw.hk1,))
+        c.execute("UPDATE trn_sections SET status='CANCELLED' WHERE id=?", (tw.ai,))
+    assert refused(make) == (409, "SECTION_CANCELLED")

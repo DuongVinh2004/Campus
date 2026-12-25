@@ -155,3 +155,37 @@ def test_what_is_certain_is_said_without_the_earlier_terms(rw):
 @pytest.mark.parametrize("cohort, first, simulated, known", [("K71", 2026, False, True), ("71", 2027, False, False), ("K66", 2026, False, False), ("K66", 2026, True, True), (None, 2026, False, False), ("K71", None, False, False)])
 def test_whether_the_history_is_whole(cohort, first, simulated, known):
     assert p.history_known(cohort, first, simulated=simulated) is known
+
+
+def test_results_after_the_judged_term_are_not_in_it():
+    now, later = attempt("A", "F", 3, "2027-08-02", True), attempt("B", "F", 4, "2028-01-10", True)
+    f = p.figures([now, later], [], "2027-08-02", first_term=True, total_credits=180, semesters=9)
+    assert (f.registered_credits, f.failed_credits, f.debt_credits) == (3, 3, 3)
+
+
+def test_a_summer_term_is_not_one_of_the_terms(rw):
+    from_the_start(rw)
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_terms SET kind='SUMMER' WHERE id=?", (rw.hk1,))
+    rw.published()
+    view = rw.records.programme.mine(rw["sv001"])
+    assert view["warning"] is None and view["semester_now"] is None, "Điều 11.1 looks at main terms only"
+
+
+def test_a_course_taken_out_of_the_programme_is_gone(rw):
+    codes = lambda: {x["course_code"] for s in rw.records.programme.mine(rw["sv001"])["semesters"] for x in s["items"]}
+    assert "608825" in codes()
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_curriculum_items SET deleted_at='2027-08-01T00:00:00+00:00' WHERE course_code='608825'")
+    assert "608825" not in codes()
+
+
+def test_the_limits_shown_are_those_of_the_rule_that_judged():
+    from campus247.application.records.programme import rule_judge
+    from campus247.domain.policy_rules.variables import load_vocabulary
+    body = json.loads((ROOT / "config/policy/rules/academic-warning.json").read_text(encoding="utf-8"))
+    old = json.loads(json.dumps(body).replace('"value": 24', '"value": 99'))
+    record = lambda version, body, status: {"body": body, "version": version, "status": status, "content_sha256": "x", "release_id": "r", "graph_version": "none"}
+    judge = rule_judge(load_vocabulary(ROOT / "config/policy/variables.toml"), lambda: [record(1, old, "RETIRED"), record(2, body, "PUBLISHED")])
+    answer = judge({"study.debt_credits": 0, "semester.registered_credits": 10, "semester.failed_credits": 0}, "71", None)
+    assert json.dumps(answer["when"]).count("99") == 0 and answer["when"]

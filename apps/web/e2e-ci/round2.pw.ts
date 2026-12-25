@@ -43,10 +43,11 @@ test("coursework: set, handed in on a phone, marked, given back", async ({ brows
   await lecturer.getByRole("button", { name: "Lưu điểm" }).click();
   await agree(lecturer, "Lưu điểm");
   await student.reload();
+  await expect(student.getByRole("heading", { name: "Bài đã nộp" })).toBeVisible();
   await expect(student.locator("main")).not.toContainText("8,5"); // not before it is given back
   await lecturer.getByRole("button", { name: /^Trả bài cho 1/ }).click();
   await agree(lecturer, "Trả bài");
-  await expect(lecturer.getByText("0 đã trả bài")).toBeHidden();
+  await expect(lecturer.getByText(/1 đã trả bài/)).toBeVisible();
   await student.reload();
   await expect(student.getByRole("region", { name: "Kết quả" })).toContainText("8,5");
   await expect(student.getByText("Trình bày tốt")).toBeVisible();
@@ -120,8 +121,8 @@ test("an exam list: made, proctors named, published, and the student reads numbe
 
 test("a request to sit the exam later goes to the training office", async ({ browser }) => {
   const student = await as(browser, "student-two", "/exams?tab=requests");
-  await expect(student.getByRole("button", { name: "Xin hoãn thi" })).toBeHidden(); // the marks are out: nothing to postpone any more
   await expect(student.getByText("Chưa có đơn nào")).toBeVisible();
+  await expect(student.getByRole("button", { name: "Xin hoãn thi" })).toBeHidden(); // the marks are out: nothing to postpone any more
   const office = await as(browser, "training", "/exams?tab=requests");
   await expect(office.getByText("Không có đơn nào đang chờ")).toBeVisible();
 });

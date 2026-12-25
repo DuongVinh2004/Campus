@@ -105,6 +105,11 @@ it("shows the mark only when the work came back, with what was taken off", async
   expect(await screen.findByText("7,2")).toBeTruthy();
   expect(screen.getByText(/9,0 trước khi trừ 20%/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Nộp bài" })).toBeNull();
+  cleanup();
+  fakeApi({ "GET /v1/assignments/a1": () => task() }); // the server sends no mark before that
+  show(<AssignmentsPanel section={student} open="a1" />);
+  expect(await screen.findByRole("button", { name: "Nộp bài" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Kết quả" })).toBeNull();
 });
 
 const submissions = (over: Partial<Submissions> = {}): Submissions => ({ ...head, counts: { students: 2, submitted: 1, marked: 0, returned: 0, to_mark: 1 }, components: [{ key: "qt", label: "Điểm quá trình", weight_pct: 40 }], items: [
@@ -194,6 +199,14 @@ it("offers the lecturer both answers to an appeal and the office only the confir
   fireEvent.click(screen.getByRole("button", { name: "Gửi đề nghị" }));
   await confirm("Gửi đề nghị");
   await waitFor(() => expect(last(api.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_keep", payload: { ticket_code: "HS-1", reason: "Chấm lại không đổi" } }));
+  cleanup();
+  const asked = { ...appeal, step: "KEEP", can_answer: false, can_confirm: true, answer: { id: "k1", reason: "Chấm lại không đổi", status: "PROPOSED", note: "" } };
+  const office = fakeApi({ "GET /v1/grades/appeals": () => ({ items: [asked], all: true }), "POST /v1/grades/previews": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }) });
+  show(<AppealsPanel />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Xác nhận/ }));
+  expect(screen.queryByRole("button", { name: /Đề nghị sửa điểm|Giữ nguyên điểm/ })).toBeNull();
+  await confirm("Xác nhận");
+  await waitFor(() => expect(last(office.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_confirm", payload: { id: "k1", approve: true } }));
 });
 
 const slot = (day: string) => ({ starts_at: `${day}T00:30:00+00:00`, ends_at: `${day}T03:10:00+00:00`, room_code: "H3-201" });
