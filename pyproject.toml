@@ -5,9 +5,9 @@ description = "Campus 24/7 — HUCE Demo backend application and services"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "langgraph==1.2.25",
-    "langchain-core==1.9.2",
-    "fastapi==0.165.2",
+    "langgraph==1.3.2",
+    "langchain-core==1.9.3",
+    "fastapi==0.167.0",
     "uvicorn[standard]==0.56.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
@@ -20,7 +20,7 @@ dependencies = [
     "openai==3.66.0",
     "tiktoken==0.14.0",
     "tzdata==2026.6",
-    "pypdf==7.2.0",
+    "pypdf==7.3.1",
     "python-multipart==0.0.34",
     "pdfplumber==0.11.11",
     "openpyxl==3.1.5",
@@ -37,7 +37,7 @@ dependencies = [
     "opentelemetry-instrumentation-redis==0.67b1",
     "langfuse==4.18.0",
     "numpy==2.5.5",
-    "scikit-learn==1.9.1",
+    "scikit-learn==1.10.0",
 ]
 
 [dependency-groups]
@@ -49,7 +49,7 @@ dev = [
     "pytest-mock==3.17.0",
     "pytest-benchmark==5.3.1",
     "locust==2.48.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "mypy==2.4.1",
 ]
 
