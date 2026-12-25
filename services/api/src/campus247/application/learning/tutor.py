@@ -21,6 +21,7 @@ import logging
 from datetime import timedelta
 from typing import Any
 
+from campus247.application.learning.study_text import Veil, messages
 from campus247.application.learning.practice_sets import MIN_CLASS_FOR_STATS, _stamp, practice_clock
 from campus247.domain.learning import LearningError, require
 from campus247.domain.learning.mastery import MODEL_VERSION, NEEDS_REVIEW, Mastery, class_map, guess_for, option_rates, review_order
@@ -321,7 +322,7 @@ class LearningTutor:
             mine_today = sum(1 for t in today if t["student_id"] == actor.subject_id)
             budget_left = min(MODEL_HINTS_PER_STUDENT_DAY - mine_today, MODEL_HINTS_PER_DAY - len(today))
             use_model = (model_allowed and level <= 2 and settings["model_hints_enabled"] and budget_left > 0
-                         and self.ai_gateway is not None and actor.is_synthetic and version.get("sha256") in self.ai_source_hashes)
+                         and self.ai_gateway is not None and self.hint_source_allowed(state, actor, version))
             answers = ([o["text"] for o in item["options"] if o["id"] in item["answer"]] if item["kind"] != "short_answer" else list(item["accepted"]))
             labels = list(item["answer"]) if item["kind"] != "short_answer" else []
             history = [t["hint"] for t in sorted(turns, key=lambda t: t["created_at"])][-2:]
@@ -331,7 +332,15 @@ class LearningTutor:
         require(bool((page_text or "").strip()), 409, "NO_TEXT_SOURCE", "Trang này chưa có lớp chữ; chưa thể gợi ý theo trang.")
         written = None
         if use_model:
-            written = await self.model_hint(context, answers, labels, page_text, page_no, level, history, reply)
+            veil = Veil()
+            hidden = {"prompt": veil.mask(context["prompt"]), "options": [veil.mask(o) for o in context["options"]], "explanation": ""}
+            written = await self.model_hint(hidden, [veil.mask(a) for a in answers], labels, veil.mask(page_text), page_no, level,
+                                            [veil.mask(h) for h in history], veil.mask(reply) if reply else None)
+            if written is not None:
+                written = written | {"hint": veil.restore(written["hint"]), "quote": veil.restore(written["quote"])}
+                # Checked again as the student will read it: a sign that stands for the answer is the answer.
+                if hint_issues(written["hint"], written["quote"], page_text, level=level, correct_answers=answers, correct_labels=labels, page_no=page_no):
+                    written = None
         if written is None:
             solution = context["explanation"] or None
             written = template_hint(page_text, context["prompt"], page_no, level, solution=solution, answer="; ".join(answers) if level >= 3 else None,
@@ -350,6 +359,13 @@ class LearningTutor:
         return {"level": written["level"], "hint": written["hint"], "quote": written["quote"], "page": page_no, "origin": written["origin"],
                 "remaining_today": remaining, "turns_left": MAX_TURNS - len(turns) - 1, "solution_after": reveal}
 
+    def hint_source_allowed(self, state, actor, version) -> bool:
+        """The page may go to the model provider: a sample file, or a file whose lecturer switched the lecture assistant on (the same
+        text goes to the same provider, and the lecturer confirmed that)."""
+        material = state["materials"][version["material_id"]]
+        modes = (material.get("study_assistant") or {}).get("modes")
+        return self.study_allowed(actor, version, material) and (modes is None or "hint" in modes)
+
     async def model_hint(self, context, answers, labels, page_text, page_no, level, history, reply, *, trace=None):
         """A level 1-2 hint written by the model and checked by code; None when no attempt passes (the caller uses the template)."""
         from campus247.ports.llm import LlmRequest, LlmResponseStatus, PrivacyClass
@@ -365,7 +381,7 @@ class LearningTutor:
                 body["previous_rejection"] = reasons
                 body["fix"] = [REJECTION_HELP[r] for r in reasons if r in REJECTION_HELP]
             request = LlmRequest(request_id=generate_uuid7(), route_id="learning_tutor_hint", model_profile="grounded_answer",
-                                 system_instructions=HINT_PROMPT, input_items=({"role": "user", "content": json.dumps(body, ensure_ascii=False)},),
+                                 system_instructions=HINT_PROMPT, input_items=messages(body),
                                  max_output_tokens=400, deadline_ms=5000, privacy_class=PrivacyClass.INTERNAL)
             try:
                 async with asyncio.timeout(5):

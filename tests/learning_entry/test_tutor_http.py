@@ -214,7 +214,7 @@ def allow_model(room, flags, replies):
     flags["learning.ai_explanations"] = True
     version = state_of(room)["versions"][room.version_id]
     room.service.ai_source_hashes = frozenset({version["sha256"]})
-    room.service.ai_gateway = Gateway(replies)
+    room.service.ai_gateway, room.service.ai_verifier = Gateway(replies), object()   # the start-up sets both
     enable_tutor(room, model_hints_enabled=True)
     return room.service.ai_gateway
 
@@ -247,6 +247,23 @@ def test_a_quote_that_is_not_on_the_page_is_never_shown(room, flags):
     allow_model(room, flags, [{"hint": "Xem lại trang 1.", "quote": "Câu không có trên trang"}] * 2)
     answer(room, choice_id, ["b"])
     assert hint(room, choice_id).json()["origin"] == "TEMPLATE"
+
+
+def test_an_ordinary_student_gets_model_hints_when_the_lecturer_switched_the_assistant_on(room, flags):
+    _, choice_id, _ = published_set(room)
+    gateway = allow_model(room, flags, [{"hint": "Xem lại trang 1: vật liệu này mạnh ở loại lực nào?", "quote": LEAD}])
+    room.service.ai_source_hashes, room.service.study_real_materials = frozenset(), True      # a lecturer's own file
+    version = state_of(room)["versions"][room.version_id]
+
+    async def switch(value):
+        async with room.service.repository.transaction() as s:
+            s["materials"][version["material_id"]]["study_assistant"] = value
+    answer(room, choice_id, ["b"])
+    for off in ({"enabled": False, "modes": ["ask", "hint"], "revision": 1}, {"enabled": True, "modes": ["ask"], "revision": 2}):
+        room.client.portal.call(switch, off)
+        assert hint(room, choice_id).json()["origin"] == "TEMPLATE" and gateway.calls == 0
+    room.client.portal.call(switch, {"enabled": True, "modes": ["ask", "hint"], "revision": 3})
+    assert hint(room, choice_id).json()["origin"] == "MODEL" and gateway.calls == 1
 
 
 def test_without_the_system_ai_feature_no_model_is_called(room, flags):

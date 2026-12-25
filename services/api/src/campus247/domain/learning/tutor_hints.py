@@ -129,7 +129,15 @@ def quotable(page_text: str, answers) -> list[str]:
 
 
 def _sentences(text: str) -> list[str]:
-    parts = re.split(r"(?<=[.!?;:])\s+|\n+", text)
+    """The sentences and lines of a page. A PDF breaks a sentence where the line is full ("phải lấy giá trị lớn" / "nhất, vì ..."): the two
+    halves are one again here, or the first would be quoted as harmless while it all but says the answer."""
+    lines: list[str] = []
+    for line in filter(None, (line.strip() for line in text.splitlines())):
+        if lines and line[0].islower() and lines[-1][-1] not in ".!?;:":
+            lines[-1] += " " + line
+        else:
+            lines.append(line)
+    parts = re.split(r"(?<=[.!?;:])\s+|\n+", "\n".join(lines))
     return [p.strip() for p in parts if len(p.strip()) >= MIN_QUOTE_CHARS]
 
 

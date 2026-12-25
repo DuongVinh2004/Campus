@@ -137,3 +137,12 @@ def test_numbers_written_in_words_count_as_the_answer():
     # ordinary words are not numbers: "một số", "năm 2026", a lone "ba"
     assert spelled_numbers("một số học phần năm 2026 có ba lớp") == set()
     assert not leaks("Xem lại một số điều kiện ở trang 4", ["1"])
+
+
+def test_a_sentence_broken_by_the_end_of_a_line_is_checked_whole():
+    from campus247.domain.learning.tutor_hints import quotable
+    page = ("Tính xuôi\nTại nút có nhiều công việc đổ vào phải lấy giá trị lớn\nnhất, vì phải chờ công việc chậm nhất xong.\n"
+            "Tại mỗi nút ta ghi ES và EF của công việc.\nBảng ES EF\nA 0 3")
+    assert not any("giá trị lớn" in s for s in quotable(page, ["Giá trị lớn nhất"]))
+    hint = template_hint(page, "Tính xuôi tại nút có nhiều công việc đổ vào, ta lấy giá trị nào?", 3, 1, avoid=["Giá trị lớn nhất"])
+    assert "giá trị lớn" not in hint["hint"] and "ghi ES và EF" in hint["hint"]
