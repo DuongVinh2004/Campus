@@ -182,12 +182,15 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
             raise ValueError("RAG_V2_INDEX_MISSING: configure CAMPUS247_RAG_V2_INDEX")
     if identity_adapter_override is not None and settings.ENVIRONMENT != "development":
         raise ValueError("Local identity injection is restricted to the development composition")
+    citation_page_reader = None
     if knowledge_runtime is not None:
         from campus247.infrastructure.knowledge.runtime import KnowledgeReleaseRuntime
         if (not isinstance(knowledge_runtime, KnowledgeReleaseRuntime) or public_knowledge_store is not None
             or canonical_retrieval_service is not None or multi_agent_store is not None):
             raise ValueError("knowledge runtime requires one explicit retrieval binding")
         citation_source_reader = knowledge_runtime
+        from campus247.infrastructure.knowledge.page_images import ReleasePageImages
+        citation_page_reader = ReleasePageImages(knowledge_runtime.platform)
     from campus247.bootstrap.actor_storage import actor_storage, auxiliary_repositories
     from campus247.bootstrap.run_storage import run_storage
     actor_state_store, actor_profile = actor_storage(settings,synthetic_tenant_id,actor_state_store)
@@ -688,7 +691,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     app.state.native_citation_router = create_citation_source_router(service=CitationSourceService(
         conversations=conv_service, context_factory=retrieval_context_factory,
         reader=citation_source_reader, audit_writer=citation_source_audit_writer or audit_writer,
-        allow_simulation=allow_labeled_simulation,
+        allow_simulation=allow_labeled_simulation, pages=citation_page_reader,
     ))
     app.include_router(app.state.native_citation_router)
 
