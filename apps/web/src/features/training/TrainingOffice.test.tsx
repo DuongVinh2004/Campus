@@ -357,6 +357,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fireEvent.click(screen.getByTestId("cell-0-1"));
     expect(await screen.findByText(/bù cho buổi nghỉ của tuần 22/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Điều chỉnh buổi" })).toBeNull();
+    expect(screen.queryByText("Các tuần")).toBeNull(); // it is held once, not in the weeks of the class
     fireEvent.click(screen.getByRole("button", { name: "Hủy buổi bù" })); // its own page is switched off here
     const form = screen.getByRole("form", { name: "Điều chỉnh buổi" });
     expect(within(form).queryByRole("radio", { name: /Đổi phòng/ })).toBeNull();

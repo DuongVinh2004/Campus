@@ -167,7 +167,7 @@ export function useTrainingWrite() {
       if (!ok) return null;
       const result = await confirmOnce(key => action.confirm(preview.preview_id, key), setError);
       setFindings([]);
-      if (result !== null) { setError(null); keepFocus(started); }
+      if (result !== null) setError(null);
       return result;
     } catch (caught) {
       setError(trainingErrorMessage(caught));
@@ -175,6 +175,7 @@ export function useTrainingWrite() {
       return null;
     } finally {
       setBusy(false);
+      keepFocus(started); // refused too: the button that started it was disabled meanwhile
     }
   }, [confirm]);
 

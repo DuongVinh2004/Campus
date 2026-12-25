@@ -221,7 +221,7 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks
         {item.kind !== "LT" && <div><dt>Loại buổi</dt><dd>{MEETING_KIND_LABEL[item.kind]}</dd></div>}
         {item.cancelled && <div><dt>Tuần {shownWeek}</dt><dd>Nghỉ, buổi đã hủy{item.cancel_reason ? `. Lý do: ${item.cancel_reason}` : ""}</dd></div>}
         {item.made_up && <div><dt>Dạy bù</dt><dd>Buổi này bù cho buổi nghỉ của tuần {item.planned_week}</dd></div>}
-        {planned && planned.length > 0 && <div><dt>Các tuần</dt><dd>{weekRanges(planned)}</dd></div>}
+        {!item.made_up && planned && planned.length > 0 && <div><dt>Các tuần</dt><dd>{weekRanges(planned)}</dd></div>}
       </dl>
       <FindingList findings={item.found} title="Cần xem lại" />
       <WriteOutcome error={write.error} findings={write.findings} />
