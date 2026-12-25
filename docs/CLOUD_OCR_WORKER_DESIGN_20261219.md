@@ -1,6 +1,19 @@
 # Thiết kế worker OCR riêng cho cloud — 19/12/2026
 
-Trạng thái: **đề xuất, chờ chủ dự án duyệt.** Chưa có dòng mã nào theo thiết kế này. Mục tiêu là bật OCR cho PDF scan và chuyển PowerPoint của Học liệu trên cloud mà không nới sandbox đang có. Đọc chữ trong ảnh gửi vào trò chuyện đã chạy trên cloud bằng `tesseract` của apt (`CAMPUS247_INPUT_OCR_TESSERACT`), nên không thuộc phạm vi này.
+Trạng thái: **đã làm ngày 25/12/2026 theo mục 0.** Các mục 1–5 giữ nguyên bản đề xuất ban đầu để đối chiếu. Mục tiêu là bật OCR cho PDF scan và chuyển PowerPoint của Học liệu trên cloud mà không nới sandbox đang có. Đọc chữ trong ảnh gửi vào trò chuyện đã chạy trên cloud bằng `tesseract` của apt (`CAMPUS247_INPUT_OCR_TESSERACT`), nên không thuộc phạm vi này.
+
+## 0. Cách đã làm: `campus247-reader`
+
+Mục tiêu và mức cách ly như đề xuất, nhưng gọn hơn và không phải mở user namespace cho `bwrap`:
+
+- **systemd dựng vùng cách ly, không phải `bwrap`.** API nối vào `/run/campus247-reader.sock`. Mỗi kết nối là một tệp, và systemd mở cho nó một
+  tiến trình riêng (`campus247-reader@.service`) với user tạm (`DynamicUser`), không mạng, không capability, lọc system call, tối đa 1 GB RAM và 130 giây.
+  Vì vậy không cần user cố định, không cần profile AppArmor, và cờ `apparmor_restrict_unprivileged_userns` giữ nguyên.
+- **Không có thư mục hàng đợi.** Tệp và kết quả đi thẳng qua socket. Tiến trình không thấy `/etc/campus247`, dữ liệu, log hay cơ sở dữ liệu; hai
+  tệp của hai người không bao giờ ở chung một tiến trình.
+- **Tự kiểm trước khi mở tệp.** `reader_job.py` đọc từ nhân hệ điều hành (uid, capability, seccomp, mạng, giới hạn bộ nhớ); thiếu một điều kiện là từ chối.
+- **Chương trình từ kho Ubuntu** (`infra/cloud/install_reader.sh`), nên nhận bản vá bảo mật tự động. Mã băm và phiên bản LibreOffice được ghi theo từng bản PDF.
+- API kiểm kết quả như trước: số trang, mã băm, quét mã độc bản PDF. Văn bản đọc từ ảnh quét vẫn phải được giảng viên duyệt rồi mới công bố.
 
 ## 1. Vì sao trên cloud chưa chạy được
 

@@ -1,0 +1,69 @@
+[Unit]
+Description=Campus 24/7 reader of lecture files (one file)
+# Not a failure of the server when a file cannot be read: the application is told, and nothing is kept.
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=-/usr/bin/python3 -B /opt/campus247/services/worker/src/campus247_worker/learning/reader_job.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# The file came from outside and Poppler, Tesseract and LibreOffice are large programs, so each of them only ever sees that one file.
+# A user that exists for this job only, and nothing that could raise its rights. reader_job.py refuses to start without this.
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# Refused, not killed: LibreOffice tries to change the owner of its own files, and goes on without it.
+SystemCallErrorNumber=EPERM
+LockPersonality=yes
+RestrictRealtime=yes
+KeyringMode=private
+UMask=0077
+# No network, and no socket of another service to talk to: LibreOffice needs local sockets for itself.
+# IPAddressDeny= would add nothing and costs 30 seconds a job on Google's image: it already holds while systemd looks up the new user's
+# name, and that lookup asks the metadata server (measured on 25 December 2026).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+# Of the server's files: the programs, the fonts, and the script itself. The state, the settings, the logs and the database are not there.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+# Not ProcSubset=pid as well: the LibreOffice launcher reads /proc/version and stops without it.
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+TemporaryFileSystem=/opt:ro /var:ro /run:ro /srv:ro /mnt:ro /media:ro
+InaccessiblePaths=-/etc/campus247 -/boot
+# Without it names of users are looked up in local files only, not at the metadata server, which cannot be reached from here.
+InaccessiblePaths=-/etc/nsswitch.conf
+BindReadOnlyPaths=/opt/campus247/services/worker/src/campus247_worker/learning -/var/cache/fontconfig
+# Its working folder is in memory, counts as its memory, and is gone with it.
+TemporaryFileSystem=/work:size=300M,mode=1777
+Environment=TMPDIR=/work
+WorkingDirectory=/work
+MemoryMax=1G
+MemorySwapMax=0
+TasksMax=64
+CPUQuota=150%
+LimitCORE=0
+LimitFSIZE=100M
+LimitNOFILE=512
+RuntimeMaxSec=130
+# The chat comes first.
+Nice=10
+IOSchedulingClass=idle
+OOMScoreAdjust=600
+# When one program runs out of memory the script can still say so.
+OOMPolicy=continue
+KillSignal=SIGKILL
+TimeoutStopSec=5

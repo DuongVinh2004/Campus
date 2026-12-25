@@ -51,7 +51,7 @@ NEVER = ("*credentials*.json", "*bootstrap-password*", ".env", ".env.*", "*.pem"
 WEB = ("apps/web/*", "packages/*", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "scripts/knowledge_platform_frontend.py")
 PACKAGES = ("uv.lock", "pyproject.toml")
 MIGRATIONS = ("services/api/migrations/*",)
-UNITS = ("infra/cloud/render_units.py", "infra/cloud/install_units.sh", "infra/cloud/*.service", "infra/cloud/*.timer", "infra/cloud/*.conf",
+UNITS = ("infra/cloud/render_units.py", "infra/cloud/install_units.sh", "infra/cloud/*.service", "infra/cloud/*.timer", "infra/cloud/*.socket", "infra/cloud/*.conf",
          "infra/cloud/backup.sh", "infra/cloud/restore.sh", "infra/cloud/rehearse.sh", "infra/profiles/*", "scripts/runtime_profile.py")
 PROXY = ("infra/cloud/Caddyfile.example",)
 GATEWAY = ("scripts/gateway_sidecar.py", "services/api/src/campus247/infrastructure/llm/*", "services/api/src/campus247/observability/logs.py",
@@ -327,7 +327,7 @@ def restore(host: Host, folder: Path, units_before: int | None) -> None:
         left = json.loads((folder / "LEFT.json").read_text(encoding="utf-8")) if (folder / "LEFT.json").is_file() else None
         for path in host.installed_by_kit():
             if not (folder / kept_as(host, path)).is_file() and (left is None or kept_as(host, path) in left):
-                if path.suffix == ".timer":
+                if path.suffix in {".timer", ".socket"}:
                     attempt(host.run, ["systemctl", "disable", "--now", path.name])
                 path.unlink()
     for place, kept in [(p, k) for p in ("etc", "sbin") for k in (folder / p).rglob("*") if k.is_file()]:

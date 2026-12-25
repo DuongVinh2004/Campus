@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Learning materials on a server: scanned PDFs can be read (the lecturer reviews the text before students get it) and PowerPoint can be uploaded. Every
+  file is read by a process of its own without network or access to the server's data (`campus247-reader`, `docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`).
 - A face for the assistant and marks for the site, all drawn in the code (rules: `apps/web/DESIGN.md`): the assistant in five poses, an icon with the
   colour of its area beside every page title, marks for courses and people, drawings for empty parts, and a tick when something was really sent. Amounts,
   dates, steps and phone numbers in an answer get a clearer form; the words of the answer stay as they are.

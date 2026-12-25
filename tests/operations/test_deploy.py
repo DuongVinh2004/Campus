@@ -177,6 +177,7 @@ def test_what_the_first_version_with_units_put_on_the_server_goes_with_it(tmp_pa
             (host.sbin / "campus247-backup").write_text("new", encoding="utf-8")
             (host.sbin / "campus247-rehearse").write_text("new", encoding="utf-8")
             (system / "campus247-offsite-check.timer").write_text("new", encoding="utf-8")
+            (system / "campus247-reader.socket").write_text("new", encoding="utf-8")
             (host.etc / "logrotate.d/campus247").unlink()
         return plain(args, env)
     host.run = run
@@ -184,6 +185,7 @@ def test_what_the_first_version_with_units_put_on_the_server_goes_with_it(tmp_pa
     assert server.install(repository, tmp_path) and (host.sbin / "campus247-rehearse").is_file()
     deploy.rollback(host)
     assert server.tree() == before and "systemctl disable --now campus247-offsite-check.timer" in server.calls
+    assert "systemctl disable --now campus247-reader.socket" in server.calls
 
 
 def test_the_accounts_changed_on_the_web_are_named_before_the_version_goes_back(tmp_path, repository, server):

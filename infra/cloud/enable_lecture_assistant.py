@@ -8,10 +8,13 @@
   systemctl restart campus247-api
   $R practice                               # a set of questions a lecture (lecture_practice.json), concepts, and the class's tutor on
   $R ask --questions 1                      # as a student of each class, through the routes; paid model calls
+  $R read-files                             # the learning config: scanned pages and PowerPoint, in every class (after install_reader.sh)
+  systemctl restart campus247-api
   $R status
 
 `allow` keeps the config it replaces beside it (config.json.before-lecture-assistant-<time>); `forbid` puts the permission back to off,
-after which no lecturer file can be asked about, whatever its switch says.
+after which no lecturer file can be asked about, whatever its switch says. `stop-reading` takes the reader of `read-files` out again;
+text that a lecturer has already reviewed and published stays.
 `lectures` acts as the lecturer of each class through the application's own routes: upload, the clamd scan and page preparation,
 publication with its preview, then the assistant's switch with its confirmation; every step is in the audit log under that lecturer.
 Only the sample lectures are switched on, unless `--also "Bài "` names more; a document or a class whose lecturer has set the
@@ -34,6 +37,7 @@ ROOT = Path(os.environ.get("CAMPUS247_ROOT") or Path(__file__).resolve().parents
 sys.path[:0] = [str(ROOT / "services/api/src"), str(ROOT / "scripts")]
 TENANT = "huce-local-public"
 STATE = ROOT / "infra/local/knowledge-platform-20261023"
+READER = "/run/campus247-reader.sock"
 MODES = ["ask", "explain", "example", "summary", "quiz", "check", "hint"]
 ABOUT = "Tài liệu mô phỏng. Đọc rồi bấm “Hỏi AI” để hỏi trợ giảng."
 # file -> (course, title); each goes to every class of the course that has a lecturer
@@ -307,6 +311,21 @@ def ask(classes, client, args):
     raise SystemExit(1 if bad else 0)
 
 
+def read_files(offerings, path: Path) -> None:
+    """Every class with a lecturer may have its scanned pages read, and PowerPoint may be uploaded. The working folders hold no more than a
+    copy of the slides and their PDF; the scanned pages leave nothing there."""
+    if not Path(READER).is_socket():
+        raise SystemExit(f"{READER} is not there: systemctl status campus247-reader.socket")
+    folders = {name: path.parent / name for name in ("reader-pages", "reader-slides")}
+    for folder in folders.values():
+        folder.mkdir(mode=0o700, exist_ok=True)
+    listed = json.loads(path.read_text(encoding="utf-8")).get("accessible_text_offerings", [])
+    ids = {offering["id"] for classes in offerings.values() for offering, _, _ in classes}
+    write_config(path, {"accessible_text_offerings": sorted({*listed, *ids}),
+                        "accessible_text_runtime": {"executor": "reader-socket", "socket": READER, "work_root": folders["reader-pages"].relative_to(ROOT).as_posix(), "language": "vie+eng"},
+                        "pptx_converter": {"enabled": True, "executor": "reader-socket", "socket": READER, "output_root": folders["reader-slides"].relative_to(ROOT).as_posix()}})
+
+
 async def state(service):
     async with service.repository.transaction() as s:
         on = [m for m in s["materials"].values() if (m.get("study_assistant") or {}).get("enabled")]
@@ -316,7 +335,7 @@ async def state(service):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("allow", "forbid", "lectures", "open-practice", "practice", "try-practice", "ask", "status"))
+    parser.add_argument("command", choices=("allow", "forbid", "lectures", "open-practice", "practice", "try-practice", "ask", "read-files", "stop-reading", "status"))
     parser.add_argument("--config", help="learning config, relative to the application folder (default: CAMPUS_LEARNING_CONFIG)")
     parser.add_argument("--connection", help="another file with the database account (a rehearsal)")
     parser.add_argument("--pdfs", type=Path)
@@ -328,6 +347,9 @@ def main() -> None:
         write_config(config_path(args), {"study_assistant_lecturer_materials": args.command == "allow"} | (
             {"study_assistant_provider_label": PROVIDER} if args.command == "allow" else {}))
         return
+    if args.command == "stop-reading":
+        write_config(config_path(args), {"accessible_text_runtime": None, "pptx_converter": None})
+        return
     from fastapi.testclient import TestClient
     classes = Classes(args)
     app = classes.app()
@@ -338,6 +360,8 @@ def main() -> None:
             ids = sorted(o["id"] for course, _ in LECTURES.values() for o, _, _ in offerings.get(course, []))
             listed = json.loads(config_path(args).read_text(encoding="utf-8"))
             write_config(config_path(args), {"practice_offerings": sorted({*listed.get("practice_offerings", []), *ids})})
+        elif args.command == "read-files":
+            read_files(client.portal.call(overview, classes.service), config_path(args))
         elif args.command == "status":
             print(json.dumps(client.portal.call(state, classes.service), ensure_ascii=False))
         else:
