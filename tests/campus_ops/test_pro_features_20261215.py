@@ -602,3 +602,11 @@ def test_two_workers_creating_the_vapid_key_at_once_both_start(tmp_path, monkeyp
     second = VapidKey(path)
     assert second.public_key == first.public_key
     assert sorted(p.name for p in tmp_path.iterdir()) == ["vapid.pem"]  # no temporary file left behind
+
+
+def test_the_audit_log_names_the_system_not_the_end_of_an_internal_code(svc, store, admin):
+    with store.tx() as c:
+        store.audit(c, "training-outbox", "training.materialize", "x", {})
+        store.audit(c, "system:retention", "privacy.purge", "x", {})
+    actors = {row["action"]: row["actor"] for row in svc.audit_log(admin)["items"]}
+    assert actors["training.materialize"] == actors["privacy.purge"] == "Hệ thống"
