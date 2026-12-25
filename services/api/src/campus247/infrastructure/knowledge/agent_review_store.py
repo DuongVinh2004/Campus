@@ -16,7 +16,11 @@ class AgentReviewStore:
     def _path(self, version_id: str) -> Path:
         if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", version_id or ""):
             raise ValueError("invalid version id")
-        return self.directory / f"{version_id.lower()}.json"
+        folder = os.path.abspath(self.directory)
+        path = os.path.abspath(os.path.join(folder, f"{version_id.lower()}.json"))
+        if not path.startswith(folder + os.sep):  # the check above already refuses separators and dots
+            raise ValueError("invalid version id")
+        return Path(path)
 
     def load(self, version_id: str) -> dict | None:
         path = self._path(version_id)

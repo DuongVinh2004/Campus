@@ -25,7 +25,7 @@ def social_identity(url):
             or "/watch/hashtag/" in path):
         return None, "widget_or_tracking"
     host = (p.hostname or "").lower()
-    host = "facebook.com" if host.endswith("facebook.com") else host.removeprefix("www.")
+    host = "facebook.com" if host == "facebook.com" or host.endswith(".facebook.com") else host.removeprefix("www.")
     kind = "community" if "/groups/" in path or path.startswith("/g/") else "channel_candidate"
     if any(marker in path for marker in ("/posts/", "/videos/", "/reel/", "/shorts/", "/embed/")) or path == "/watch" or host == "youtu.be":
         kind = "content_permalink"
@@ -112,7 +112,7 @@ def main(args):
     for url, row in social.items():
         if url == "https://facebook.com/truongdhxaydung": row["collection"] = "public_open_redirected_to_login_no_bypass"
         if "UCzsYk_GlL5IYG6wVUkyO_pQ" in url: row["collection"] = "public_channel_title_only_video_text_unavailable"
-        if "fit.huce" in url and "tiktok.com" in url: row["verification"] = "official_website_identifies_student_media_not_institutional_policy"
+        if "fit.huce" in url and urlsplit(url).hostname == "tiktok.com": row["verification"] = "official_website_identifies_student_media_not_institutional_policy"
     save(output / "social-registry.json", list(social.values()))
     observations = []
     for folder in ("verified-browser-02", "coverage-browser-02", "coverage-browser-03", "followup-browser-04"):
