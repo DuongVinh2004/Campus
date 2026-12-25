@@ -142,7 +142,9 @@ def _telling(parts: list[str], answers) -> set[int]:
     text, ends = " ".join(folded), list(accumulate(len(part) + 1 for part in folded))
     for answer in filter(None, (" ".join(fold(a).split()) for a in answers)):
         for m in re.finditer(rf"(?<!\w){re.escape(answer)}(?!\w)", text):
-            told |= set(range(bisect_right(ends, m.start()), bisect_right(ends, m.end() - 1) + 1))
+            first, last = bisect_right(ends, m.start()), bisect_right(ends, m.end() - 1)
+            if last > first:            # inside one part `leaks` has decided already: "2" is not given away by "Hình 2.3"
+                told |= set(range(first, last + 1))
     return told
 
 

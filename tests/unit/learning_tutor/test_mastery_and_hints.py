@@ -164,6 +164,12 @@ def test_an_answer_broken_by_the_end_of_a_line_is_in_no_hint(first_half, rest, a
         assert "Vật liệu xây dựng" in shown and first_half not in shown and not leaks(shown, [answer], page_no=3)
 
 
+def test_a_short_number_as_the_answer_hides_only_the_lines_that_say_it():
+    from campus247.domain.learning.tutor_hints import quotable
+    page = "2.1 Khái niệm chung về dầm\nHình 2.3 vẽ sơ đồ của dầm\nHệ số an toàn thường lấy bằng 1,2 cho dầm.\nDầm đơn giản có 2 gối tựa."
+    assert quotable(page, ["2"]) == page.splitlines()[:3]
+
+
 def test_two_passages_with_a_hidden_one_between_are_not_quoted_as_one():
     page = "Trị số lực dọc trong cột.\nPhải lấy giá trị lớn nhất.\nCác tổ hợp tải trọng khác nhau."
     hint = template_hint(page, "lực dọc trong cột", 4, 2, avoid=["giá trị lớn nhất"])
