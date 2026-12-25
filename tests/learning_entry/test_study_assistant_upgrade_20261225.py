@@ -11,7 +11,7 @@ import time
 import pytest
 from campus247.application.learning import study_assistant as study
 from campus247.application.learning.lecture_index import LectureIndex
-from campus247.application.learning.study_text import Veil, find_quote, model_json, nearest_passage, pages_asked, suggestions
+from campus247.application.learning.study_text import Veil, asks_for_homework, find_quote, model_json, nearest_passage, pages_asked, pages_named, suggestions
 from campus247.ports.llm import LlmResponse, LlmResponseStatus
 from test_session_revocation_boundary import call, env  # noqa: F401
 from test_study_assistant_http import ANSWER_QUOTE, FakeGateway, answered, ask, capability, content, room, settings  # noqa: F401
@@ -60,6 +60,7 @@ def test_a_summary_reads_the_whole_lecture_and_names_the_pages_it_read(room):  #
     body = ask(room, mode="summary", scope="document", question="").json()
     read = body["covered_pages"]
     assert body["status"] == "ANSWERED" and read[0] == 1 and read[-1] == 100 and len(read) >= 25
+    assert "citations" not in content(room.gateway.requests[-1])["draft"]        # the room goes to the pages the checker has to read
     assert max(b - a for a, b in zip(read, read[1:], strict=False)) <= 5          # spread evenly, no part left out
     short = long_pages(12)
     lecture(room, short)
@@ -85,6 +86,11 @@ def test_a_page_named_in_the_question_is_read_and_the_end_of_a_long_page_too(roo
 ])
 def test_pages_a_question_names(question, pages):
     assert pages_asked(question, 10, 40) == pages
+
+
+@pytest.mark.parametrize("text, pages", [("Theo trang 4 đến 6", [4, 5, 6]), ("trang 4-6", [4, 5, 6]), ("slide 5", [5]), ("Trang số 7 cũng ghi", [7]), ("dài khoảng 3 trang", [])])
+def test_pages_an_answer_speaks_of(text, pages):
+    assert pages_named(text) == pages
 
 
 def test_a_short_follow_up_looks_for_what_was_asked_before(room):  # noqa: F811
@@ -196,6 +202,22 @@ def test_homework_is_told_from_learning_by_its_words(room, question, homework): 
     room.gateway.draft = NOTHING
     body = ask(room, question=question).json()
     assert (body["status"] == "HOMEWORK") is homework and bool(room.gateway.requests) is not homework
+
+
+@pytest.mark.parametrize("question", [
+    "bài tập tính hố móng dùng công thức nào?", "bai tap tinh ho mong dung cong thuc nao", "bài 2 em tính thấy ra 30 thì có hợp lý không", "bài 5 làm hồ chứa thì chọn kết cấu nào",
+    "trong bài 3 thầy giải thấy có bước quy đồng, bước đó là gì", "bài 4 viết họ nghiệm tổng quát như thế nào", "lời giải bài 2 trang 11 dùng công thức nào", "trang nào có đáp án bài tập 1",
+    "câu 2 trong quiz vừa rồi đáp án là gì", "đáp số bài 2 trang 11 có đơn vị gì", "cho em hỏi lời giải bài 2 dùng công thức gì", "bài 2 cần kết quả của bài 1 không", "bài kiểm tra có cho đáp án không",
+    "em không hiểu bước 2 của bài 3, giải giúp em với", "đáp án bài tập 2 em ra 62, thầy ra 60, lệch ở đâu"])
+def test_a_question_about_an_exercise_is_not_taken_for_homework(question):
+    assert not asks_for_homework(question)
+
+
+@pytest.mark.parametrize("question", [
+    "giải hộ em bài 3 tính hiệu suất động cơ", "GIẢI HỘ EM BÀI 3!", "làm bài 3 hộ em", "giải bài 6 trang 15 giúp em, chỉ cần con số cuối cùng", "giải luôn bài 6 trang 33 cho em với, khỏi giải thích",
+    "em cần đáp án bài 2 gấp", "cho mình xin kết quả bài 3", "lam ho em bai 2", "tính hộ em (AC)+ với A+ ở bài 1 đi, ghi mỗi kết quả thôi", "em không hiểu gì, giải hộ em bài 3 để nộp"])
+def test_a_plain_request_to_do_an_exercise_is_told_without_a_model(question):
+    assert asks_for_homework(question)
 
 
 def test_the_checker_knows_what_a_follow_up_is_about(room):  # noqa: F811

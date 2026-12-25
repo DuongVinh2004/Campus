@@ -22,7 +22,6 @@ import asyncio
 import copy
 import hashlib
 import hmac
-import re
 import time
 from collections import OrderedDict
 from datetime import UTC, datetime, timedelta, timezone
@@ -36,6 +35,7 @@ from campus247.application.learning.study_text import (
     model_json,
     nearest_passage,
     pages_asked,
+    pages_named,
     rows,
     sent_bytes,
     suggestions,
@@ -116,9 +116,6 @@ RETRY_NOTES = {
     "UNSUPPORTED": "Bản nháp trước có nhận định không được nguồn hỗ trợ hoặc chưa trả lời đúng câu hỏi. Chỉ viết điều nguồn nói; nguồn không đủ thì trả NOT_IN_MATERIAL.",
     "CLARIFY": "Chế độ này không hỏi lại sinh viên: hãy dựa vào trang đang mở (current_page) mà trả lời.",
 }
-
-
-_SPOKEN_PAGES = re.compile(r"trang\s*\d{1,3}(?:\s*(?:,|và|-|–)\s*(?:trang\s*)?\d{1,3})*", re.IGNORECASE)
 
 
 def _today() -> str:
@@ -709,11 +706,12 @@ class LearningStudyAssistant:
         cited = {c["page_no"] for c in citations} | {q["page_no"] for q in quiz}
         # A summary speaks about every page in its scope, so the checker reads the whole scope; any other answer is checked against
         # the pages it cites and those it speaks of ("trang 10 cũng ghi ..."): a true sentence about a page not shown looks invented.
-        spoken = {n for m in _SPOKEN_PAGES.finditer(answer) for n in map(int, re.findall(r"\d+", m.group(0)))}
-        evidence = sources if p["mode"] == "summary" else [i for i in sources if i["page_no"] in cited | spoken]
+        evidence = sources if p["mode"] == "summary" else [i for i in sources if i["page_no"] in cited.union(pages_named(answer))]
         illustrative = value.get("illustrative") is True and p["mode"] == "example"
         draft = {"answer": answer, "illustrative": illustrative, "quiz": [{"question": q["question"], "quote": q["quote"]} for q in quiz],
-                 "verdict": verdict, "citations": [{"n": n, "page_no": c["page_no"], "quote": c["quote"]} for n, c in enumerate(citations, 1)]}
+                 "verdict": verdict}
+        if p["mode"] != "summary":      # all citations of a summary are shown, and its checker needs the room for the pages themselves
+            draft["citations"] = [{"n": n, "page_no": c["page_no"], "quote": c["quote"]} for n, c in enumerate(citations, 1)]
         await allowed()
         checked = await self._study_verify(p, evidence, draft, sources)
         if checked is None:
@@ -747,7 +745,7 @@ class LearningStudyAssistant:
         if value["supported"] is not True or value["answers_question"] is not True:
             return None
         named = value.get("direct")
-        return {n for n in named if type(n) is int and 1 <= n <= len(draft["citations"])} if isinstance(named, list) else set()
+        return {n for n in named if type(n) is int and 1 <= n <= len(draft.get("citations", ()))} if isinstance(named, list) else set()
 
     async def _study_record(self, actor, version_id, material, p, result):
         """Aggregated counts only: never the question text, never who asked (a keyed hash counts distinct learners)."""

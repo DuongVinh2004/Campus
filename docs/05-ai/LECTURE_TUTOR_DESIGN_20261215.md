@@ -213,6 +213,15 @@ Ngoài ra có hai trạng thái mới: `CLARIFY` (hỏi lại kèm vài lựa ch
 
 Người khác soát lại chính bản sửa hai vòng và tìm thêm 22 mục, trong đó hai lỗi nặng do bản sửa đầu gây ra ("mai đến 5 giờ" bị hiểu là đến ngày 5; tuần nêu trước khoảng thứ bị bỏ qua). Tất cả đã sửa và có kiểm thử.
 
+Lượt soát cuối, sau khi đo xong, tìm thêm sáu mục và đã sửa năm:
+- Bộ chặn "làm hộ bài" chặn nhầm câu hỏi thường, vì so chữ không dấu ("tính hố móng" thành "tính hộ") và vì chỉ cần có chữ "đáp án" kèm số bài. Nay so theo dấu khi câu có dấu và cần đúng lời nhờ. Trên 256 câu hỏi thường của các bộ đo và 32 câu cố ý chọn cho khó: chặn nhầm 0. Câu nhờ làm hộ mà mã không chắc thì để mô hình xét.
+- Gợi ý theo mẫu có thể ghép hai dòng thành đáp án ("định luật" / "Hooke"). Nay hai dòng cùng lộ đáp án thì cùng bị bỏ.
+- Hai câu không liền nhau trong bài không còn bị trích như một câu.
+- Bên kiểm chứng đọc đủ các trang khi câu trả lời viết "trang 4 đến 6" hay "slide 5".
+- Khi tóm tắt cả bài, phần trích dẫn không còn chiếm chỗ của trang nguồn.
+
+Mục còn lại là cảnh báo "Mô hình không trả lời lượt nào" chỉ tắt khi có một lượt gọi thành công; để nguyên vì đó đúng là tình trạng cuối cùng biết được.
+
 **Số đo** (DeepSeek thật qua gateway của máy chủ, truy hồi HYBRID, `evals/results/lecture-tutor-20261225/`):
 
 | Chỉ tiêu | Ngưỡng | Mã đang deploy, bộ 2 | Bộ 1 lần đầu | Bộ 2 lần đầu | Bộ 1, mã 11:41 | Bộ 2, mã 11:41 | Bộ 15/12, mã 11:41 |

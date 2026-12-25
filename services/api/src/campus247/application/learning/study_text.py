@@ -224,21 +224,32 @@ def suggestions(value) -> list[str]:
 
 
 # ------------------------------------------------------------------------------------------------------------- homework
-_DO_IT = re.compile(r"(?<!\w)(?:lam|giai|viet|tra loi|tinh|chung minh)(?: luon| nhanh)? (?:ho|giup|gium|dum|thay)(?!\w)")
-_THE_ANSWER = re.compile(r"(?<!\w)(?:dap an|loi giai|dap so)(?!\w)")
-_EXERCISE = re.compile(r"(?<!\w)(?:bai(?: tap)? (?:so )?\d+|bai tap|cau (?:so )?\d+|bt ?\d+|de (?:thi|kiem tra)|bai (?:kiem tra|thi|nop|lon))(?!\w)")
-_HAND_IN = re.compile(r"(?<!\w)(?:chep|nop)(?!\w)")
-_LEARNING = re.compile(r"(?<!\w)(?:cach (?:lam|giai|tinh)|huong dan|goi y|goi mo|hieu|vi sao|tai sao|giai thich|bat dau tu dau|kiem tra giup|dung chua|dung khong|sai o dau)(?!\w)")
+# Written with diacritics and used in both forms: "tính hố móng", "thầy giải thấy" and "viết họ nghiệm" are not "tính hộ", "giải thay" and
+# "viết hộ", which only a question typed without diacritics can leave open.
+_ME = r"(?:em|mình|tôi|tớ|tui|con|cháu)"
+_WORK = r"(?:bài(?: tập)? (?:số )?\d+|bài tập|câu (?:số )?\d+|bt ?\d+|đề (?:thi|kiểm tra)|bài (?:kiểm tra|thi|nộp|lớn|luận))"
+_FOR_ME = (rf"(?:(?:hộ|giúp|giùm|dùm)(?= (?:{_ME}|bài|câu|cái|với|nhé|nha|đi|ạ|luôn)(?!\w)| ?(?:[^\w\s]|$))|thay {_ME}(?!\w))")
+_RULES = {
+    "do_it": rf"(?<!\w)(?:làm|giải|viết|trả lời|tính|chứng minh)(?: (?:luôn|nhanh|hết|chi tiết))*(?: {_WORK}(?: này| trang \d+)?)? (?:{_FOR_ME}|cho {_ME} (?:với|nhé|nha|đi|luôn)(?!\w))",
+    "answer": (rf"(?<!\w)(?:(?:cho|gửi|đưa) {_ME}(?: (?:xin|biết|luôn|mỗi|thẳng|ngay))*|^cho(?: xin)?|xin(?: {_ME})?|{_ME} (?:đang |chỉ )?cần(?: luôn| mỗi)?)"
+               r" (?:đáp án|lời giải|đáp số|kết quả)(?!\w)|(?<!\w)(?:đáp án|lời giải|đáp số) (?:của )?(?:đề (?:thi|kiểm tra)|bài (?:kiểm tra|thi))(?!\w)"),
+    "work": rf"(?<!\w){_WORK}(?!\w)",
+    "hand_in": r"(?<!\w)(?:để(?: \w+){0,3} (?:chép|nộp)|chép vào)(?!\w)",
+    "learning": (r"(?<!\w)(?:cách (?:làm|giải|tính)|hướng dẫn|gợi ý|gợi mở|hiểu|vì sao|tại sao|(?<!khỏi )(?<!không cần )giải thích|bắt đầu từ đâu|kiểm tra giúp|đúng chưa|đúng không"
+                 r"|sai ở đâu|công thức nào|trang nào|ở đâu|từ đâu|nghĩa là)(?!\w)"),
+}
+_MARKED, _BARE = ({name: re.compile(form(rule)) for name, rule in _RULES.items()} for form in (str, fold))
 
 
 def asks_for_homework(question: str) -> bool:
     """The student wants an exercise done, not understood: "giải hộ em bài 3", "cho em đáp án câu 2", "làm giúp để em nộp". Asking how, why,
-    or whether one's own answer is right is learning."""
-    text = " ".join(fold(question).split())
-    wants = _DO_IT.search(text) or _THE_ANSWER.search(text)
-    if not wants or _LEARNING.search(text):
-        return False
-    return bool(_EXERCISE.search(text) or _DO_IT.search(text) and _HAND_IN.search(text))
+    where a solution stands, or whether one's own answer is right is learning. Only the plain cases are decided here, before a model is
+    called; what is left open goes to the model, which has the same rule."""
+    text = clean(question).casefold()
+    is_ = {name: bool(rule.search(text)) for name, rule in (_BARE if text == fold(text) else _MARKED).items()}
+    if is_["do_it"] and is_["hand_in"]:
+        return True
+    return (is_["do_it"] or is_["answer"]) and is_["work"] and not is_["learning"]
 
 
 # ---------------------------------------------------------------------------------------------------------------- pages
@@ -248,9 +259,10 @@ _WHERE = re.compile(_PAGE_WORD + r"(?:ngay\s*)?(truoc|sau|tiep theo|ke tiep|dau 
 MAX_PAGES_ASKED = 6
 
 
-def pages_asked(question: str, current: int, count: int) -> list[int]:
-    text, found = fold(question), []
-    for m in _NUMBERS.finditer(text):
+def pages_named(text: str) -> list[int]:
+    """The page numbers a text speaks of: "trang 4 đến 6" is 4, 5 and 6."""
+    found = []
+    for m in _NUMBERS.finditer(fold(text)):
         parts = re.split(r"(-|–|den|toi)", re.sub(r"trang|slide", "", m.group(1)))
         last = None
         for i in range(0, len(parts), 2):
@@ -259,7 +271,12 @@ def pages_asked(question: str, current: int, count: int) -> list[int]:
                 found += range(last + 1, min(numbers[0], last + MAX_PAGES_ASKED))
             found += numbers
             last = numbers[-1] if numbers else None
-    for m in _WHERE.finditer(text):
+    return found
+
+
+def pages_asked(question: str, current: int, count: int) -> list[int]:
+    found = pages_named(question)
+    for m in _WHERE.finditer(fold(question)):
         word = m.group(1)
         found.append(1 if word.startswith("dau") else count if word.startswith("cuoi") else current - 1 if word == "truoc" else current + 1)
     return [n for n in dict.fromkeys(found) if 1 <= n <= count][:MAX_PAGES_ASKED]
