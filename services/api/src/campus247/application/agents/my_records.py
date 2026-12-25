@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
-from campus247.application.agents.my_schedule import _PHRASES, _POLITE, _SELF, _VOCABULARY, MySchedule, _without
+from campus247.application.agents.my_schedule import _PHRASES, _POLITE, _SELF, _VOCABULARY, MySchedule, _without, school_year_of
 from campus247.application.agents.time_phrases import Period, find, plain
 from campus247.application.agents.timetable import Answer
 from campus247.application.records.service import AcademicRecords
@@ -181,7 +181,8 @@ class MyRecords:
         begun = sorted((t for t in snapshot.terms if t.starts_on <= self._today()), key=lambda t: t.starts_on, reverse=True)
         if period.term == "CURRENT":
             return begun[0].id if begun else None
-        return next((t.id for t in begun if t.code.upper().replace(" ", "") == period.term), None)
+        return next((t.id for t in begun if t.code.upper().replace(" ", "") == period.term
+                     and period.school_year in (None, school_year_of(t))), None)
 
     # ------------------------------------------------------------------------------------------------- the answers
     @staticmethod

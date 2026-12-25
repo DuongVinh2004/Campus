@@ -27,7 +27,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import Any
 
@@ -108,11 +108,85 @@ _COURSE_WORDS = ("lop nao", "nhung lop", "may lop", "bao nhieu lop", "lop gi", "
 _EXAM_WHEN = re.compile(r"(?<![a-z0-9])(?:lich thi|thi (?:cuoi ky |giua ky |cuoi ki |giua ki )?(?:vao )?(?:hom nao|ngay nao|khi nao|luc nao|bao gio|"
                         r"o dau|phong nao|may gio|thu may)|(?:khi nao|bao gio|hom nao|ngay nao|luc nao) (?:thi )?thi)(?![a-z0-9])")
 # What a follow-up points back to, and the words around a bare time ("thế còn thứ 5 thì sao ạ").
-_POINTER = re.compile(r"(?<![a-z0-9])(?P<what>lop hoc phan|lop|mon hoc|mon|hoc phan|phong|thay giao|co giao|giang vien|thay|co) "
+_POINTER = re.compile(r"(?<![a-z0-9])(?<!cac )(?<!nhung )(?<!may )(?P<what>lop hoc phan|lop|mon hoc|mon|hoc phan|phong|thay giao|co giao|giang vien|thay|co) "
                       r"(?P<which>do|day|ay|nay|kia|vua roi|vua nay|tren)(?![a-z0-9])")
 _BEFORE_TIME = re.compile(r"^(?:(?:the|vay|con|roi|a|u|uh|um|da|vang|ok|oke)(?![a-z0-9]) ?)*")
 _AFTER_TIME = re.compile(r"(?: (?:thi|sao|the nao|nhu nao|a|ah|nhi|ha|nhe|nua|co khong|khong|em|minh|ban|oi|ad))*$")
+# The marks these words carry when they point at something: "cô đó" is a person, "có đồ (án)" is not.
+_POINTING = {"lop": "lớp", "hoc": "học", "phan": "phần", "mon": "môn", "phong": "phòng", "thay": "thầy", "giao": "giáo", "co": "cô",
+             "giang": "giảng", "vien": "viên", "do": "đó", "day": "đấy đây", "ay": "ấy", "nay": "này nãy", "kia": "kia", "vua": "vừa",
+             "roi": "rồi", "tren": "trên"}
+# "co"/"thay" typed without marks are "có", "thay đổi" far more often than a teacher, unless what follows is about teaching.
+_TEACHER_NEXT = frozenset({"day", "giang", "phu", "len", "co", "la", "a"})
+# With a name that is not itself a word before a noun ("có những lớp"), words of time and place follow a teacher as well.
+_AFTER_TEACHER = _TEACHER_NEXT | frozenset("tuan hom ky hoc thu dang chu o phong tiet sang chieu toi mai ngay buoi nay trong lich lop mon nao".split())
+_BEFORE_NOUN = frozenset({"nhung", "may", "cac"})
+MAX_ROOM_DAYS = 14
 FOLLOW_UP_TURNS = 6  # how far back a follow-up may look
+
+
+def _marks(word: str) -> tuple[str, ...]:
+    """The marks of a word whatever syllable letter they sit on, so "hoà" and "hòa" are the same spelling."""
+    return tuple(sorted(c for c in unicodedata.normalize("NFD", word.lower()) if unicodedata.combining(c) or c == "đ"))
+
+
+def _typed_as(typed: str, meant: str) -> bool:
+    """`typed` can be the word `meant`: the same letters, with the same marks or with none at all."""
+    return fold(typed) == fold(meant) and _marks(typed) in ((), _marks(meant))
+
+
+def _words(question: str) -> list[str]:
+    return re.findall(r"\w+", unicodedata.normalize("NFC", question).lower())
+
+
+def _says(question: str, name: str) -> bool:
+    """The question names this person: each word with its marks, or without any."""
+    typed, wanted = _words(question), _words(name)
+    return any(all(_typed_as(a, b) for a, b in zip(typed[i:], wanted, strict=False)) for i in range(len(typed) - len(wanted) + 1))
+
+
+def _calls_teacher(question: str, title: str, given: str) -> bool:
+    """"cô Nhung", "thầy giáo Huy", "giảng viên Lan": the title and the given name next to each other, as typed."""
+    typed, wanted = _words(question), [*_words(title), given.lower()]
+    for i in range(len(typed) - len(wanted) + 1):
+        window = typed[i:i + len(wanted)]
+        if not all(_typed_as(a, b) for a, b in zip(window, wanted, strict=True)):
+            continue
+        after = typed[i + len(wanted)] if i + len(wanted) < len(typed) else None
+        if window[0] in {"co", "thay"} and len(window) == 2 and after is not None and (
+                fold(after) not in (_TEACHER_NEXT if fold(given) in _BEFORE_NOUN else _AFTER_TEACHER)):
+            continue
+        return True
+    return False
+
+
+def _really_points(question: str, pointer: re.Match) -> bool:
+    """The pointer read from the text without marks is one in the question as typed too."""
+    typed, wanted = _words(question), pointer.group(0).split()
+    for i in range(len(typed) - len(wanted) + 1):
+        window = typed[i:i + len(wanted)]
+        if all(any(_typed_as(a, meant) for meant in _POINTING[b].split()) for a, b in zip(window, wanted, strict=True)):
+            after = typed[i + len(wanted)] if i + len(wanted) < len(typed) else None
+            if not (window[0] in {"co", "thay"} and len(window) == 2 and after is not None and (
+                    fold(after) not in (_AFTER_TEACHER if window[0] == "thay" else _TEACHER_NEXT))):
+                return True
+    return False
+
+
+def _cuts_a_longer_name(question: str, name: str, longer: Iterable[str]) -> bool:
+    """Every place the question has `name` lies inside a longer name: "Học máy" in "Khoa học máy tính" is not that course."""
+    typed, wanted = [fold(w) for w in _words(question)], [fold(w) for w in _words(name)]
+    held = [[fold(w) for w in _words(x)] for x in longer]
+    held = [x for x in held if len(x) > len(wanted) and any(x[k:k + len(wanted)] == wanted for k in range(len(x) - len(wanted) + 1))]
+    free = False
+    for i in range(len(typed) - len(wanted) + 1):
+        if typed[i:i + len(wanted)] != wanted:
+            continue
+        inside = wanted[0] == "hoc" and i > 0 and typed[i - 1] == "khoa"  # "khoa học" is one word
+        inside = inside or any(typed[j:j + len(x)] == x and j <= i and i + len(wanted) <= j + len(x)
+                               for x in held for j in range(max(0, i - len(x) + 1), i + 1))
+        free = free or not inside
+    return not free
 
 
 def _understood(folded: str, phrases: Sequence[str], vocabulary: frozenset[str]) -> bool:
@@ -215,7 +289,7 @@ class TimetableAnswers:
         when it points at nothing, or at more than one thing."""
         text = plain(question)
         pointer = _POINTER.search(text)
-        if pointer is None:
+        if pointer is None or not _really_points(question, pointer):
             return None
         what = pointer.group("what")
         named = self._last_named(snapshot, "LOP" if what.startswith("lop") else "MON" if what in {"mon", "mon hoc", "hoc phan"}
@@ -240,7 +314,7 @@ class TimetableAnswers:
                 if len(found) > 1 and turn.role == "assistant":  # a section's class room comes before its exam rooms
                     found = {min(found, key=lambda code: turn.content.upper().find(code.upper()))}
             else:
-                found = {_plain_name(name) for name in self._lecturers(snapshot, folded)}
+                found = {_plain_name(name) for name in self._lecturers(snapshot, folded, turn.content)}
             if len(found) == 1:
                 return kind, found.pop().lower()
             if len(found) > 1 and turn.role == "user":
@@ -300,7 +374,7 @@ class TimetableAnswers:
             rooms = sorted(code for code in load_rooms(self.store) if code.upper() in tokens)
             if rooms:
                 return self._room(snapshot, rooms[0], self._weekday(folded), period)
-        lecturers = self._lecturers(snapshot, folded)
+        lecturers = self._lecturers(snapshot, folded, question)
         if lecturers and _has(folded, *_TEACH_WORDS) and not _elsewhere(folded, *map(_plain_name, lecturers)):
             return self._lecturer(snapshot, lecturers)
         courses = self._courses(snapshot, folded, tokens, question)
@@ -395,19 +469,21 @@ class TimetableAnswers:
                 return weekday
         return None
 
-    def _lecturers(self, snapshot: Snapshot, folded: str) -> list[str]:
+    def _lecturers(self, snapshot: Snapshot, folded: str, question: str) -> list[str]:
         """Lecturer names of published sections found in the question: the full name (titles dropped), its last two
-        words, or its last word right after "thầy"/"cô"/"giảng viên"."""
+        words, or its last word right after "thầy"/"cô"/"giảng viên". Marks count when they were typed: "có những" is not "cô Nhung"."""
         names = sorted({s.lecturer_name for s in snapshot.sections if s.lecturer_name})
-        full = [n for n in names if len(_plain_name(n).split()) >= 2 and _has(folded, _plain_name(n))]
+        full = [n for n in names if len(_plain_name(n).split()) >= 2 and _has(folded, _plain_name(n))
+                and _says(question, _TITLES.sub("", n.strip()))]
         if full:
             return full
-        tail = [n for n in names if len(_plain_name(n).split()) >= 3 and _has(folded, " ".join(_plain_name(n).split()[-2:]))]
+        tail = [n for n in names if len(_plain_name(n).split()) >= 3 and _has(folded, " ".join(_plain_name(n).split()[-2:]))
+                and _says(question, " ".join(n.split()[-2:]))]
         if tail:
             return tail
-        given = [n for n in names if _plain_name(n) and re.search(
-            r"(?:thay|co|giang vien|gv|giao vien)\s+" + re.escape(_plain_name(n).split()[-1]) + r"(?![a-z0-9])", folded)]
-        return given
+        titles = ("thầy", "cô", "thầy giáo", "cô giáo", "giảng viên", "gv", "giáo viên")
+        return [n for n in names if _plain_name(n) and _has(folded, _plain_name(n).split()[-1])
+                and any(_calls_teacher(question, title, n.split()[-1]) for title in titles)]
 
     def _courses(self, snapshot: Snapshot, folded: str, tokens: set[str], question: str | None = None) -> list[str]:
         offered = {s.course_code for s in snapshot.sections}
@@ -416,6 +492,9 @@ class TimetableAnswers:
             return by_code
         by_name = [c for c in sorted(offered) if c in snapshot.courses and len(_fold_name(snapshot.courses[c].name).split()) >= 2
                    and _has(folded, _fold_name(snapshot.courses[c].name)) and (question is None or mentions(question, snapshot.courses[c].name))]
+        if by_name and question is not None:
+            programmes = [r["name"] for r in self.store.query("SELECT DISTINCT name FROM trn_curricula WHERE deleted_at IS NULL")]
+            by_name = [c for c in by_name if not _cuts_a_longer_name(question, snapshot.courses[c].name, programmes)]
         return sorted(by_name, key=lambda c: -len(snapshot.courses[c].name))
 
     def _meeting_line(self, snapshot: Snapshot, term: Term, meeting: Meeting) -> dict[str, Any]:
@@ -519,9 +598,19 @@ class TimetableAnswers:
         return Answer("COURSE", "\n".join(lines), {"course_code": course_code, "sections": rows}, tuple(t.id for t in used))
 
     def _room(self, snapshot: Snapshot, room: str, weekday: int | None, period: Period | None = None) -> Answer:
-        """The weekly pattern of a room (of one weekday), or what really meets there on a date the question names."""
+        """The weekly pattern of a room (of the weekdays named), or what really meets there on the dates the question names."""
         on = period.start if period is not None and period.kind == "DAY" and not period.pattern else None
+        if period is not None and period.kind in {"SPAN", "WEEK"} and not period.pattern and period.start and period.end:
+            days = [period.start + timedelta(days=n) for n in range((period.end - period.start).days + 1)]
+            days = [d for d in days if not period.weekdays or d.weekday() in period.weekdays]
+            if 1 < len(days) <= MAX_ROOM_DAYS:
+                return self._room_days(snapshot, room, days, period.label)
+            if len(days) > MAX_ROOM_DAYS:
+                weekly = self._room(snapshot, room, None, None)
+                return replace(weekly, text=weekly.text + f"\nBạn hỏi {period.label}, dài hơn {MAX_ROOM_DAYS} ngày, nên trên đây là lịch hằng tuần của phòng. "
+                               "Hỏi một khoảng ngắn hơn để xem từng ngày.")
         weekday = on.weekday() if on else weekday
+        wanted = set(period.weekdays) if period is not None and period.weekdays and not on else {weekday} if weekday is not None else set()
         current = self._current(snapshot)
         if not current:
             return Answer("NOT_PUBLISHED", "Thời khóa biểu chưa công bố: chưa có học kỳ nào được Phòng Đào tạo công bố. " + SIMULATED, {"asked": "ROOM"})
@@ -534,7 +623,7 @@ class TimetableAnswers:
             there.setdefault(x.meeting_id, []).append(x)
         for m in snapshot.meetings:
             s = open_sections.get(m.section_id)
-            if s is None or (m.id not in there if on else m.room_code != room or (weekday is not None and m.weekday != weekday)):
+            if s is None or (m.id not in there if on else m.room_code != room or (wanted and m.weekday not in wanted)):
                 continue
             shown = [m]
             if on:
@@ -547,7 +636,7 @@ class TimetableAnswers:
                         period_from=next((p.no for p in hours if p.starts == start), m.period_from), period_to=next((p.no for p in hours if p.ends == end), m.period_to)))
             rows += [{"section_code": s.section_code, "course_code": s.course_code, "term_id": s.term_id, **self._meeting_line(snapshot, terms[s.term_id], one)} for one in shown]
         rows.sort(key=lambda r: (r["weekday"], r["period_from"], r["section_code"]))
-        day = f" vào {day_label(on)}" if on else f" vào {WEEKDAYS[weekday]}" if weekday is not None else ""
+        day = f" vào {day_label(on)}" if on else f" vào {', '.join(WEEKDAYS[d] for d in sorted(wanted))}" if wanted else ""
         if not rows:
             return Answer("ROOM", f"Phòng {room} không có lớp nào{day} trong thời khóa biểu đã công bố. " + self._source(current),
                           {"room": room, "weekday": weekday, "classes": []}, tuple(terms))
@@ -558,6 +647,24 @@ class TimetableAnswers:
         lines.append("Phòng trống theo giờ xem ở trang [Phòng học](/rooms).")
         lines.append(self._source([terms[i] for i in sorted({r['term_id'] for r in rows}, key=lambda i: terms[i].starts_on)]))
         return Answer("ROOM", "\n".join(lines), {"room": room, "weekday": weekday, "classes": rows}, tuple(sorted({r["term_id"] for r in rows})))
+
+    def _room_days(self, snapshot: Snapshot, room: str, days: Sequence[date], label: str) -> Answer:
+        """A room over several dates: each day as `_room` answers it, days without a class named together."""
+        found = [(d, self._room(snapshot, room, None, Period("DAY", "", d, d))) for d in days]
+        if found[0][1].kind == "NOT_PUBLISHED":
+            return found[0][1]
+        held = [(d, a) for d, a in found if a.facts["classes"]]
+        terms = tuple(sorted({t for _, a in (held or found) for t in a.term_ids}))
+        source = self._source([t for t in snapshot.terms if t.id in terms])
+        facts = {"room": room, "days": [d.isoformat() for d in days], "classes": [c for _, a in held for c in a.facts["classes"]]}
+        if not held:
+            return Answer("ROOM", f"Phòng {room} không có lớp nào ({label}) trong thời khóa biểu đã công bố. {source}", facts, terms)
+        lines = [f"**Phòng {room}**, {label}:"]
+        for d, a in held:
+            lines += [f"\n{day_label(d)}", *(line for line in a.text.split("\n") if line.startswith("- "))]
+        if len(held) < len(days):
+            lines.append("\nCác ngày còn lại không có lớp.")
+        return Answer("ROOM", "\n".join([*lines, "", "Phòng trống theo giờ xem ở trang [Phòng học](/rooms).", source]), facts, terms)
 
     def _lecturer(self, snapshot: Snapshot, names: list[str]) -> Answer:
         current = self._current(snapshot)
