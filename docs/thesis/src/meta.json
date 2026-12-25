@@ -1,26 +1,85 @@
 {
+  "_note": "Fields left empty are for the student to fill: they are not known to this repository. titleEn is a proposed translation until the registered title is confirmed.",
   "student": {
     "name": "Dương Xuân Vinh",
+    "fileName": "DuongXuanVinh",
     "id": "0309867",
     "class": "67PM2",
     "cohort": "67"
   },
   "supervisor": "Nguyễn Đình Anh",
+  "supervisorTitle": "",
+  "faculty": "Công nghệ Thông tin",
+  "facultyCode": "CNTT",
+  "major": "Công nghệ thông tin",
+  "majorCode": "CNPM",
+  "specialisation": "Công nghệ phần mềm",
   "titleLines": [
     "Nghiên cứu và xây dựng nền tảng trợ lý học vụ Campus 24/7",
     "ứng dụng sinh văn bản tăng cường truy xuất",
     "có kiểm chứng nguồn"
   ],
-  "placeDate": "Hà Nội – 12/2026",
-  "files": [
-    "01-front.md",
-    "10-ch1.md",
-    "20-ch2.md",
-    "30-ch3.md",
-    "40-ch4.md",
-    "50-ch5.md",
-    "60-ch6.md",
-    "70-ch7.md",
-    "90-appendix.md"
-  ]
+  "titleEn": "Research and Development of Campus 24/7, an Academic Assistant Platform Based on Retrieval-Augmented Generation with Source Verification",
+  "year": 2026,
+  "batch": "",
+  "fileDate": "20261225",
+  "fileVersion": 1,
+  "assignment": {
+    "mode": "",
+    "group": "",
+    "supervisorContact": "",
+    "coSupervisor": "",
+    "partner": "",
+    "place": "",
+    "period": "",
+    "goals": [
+      "Xây dựng nền tảng web có trợ lý AI trả lời câu hỏi học vụ từ văn bản chính thức, chỉ ra đoạn nguồn và từ chối khi thiếu nguồn; kết quả được đo bằng số liệu.",
+      "Nối câu trả lời với việc cần làm: hồ sơ thủ tục, bổ sung kho tri thức, trợ giảng trên bài giảng, nghiệp vụ đào tạo."
+    ],
+    "scope": [
+      "Khảo sát, phân tích, thiết kế, cài đặt, kiểm thử, đánh giá; triển khai trên Google Cloud.",
+      "Sản phẩm: thuyết minh, mã nguồn, hướng dẫn cài đặt, bộ câu hỏi và kết quả đánh giá."
+    ],
+    "inputs": [
+      "Văn bản công khai của Trường; tài khoản, lớp học và điểm là dữ liệu mô phỏng.",
+      "ISO/IEC 25010:2023, WCAG 2.2, OWASP ASVS 5.0 và Top 10 LLM 2025, UML 2.5; Luật 91/2025/QH15; Quy chế đào tạo 1486.",
+      "Python, FastAPI, LangGraph, PostgreSQL, pgvector, SQLite, Next.js, bge-m3, DeepSeek, Git."
+    ],
+    "plan": [
+      [
+        "Mốc M1 (đầu kỳ)",
+        ""
+      ],
+      [
+        "Mốc M2 (giữa kỳ)",
+        ""
+      ],
+      [
+        "Mốc M3 (nộp thuyết minh, bảo vệ)",
+        ""
+      ]
+    ]
+  },
+  "parts": {
+    "summary": [
+      "01-tomtat.md"
+    ],
+    "front": [
+      "02-loi-noi-dau.md",
+      "03-cam-doan.md"
+    ],
+    "main": [
+      "05-mo-dau.md",
+      "10-ch1.md",
+      "20-ch2.md",
+      "30-ch3.md",
+      "40-ch4.md",
+      "50-ch5.md",
+      "60-ch6.md",
+      "70-ket-luan.md"
+    ],
+    "appendix": [
+      "90-appendix.md"
+    ]
+  }
 }

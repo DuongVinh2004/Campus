@@ -3,39 +3,39 @@
 start
 :Phân tích câu hỏi (tất định): chủ đề,\nkhóa, ngành, năm học, thông tin thiếu;
 switch (Kết quả phân tích?)
-case ([thiếu thông tin\nbắt buộc])
-  :Hỏi lại để làm rõ;
-  stop
-case ([ngoài phạm vi])
-  :Từ chối, nêu\nphạm vi hỗ trợ;
+case ([thiếu thông tin\nhoặc ngoài phạm vi])
+  :Hỏi lại, hoặc từ chối\nvà nêu phạm vi;
   stop
 case ([khớp dữ kiện\ncó cấu trúc])
   :Trả lời từ dữ kiện\nkèm nguồn;
   stop
-case ([cần truy hồi])
+case ([cần truy hồi]<U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0>)
+  :Lập các cách viết\ncủa câu hỏi;
 endswitch
 fork
   :BM25 (có dấu,\nbỏ dấu, cặp từ);
 fork again
-  :Vector bge-m3;
+  :Vector\nbge-m3;
 fork again
-  :Nhánh neo theo mã,\ntên văn bản, ngành;
+  :Neo theo mã,\ntên văn bản, ngành;
+fork again
+  :Tài liệu trùng tiêu đề\nhoặc chương trình;
 end fork
-:Gộp bằng RRF (k = 60), giữ 12 đơn vị;
-:Ghép ngữ cảnh theo đơn vị cha (≤ 27 000 byte);
+:Gộp bằng RRF (k = 60), giữ 24 đơn vị;
+:Ghép ngữ cảnh theo đoạn cha\n(nguồn ≤ 14 000 byte, tối đa 20 nguồn);
 :Soạn bản nháp JSON (DeepSeek, ≤ 5 s/lời gọi);
 repeat
-:Kiểm chứng tất định từng câu\n(số, mã, ngày, phủ định, đơn vị, phạm vi);
+:Kiểm chứng tất định từng phát biểu\n(số, mã, ngày, phủ định, đơn vị, phạm vi);
 backward:Soạn lại một lần\n(chế độ sửa);
 repeat while (Nháp hỏng hoặc thiếu câu có nguồn,\nlần đầu và còn đủ thời gian?) is ([có]) not ([không])
-:Kiểm chứng ngữ nghĩa bằng mô hình\n(bỏ qua với câu trích nguyên văn);
+:Kiểm chứng ngữ nghĩa từng phát biểu\nbằng mô hình;
 switch (Mức được nguồn hỗ trợ?)
 case ([mọi câu])
-  :Trả lời đầy đủ\nkèm trích dẫn;
+  :Trả lời đầy đủ,\nmỗi câu kèm trích dẫn<U+00A0><U+00A0><U+00A0>;
 case ([một phần])
   :Trả lời một phần,\nnêu phần chưa có nguồn;
 case ([không câu nào])
-  :Từ chối an toàn;
+  :Từ chối an toàn,\ngợi ý đơn vị cần hỏi;
 endswitch
 stop
 @enduml

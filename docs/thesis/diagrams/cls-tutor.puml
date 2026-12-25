@@ -56,5 +56,6 @@ LearningStudyAssistant ..> LectureIndex : <<create>>
 LectureIndex *-- "*" Passage
 RemoteGateway .up.|> LlmGateway
 PostgresLearningRepository .up.|> LearningRepository
-SQLiteLearningRepository .up.|> LearningRepository
+SQLiteLearningRepository ..up.|> LearningRepository
+PostgresLearningRepository -[hidden]down- SQLiteLearningRepository
 @enduml

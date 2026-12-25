@@ -1,32 +1,39 @@
 @startuml
 !include _style.iuml
 hide empty description
+skinparam nodesep 18
 state "PROCESSING\nđang xử lý tài liệu" as P
 state "AWAITING_REVIEW\nchờ người duyệt" as AR
 state "WAITING_EFFECTIVE\nchờ ngày hiệu lực" as WE
 state "READY_TO_PUBLISH\nđang phát hành" as RP
 state "INDEXING\nđang cập nhật chỉ mục" as IX
-state "ACTIVE\nchatbot đã dùng được" as AC
+state "ACTIVE\ntrợ lý đã dùng được" as AC
 state "NEEDS_ATTENTION\ncần xử lý" as NA
-state "REJECTED\nđã từ chối" as RJ
-state "REVOKED\nđã thu hồi" as RV
+state "REJECTED\nquản trị đã từ chối" as RJ
+state "REVOKED\nquản trị đã thu hồi" as RV
+state "SUPERSEDED\nđã có bản thay thế" as SU
 [*] --> P : tải tài liệu lên
 P --> AR : kiểm tra tự động đạt\n[gửi duyệt]
 P --> RP : kiểm tra tự động đạt\n[đăng trực tiếp, có hiệu lực]
 P --> WE : kiểm tra tự động đạt\n[đăng trực tiếp, hiệu lực tương lai]
-P --> NA : xử lý lỗi hoặc\nkiểm tra không đạt
-AR --> RP : người khác tác giả duyệt\n[đã có hiệu lực]
-AR --> WE : người khác tác giả duyệt\n[hiệu lực tương lai]
-AR --> RJ : quản trị từ chối
+P --> NA : lỗi<U+00A0><U+00A0><U+00A0>\nhoặc<U+00A0><U+00A0><U+00A0>\ntrượt<U+00A0><U+00A0><U+00A0>\n\n\n
+AR --> RP : người có quyền duyệt (*)\n[đã có hiệu lực]
+AR --> WE : người có quyền duyệt (*)\n[hiệu lực tương lai]
+AR --> RJ : \n\ntừ\nchối
 WE --> RP : đến ngày hiệu lực
+WE --> RJ : từ chối
 RP --> IX : gom lô, dựng bản phát hành
 RP --> NA : phát hành lỗi
 IX --> AC : chỉ mục mới đã nạp
+IX --> IX : dựng chỉ mục lỗi,\ntự thử lại
 NA --> P : thử lại\n[lỗi ở bước xử lý]
 NA --> RP : thử lại\n[lỗi ở bước phát hành]
-NA --> RJ : quản trị từ chối
-IX --> RV : quản trị thu hồi
-AC --> RV : quản trị thu hồi
+NA --> RJ : từ chối
+IX --> RV : thu hồi
+AC --> RV : thu hồi
+AC --> SU : phiên bản mới của\ncùng nguồn đã phục vụ (**)
+SU --> AC : phiên bản thay\nthế bị thu hồi
+SU --> RV : thu hồi
 RJ --> [*]
 RV --> [*]
 @enduml

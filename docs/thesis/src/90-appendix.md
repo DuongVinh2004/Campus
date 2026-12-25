@@ -15,11 +15,12 @@ Bảng: Các mã lý do kiểm chứng {#tbl:reason-codes widths=30,70}
 | UNIT_MISMATCH | Con số có trong nguồn nhưng đi với đơn vị đo khác, ví dụ "tín chỉ" thay vì "tiết" |
 | NEGATION_MISMATCH | Phát biểu và nguồn ngược chiều phủ định ("được" so với "không được") |
 | SCOPE_MISMATCH | Nguồn thuộc chương trình đào tạo khác với chương trình mà câu hỏi nêu |
+| LAYOUT_NOT_PROVEN | Phát biểu nói một học phần nằm ở cột nào hoặc mũi tên nối gì trên sơ đồ vẽ, trong khi chữ trích từ sơ đồ không chứng minh được điều đó |
 | SEMANTIC_UNSUPPORTED | Phát biểu qua kiểm chứng tất định nhưng mô hình kiểm chứng kết luận nguồn không hỗ trợ trực tiếp |
 
-Bảy mã đầu do mã tất định phát hiện. Nếu phát biểu bị loại vì một trong bảy mã này và còn đủ thời gian, mô hình được soạn lại một lần ở chế độ sửa, kèm mã lỗi. Mã SEMANTIC_UNSUPPORTED không kích hoạt soạn lại.
+Tám mã đầu do lớp tất định phát hiện. Nếu phát biểu bị loại vì một trong tám mã này và còn đủ thời gian, mô hình được soạn lại một lần ở chế độ sửa, kèm mã lỗi. Mã SEMANTIC_UNSUPPORTED không kích hoạt soạn lại.
 
-## A.2 Một số mã lỗi API của bốn tính năng cốt lõi
+## A.2 Một số mã lỗi API
 
 Mọi lỗi API trả về cùng một cấu trúc: mã lỗi ổn định, thông điệp tiếng Việt và mã tương quan. @tbl:error-codes liệt kê các mã lỗi được nhắc tới trong báo cáo.
 
@@ -30,16 +31,18 @@ Bảng: Một số mã lỗi API {#tbl:error-codes widths=34,10,56}
 | IDEMPOTENCY_KEY_REUSED | 422 | Gửi hồ sơ với khóa chống trùng đã dùng cho một nội dung khác |
 | TICKET_LIMIT | 409 | Sinh viên đã có 10 hồ sơ đang mở |
 | INVALID_CONTENT | 422 | Nội dung hồ sơ ngoài khoảng 10–4000 ký tự hoặc tiêu đề quá 150 ký tự |
-| PAYLOAD_HASH_MISMATCH | 422 | Nội dung gửi khi xác nhận khác nội dung đã xem trước |
-| IDEMPOTENCY_CONFLICT | 409 | Khóa chống trùng đã dùng cho một yêu cầu xác nhận khác |
-| PREVIEW_CONSUMED | 409 | Bản xem trước đã được dùng để xác nhận |
+| PREVIEW_NOT_FOUND | 404 | Bản xem trước của bản nháp giấy xác nhận không tồn tại hoặc không thuộc người gửi |
+| PREVIEW_CONSUMED | 409 | Bản xem trước đã được dùng để lưu |
+| IDEMPOTENCY_CONFLICT | 409 | Khóa chống trùng đã dùng cho một lần lưu nháp khác |
+| CONFIRMATION_REQUIRED | 428 | Thao tác của nhóm đào tạo, lớp học, điểm thiếu mã xác nhận hoặc khóa chống trùng |
+| STALE_PREVIEW | 409 | Dữ liệu đã đổi hoặc bản xem trước đã hết hạn từ lúc xem trước tới lúc xác nhận |
 | UNKNOWN_RELEASE | 422 | Quyết định "đã giải quyết" nêu một bản phát hành không tồn tại hoặc chưa từng được phục vụ |
 | RELEASE_TOO_OLD | 422 | Bản phát hành được dựng trước báo cáo mới nhất trong nhóm |
 | ORIGIN_REJECTED | 403 | Yêu cầu ghi tới từ một Origin khác trang web của hệ thống |
 
 # PHỤ LỤC B. MA TRẬN TRUY VẾT YÊU CẦU
 
-Các bảng từ @tbl:trace-tl đến @tbl:trace-hl truy vết từng yêu cầu chức năng của bốn tính năng cốt lõi (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
+Các bảng từ @tbl:trace-tl đến @tbl:trace-lh truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
 
 Bảng: Truy vết yêu cầu của trợ lý học vụ (TL) {#tbl:trace-tl widths=10,8,38,44}
 
@@ -50,11 +53,12 @@ Bảng: Truy vết yêu cầu của trợ lý học vụ (TL) {#tbl:trace-tl wid
 | TL-03 | UC1 | `rag_v2/verification/`, `rag_v2/service.py` | `tests/rag_v2/verification/test_deterministic.py`, `tests/rag_v2/verification/test_semantic.py` |
 | TL-04 | UC1 | `rag_v2/understanding/` | `tests/rag_v2/test_audit_clarify_20261101.py` |
 | TL-05 | UC1 | `rag_v2/generation/` (viết lại câu hỏi) | `tests/rag_v2/test_messy_followup_20261214.py`, `tests/unit/conversation/test_followup_context_20261114.py` |
-| TL-06 | UC1 | `agent/` (luật an toàn, chuyển cho con người) | `tests/unit/agent/test_safety_crisis_audit_20261214.py`, `tests/api/test_handover_queue.py` |
+| TL-06 | UC1 | `agent/` (luật an toàn, dừng luồng và hiện đầu mối hỗ trợ) | `tests/unit/agent/test_safety_crisis_audit_20261214.py` |
 | TL-07 | UC1 | `features/chat/AnswerFeedback.tsx` | `tests/api/test_answer_feedback.py`, `features/chat/AnswerFeedback.test.tsx` |
 | TL-08 | UC1 | `presentation/` (hội thoại) | `tests/integration/conversation/test_messages.py` |
-| TL-09 | UC1, UC3 | `features/chat/case-intent.ts`, `CaseSuggestion.tsx` | `features/chat/case-intent.test.ts`, `case-intent.adversarial.test.ts` |
-| TL-10 | UC1 | `agent/` (cờ `knowledge_only`) | `tests/knowledge_platform/test_knowledge_only.py` |
+| TL-09 | UC1, UC3 | `application/procedures/service.py`, `features/chat/ChatSuggestionCards.tsx` | `tests/procedures/test_procedures.py`, `features/chat/case-intent.adversarial.test.ts` |
+| TL-10 | UC1 | `agent/` (cờ `knowledge_only`), `application/agents/planner.py` | `tests/knowledge_platform/test_knowledge_only.py`, `tests/agents/test_planner_and_layer_20261130.py` |
+| TL-11 | UC1 | `application/agents/my_schedule.py`, `my_records.py` | `tests/agents/test_my_schedule_20261223.py`, `tests/records/test_assistant_answers.py` |
 
 Bảng: Truy vết yêu cầu của hồ sơ thủ tục (HS) {#tbl:trace-hs widths=10,8,38,44}
 
@@ -64,15 +68,15 @@ Bảng: Truy vết yêu cầu của hồ sơ thủ tục (HS) {#tbl:trace-hs wid
 | HS-02 | UC3 | `application/campus_ops/service.py` (khóa chống trùng) | `tests/campus_ops/test_ticket_business_rules_20261214.py` |
 | HS-03 | UC3 | `application/campus_ops/service.py` | `tests/campus_ops/test_ticket_business_rules_20261214.py` |
 | HS-04 | UC3, UC4 | `application/campus_ops/service.py`, `domain/business_calendar.py` | `tests/campus_ops/test_service.py` |
-| HS-05 | UC3 | `features/tickets/` | `features/tickets/SubmittedTickets.test.tsx`, `tests/api/test_ticket_queries.py` |
+| HS-05 | UC3 | `features/tickets/` | `features/tickets/SubmittedTickets.test.tsx`, `tests/campus_ops/test_service.py` |
 | HS-06 | UC3 | `application/campus_ops/service.py` | `features/tickets/TicketStudentExtras.test.tsx`, `tests/proactive/test_nudges.py` |
 | HS-07 | UC4 | `application/campus_ops/service.py` (`_allowed`) | `features/tickets/TicketReopenTakeover.test.tsx`, `features/staff/StaffTicketQueue.test.tsx` |
-| HS-08 | UC4 | `application/campus_ops/service.py` (`_set_status`) | `tests/api/test_ticket_write.py` |
-| HS-09 | UC4 | `application/campus_ops/service.py` | `tests/integration/staff/test_case_transfer.py` |
+| HS-08 | UC4 | `application/campus_ops/service.py` (`_set_status`) | `tests/campus_ops/test_service.py`, `tests/campus_ops/test_ticket_business_rules_20261214.py` |
+| HS-09 | UC4 | `application/campus_ops/service.py` | `tests/campus_ops/test_pro_features_20261215.py` |
 | HS-10 | UC4 | `application/campus_ops/service.py` (sự kiện INTERNAL) | `tests/campus_ops/test_service.py` |
 | HS-11 | UC4 | `application/agents/staff_brief.py` | `tests/agents/test_staff_brief_and_mcp_20261130.py` |
 | HS-12 | UC3, UC4 | `application/campus_ops/service.py` (kiểm toán) | `tests/campus_ops/test_service.py` |
-| HS-13 | UC3 | `domain/action/`, `application/document_request/certificates.py` | `tests/api/test_certificate_stage1.py`, `tests/api/test_document_request.py` |
+| HS-13 | UC3 | `application/document_request/local_preparation.py` | `tests/knowledge_platform/test_local_preparation.py` |
 
 Bảng: Truy vết yêu cầu của kho tri thức (TT) {#tbl:trace-tt widths=10,8,38,44}
 
@@ -84,7 +88,7 @@ Bảng: Truy vết yêu cầu của kho tri thức (TT) {#tbl:trace-tt widths=10
 | TT-04 | UC7 | `application/knowledge/answer_quality.py` | `tests/api/test_answer_quality.py`, `tests/api/test_answer_gaps.py` |
 | TT-05 | UC7 | `application/knowledge/answer_quality.py` (`require_answering_release`) | `tests/api/test_answer_quality.py` |
 | TT-06 | UC5 | tầng ứng dụng và hạ tầng của kho tri thức | `tests/knowledge_platform/test_upload_scanning.py`, `tests/knowledge_platform/test_intake.py` |
-| TT-07 | UC6 | tầng ứng dụng của kho tri thức | `tests/knowledge_platform/test_contributor_identity.py`, `tests/api/test_knowledge_admin.py` |
+| TT-07 | UC6 | tầng ứng dụng của kho tri thức | `tests/knowledge_platform/test_contributor_identity.py`, `tests/knowledge_platform/test_auto_publication_postgres.py` |
 | TT-08 | UC6 | tầng ứng dụng của kho tri thức | `tests/knowledge_platform/test_effective_release_postgres.py` |
 | TT-09 | UC6 | lọc quyền ở bước truy hồi | `tests/knowledge_platform/test_auto_publication_postgres.py` |
 
@@ -101,21 +105,45 @@ Bảng: Truy vết yêu cầu của học liệu và trợ giảng (HL) {#tbl:tr
 | HL-07 | UC8 | `application/learning/study_assistant.py` | `tests/learning_entry/test_study_assistant_postgres.py` |
 | HL-08 | UC9 | `application/learning/study_assistant.py` (thống kê HMAC) | `tests/learning_entry/test_study_assistant_postgres.py` |
 
-# PHỤ LỤC C. DANH MỤC ĐIỂM CUỐI API CỦA BỐN TÍNH NĂNG CỐT LÕI
+Bảng: Truy vết yêu cầu của nghiệp vụ đào tạo (DT) {#tbl:trace-dt widths=10,10,38,42}
 
-Các bảng từ @tbl:api-tl đến @tbl:api-hl liệt kê điểm cuối theo từng tính năng. Mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
+| Mã | UC | Mô-đun | Kiểm thử tiêu biểu |
+|---|---|---|---|
+| DT-01, DT-02 | UC13 | `application/training/service.py` | `tests/training/test_service.py`, `tests/training/test_routers.py` |
+| DT-03 | UC13 | `application/training/service.py` | `tests/training/test_route_access.py` |
+| DT-04 | UC13, UC14 | `domain/training/rules.py` | `tests/training/test_rules.py`, `tests/records/test_regulation_audit.py` |
+| DT-05, DT-06 | UC14 | `application/training/service.py`, `features/training/` | `tests/training/test_service.py`, `tests/training/test_phase5.py` |
+| DT-07 | UC12, UC13 | `application/training/materializer.py`, `outbox.py` | `tests/training/test_materializer.py`, `tests/training/test_finalized_consistency.py` |
+| DT-08 | UC13 | `application/training/teaching_changes.py` | `tests/training/test_teaching_changes.py` |
 
-Bảng: Điểm cuối của trợ lý học vụ {#tbl:api-tl widths=10,52,38}
+Bảng: Truy vết yêu cầu của lớp học và hồ sơ học tập (LH) {#tbl:trace-lh widths=10,10,38,42}
+
+| Mã | UC | Mô-đun | Kiểm thử tiêu biểu |
+|---|---|---|---|
+| LH-01, LH-02 | UC15 | `application/records/attendance.py`, `leave.py` | `tests/records/test_attendance.py` |
+| LH-03, LH-04 | UC15, UC16 | `application/records/gradebook.py` | `tests/records/test_rules.py`, `tests/records/test_grades.py` |
+| LH-05, LH-06 | UC16 | `application/records/gradebook.py`, `publishing.py`, `appeals.py` | `tests/records/test_grades.py`, `tests/records/test_appeals_overview.py` |
+| LH-07 | UC17 | `application/records/programme.py`, `transcript.py` | `tests/records/test_programme.py`, `tests/records/test_transcript.py` |
+| LH-08 | UC17 | `application/records/advising.py` | `tests/records/test_advising.py` |
+| LH-09 | UC18 | `application/records/assignments.py`, `assignment_files.py` | `tests/records/test_assignments.py` |
+| LH-10 | UC18 | `application/records/exam_lists.py`, `exam_requests.py` | `tests/records/test_exam_lists.py` |
+| LH-11 | UC13–UC18 | `application/two_step.py`, `application/records/kernel.py` | `tests/records/test_guards.py`, `tests/records/test_second_audit.py` |
+
+# PHỤ LỤC C. DANH MỤC ĐIỂM CUỐI API CHÍNH
+
+Các bảng từ @tbl:api-tl đến @tbl:api-lh liệt kê các điểm cuối chính theo từng tính năng; danh mục đầy đủ nằm trong `contracts/openapi/v1/runtime.json`. Mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
+
+Bảng: Điểm cuối của trợ lý học vụ {#tbl:api-tl widths=15,50,35}
 
 | Phương thức | Đường dẫn | Chức năng |
 |---|---|---|
-| GET | /v1/conversations | Danh sách hội thoại |
+| GET | /v1/assistant/conversations | Danh sách hội thoại |
 | POST | /v1/conversations/{conversation_id}/messages:stream | Gửi câu hỏi, nhận luồng SSE |
 | GET | /v1/conversations/{conversation_id}/messages | Nội dung hội thoại |
 | GET | /v1/conversations/{id}/messages/{mid}/citations/{cid}/source | Mở đoạn nguồn của một trích dẫn |
 | POST | /v1/conversations/{id}/messages/{mid}/feedback | Đánh giá hữu ích hoặc không hữu ích |
 
-Bảng: Điểm cuối của hồ sơ thủ tục {#tbl:api-hs widths=10,52,38}
+Bảng: Điểm cuối của hồ sơ thủ tục {#tbl:api-hs widths=15,50,35}
 
 | Phương thức | Đường dẫn | Chức năng |
 |---|---|---|
@@ -137,11 +165,15 @@ Bảng: Điểm cuối của hồ sơ thủ tục {#tbl:api-hs widths=10,52,38}
 | POST | /v1/staff/tickets/{ticket_id}/note | Ghi chú nội bộ |
 | POST | /v1/staff/tickets/{ticket_id}/transfer | Chuyển đơn vị |
 | POST | /v1/staff/tickets/{ticket_id}/agent-brief | Tóm tắt hồ sơ bằng AI |
-| POST | /v1/document-requests/drafts | Tạo nháp yêu cầu giấy xác nhận |
-| POST | /v1/document-requests/{document_id}/preview | Tạo bản xem trước và mã xác nhận |
-| POST | /v1/document-requests/{document_id}/confirm | Xác nhận gửi |
+| POST | /v1/student-preparations/preview | Xem trước bản nháp giấy xác nhận |
+| POST | /v1/student-preparations/save | Lưu bản nháp đã xem trước |
+| POST | /v1/student-preparations/{id}/discard | Bỏ bản nháp |
+| POST | /v1/procedures/runs:from-text | Nhận ra thủ tục và giá trị có sẵn trong câu hỏi, chưa ghi gì |
+| POST | /v1/procedures/runs | Tạo phiên chuẩn bị thủ tục |
+| POST | /v1/procedures/runs/{run_id}:submit-preview | Xem trước hồ sơ của phiên |
+| POST | /v1/procedures/runs:submit-confirm | Xác nhận gửi hồ sơ |
 
-Bảng: Điểm cuối của vòng khép kín tri thức {#tbl:api-tt widths=10,52,38}
+Bảng: Điểm cuối của vòng khép kín tri thức {#tbl:api-tt widths=15,50,35}
 
 | Phương thức | Đường dẫn | Chức năng |
 |---|---|---|
@@ -153,13 +185,33 @@ Bảng: Điểm cuối của vòng khép kín tri thức {#tbl:api-tt widths=10,
 | GET | /v1/knowledge/answer-quality | Nhóm đánh giá không hữu ích và lần từ chối |
 | POST | /v1/knowledge/answer-quality/gaps/{cluster_key}/decision | Ghi quyết định cho một nhóm |
 
-Bảng: Điểm cuối của trợ giảng {#tbl:api-hl widths=10,52,38}
+Bảng: Điểm cuối của trợ giảng {#tbl:api-hl widths=15,50,35}
 
 | Phương thức | Đường dẫn | Chức năng |
 |---|---|---|
 | POST | /v1/learning/versions/{version_id}/study-questions | Hỏi trợ giảng trên một phiên bản học liệu |
 | PUT | /v1/learning/materials/{material_id}/study-assistant | Bật, tắt hoặc chỉnh trợ giảng cho một học liệu |
 | GET | /v1/learning/versions/{version_id}/study-insights | Số câu hỏi theo trang cho giảng viên (chỉ trang có từ 3 sinh viên) |
+
+Bảng: Điểm cuối của nghiệp vụ đào tạo, lớp học và điểm {#tbl:api-lh widths=15,50,35}
+
+| Phương thức | Đường dẫn | Chức năng |
+|---|---|---|
+| POST | /v1/training/years/{year_id}:submit | Trình kế hoạch năm học |
+| POST | /v1/training/years/{year_id}:approve | Ban giám hiệu duyệt kế hoạch |
+| POST | /v1/training/terms/{term_id}:publish | Công bố thời khóa biểu |
+| POST | /v1/training/terms/{term_id}:finalize | Chốt học kỳ, sinh lịch cá nhân |
+| POST | /v1/training/teaching-requests | Xin nghỉ dạy kèm buổi dạy bù |
+| GET | /v1/registration/current | Đợt đăng ký đang mở và các lớp |
+| POST | /v1/registration/enrolments | Đăng ký lớp học phần |
+| POST | /v1/training/previews/{preview_id}:confirm | Xác nhận một thao tác đào tạo đã xem trước |
+| POST | /v1/classes/previews | Xem trước điểm danh, duyệt đơn xin nghỉ |
+| POST | /v1/grades/previews | Xem trước nhập, gửi duyệt, duyệt, công bố, sửa điểm |
+| POST | /v1/grades/previews/{preview_id}:confirm | Xác nhận thao tác về điểm |
+| GET | /v1/grades/me | Bảng điểm của tôi |
+| GET | /v1/programme/me | Tiến độ chương trình của tôi |
+| GET | /v1/advising/warnings | Danh sách sinh viên cần chú ý cho cố vấn |
+| GET | /v1/exam-lists/me | Phòng thi, số báo danh của tôi |
 
 # PHỤ LỤC D. VÍ DỤ CÂU HỎI ĐÁNH GIÁ
 
@@ -183,10 +235,10 @@ Bảng: Ví dụ câu hỏi đánh giá và kết quả mong đợi {#tbl:eval-s
 
 ## E.1 Yêu cầu
 
-- Máy chủ Ubuntu 24.04 LTS; cấu hình đang chạy là 4 vCPU, 12 GB RAM (khoảng 300 người dùng đồng thời, xem mục 6.7).
+- Máy chủ Ubuntu 24.04 LTS; cấu hình đang chạy là 4 vCPU, 12 GB RAM (khả năng phục vụ: mục 6.7).
 - Tên miền trỏ về máy chủ, cổng 443 mở ra Internet.
 - Khóa API của nhà cung cấp mô hình ngôn ngữ.
-- Chỉ mục tri thức (khoảng 563 MB) và các tệp mô hình nhúng, sao chép từ bản sao lưu.
+- Chỉ mục tri thức (khoảng 52 MB) và các tệp mô hình nhúng, sao chép từ bản sao lưu.
 
 ## E.2 Cài đặt
 
@@ -205,11 +257,23 @@ Kịch bản cài gói hệ thống, cụm PostgreSQL riêng, Node.js, môi trư
 2. Đặt khóa nhà cung cấp vào `/opt/campus247/.env` với quyền 0600. Chỉ gateway đọc tệp này.
 3. Chọn hạn mức chi phí ngày trong `infra/profiles/cloud.toml`, rồi sinh lại các đơn vị systemd.
 4. Dựng ứng dụng web: `sudo infra/cloud/build_frontend.sh`.
-5. Khởi động: `systemctl start campus247-api campus247-frontend caddy`.
+5. Khởi động: `systemctl start campus247-api campus247-worker campus247-frontend caddy`.
 6. Kiểm tra: `curl -s http://127.0.0.1:8015/health/ready` trả về trạng thái sẵn sàng. Sau đó mở `https://<tên-miền>/chat` và hỏi thử một câu.
 7. Làm nóng hệ thống trước khi mở cho người dùng: hỏi 5–10 câu khác nhau, chờ nhật ký báo bước tìm kiếm vector không còn lỗi.
+8. Tùy chọn: `install_reader.sh` cho việc đọc bản quét và tệp PowerPoint, `install_asr.sh` cho nhập bằng giọng nói, `enable_lecture_assistant.py` để cho phép giảng viên bật trợ giảng.
 
-## E.4 Chạy kiểm thử
+## E.4 Cập nhật và quay lui
+
+Gói cập nhật được đóng từ một phiên bản mã cụ thể, rồi cài trên máy chủ bằng một lệnh. Lệnh `install` tự sao lưu, thay tệp, di chuyển lược đồ, kiểm tra sức khỏe và tự quay về bản cũ nếu kiểm tra không đạt.
+
+```bash
+python infra/cloud/deploy.py pack --ref <phiên-bản> --out campus247.tar.gz
+sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py \
+     install /var/tmp/campus247.tar.gz
+sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py rollback
+```
+
+## E.5 Chạy kiểm thử
 
 ```bash
 uv sync --frozen
@@ -229,7 +293,7 @@ python evals/runners/rag_regression_gate.py run --quick
 
 ## F.1 Mục đích và cách tiến hành
 
-Bộ khảo sát dùng để đo mức khả dụng của Campus 24/7 khi thử nghiệm với người dùng thật, như hướng phát triển ở mục 7.3. Thang đo là System Usability Scale (SUS) của Brooke [@brooke1996], gồm 10 câu, mỗi câu chấm từ 1 (hoàn toàn không đồng ý) đến 5 (hoàn toàn đồng ý). Các câu ở @tbl:sus được dịch sang tiếng Việt. "Hệ thống" được thay bằng "Campus 24/7" để người trả lời dễ hiểu.
+Bộ khảo sát dùng để đo mức khả dụng của Campus 24/7 khi thử nghiệm với người dùng thật, như hướng phát triển nêu ở phần Kết luận. Thang đo là System Usability Scale (SUS) của Brooke [@brooke1996], gồm 10 câu, mỗi câu chấm từ 1 (hoàn toàn không đồng ý) đến 5 (hoàn toàn đồng ý). Các câu ở @tbl:sus được dịch sang tiếng Việt. "Hệ thống" được thay bằng "Campus 24/7" để người trả lời dễ hiểu.
 
 Quy trình đề xuất:
 
@@ -267,3 +331,19 @@ Gọi $s_i$ là điểm của câu thứ $i$. Câu lẻ đóng góp $s_i - 1$, c
 $$\mathrm{SUS} = 2{,}5 \left[ \sum_{i \in \{1,3,5,7,9\}} (s_i - 1) + \sum_{i \in \{2,4,6,8,10\}} (5 - s_i) \right]$$ {#eq:sus}
 
 Điểm SUS không phải phần trăm. Bangor và cộng sự [@bangor2008] tổng hợp hơn 2.300 phiếu SUS từ nhiều nghiên cứu và ghi nhận điểm trung bình khoảng 70. Vì vậy, điểm dưới 70 cho thấy hệ thống còn kém hơn mức thường gặp và cần cải thiện. Kết quả nên được báo cáo theo từng nhóm người dùng, kèm trung bình, độ lệch chuẩn và số người tham gia.
+
+# PHỤ LỤC G. NHẬT KÝ THỰC HIỆN ĐỒ ÁN
+
+\form{nhat-ky}
+
+# PHỤ LỤC H. TÓM TẮT BẰNG TIẾNG ANH (ABSTRACT)
+
+University students look for academic information across training regulations, curricula, tuition decisions, handbooks and notices, and each document applies to a particular cohort, programme or school year. Chatbots built on large language models answer quickly but may state rules that do not exist, and their answers are not connected to what the student has to do next.
+
+This thesis builds Campus 24/7, an academic assistant platform simulated on the public documents of Hanoi University of Civil Engineering. It has four core features: a question-answering assistant that cites the exact passage; a flow that turns a question into a tracked case with a staff queue and a deadline in working days; a loop in which reported gaps in the knowledge base are closed only by a release that has actually been served; and a lecture reader with an AI tutor. Around them is a group of training-office functions: school-year plans, timetables, course registration, attendance, grades, study progress and academic advising.
+
+The server is written with FastAPI in a layered architecture, the web client with Next.js, and conversations are orchestrated with LangGraph. Retrieval combines BM25 with bge-m3 vectors. Every statement in an answer passes a deterministic check of numbers, codes, dates and negations, then a semantic check by a model; the assistant declines when no source supports an answer. The model only reads questions and drafts text. Access control, grade calculation and every write are performed by deterministic code, and a write runs only after a preview and an explicit confirmation by the user. The system runs on Google Cloud with simulated user data.
+
+On two sets of 300 questions written for evaluation, the first runs got 257 and 266 right; after the faults were fixed and the same 600 questions were asked again, 579 were answered or declined correctly and 2 were answered wrongly. On a sealed set of 64 questions about long lectures, 98.1% of the tutor's citations fell on the correct page. In continuous integration, 10,611 server tests and 1,835 web tests pass. With a simulated model provider and 1,000 concurrent users asking different questions, an 8-vCPU machine was not sufficient, while an experimental 16-vCPU configuration reached a 95th-percentile answer time of 5.9 seconds; the server in use has 4 vCPUs and handles about 300 concurrent users with repeated questions. The evaluation questions were written by a language model and their answers were checked by code against the source documents. Usefulness for real users has not been measured.
+
+**Keywords:** academic assistant, retrieval-augmented generation, citation verification, LangGraph, knowledge management, academic administration.

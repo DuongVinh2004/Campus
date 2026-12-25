@@ -1,5 +1,7 @@
 # Biên bản kiểm định báo cáo ĐATN — 17/12/2026
 
+> Bản 17–18/12/2026, giữ để tra lịch sử. Hiện trạng: [STATUS_20261225.md](STATUS_20261225.md).
+
 Báo cáo được kiểm như một hội đồng chấm khó tính. Đợt này làm các lớp 1–7: số liệu và khẳng định kỹ thuật, tài liệu tham khảo, UML, hình thức PDF, văn phong, rủi ro đạo văn và đọc toàn bài theo góc nhìn hội đồng. Lớp 0 (thông tin hành chính) và lớp 8 (giảng viên hướng dẫn duyệt) thuộc về chủ đồ án.
 
 Bằng chứng của từng kết luận: mã nguồn và dữ liệu trong repo, đọc trực tiếp trong đợt này. Gồm `rag_v2/`, `bootstrap/app.py`, `application/learning/study_assistant.py`, `evals/results/rag-gate/*/report.json`, `evals/results/recall-*`, `docs/LOAD_CAPACITY_PLAN_20261216.md`, `docs/08-quality/AUDIT_REPORT_20261217.md` và các commit được nêu. Văn bản pháp luật được tra trên web ngày 17/12/2026; nguồn ghi ở mục 5.

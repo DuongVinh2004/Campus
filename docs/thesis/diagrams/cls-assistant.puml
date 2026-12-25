@@ -86,4 +86,5 @@ Outcome *-- "*" Citation
 Statement --> "1..*" Unit
 Citation --> "1" Unit
 MemoryIndex o-- "*" Unit
+RemoteGateway -[hidden]-> Reranker
 @enduml

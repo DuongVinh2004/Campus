@@ -1,0 +1,18 @@
+@startuml
+!include _style.iuml
+hide empty description
+left to right direction
+state "DRAFT\nđang nhập" as D
+state "SUBMITTED\nchờ duyệt" as S
+state "APPROVED\nđã duyệt,\nchờ công bố" as A
+state "PUBLISHED\nđã công bố" as P
+state "RETURNED\nbị trả lại" as R
+[*] --> D : giảng viên nhập\nđiểm đầu tiên
+D --> S : giảng viên\ngửi duyệt
+S --> A : trưởng bộ môn\nduyệt (*)
+A --> P : đào tạo\ncông bố
+S --> R : trả lại,\nkèm lý do
+A --> R : trả lại,\nkèm lý do
+R --> S : giảng viên\ngửi lại
+P --> [*]
+@enduml

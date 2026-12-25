@@ -1,30 +1,47 @@
 @startuml
 !include _style.iuml
+skinparam defaultFontSize 16
+skinparam partitionBackgroundColor #FCFDFE
 start
-:normalize_input;
-:pre_safety_rules;
-fork
-  :classify_route;
-fork again
-  :sensitive_classifier;
-end fork
-:merge_safety;
-if (Ca nhạy cảm, khủng hoảng\nhoặc mức nguy hiểm cao?) then ([có])
-  :prepare_handover;
-  :execute_handover;
+partition "Lớp tác tử bao ngoài" {
+  :Mã nhận dạng câu hỏi về lịch,\nbuổi vắng, điểm của chính người hỏi;
+}
+if (Mã trả lời được?) then ([có])
+  :Chạy các bước an toàn\ncủa đồ thị;
+  if (Ca nhạy cảm\nhoặc cần người?) then ([không])
+    :Trả lời bằng mã (số liệu\nkhông gửi tới mô hình);
+    stop
+  else ([có])
+    :Bỏ câu trả lời\ncủa mã;
+  endif
 else ([không])
-  switch (route_intent: ý định?)
-  case ([hỏi quy định])
-    :rag_v2;
-  case ([yêu cầu\nthao tác])
-    :Chỉ dẫn tới trang chức năng\n(không tự thực hiện thao tác);
-  case ([cần cán bộ])
-    :prepare_handover;
-    :execute_handover;
-  case ([không hỗ trợ])
-  endswitch
 endif
-:output_guard;
-:finalize;
+partition "Đồ thị LangGraph" {
+  :normalize_input;
+  :pre_safety_rules;
+  fork
+    :classify_route;
+  fork again
+    :sensitive_classifier;
+  end fork
+  :merge_safety;
+  if (Ca nhạy cảm, khủng hoảng\nhoặc mức nguy hiểm cao?) then ([có])
+    :Dừng luồng, hiện hướng dẫn\nan toàn và đầu mối hỗ trợ;
+  else ([không])
+    switch (route_intent: ý định?)
+    case ([hỏi quy định]<U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0>)
+      :rag_v2;
+    case ([yêu cầu thao tác,\ncần cán bộ])
+      :Chỉ dẫn tới trang chức năng,\nđầu mối, lối tạo hồ sơ;
+    case ([không hỗ trợ])
+      :Nêu phạm\nvi hỗ trợ;
+    endswitch
+  endif
+  :output_guard;
+  :finalize;
+}
+partition "Lớp tác tử bao ngoài" {
+  :Gắn thêm phần do máy chủ viết (nếu có):\nthủ tục đã chuẩn bị, kết quả đối chiếu quy tắc;
+}
 stop
 @enduml

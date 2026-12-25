@@ -20,7 +20,7 @@ class CampusOpsService {
   +rate_ticket(identity, ticket_id, score, comment)
   +staff_queue(identity, status, mine, q, unit)
   +staff_claim(identity, ticket_id)
-  +staff_reply(identity, ticket_id, text, set_status)
+  +staff_reply(identity, ticket_id, text, ...)
   +staff_takeover(identity, ticket_id, reason)
   +staff_transfer(identity, ticket_id, unit, reason)
   -_set_status(c, t, status, assignee)
@@ -79,9 +79,11 @@ TicketAttachmentService --> "0..1" FileScanner : scanner
 CampusOpsService --> "1" CampusOpsStorePort : store
 CampusOpsService --> "0..1" BusinessCalendar : calendar
 CampusOpsService ...> IdentityContext : <<use>>
-CampusOpsService ...> OpsError : <<throw>>
+CampusOpsService ..> OpsError : <<throw>>
 BusinessCalendar *-- "*" Holiday
 CampusOpsStore .up.|> CampusOpsStorePort
 FileAttachmentStorage .up.|> AttachmentStoragePort
 ClamdScanner .up.|> FileScanner
+IdentityContext -[hidden]-> OpsError
+FileAttachmentStorage -[hidden]-> FileScanner
 @enduml

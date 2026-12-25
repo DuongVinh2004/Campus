@@ -1,35 +1,36 @@
 @startuml
 !include _style.iuml
+skinparam defaultFontSize 18
 |Sinh viên|
 start
-:Hỏi, hoặc bôi chọn\nđoạn rồi bấm "Hỏi AI";
+:Hỏi, hoặc bôi\nchọn đoạn rồi\nbấm "Hỏi AI";
 |Hệ thống|
-:Kiểm tra phiên, quyền đọc,\ntrợ giảng đã bật, chế độ,\nhạn mức trong ngày;
+:Kiểm tra phiên, quyền đọc,\ntrợ giảng đã bật, hạn mức;
 if (Hợp lệ?) then ([không])
   :Trả lỗi kèm mã;
   stop
 else ([có])
 endif
-:Lấy chữ cả bài, che dữ liệu\ncá nhân, tìm đoạn liên quan\n(BM25 + bge-m3, RRF);
-:Ghép ngữ cảnh\n(≤ 26 000 byte);
+:Lấy chữ cả bài, che dữ liệu\ncá nhân, tìm đoạn liên quan;
+:Ghép ngữ cảnh\n(≤ 27.000 byte cả yêu cầu);
 |Mô hình ngôn ngữ|
-:Soạn bản nháp JSON;
+:Soạn bản\nnháp JSON;
 |Hệ thống|
 switch (Trạng thái?)
-case ([không có\ntrong bài /\nngoài môn])
-  :Câu từ chối cố định\ncủa máy chủ;
+case ([không có\ntrong bài,\nngoài môn,\nlàm hộ bài,\nchưa rõ])
+  :Từ chối bằng\ncâu cố định,\nhoặc hỏi lại;
+case ([hỏng])
+  :Soạn lại một\nlần; vẫn hỏng\nthì UNVERIFIED;
 case ([đã trả lời])
-  :Giữ trích dẫn khớp\nnguyên văn đúng trang;
+  :Đối chiếu\ntrích dẫn với\nđúng trang;
   |Mô hình ngôn ngữ|
-  :Kiểm chứng câu trả lời\n(khi còn trích dẫn);
+  :Kiểm chứng\ncâu trả lời;
   |Hệ thống|
-  if (Còn trích dẫn và\nkiểm chứng đạt?) then ([có])
+  if (Còn trích dẫn\nvà kiểm chứng\nđạt?) then ([có])
     :Câu trả lời\nkèm trích dẫn;
   else ([không])
-    :UNVERIFIED,\nkhông hiện\ncâu trả lời;
+    :Soạn lại một lần;\nvẫn không đạt thì\nUNVERIFIED;
   endif
-case ([không\nhợp lệ])
-  :UNVERIFIED;
 endswitch
 :Kiểm lại quyền đọc,\nghi thống kê theo trang;
 |Sinh viên|

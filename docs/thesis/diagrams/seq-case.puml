@@ -6,16 +6,16 @@ participant "Giao diện web" as W
 participant "API hồ sơ\n/v1/tickets" as API
 participant "CampusOpsService" as S
 database "Kho campus_ops" as DB
-SV -> W : hỏi trợ lý về phúc khảo
+SV -> W : điền biểu mẫu
 activate W
-W -> W : caseIntent(câu hỏi) = GRADE_APPEAL
-W --> SV : gợi ý "Tạo hồ sơ phúc khảo"
-SV -> W : mở biểu mẫu (câu hỏi điền sẵn),\nkiểm tra rồi bấm Gửi
-W -> API : POST /v1/tickets\n(Idempotency-Key)
+ref over SV, W, API
+  Xem trước, xác nhận và lưu bản nháp
+end ref
+W -> API : POST /v1/tickets, \nIdempotency-Key =\ndraft-{id}-v{phiên bản}
 activate API
 API -> S : submit_ticket(identity, body, key)
 activate S
-S -> DB : tìm hồ sơ cùng chủ và cùng khóa
+S -> DB : tìm hồ sơ cùng\nchủ và cùng khóa
 activate DB
 DB --> S : bản ghi (nếu có)
 deactivate DB
@@ -24,16 +24,20 @@ alt đã có, cùng nội dung
 else đã có, khác nội dung
   S --> API : lỗi 422 IDEMPOTENCY_KEY_REUSED
 else chưa có
-  S -> DB : đếm hồ sơ đang mở của sinh viên
+  S -> DB : đếm hồ sơ đang\nmở của sinh viên
   activate DB
-  DB --> S : số hồ sơ (phải < 10)
-  S -> DB : ghi hồ sơ, sự kiện CREATED,\nthông báo, nhật ký kiểm toán\n(trong một giao dịch)
-  DB --> S : hồ sơ SUBMITTED
+  DB --> S : số hồ sơ đang mở
+  alt đã có 10 hồ sơ mở
+    S --> API : lỗi 409 TICKET_LIMIT
+  else còn được gửi
+    S -> DB : ghi hồ sơ, sự kiện\nCREATED, thông báo,\nnhật ký kiểm toán\n(trong một giao dịch)
+    DB --> S : hồ sơ SUBMITTED
+    S --> API : mã HS-năm-số,\nhạn xử lý
+  end
   deactivate DB
-  S --> API : mã HS-năm-số, hạn xử lý
 end
 deactivate S
-API --> W : 201 kèm hồ sơ (cả khi phát lại)\nhoặc 422 khi khóa bị dùng lại
+API --> W : 201 kèm hồ sơ (cả khi\nphát lại), hoặc 409, 422
 deactivate API
 W --> SV : mã hồ sơ và hạn xử lý
 deactivate W

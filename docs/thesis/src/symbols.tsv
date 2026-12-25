@@ -1,0 +1,13 @@
+$Q, K, V$	Ma trận truy vấn, khóa và giá trị của cơ chế tự chú ý	Công thức @eq:attention
+$d_k$	Số chiều của vector khóa	Công thức @eq:attention
+$D$, $Q$, $q_i$	Tài liệu, truy vấn và từ thứ $i$ của truy vấn	Công thức @eq:bm25
+$f(q_i, D)$	Số lần từ $q_i$ xuất hiện trong tài liệu $D$	Công thức @eq:bm25
+$k_1$, $b$	Tham số bão hòa tần suất từ và tham số chuẩn hóa theo độ dài của BM25	Công thức @eq:bm25
+$avgdl$	Độ dài trung bình của tài liệu trong kho	Công thức @eq:bm25
+$IDF(q_i)$	Nghịch đảo tần suất tài liệu của từ $q_i$	Công thức @eq:bm25
+**q**, **d**	Vector nhúng của câu hỏi và của đoạn văn	Công thức @eq:cosine
+$R$, $rank_r(d)$	Tập các danh sách xếp hạng; vị trí của đoạn $d$ trong danh sách $r$	Công thức @eq:rrf
+$k$	Hằng số làm phẳng của RRF; ở công thức @eq:recall là số kết quả đầu được xét	Công thức @eq:rrf, @eq:recall
+$gold(q)$, $top_k(q)$	Tập đoạn đúng của câu hỏi $q$; $k$ kết quả đứng đầu	Công thức @eq:recall
+$d, d', p, r$	Hạn xử lý cũ, hạn xử lý mới, thời điểm dừng và thời điểm chạy lại của đồng hồ SLA	Công thức @eq:sla
+$W(p, d)$, ⊕	Lượng thời gian làm việc từ $p$ tới $d$; phép cộng một lượng thời gian làm việc vào một thời điểm	Công thức @eq:sla

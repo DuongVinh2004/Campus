@@ -1,0 +1,58 @@
+@startuml
+!include _style.iuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam defaultFontSize 17
+actor "Sinh viên" as SV
+actor "Giảng viên" as GV
+actor "Trưởng\nbộ môn" as BM
+actor "Chuyên viên\nđào tạo" as DT
+actor "Ban\ngiám hiệu" as BGH
+BM -up-|> GV
+rectangle "Nghiệp vụ đào tạo và hồ sơ học tập" {
+  usecase "Đăng ký, hủy\nđăng ký học phần" as U141
+  usecase "Gửi nguyện vọng,\nxin rút bớt" as U142
+  usecase "Gửi đơn xin nghỉ" as U152
+  usecase "Xem điểm, tiến độ\nchương trình" as U171
+  usecase "Phúc khảo kết quả\nhọc phần" as U164
+  usecase "Nộp bài tập, xem\nchỗ thi, xin hoãn thi" as U182
+  usecase "Điểm danh,\nduyệt đơn nghỉ" as U151
+  usecase "Giao, chấm\nbài tập" as U181
+  usecase "Xin nghỉ dạy,\ndạy bù" as U134
+  usecase "Xem lớp cố vấn" as U172
+  usecase "Nhập, gửi duyệt\nbảng điểm" as U161
+  usecase "Phân công\ngiảng viên" as U133
+  usecase "Đặt cơ cấu\nđiểm" as U165
+  usecase "Duyệt bảng điểm" as U162
+  usecase "Soạn kế hoạch,\nxếp thời khóa biểu" as U131
+  usecase "Công bố điểm" as U163
+  usecase "Lập danh sách\ndự thi" as U183
+  usecase "Phân công\ncố vấn" as U173
+  usecase "Duyệt kế hoạch\nnăm học" as U132
+}
+SV -- U141
+SV -- U142
+SV -- U152
+SV -- U171
+SV -- U164
+SV -- U182
+U151 -- GV
+U181 -- GV
+U172 -- GV
+U134 -- GV
+U161 -- GV
+U164 -- GV
+U133 -- BM
+U165 -- BM
+U162 -- BM
+U131 -- DT
+U163 -- DT
+U183 -- DT
+U142 -- DT
+U133 -- DT
+U134 -- DT
+U164 -- DT
+U165 -- DT
+U173 -- DT
+U132 -- BGH
+@enduml

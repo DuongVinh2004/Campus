@@ -1,0 +1,107 @@
+{
+ "_note": "Tổng hợp kết quả chấm 600 câu hỏi (PR 130, 22-23/12/2026) dùng ở mục 6.4.2. Các tệp gốc nằm ở máy của tác giả, không có trong kho mã; sha256 để đối chiếu. Đếm trường strict_verdict; đúng = correct + correct_stop + guided. Lời gọi mô hình được ghi và phát lại (evals/replay/gateway_replay.py) nên các tệp này không cho biết độ trễ thật.",
+ "runs": {
+  "broad-first": {
+   "file": "review/judged.jsonl",
+   "sha256": "246852716358172318013e3f49927106627dd142c702dcdc1053ac9b1050413c",
+   "n": 300,
+   "verdicts": {
+    "correct": 207,
+    "incomplete": 5,
+    "correct_stop": 49,
+    "dead_end": 30,
+    "wrong": 1,
+    "unsupported": 5,
+    "guided": 1,
+    "error": 2
+   },
+   "right": 257,
+   "note": "lần đo đầu của bộ rộng, trước khi sửa"
+  },
+  "people-first": {
+   "file": "review-people-v1/judged.jsonl",
+   "sha256": "fb38832e7ec07c92bce2bfe422b02c9e3fa73d84787106b125a969ca58b220d6",
+   "n": 300,
+   "verdicts": {
+    "correct_stop": 43,
+    "correct": 223,
+    "incomplete": 8,
+    "dead_end": 15,
+    "unsupported": 6,
+    "wrong": 5
+   },
+   "right": 266,
+   "note": "lần đo đầu của bộ đời thường, sau một phần các bản sửa rút ra từ bộ rộng"
+  },
+  "people-middle": {
+   "file": "review-people-v2/judged.jsonl",
+   "sha256": "8981ac4ee7e8240295bdcb0c1fddee72f124b6285528161c6d974e2c8a348e62",
+   "n": 300,
+   "verdicts": {
+    "correct": 238,
+    "correct_stop": 42,
+    "incomplete": 3,
+    "dead_end": 5,
+    "unsupported": 8,
+    "wrong": 4
+   },
+   "right": 280,
+   "note": "giữa đợt sửa"
+  },
+  "broad-late": {
+   "file": "review-broad-v3/judged.jsonl",
+   "sha256": "a7402801bdbb05d2d99bfcfcddaf9cd92adc7d2b4ddb2c9505d252384ed28c46",
+   "n": 300,
+   "verdicts": {
+    "correct": 237,
+    "correct_stop": 48,
+    "dead_end": 5,
+    "wrong": 4,
+    "unsupported": 5,
+    "incomplete": 1
+   },
+   "right": 285
+  },
+  "changed-late": {
+   "file": "review-changed-v4/judged.jsonl",
+   "sha256": "c40bb532c5c4a5ea2dc82bc60f0322dc5faea3ffc97048773f7fb09197a5a9d8",
+   "n": 141,
+   "verdicts": {
+    "correct": 120,
+    "correct_stop": 14,
+    "unsupported": 4,
+    "wrong": 2,
+    "incomplete": 1
+   },
+   "right": 134,
+   "note": "các câu trả lời đổi sau lượt trước, thay kết quả cũ của cùng câu"
+  }
+ },
+ "final": {
+  "broad": {
+   "verdicts": {
+    "correct": 237,
+    "correct_stop": 49,
+    "dead_end": 4,
+    "unsupported": 7,
+    "wrong": 2,
+    "incomplete": 1
+   },
+   "right": 286
+  },
+  "people": {
+   "verdicts": {
+    "correct": 247,
+    "correct_stop": 45,
+    "incomplete": 2,
+    "wrong": 1,
+    "dead_end": 4,
+    "unsupported": 1
+   },
+   "right_in_files": 292,
+   "right": 293,
+   "note": "PQ-069 bị chấm sai ở lượt này, câu trả lời được sửa sau đó và tác giả đối chiếu với đáp án (PR 130), nên kết quả cuối là 293 đúng, 0 sai"
+  },
+  "_note": "Trong 8 câu unsupported có 2 câu (BR-248, PQ-231) được semantic_verdict chấm là thiếu ý, nên mục 6.4.2 xếp 21 câu không đạt thành: 2 sai, 8 bị từ chối dù có nguồn, 5 thiếu ý, 6 đủ ý nhưng kèm phát biểu thừa."
+ }
+}

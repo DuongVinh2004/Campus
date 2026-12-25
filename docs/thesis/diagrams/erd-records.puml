@@ -1,0 +1,79 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 40
+entity "trn_sections" as S {
+  * id <<PK>>
+}
+entity "trn_enrolments" as E {
+  * id <<PK>>
+  --
+  * section_id <<FK>>
+  * student_code
+}
+entity "rec_attendance_sheets" as AS {
+  * id <<PK>>
+  --
+  * section_id <<FK>>
+  * meeting_key, week, minutes
+  * taken_by
+  UNIQUE(section_id, meeting_key)
+}
+entity "rec_attendance_marks" as AM {
+  * id <<PK>>
+  --
+  * sheet_id <<FK>>
+  * enrolment_id <<FK>>
+  * state (PRESENT | LATE
+    | EXCUSED | UNEXCUSED)
+  UNIQUE(sheet_id, enrolment_id)
+}
+entity "rec_grade_sheets" as GS {
+  * id <<PK>>
+  --
+  * section_id <<FK, UNIQUE>>
+  * status
+  submitted_by, approved_by
+  published_by
+}
+entity "rec_scores" as SC {
+  * id <<PK>>
+  --
+  * sheet_id <<FK>>
+  * enrolment_id <<FK>>
+  * component_key, score_x10
+  UNIQUE(sheet_id, enrolment_id,
+    component_key)
+}
+entity "rec_results" as R {
+  * id <<PK>>
+  --
+  * sheet_id <<FK>>
+  * enrolment_id <<FK>>
+  * version, letter
+  score_x10, superseded_by
+  UNIQUE(sheet_id, enrolment_id, version)
+}
+entity "rec_grade_changes" as GC {
+  * id <<PK>>
+  --
+  * sheet_id <<FK>>
+  * enrolment_id <<FK>>
+  * before, after, reason
+  * origin, status
+}
+S ||--o{ E
+S ||--o{ AS
+S ||--o| GS
+AS ||--o{ AM
+E ||--o{ AM
+GS ||--o{ SC
+GS ||--o{ R
+GS ||---o{ GC
+E ||--o{ SC
+E ||--o{ R
+E ||--o{ GC
+SC -[hidden]-> GC
+@enduml

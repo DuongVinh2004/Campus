@@ -1,43 +1,16 @@
 @startuml
 !include _style.iuml
 skinparam classAttributeIconSize 0
-skinparam nodesep 12
+skinparam nodesep 14
 skinparam ranksep 40
 hide empty members
 
-class CertificateService {
-  +save_draft(actor, form, document_id, ...)
-  +preview(actor, document_id, expected_version)
-  +confirm(actor, document_id, preview_id, token, ...)
-  +act(actor, document_id, action, ...)
-  +read(actor, document_id)
-}
-class DocumentRequest {
-  id
-  student_user_id
-  document_type, purpose_code
-  status: DocumentRequestStatus
-  version
-  +request_confirmation()
-  +revise_draft()
-  +confirm_submit(action_execution_id, ...)
-  +start_processing()
-  +mark_ready()
-  +fulfill()
-  +reject(reason_code)
-  +cancel()
-}
-enum DocumentRequestStatus {
-  DRAFT
-  PENDING_CONFIRMATION
-  SUBMITTED
-  VALIDATING
-  PROCESSING
-  WAITING_STUDENT
-  READY
-  FULFILLED
-  REJECTED
-  CANCELLED
+class LocalPreparationService {
+  +list(actor)
+  +read(actor, identifier)
+  +preview(actor, form, identifier, ...)
+  +save(actor, preview_id, token, ...)
+  +discard(actor, identifier, ...)
 }
 class ActionPreviewValue {
   id
@@ -45,7 +18,6 @@ class ActionPreviewValue {
   action_type
   normalized_payload
   payload_hash
-  policy_decision
   expires_at, consumed_at
   +is_active(at_time): bool
 }
@@ -54,33 +26,36 @@ class ConfirmationTokenService {
   +mint_token(preview): str
   +validate_token(token, ...)
 }
-class ConfirmationValidationResult {
-  is_valid: bool
-  preview_id
-  actor_user_id
-  error_code
+class TwoStep {
+  previews
+  +preview(identity, action, payload)
+  +confirm(identity, preview_id, key)
+  +require(identity, *keys)
 }
-interface CertificateRepository {
-  +transaction(): CertificateTransaction
+class Step {
+  keys, label
+  plan: Callable
+  write: Callable
+  prepare: Callable | None
 }
-interface CertificateTransaction {
-  +get(document_id)
-  +save(record)
-  +replay(actor, key)
-  +complete(actor, key, fingerprint, result)
-  +audit(event)
+class Plan {
+  effects, problems, warnings
+  expect: dict[str, int]
+  data, view, notices
 }
-class SQLiteCertificateRepository
-class SQLiteServiceOperationsRepository
+class Records
+class Accounts
+interface CampusOpsStorePort {
+  +tx()
+  +audit(connection, ...)
+  +notify(connection, ...)
+}
 
-CertificateService --> "1" CertificateRepository : repository
-CertificateService --> "1" ConfirmationTokenService : tokens
-CertificateService ..> DocumentRequest : <<use>>
-CertificateService ..> ActionPreviewValue : <<create>>
-DocumentRequest --> "1" DocumentRequestStatus : status
-ConfirmationTokenService ..> ActionPreviewValue : <<use>>
-ConfirmationTokenService ...> ConfirmationValidationResult : <<create>>
-CertificateRepository ...> CertificateTransaction : <<create>>
-CertificateRepository <|.. SQLiteCertificateRepository
-SQLiteCertificateRepository <|--- SQLiteServiceOperationsRepository
+LocalPreparationService ..> ActionPreviewValue : <<create>>
+LocalPreparationService ..> ConfirmationTokenService : <<use>>
+Records -up-|> TwoStep
+Accounts -up-|> TwoStep
+TwoStep --> "*" Step : steps
+Step ..> Plan : <<create>>
+TwoStep --> "1" CampusOpsStorePort : store
 @enduml

@@ -30,3 +30,7 @@ UC	Use Case	Ca sử dụng
 UML	Unified Modeling Language	Ngôn ngữ mô hình hóa thống nhất
 vCPU	Virtual CPU	Lõi xử lý ảo
 WCAG	Web Content Accessibility Guidelines	Hướng dẫn về khả năng tiếp cận nội dung web
+CSP	Content Security Policy	Chính sách bảo mật nội dung của trang web
+MCP	Model Context Protocol	Giao thức kết nối công cụ và dữ liệu với mô hình
+SBOM	Software Bill of Materials	Danh mục thành phần phần mềm
+CI	Continuous Integration	Tích hợp liên tục

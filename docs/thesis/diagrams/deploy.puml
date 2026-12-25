@@ -1,32 +1,41 @@
 @startuml
 !include _style.iuml
 top to bottom direction
+skinparam defaultFontSize 17
 node "Trình duyệt" as B
-cloud "DeepSeek API" as DS
-node "VM campus247-server (GCP, asia-southeast1-b, 4 vCPU, 12 GB)" as VM {
+node "VM campus247-server\nGCP, asia-southeast1-b, 4 vCPU, 12 GB" as VM {
   component "Caddy\n(TLS, cổng 443)" as CADDY
-  component "Next.js\n(frontend)" as FE
-  component "API FastAPI\n(2 worker)" as API
+  component "Next.js\n(giao diện)" as FE
+  component "API FastAPI\n(2 tiến trình)" as API
+  component "Tiến trình\nnhập liệu" as WK
   component "Gateway\nmô hình" as GW
-  component "Máy chủ\nbge-m3" as EMB
-  component "Worker\nnhập liệu" as WK
+  component "Nhận dạng\ngiọng nói" as ASR
+  component "Bộ đọc tệp\nhọc liệu\n(không mạng)" as RD
   component "ClamAV" as AV
+  component "Máy chủ\nbge-m3" as EMB
+  folder "Chỉ mục RAG v2,\ntệp gốc" as IDX
+  database "Các kho\nSQLite" as SQ
   database "PostgreSQL\n+ pgvector" as PG
-  database "SQLite" as SQ
-  folder "Chỉ mục\nRAG v2" as IDX
 }
+cloud "DeepSeek\nAPI" as DS
 cloud "Kho sao lưu\n(restic)" as BK
-B --> CADDY : HTTPS
-CADDY --> FE
-CADDY --> API : /v1/*
+B -> CADDY : HTTPS
+CADDY --> API : mọi đường\ndẫn khác
+CADDY --> FE : /_next/static/*
+API -left-> FE : trang\ngiao diện
 API --> GW
-GW --> DS
-API --> EMB
+API --> ASR
+API --> RD
 API --> AV
-API --> PG
-API --> SQ
-API --> IDX
-WK --> PG
+API --> EMB
 WK --> EMB
+WK --> GW
+API ---> IDX
+API ---> SQ
+API ---> PG
+WK ---> PG
+GW ---> DS
+SQ ..> BK
+IDX ..> BK
 PG ..> BK : sao lưu\nhằng đêm
 @enduml

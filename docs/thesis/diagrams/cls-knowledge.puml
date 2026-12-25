@@ -10,7 +10,7 @@ class RagV2Node {
 }
 class GapReportStore {
   path
-  +submit(question, at): Receipt
+  +submit(question, subject_id, at): Receipt
   +status(delete_code, now)
   +delete(delete_code): bool
   +samples(now, limit)

@@ -4,41 +4,48 @@ autonumber
 actor "Sinh viên" as SV
 participant "Web" as W
 participant "API" as API
-participant "CertificateService" as S
-database "Kho yêu cầu" as DB
-SV -> W : Bấm "Xem trước"\n(bản nháp đã lưu)
-W -> API : POST /{id}/preview
+participant "LocalPreparation\nService" as S
+database "Kho bản nháp" as DB
+SV -> W : "Xem trước"
+activate W
+W -> API : POST …/preview
 activate API
-API -> S : preview()
+API -> S : preview(actor, form, …)
 activate S
-S -> S : Chuẩn hóa, băm SHA-256,\ngắn người dùng, phiên, đích
-S -> DB : Lưu bản xem trước (hạn 300 s),\ntrạng thái PENDING_CONFIRMATION
-S --> API : preview_id, mã xác nhận ký HMAC
+S -> S : chuẩn hóa nội dung,\nbăm SHA-256
+S -> DB : lưu bản xem trước\n(hạn 300 giây)
+S -> S : mint_token(): ký\nmã xác nhận HMAC
+S --> API : nội dung chuẩn hóa,\npreview_id, mã xác nhận
 deactivate S
-API --> W : Nội dung chuẩn hóa, hạn xác nhận
+API --> W : 200
 deactivate API
-SV -> W : Bấm "Xác nhận gửi"
-W -> API : POST /{id}/confirm\n(preview_id, mã xác nhận, khóa chống trùng)
+W --> SV : bản xem trước
+SV -> W : đánh dấu đã xem\nlại, xác nhận
+W -> API : POST …/save (preview_id,\nmã xác nhận, client_id)
 activate API
-API -> S : confirm()
+API -> S : save(actor, preview_id,\ntoken, client_id, …)
 activate S
-S -> DB : Đọc bản xem trước, tra khóa chống trùng
-alt nội dung khác bản đã xem trước
-  S --> API : 422 PAYLOAD_HASH_MISMATCH
-else khóa đã dùng cho yêu cầu khác
+S -> DB : mở giao dịch ghi; đọc lại\nphiên, biên nhận, bản\nxem trước, bản nháp
+activate DB
+alt client_id đã dùng, cùng nội dung
+  S --> API : biên nhận cũ
+else client_id đã dùng cho nội dung khác
   S --> API : 409 IDEMPOTENCY_CONFLICT
-else sai phiên hoặc bản xem trước hết hạn
-  S --> API : 409 SESSION_MISMATCH / TOKEN_EXPIRED
-else mã xác nhận không hợp lệ
-  S --> API : 422 INVALID_TOKEN
-else gửi lại cùng khóa
-  S --> API : Kết quả cũ (is_replay = true)
-else hợp lệ, bản xem trước chưa dùng
-  S -> DB : Một giao dịch: đổi trạng thái,\nđánh dấu đã dùng, ghi sự kiện,\nlưu kết quả theo khóa
-  S --> API : Mã yêu cầu, trạng thái
+else mã xác nhận sai, hết hạn hoặc khác phiên
+  S --> API : 409 PREVIEW_INVALID
+else bản nháp đã đổi phiên bản
+  S --> API : 409 STALE_VERSION
+else bản xem trước đã dùng
+  S --> API : 409 PREVIEW_CONSUMED
+else hợp lệ
+  S -> DB : ghi bản nháp với phiên\nbản mới, lịch sử, biên nhận
+  DB --> S : giao dịch hoàn tất
+  S --> API : biên nhận, bản nháp
 end
+deactivate DB
 deactivate S
-API --> W : 201 hoặc mã lỗi
+API --> W : 200 hoặc mã lỗi
 deactivate API
-W --> SV : Hiển thị kết quả
+W --> SV : kết quả
+deactivate W
 @enduml

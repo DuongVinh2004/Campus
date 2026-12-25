@@ -1,0 +1,78 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 40
+entity "trn_years" as Y {
+  * id <<PK>>
+  --
+  * code, starts_on
+  * status (DRAFT | SUBMITTED | APPROVED)
+  submitted_by, decided_by
+}
+entity "trn_terms" as T {
+  * id <<PK>>
+  --
+  * year_id <<FK>>
+  * code (HK1 | HK2 | HK3)
+  * teaching_weeks, exam_weeks
+  * status (PLANNING | PUBLISHED
+    | FINALIZED)
+}
+entity "trn_rounds" as RO {
+  * id <<PK>>
+  --
+  * term_id <<FK>>
+  * kind (ENROL | WISH_COLLECT
+    | WISH_ENROL | WITHDRAW)
+  planned_from, planned_to
+}
+entity "trn_courses" as C {
+  * id <<PK>>
+  --
+  * code <<UNIQUE>>, name
+  * credits
+  department_code
+}
+entity "trn_sections" as S {
+  * id <<PK>>
+  --
+  * term_id <<FK>>
+  * course_id <<FK>>
+  * section_code, capacity
+  lecturer_subject_id
+  * status (DRAFT | OPEN | CANCELLED)
+}
+entity "trn_enrolments" as E {
+  * id <<PK>>
+  --
+  * section_id <<FK>>
+  * term_id <<FK>>
+  * course_code, student_code
+  * status (ACTIVE | CANCELLED
+    | WITHDRAWN)
+}
+entity "trn_meetings" as M {
+  * id <<PK>>
+  --
+  * section_id <<FK>>
+  * weekday, period_from, period_to
+  * room_code, weeks
+}
+entity "trn_exams" as X {
+  * id <<PK>>
+  --
+  * section_id <<FK>>
+  * kind (MIDTERM | FINAL)
+  * starts_at, ends_at
+}
+Y ||--o{ T
+T ||--o{ RO
+T ||--o{ S
+C ||--o{ S
+S ||--o{ M
+S ||--o{ E
+S ||--o{ X
+T ||--o{ E
+@enduml

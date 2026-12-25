@@ -2,9 +2,15 @@
 !include _style.iuml
 left to right direction
 skinparam packageStyle rectangle
+skinparam defaultFontSize 17
+skinparam nodesep 9
+skinparam ranksep 46
 actor "Người dùng\nđã đăng nhập" as ND
 actor "Sinh viên" as SV
 actor "Giảng viên" as GV
+actor "Trưởng\nbộ môn" as BM
+actor "Chuyên viên\nđào tạo" as DT
+actor "Ban\ngiám hiệu" as BGH
 actor "Cán bộ\nphòng ban" as CB
 actor "Cộng tác viên\ntri thức" as CTV
 actor "Quản trị\ntri thức" as QTT
@@ -12,35 +18,57 @@ actor "Quản trị\nhệ thống" as QTHT
 actor "Nhà cung cấp\nmô hình ngôn ngữ" as LLM
 SV -up-|> ND
 GV -up-|> ND
+DT -up-|> ND
+BGH -up-|> ND
 CB -up-|> ND
 CTV -up-|> ND
+BM -up-|> GV
 QTT -up-|> CTV
 QTHT -up-|> QTT
-QTHT -up-|> CB
 rectangle "Hệ thống Campus 24/7" {
-  usecase "Hỏi đáp học vụ\ncó trích dẫn" as UC1
-  usecase "Báo câu trả lời\nthiếu thông tin" as UC2
-  usecase "Gửi và theo dõi\nhồ sơ thủ tục" as UC3
-  usecase "Xử lý hàng đợi\nhồ sơ" as UC4
-  usecase "Thêm tài liệu nguồn" as UC5
-  usecase "Duyệt, công bố,\ngỡ tài liệu nguồn" as UC6
-  usecase "Ghi quyết định\ncho báo cáo thiếu" as UC7
-  usecase "Đọc học liệu,\nhỏi trợ giảng AI" as UC8
-  usecase "Đăng học liệu,\nbật trợ giảng AI" as UC9
-  usecase "Xem phòng trống,\nđọc thông báo" as UC10
-  usecase "Xem lịch học,\nlịch dạy, lịch thi" as UC12
-  usecase "Quản trị tính năng,\nkiểm toán, tài khoản" as UC11
+  usecase "UC1. Hỏi đáp học vụ\ncó trích dẫn" as UC1
+  usecase "UC2. Báo câu trả lời\nthiếu thông tin" as UC2
+  usecase "UC10. Xem phòng trống,\nđọc thông báo" as UC10
+  usecase "UC3. Gửi và theo dõi\nhồ sơ thủ tục" as UC3
+  usecase "UC14. Đăng ký học phần" as UC14
+  usecase "UC8. Đọc học liệu,\nhỏi trợ giảng AI" as UC8
+  usecase "UC12. Xem lịch học,\nlịch dạy, lịch thi" as UC12
+  usecase "UC15. Điểm danh,\nxin nghỉ học" as UC15
+  usecase "UC17. Theo dõi kết quả\nhọc tập, cố vấn" as UC17
+  usecase "UC18. Bài tập,\ndanh sách dự thi" as UC18
+  usecase "UC9. Đăng học liệu,\nbật trợ giảng AI" as UC9
+  usecase "UC16. Nhập, duyệt,\ncông bố điểm" as UC16
+  usecase "UC13. Lập, duyệt kế hoạch\nvà thời khóa biểu" as UC13
+  usecase "UC4. Xử lý hàng đợi\nhồ sơ" as UC4
+  usecase "UC5. Thêm tài liệu nguồn" as UC5
+  usecase "UC6. Duyệt, công bố,\ngỡ tài liệu nguồn" as UC6
+  usecase "UC7. Ghi quyết định\ncho báo cáo thiếu" as UC7
+  usecase "UC11. Quản trị tính năng,\nkiểm toán, tài khoản" as UC11
 }
 ND -- UC1
 ND -- UC2
 ND -- UC10
 SV -- UC3
+SV -- UC14
 SV -- UC8
 SV -- UC12
-GV -- UC12
+SV -- UC15
+SV -- UC17
+SV -- UC18
 GV -- UC8
 GV -- UC9
+GV -- UC12
+GV -- UC15
+GV -- UC16
+GV -- UC17
+GV -- UC18
+BM -- UC13
+DT -- UC13
+DT -- UC16
+DT -- UC18
+BGH -- UC13
 CB -- UC4
+QTHT -- UC4
 CTV -- UC5
 QTT -- UC6
 QTT -- UC7

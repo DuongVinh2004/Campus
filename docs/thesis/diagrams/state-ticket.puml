@@ -9,7 +9,8 @@ state "Đang mở (đếm vào giới hạn 10 hồ sơ)" as OPEN {
   SUBMITTED --> IN_REVIEW : cán bộ nhận\nhoặc trả lời
   SUBMITTED --> NEED_INFO : cán bộ yêu cầu bổ sung
   IN_REVIEW --> NEED_INFO : cán bộ yêu cầu bổ sung
-  NEED_INFO --> IN_REVIEW : sinh viên phản hồi
+  NEED_INFO --> IN_REVIEW : sinh viên phản hồi,\nbổ sung tệp, hoặc cán bộ\ntiếp tục xử lý
+  IN_REVIEW --> SUBMITTED : cán bộ chuyển\nđơn vị khác
 }
 state "RESOLVED\nđã giải quyết\n(đồng hồ SLA dừng)" as RESOLVED
 state "REJECTED\ntừ chối" as REJECTED
