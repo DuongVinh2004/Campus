@@ -240,13 +240,15 @@ Người soát ở mục này là các tác tử AI độc lập, chỉ đọc v
 | Nghiệp vụ và nhất quán dữ liệu | 8 S2, 7 S3, 1 nhóm S4 | Đổi phòng thi mà sinh viên vẫn thấy phòng cũ; một giám thị công bố ở hai phòng cùng giờ; bù một buổi đè lên buổi khác của chính lớp |
 | Giao diện và khả năng tiếp cận | 1 S1, 10 S3, 3 S4 | In danh sách thi chỉ ra trang đầu, thiếu thí sinh mà không báo |
 | Vận hành, deploy, lùi bản | 3 S2, 3 S3, 4 S4 | Lùi về bản cũ rồi tiến lại thì buổi bù đã hủy sống lại, lịch cá nhân mất buổi bù |
-| Độ chắc của kiểm thử | xem 14.3 | |
+| Độ chắc của kiểm thử | 51 quy tắc chưa có kiểm thử canh | Cấy 254 lỗi, bị bắt 134; 51 lỗi lọt qua là quy tắc thật. Đã viết kiểm thử cho từng nhóm; cấy lại 24 lỗi nặng nhất thì bị bắt cả 24 |
 
 Có bốn phát hiện trùng giữa các mảng. Mọi mục S1, S2, S3 đã sửa theo nguyên nhân gốc và có kiểm thử.
 
 ### 14.2 Đội thứ hai soát bản sửa
 
-_Bổ sung khi có báo cáo._
+Hai người khác, không viết các bản sửa, chạy lại kịch bản của từng phát hiện rồi thử biến thể. Lượt đầu tìm thêm 1 S2, 6 S3 nằm cạnh các bản sửa (ví dụ: sinh viên rút hồ sơ phúc khảo thì kết quả đó không sửa được nữa; trợ lý đọc "phòng None" khi phòng thi vừa đổi; tải lại khi đang chấm xóa nhận xét người khác vừa lưu). Sửa xong, lượt sau không còn S1, S2, S3.
+
+Nâng cấp từ bản đang chạy trên máy chủ (704c2418), lùi về bản đó và tiến lại trên dữ liệu thử: không mất dòng nào, không lỗi 500 trong hơn 1.200 lượt đọc mỗi chiều, bản cũ vẫn ghi được điểm danh, điểm và sửa điểm.
 
 ### 14.3 Kiểm thử
 
