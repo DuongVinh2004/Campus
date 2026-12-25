@@ -20,10 +20,18 @@ import styles from "./learning.module.css";
 export type TutorMessage = {
   id: string; role: "student" | "assistant"; text: string; mode: StudyMode; page: number; quote?: string;
   answer?: StudyAnswer; error?: string;
+  /** What to send again when it failed for a reason that may pass. */ retry?: Omit<StudyQuestion, "history">;
 };
 const CHOOSABLE: StudyMode[] = ["ask", "explain", "example", "summary", "quiz", "hint"];
 const KEEP = 40;
-const STATUS_TONE = { ANSWERED: "success", NOT_IN_MATERIAL: "neutral", OUT_OF_SCOPE: "neutral", UNVERIFIED: "warning" } as const;
+const WAIT_MS = 45_000; // a first question on a long file reads the whole file; past this the server is not going to answer
+/** [1,2,3,5] as "1–3, 5". */
+export function pageRanges(pages: number[]) {
+  const runs: number[][] = [];
+  for (const page of [...pages].sort((a, b) => a - b)) { const run = runs.at(-1); if (run && page === run[1] + 1) run[1] = page; else runs.push([page, page]); }
+  return runs.map(([from, to]) => from === to ? `${from}` : `${from}–${to}`).join(", ");
+}
+const STATUS_TONE = { ANSWERED: "success", NOT_IN_MATERIAL: "neutral", OUT_OF_SCOPE: "neutral", UNVERIFIED: "warning", CLARIFY: "neutral", HOMEWORK: "neutral" } as const;
 const VERDICT_TONE = { CORRECT: "success", PARTIAL: "warning", INCORRECT: "danger" } as const;
 const storageKey = (actorId: string, versionId: string) => `campus247.lecture-tutor.v1:${actorId}:${versionId}`;
 
@@ -69,13 +77,16 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
   const [remaining, setRemaining] = useState<number | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const input = useRef<HTMLTextAreaElement>(null), thread = useRef<HTMLDivElement>(null);
+  const [said, setSaid] = useState(""); // one short line for a screen reader; the answer itself is read when the person goes to it
+  const latest = useRef<HTMLDivElement>(null), running = useRef<AbortController | null>(null);
   const generation = useRef(0), handled = useRef(0);
   const modes = CHOOSABLE.filter(m => capability.modes.includes(m));
 
-  useEffect(() => { generation.current++; setMessages(loadTutorHistory(actorId, versionId)); setSelected(null); setBusy(false); }, [actorId, versionId]);
+  useEffect(() => { generation.current++; setMessages(loadTutorHistory(actorId, versionId)); setSelected(null); setBusy(false); return () => running.current?.abort(); }, [actorId, versionId]);
   useEffect(() => { saveTutorHistory(actorId, versionId, messages); }, [actorId, versionId, messages]);
   useEffect(() => { if (!modes.includes(mode) && modes.length) setMode(modes[0]); }, [modes.join(","), mode]);
-  useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [messages.length, busy]);
+  // The last question goes to the top, so that a long answer is read from its beginning.
+  useEffect(() => { const el = thread.current, at = latest.current; if (el) el.scrollTop = at ? at.offsetTop - el.offsetTop : el.scrollHeight; }, [messages.length, busy]);
   useEffect(() => {
     if (!request || request.sequence <= handled.current || request.selection.version_id !== versionId) return;
     handled.current = request.sequence;
@@ -85,35 +96,50 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     requestAnimationFrame(() => input.current?.focus());
   }, [request, versionId]);
 
-  function history(): StudyTurn[] {
-    return messages.filter(m => m.role === "student" ? m.text : m.answer?.answer).slice(-6)
+  function history(list: TutorMessage[]): StudyTurn[] {
+    return list.filter(m => m.role === "student" ? m.text : m.answer?.answer).slice(-6)
       .map(m => ({ role: m.role, text: (m.role === "student" ? m.text : m.answer?.answer || "").slice(0, 900) }));
   }
 
-  async function send(body: Omit<StudyQuestion, "history">, shown: string) {
-    if (busy) return;
+  async function send(body: Omit<StudyQuestion, "history">, shown: string, before = messages) {
+    if (busy || remaining === 0) return;
     const ask: TutorMessage = { id: newId(), role: "student", text: shown, mode: body.mode, page: body.page_no, quote: body.quote };
     const turn = generation.current;
-    const past = history();
-    setMessages(list => [...list, ask]); setBusy(true);
+    const past = history(before);
+    const controller = running.current = new AbortController(), timer = window.setTimeout(() => controller.abort(), WAIT_MS);
+    setMessages([...before, ask]); setBusy(true); setSaid("");
     try {
-      const answer = await api.studyAsk(versionId, { ...body, history: past });
+      const answer = await api.studyAsk(versionId, { ...body, history: past }, controller.signal);
       if (generation.current !== turn) return;
       setRemaining(answer.remaining_today);
       setMessages(list => [...list, { id: newId(), role: "assistant", text: answer.answer || "", mode: body.mode, page: body.page_no, answer }]);
+      setSaid(t("sta.answered"));
     } catch (error) {
       if (generation.current !== turn) return;
       const code = error instanceof LearningApiError ? error.code : "";
       const key: MessageKey = code === "STUDY_DAILY_LIMIT" ? "sta.limit" : code === "STUDY_ASSISTANT_OFF" || code === "STUDY_MODE_OFF" ? "sta.off"
-        : code === "NO_TEXT_SOURCE" ? "sta.noText" : "sta.error";
+        : code === "NO_TEXT_SOURCE" ? "sta.noText" : code === "LEARNING_AI_CAP_REACHED" ? "sta.cap" : "sta.error";
       if (code === "STUDY_DAILY_LIMIT") setRemaining(0);
-      setMessages(list => [...list, { id: newId(), role: "assistant", text: "", mode: body.mode, page: body.page_no, error: t(key) }]);
-    } finally { if (generation.current === turn) setBusy(false); }
+      setMessages(list => [...list, { id: newId(), role: "assistant", text: "", mode: body.mode, page: body.page_no, error: t(key), retry: key === "sta.error" ? body : undefined }]);
+      setSaid(t(key));
+    } finally { window.clearTimeout(timer); if (generation.current === turn) {
+      setBusy(false);
+      // The button that was pressed is gone and focus with it: back to the question box. Someone typing elsewhere is left alone, and a
+      // phone would open its keyboard over the answer.
+      if ((!document.activeElement || document.activeElement === document.body) && !window.matchMedia?.("(pointer: coarse)").matches) input.current?.focus({ preventScroll: true });
+    } }
+  }
+
+  /** The same question again: the failed attempt leaves the conversation. */
+  function again(message: TutorMessage) {
+    const at = messages.findIndex(m => m.id === message.id), asked = messages[at - 1];
+    if (!message.retry || asked?.role !== "student" || busy) return;
+    void send(message.retry, asked.text, messages.filter(m => m.id !== message.id && m.id !== asked.id));
   }
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (busy) return; // Enter while an answer is on its way keeps what was typed
+    if (busy || remaining === 0) return; // Enter while an answer is on its way keeps what was typed
     const text = question.trim();
     if (!text && !selected && mode === "ask") return;
     const page = selected?.page ?? pageNo;
@@ -131,28 +157,29 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     setDrafts(value => ({ ...value, [key]: "" }));
   }
 
-  function clear() { generation.current++; setMessages([]); setBusy(false); setSelected(null); }
+  function clear() { generation.current++; running.current?.abort(); setMessages([]); setBusy(false); setSelected(null); }
 
   const starters: { mode: StudyMode; label: MessageKey; scope?: "document" }[] = [
     { mode: "explain", label: "sta.starter.explain" }, { mode: "summary", label: "sta.starter.summary", scope: "document" }, { mode: "quiz", label: "sta.starter.quiz" },
   ];
 
-  return <section className={styles.tutor} aria-label={t("sta.title")}>
+  return <section className={styles.tutor} id="lecture-tutor" aria-label={t("sta.title")}>
     <header className={styles.tutorHead}>
       <div><h3><Sparkles size={18} aria-hidden="true" /> {t("sta.title")}</h3><p>{t("sta.subtitle")}</p></div>
       <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={clear} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={18} aria-hidden="true" /></button>
     </header>
-    <div ref={thread} className={styles.tutorThread} role="log" aria-live="polite" aria-busy={busy}>
+    <div ref={thread} className={styles.tutorThread} aria-busy={busy}>
       {!messages.length && <div className={styles.tutorEmpty}><p>{t("sta.empty")}</p><div className={styles.tutorChips}>
-        {starters.filter(s => capability.modes.includes(s.mode)).map(s => <button type="button" key={s.label} disabled={busy}
+        {starters.filter(s => capability.modes.includes(s.mode)).map(s => <button type="button" key={s.label} disabled={busy || remaining === 0}
           onClick={() => void send({ mode: s.mode, question: "", page_no: pageNo, scope: s.scope }, t(s.label))}>{t(s.label)}</button>)}
       </div></div>}
-      {messages.map(message => message.role === "student"
-        ? <div key={message.id} className={styles.tutorAsk}><span className={styles.tutorWho}>{t(`sta.mode.${message.mode}` as MessageKey)}, {t("sta.page", { p: message.page }).toLowerCase()}</span><p>{message.text}</p></div>
-        : <TutorReply key={message.id} message={message} t={t} busy={busy} drafts={drafts} setDrafts={setDrafts} onSource={onSource} onGrade={grade}
+      {messages.map((message, at) => message.role === "student"
+        ? <div key={message.id} ref={at >= messages.length - 2 ? latest : undefined} className={styles.tutorAsk}><span className={styles.tutorWho}>{t(`sta.mode.${message.mode}` as MessageKey)}, {t("sta.page", { p: message.page }).toLowerCase()}</span><p>{message.text}</p></div>
+        : <TutorReply key={message.id} message={message} t={t} busy={busy || remaining === 0} onAgain={again} drafts={drafts} setDrafts={setDrafts} onSource={onSource} onGrade={grade}
           onFollow={text => void send({ mode: "ask", question: text, page_no: message.page }, text)} />)}
       {busy && <p className={styles.tutorThinking} role="status">{t("sta.thinking")}</p>}
     </div>
+    <p className="sr-only" role="status">{said}</p>
     {selected && <div className={styles.tutorSelected}><span>{t("sta.selected", { p: selected.page })}: “{selected.quote.slice(0, 160)}{selected.quote.length > 160 ? "…" : ""}”</span>
       <button type="button" onClick={() => setSelected(null)} aria-label={t("sta.clearSelection")}>×</button></div>}
     <div className={styles.tutorModes} role="radiogroup" aria-label={t("sta.modes")}>
@@ -171,19 +198,21 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
   </section>;
 }
 
-function TutorReply({ message, t, busy, drafts, setDrafts, onSource, onGrade, onFollow }: {
-  message: TutorMessage; t: ReturnType<typeof useT>; busy: boolean; drafts: Record<string, string>;
+function TutorReply({ message, t, busy, onAgain, drafts, setDrafts, onSource, onGrade, onFollow }: {
+  message: TutorMessage; t: ReturnType<typeof useT>; busy: boolean; onAgain: (message: TutorMessage) => void; drafts: Record<string, string>;
   setDrafts: (update: (value: Record<string, string>) => Record<string, string>) => void;
   onSource: (page: number, quote?: string) => void; onGrade: (message: TutorMessage, item: { id: string; question: string; page_no: number }) => void;
   onFollow: (text: string) => void;
 }) {
-  if (message.error || !message.answer) return <div className={styles.tutorReply} data-status="ERROR"><p role="alert">{message.error || t("sta.error")}</p></div>;
+  if (message.error || !message.answer) return <div className={styles.tutorReply} data-status="ERROR"><p className={styles.tutorNote}>{message.error || t("sta.error")}</p>
+    {message.retry && <div className={styles.tutorChips}><button type="button" disabled={busy} onClick={() => onAgain(message)}>{t("asx.retry")}</button></div>}</div>;
   const a = message.answer;
   return <div className={styles.tutorReply} data-status={a.status}>
     <div className={styles.tutorWho}>{t("sta.ai")}<span className="campus-pill" data-tone={STATUS_TONE[a.status]}>{t(`sta.status.${a.status}` as MessageKey)}</span>
       {a.verdict && <span className="campus-pill" data-tone={VERDICT_TONE[a.verdict]}>{t(`sta.verdict.${a.verdict}` as MessageKey)}</span>}</div>
     {a.status === "UNVERIFIED" ? <p>{t("sta.unverified")}</p> : a.answer ? <StudyMarkdown text={a.answer} /> : null}
     {a.status === "OUT_OF_SCOPE" && <a className={styles.tutorLink} href="/chat">{t("sta.askAssistant")}</a>}
+    {a.covered_pages && a.covered_pages.length > 0 && <p className={styles.tutorWho}>{t("sta.covered", { pages: pageRanges(a.covered_pages) })}</p>}
     {a.illustrative && <p className={styles.tutorNote}>{t("sta.illustrative")}</p>}
     {a.quiz.length > 0 && <ol className={styles.tutorQuiz}>{a.quiz.map(item => {
       const key = `${message.id}:${item.id}`;
@@ -195,12 +224,13 @@ function TutorReply({ message, t, busy, drafts, setDrafts, onSource, onGrade, on
           <button type="button" onClick={() => onSource(item.page_no)}>{t("sta.quiz.see", { p: item.page_no })}</button></div></li>;
     })}</ol>}
     {a.citations.length > 0 && <div className={styles.tutorSources}><span>{t("sta.sources")}</span><ul>{a.citations.map((c, i) => <li key={i}>
-      <button type="button" onClick={() => onSource(c.page_no, c.kind === "PAGE" && c.source === "PDF" ? c.quote : undefined)} aria-label={t("sta.openPage", { p: c.page_no })}>
+      <button type="button" onClick={() => onSource(c.page_no, c.quote && c.kind === "PAGE" && c.source === "PDF" ? c.quote : undefined)}
+        aria-label={t(c.quote && c.kind === "PAGE" && c.source === "PDF" ? "sta.openPage" : "sta.openPageOnly", { p: c.page_no })}>
         {t("sta.page", { p: c.page_no })}{c.source === "OCR" ? `, ${t("sta.ocrSource")}` : c.source === "LECTURER" ? `, ${t("sta.lecturerNote")}` : ""}</button>
-      <blockquote>{c.quote.length > 220 ? `${c.quote.slice(0, 220)}…` : c.quote}</blockquote></li>)}</ul></div>}
+      {c.quote && <blockquote>{c.quote.length > 220 ? `${c.quote.slice(0, 220)}…` : c.quote}</blockquote>}</li>)}</ul></div>}
     {(a.related_pages?.length ?? 0) > 0 && <div className={styles.tutorSources}><span>{t("sta.related")}</span><div className={styles.tutorChips}>
       {a.related_pages!.map(p => <button type="button" key={p.page_no} onClick={() => onSource(p.page_no)}>{t("sta.page", { p: p.page_no })}{p.heading ? `: ${p.heading.slice(0, 40)}` : ""}</button>)}</div></div>}
-    {a.follow_ups.length > 0 && <div className={styles.tutorSources}><span>{t("sta.followUps")}</span><div className={styles.tutorChips}>
+    {a.follow_ups.length > 0 && <div className={styles.tutorSources}><span>{t(a.status === "CLARIFY" ? "sta.didYouMean" : "sta.followUps")}</span><div className={styles.tutorChips}>
       {a.follow_ups.map((f, i) => <button type="button" key={i} disabled={busy} onClick={() => onFollow(f)}>{f}</button>)}</div></div>}
   </div>;
 }
