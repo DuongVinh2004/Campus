@@ -1,0 +1,551 @@
+{
+ "key": "kx3030-so-do-mang",
+ "course": "KX3030",
+ "title": "Bài 5: Tính toán sơ đồ mạng và đường găng",
+ "pages": [
+  {
+   "heading": "1. Mục tiêu và các khái niệm cơ bản",
+   "html": "<p>Sơ đồ mạng biểu diễn các công việc của dự án cùng quan hệ trước sau giữa chúng. Từ sơ đồ, người quản lý trả lời được ba câu hỏi: dự án cần ít nhất bao lâu, công việc nào không được phép trễ, và muốn rút ngắn thì nên tác động vào đâu.</p><p>Bài này dùng cách biểu diễn <b>công việc trên nút</b> (AON): mỗi nút là một công việc, mỗi mũi tên là một quan hệ phụ thuộc.</p><ul><li><b>Công việc</b>: phần việc tiêu tốn thời gian và nguồn lực.</li><li><b>Sự kiện mốc</b>: thời điểm đáng chú ý, thời lượng bằng 0.</li><li><b>Công việc đứng trước</b>: công việc phải xong thì công việc đang xét mới được bắt đầu.</li><li><b>Đường</b>: chuỗi công việc nối tiếp nhau từ đầu đến cuối dự án.</li></ul><p>Trong toàn bài chỉ dùng quan hệ kết thúc - bắt đầu (FS) với độ trễ bằng 0: công việc sau có thể bắt đầu ngay khi mọi công việc đứng trước đã kết thúc. Thời gian tính bằng ngày, mốc khởi công là ngày 0.</p><p>Ba loại quan hệ còn lại là bắt đầu - bắt đầu (SS), kết thúc - kết thúc (FF) và bắt đầu - kết thúc (SF); chúng được dùng khi các công việc gối đầu nhau.</p>"
+  },
+  {
+   "heading": "2. Dự án ví dụ: nhà kho một tầng",
+   "html": "<p>Ví dụ xuyên suốt là thi công một nhà kho nhỏ một tầng. Bảng dưới liệt kê chín công việc, thời lượng và công việc đứng trước trực tiếp.</p><table><tr><th>Mã</th> <th>Công việc</th> <th>Thời lượng (ngày)</th> <th>Đứng trước</th></tr><tr><td>A</td> <td>Chuẩn bị mặt bằng</td> <td>3</td> <td>không</td></tr><tr><td>B</td> <td>Đào đất móng</td> <td>4</td> <td>A</td></tr><tr><td>C</td> <td>Gia công cốt thép móng</td> <td>5</td> <td>A</td></tr><tr><td>D</td> <td>Đổ bê tông móng</td> <td>3</td> <td>B, C</td></tr><tr><td>E</td> <td>Xây tường</td> <td>8</td> <td>D</td></tr><tr><td>F</td> <td>Gia công vì kèo mái</td> <td>6</td> <td>C</td></tr><tr><td>G</td> <td>Lắp dựng mái</td> <td>4</td> <td>E, F</td></tr><tr><td>H</td> <td>Lắp đặt điện nước</td> <td>5</td> <td>E</td></tr><tr><td>I</td> <td>Hoàn thiện</td> <td>6</td> <td>G, H</td></tr></table><p>Trình tự lập sơ đồ gồm bốn bước: phân chia công việc, xác định quan hệ phụ thuộc, ước lượng thời lượng, rồi vẽ và tính toán.</p><p>Khi vẽ, A là nút đầu tiên, I là nút cuối cùng. A rẽ thành B và C; hai nhánh này gặp nhau tại D. C còn dẫn sang F. Sau E, sơ đồ tách thành G và H rồi nhập lại ở I.</p><p>Kiểm tra trước khi tính: sơ đồ không được có vòng khép kín, và ngoài nút đầu, nút cuối thì mọi công việc đều phải có công việc trước và công việc sau.</p>"
+  },
+  {
+   "heading": "3. Tính xuôi: thời điểm sớm",
+   "html": "<p>Mỗi công việc có <b>khởi sớm ES</b> và <b>kết thúc sớm EF</b>. Tính xuôi đi từ đầu đến cuối sơ đồ theo hai công thức:</p><pre>ES = max(EF của các công việc đứng trước)\nEF = ES + thời lượng</pre><p>Công việc đầu tiên có ES = 0. Tại nút có nhiều công việc đổ vào phải lấy giá trị <b>lớn nhất</b>, vì phải chờ công việc chậm nhất xong.</p><table><tr><th>Công việc</th> <th>ES</th> <th>EF</th></tr><tr><td>A</td> <td>0</td> <td>3</td></tr><tr><td>B</td> <td>3</td> <td>7</td></tr><tr><td>C</td> <td>3</td> <td>8</td></tr><tr><td>D</td> <td>8</td> <td>11</td></tr><tr><td>E</td> <td>11</td> <td>19</td></tr><tr><td>F</td> <td>8</td> <td>14</td></tr><tr><td>G</td> <td>19</td> <td>23</td></tr><tr><td>H</td> <td>19</td> <td>24</td></tr><tr><td>I</td> <td>24</td> <td>30</td></tr></table><p>Ví dụ tại D: hai công việc trước là B (EF = 7) và C (EF = 8), nên ES của D = max(7, 8) = 8. Tại G: max(19, 14) = 19. Tại I: max(23, 24) = 24.</p><p>Kết thúc sớm của công việc cuối cùng là 30, vậy thời gian hoàn thành dự án ngắn nhất theo sơ đồ là 30 ngày.</p><p>Đọc kết quả theo từng công việc: F có ES = 8 và EF = 14; G có ES = 19 và EF = 23. Khoảng trống giữa ngày 14 và ngày 19 cho thấy nhánh vì kèo xong sớm hơn nhánh xây tường, nên lắp mái vẫn phải chờ tường.</p>"
+  },
+  {
+   "heading": "4. Tính ngược: thời điểm muộn",
+   "html": "<p><b>Khởi muộn LS</b> và <b>kết thúc muộn LF</b> cho biết công việc được phép lùi đến đâu mà không làm trễ dự án. Tính ngược đi từ cuối về đầu:</p><pre>LF = min(LS của các công việc đứng sau)\nLS = LF - thời lượng</pre><p>Công việc cuối cùng lấy LF bằng thời hạn dự án, ở đây là 30. Tại nút có nhiều công việc đi ra phải lấy giá trị <b>nhỏ nhất</b>.</p><table><tr><th>Công việc</th> <th>LS</th> <th>LF</th></tr><tr><td>I</td> <td>24</td> <td>30</td></tr><tr><td>H</td> <td>19</td> <td>24</td></tr><tr><td>G</td> <td>20</td> <td>24</td></tr><tr><td>F</td> <td>14</td> <td>20</td></tr><tr><td>E</td> <td>11</td> <td>19</td></tr><tr><td>D</td> <td>8</td> <td>11</td></tr><tr><td>C</td> <td>3</td> <td>8</td></tr><tr><td>B</td> <td>4</td> <td>8</td></tr><tr><td>A</td> <td>0</td> <td>3</td></tr></table><p>Ví dụ tại E: công việc sau là G (LS = 20) và H (LS = 19), nên LF của E = min(20, 19) = 19. Tại C: công việc sau là D (LS = 8) và F (LS = 14), nên LF = 8. Tại A: min(4, 3) = 3.</p><p>Phép thử nhanh: công việc đầu tiên phải có LS = 0 khi thời hạn lấy đúng bằng kết thúc sớm của dự án. Nếu ra số khác, đã có sai sót trong tính toán.</p><p>Riêng công việc F có LS = 14 và LF = 20.</p>"
+  },
+  {
+   "heading": "5. Dự trữ toàn phần và dự trữ tự do",
+   "html": "<p><b>Dự trữ toàn phần TF</b> là thời gian một công việc có thể trễ mà không làm trễ thời hạn dự án:</p><pre>TF = LS - ES = LF - EF</pre><p><b>Dự trữ tự do FF</b> là thời gian có thể trễ mà không làm lùi khởi sớm của bất kỳ công việc đứng sau nào:</p><pre>FF = min(ES của các công việc đứng sau) - EF</pre><p>Với công việc cuối cùng, FF = thời hạn dự án - EF.</p><table><tr><th>Công việc</th> <th>TF</th> <th>FF</th></tr><tr><td>A</td> <td>0</td> <td>0</td></tr><tr><td>B</td> <td>1</td> <td>1</td></tr><tr><td>C</td> <td>0</td> <td>0</td></tr><tr><td>D</td> <td>0</td> <td>0</td></tr><tr><td>E</td> <td>0</td> <td>0</td></tr><tr><td>F</td> <td>6</td> <td>5</td></tr><tr><td>G</td> <td>1</td> <td>1</td></tr><tr><td>H</td> <td>0</td> <td>0</td></tr><tr><td>I</td> <td>0</td> <td>0</td></tr></table><p>Xét F: TF = 14 - 8 = 6 ngày, nhưng FF = 19 - 14 = 5 ngày, vì công việc sau là G có ES = 19. Nếu F trễ 6 ngày, G phải khởi công ở ngày 20 thay vì 19; dự án vẫn đúng hạn nhưng G đã dùng hết dự trữ của mình.</p><p>Luôn có FF ≤ TF. Dự trữ toàn phần thường được dùng chung giữa các công việc trên cùng một nhánh, nên không được cộng dồn một cách máy móc.</p>"
+  },
+  {
+   "heading": "6. Đường găng",
+   "html": "<p><b>Công việc găng</b> là công việc có dự trữ toàn phần bằng 0 (khi thời hạn lấy bằng kết thúc sớm của dự án). <b>Đường găng</b> là chuỗi công việc găng liên tục từ đầu đến cuối, và cũng là đường dài nhất trong sơ đồ.</p><p>Trong ví dụ, đường găng là A → C → D → E → H → I, tổng thời lượng 3 + 5 + 3 + 8 + 5 + 6 = 30 ngày.</p><p>Đối chiếu bằng cách liệt kê mọi đường:</p><table><tr><th>Đường</th> <th>Độ dài (ngày)</th></tr><tr><td>A-B-D-E-G-I</td> <td>28 ngày</td></tr><tr><td>A-B-D-E-H-I</td> <td>29 ngày</td></tr><tr><td>A-C-D-E-G-I</td> <td>29 ngày</td></tr><tr><td>A-C-D-E-H-I</td> <td>30 ngày</td></tr><tr><td>A-C-F-G-I</td> <td>24 ngày</td></tr></table><p>Đặc điểm cần nhớ:</p><ul><li>Một dự án có thể có nhiều đường găng cùng lúc.</li><li>Trễ một ngày ở công việc găng làm trễ cả dự án một ngày.</li><li>Đường găng không nhất thiết đi qua các công việc khó nhất hay tốn tiền nhất.</li><li>Đường gần găng (dài 29 ngày) cần theo dõi sát vì dễ trở thành găng.</li></ul><p>Liệt kê đường chỉ khả thi với sơ đồ nhỏ; với sơ đồ lớn, dùng tính xuôi và tính ngược.</p>"
+  },
+  {
+   "heading": "7. Phân tích tình huống chậm tiến độ",
+   "html": "<p>Dự trữ cho phép đánh giá nhanh ảnh hưởng của một sự cố. Quy tắc: nếu một công việc trễ d ngày, dự án bị trễ max(0, d - TF) ngày, với giả thiết các công việc khác không đổi.</p><table><tr><th>Tình huống</th> <th>Phân tích</th> <th>Dự án trễ</th></tr><tr><td>F trễ 4 ngày</td> <td>4 ≤ TF = 6</td> <td>0 ngày</td></tr><tr><td>F trễ 8 ngày</td> <td>8 - 6 = 2</td> <td>2 ngày</td></tr><tr><td>B trễ 3 ngày</td> <td>3 - 1 = 2</td> <td>2 ngày</td></tr><tr><td>E trễ 2 ngày</td> <td>E là công việc găng</td> <td>2 ngày</td></tr><tr><td>G trễ 1 ngày</td> <td>1 ≤ TF = 1</td> <td>0 ngày</td></tr></table><p>Sau khi có chậm trễ, đường găng có thể thay đổi. Ví dụ F trễ 8 ngày: F kéo dài thành 14 ngày, đường A-C-F-G-I dài 32 ngày, vượt đường cũ và trở thành đường găng mới.</p><p>Vì vậy trong quá trình thi công cần cập nhật sơ đồ định kỳ: ghi ngày thực tế của công việc đã xong, ước lượng lại thời lượng còn lại, rồi tính xuôi và tính ngược một lần nữa.</p><p>Khi cần bù tiến độ, chỉ việc rút ngắn công việc đang găng mới làm dự án xong sớm hơn. Tăng nhân lực cho công việc còn nhiều dự trữ chỉ làm tăng chi phí.</p>"
+  },
+  {
+   "heading": "8. Rút ngắn tiến độ: số liệu chi phí",
+   "html": "<p>Mỗi công việc có phương án bình thường và phương án đẩy nhanh. <b>Chi phí rút ngắn một ngày</b> (độ dốc chi phí) là:</p><pre>s = (CP đẩy nhanh - CP bình thường)\n    / (TG bình thường - TG đẩy nhanh)</pre><p>Chi phí trực tiếp tính bằng triệu đồng:</p><table><tr><th>CV</th> <th>TG thường</th> <th>TG nhanh</th> <th>CP thường</th> <th>CP nhanh</th> <th>s</th></tr><tr><td>A - mặt bằng</td> <td>3</td> <td>2</td> <td>12</td> <td>16</td> <td>4</td></tr><tr><td>B - đào móng</td> <td>4</td> <td>3</td> <td>16</td> <td>18</td> <td>2</td></tr><tr><td>C - cốt thép</td> <td>5</td> <td>3</td> <td>25</td> <td>31</td> <td>3</td></tr><tr><td>D - bê tông</td> <td>3</td> <td>2</td> <td>30</td> <td>38</td> <td>8</td></tr><tr><td>E - xây tường</td> <td>8</td> <td>6</td> <td>80</td> <td>90</td> <td>5</td></tr><tr><td>F - vì kèo</td> <td>6</td> <td>4</td> <td>36</td> <td>38</td> <td>1</td></tr><tr><td>G - lắp mái</td> <td>4</td> <td>3</td> <td>28</td> <td>31</td> <td>3</td></tr><tr><td>H - điện nước</td> <td>5</td> <td>3</td> <td>35</td> <td>39</td> <td>2</td></tr><tr><td>I - hoàn thiện</td> <td>6</td> <td>4</td> <td>60</td> <td>72</td> <td>6</td></tr></table><p>Tổng chi phí trực tiếp bình thường là 322 triệu đồng. Chi phí gián tiếp (lán trại, quản lý, thuê thiết bị chung) là 4,5 triệu đồng cho mỗi ngày dự án kéo dài.</p><p>Nguyên tắc: mỗi lần chỉ rút một ngày, chọn phương án rẻ nhất làm ngắn được mọi đường găng, rồi kiểm tra lại các đường. F có độ dốc nhỏ nhất nhưng không găng nên rút F không có tác dụng.</p>"
+  },
+  {
+   "heading": "9. Rút ngắn tiến độ: thực hiện từng bước",
+   "html": "<p>Xuất phát từ 30 ngày, chi phí trực tiếp 322 triệu.</p><table><tr><th>Bước</th> <th>Rút</th> <th>Thời gian</th> <th>CP trực tiếp</th> <th>CP gián tiếp</th> <th>Tổng</th></tr><tr><td>0</td> <td>-</td> <td>30</td> <td>322</td> <td>135</td> <td>457</td></tr><tr><td>1</td> <td>H 1 ngày</td> <td>29</td> <td>324</td> <td>130,5</td> <td>454,5</td></tr><tr><td>2</td> <td>C 1 ngày</td> <td>28</td> <td>327</td> <td>126</td> <td>453</td></tr><tr><td>3</td> <td>A 1 ngày</td> <td>27</td> <td>331</td> <td>121,5</td> <td>452,5</td></tr><tr><td>4</td> <td>E 1 ngày</td> <td>26</td> <td>336</td> <td>117</td> <td>453</td></tr></table><p>Bước 1: trong các công việc găng, H có độ dốc nhỏ nhất (2). Sau khi rút, G cũng trở thành găng.</p><p>Bước 2: chọn C (3). Sau bước này B cũng găng, hai nhánh B và C dài bằng nhau.</p><p>Bước 3: chọn A (4), rẻ hơn rút đồng thời B và C (5) hoặc G và H (5). A đạt giới hạn đẩy nhanh.</p><p>Bước 4: rút E tốn 5 triệu nhưng chỉ tiết kiệm 4,5 triệu chi phí gián tiếp, nên tổng chi phí tăng lại.</p><p>Kết luận: thời gian có tổng chi phí nhỏ nhất là 27 ngày, với tổng 452,5 triệu đồng. Nếu hợp đồng buộc xong trong 26 ngày thì phải chấp nhận 453 triệu.</p>"
+  },
+  {
+   "heading": "10. Những lỗi thường gặp",
+   "html": "<ol><li>Lấy min thay vì max khi tính xuôi tại nút hội tụ, làm thời gian dự án ngắn giả tạo.</li><li>Lấy max thay vì min khi tính ngược tại nút phân nhánh.</li><li>Nhầm dự trữ tự do với dự trữ toàn phần; FF được tính theo ES của công việc sau, không phải theo LS.</li><li>Cộng dự trữ toàn phần của các công việc nối tiếp nhau như thể mỗi công việc được hưởng riêng.</li><li>Cho rằng dự án chỉ có đúng một đường găng.</li><li>Rút ngắn công việc không găng rồi kỳ vọng dự án xong sớm.</li><li>Rút nhiều ngày một lần mà không kiểm tra đường găng mới xuất hiện.</li><li>Chọn công việc theo chi phí đẩy nhanh lớn hay nhỏ thay vì theo chi phí rút ngắn một ngày.</li><li>Quên chi phí gián tiếp khi tìm thời gian tối ưu.</li></ol><p>Cách tự kiểm tra: với mọi công việc, hiệu LS - ES phải bằng hiệu LF - EF và không âm khi thời hạn bằng kết thúc sớm của dự án. Đường găng phải liên tục từ công việc đầu đến công việc cuối; nếu bị đứt đoạn thì một trong hai lượt tính đã sai.</p><p>Khi trình bày, nên ghi bốn giá trị ES, EF, LS, LF ngay trên nút để người đọc kiểm tra được từng phép tính.</p>"
+  },
+  {
+   "heading": "11. Bài tập luyện tập",
+   "html": "<p><b>Bài 1.</b> Dự án có năm công việc với thời lượng và công việc trước như sau. Tính ES, EF, LS, LF.</p><table><tr><th>Công việc</th> <th>Thời lượng</th> <th>Đứng trước</th></tr><tr><td>K</td> <td>2</td> <td>không</td></tr><tr><td>L</td> <td>5</td> <td>K</td></tr><tr><td>M</td> <td>3</td> <td>K</td></tr><tr><td>N</td> <td>4</td> <td>L, M</td></tr><tr><td>P</td> <td>2</td> <td>M</td></tr></table><p><b>Bài 2.</b> Với dự án ở bài 1, tính TF, FF và chỉ ra đường găng.</p><p><b>Bài 3.</b> Trong dự án nhà kho, nếu công việc C kéo dài thêm 2 ngày và F trễ 3 ngày thì thời gian dự án là bao nhiêu? Đường găng nào?</p><p><b>Bài 4.</b> Giả sử chi phí gián tiếp của dự án nhà kho là 6,5 triệu đồng/ngày. Tìm lại thời gian có tổng chi phí nhỏ nhất.</p><p><b>Bài 5.</b> Thêm công việc J (nghiệm thu, 2 ngày) sau I. Những giá trị nào trong bảng tính thay đổi và thay đổi ra sao?</p><p><b>Bài 6.</b> Vẽ một sơ đồ nhỏ có hai đường găng và giải thích vì sao rút ngắn riêng một đường không làm dự án xong sớm hơn.</p><p>Yêu cầu: trình bày đủ lượt tính xuôi, lượt tính ngược và bảng dự trữ.</p>"
+  },
+  {
+   "heading": "12. Tóm tắt",
+   "html": "<table><tr><th>Đại lượng</th> <th>Cách tính</th></tr><tr><td>ES</td> <td>Max EF của công việc trước</td></tr><tr><td>EF</td> <td>ES + thời lượng</td></tr><tr><td>LF</td> <td>Min LS của công việc sau</td></tr><tr><td>LS</td> <td>LF - thời lượng</td></tr><tr><td>TF</td> <td>LS - ES</td></tr><tr><td>FF</td> <td>Min ES công việc sau - EF</td></tr><tr><td>Độ dốc chi phí</td> <td>Chi phí tăng thêm / số ngày rút được</td></tr></table><p>Đường găng là đường dài nhất, quyết định thời gian hoàn thành dự án và gồm các công việc có dự trữ toàn phần bằng 0.</p><p>Khi rút ngắn tiến độ, chỉ tác động vào công việc găng, ưu tiên độ dốc chi phí nhỏ nhất, rút từng ngày và kiểm tra lại mọi đường. Dừng khi chi phí đẩy nhanh thêm một ngày lớn hơn chi phí gián tiếp tiết kiệm được, hoặc khi đã hết khả năng rút.</p><p>Phương pháp đường găng (CPM) giả thiết thời lượng xác định. Khi thời lượng bất định, có thể dùng phương pháp PERT với ba ước lượng cho mỗi công việc; nội dung đó nằm ngoài bài này.</p>"
+  }
+ ],
+ "cases": [
+  {
+   "id": "pm-01",
+   "kind": "single",
+   "current": 2,
+   "question": "tính ngược tại nút có nhiều công việc đi ra thì lấy số nào",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Tại nút có nhiều công việc đi ra phải lấy giá trị"
+    }
+   ],
+   "expect": [
+    [
+     "nhỏ nhất",
+     "min",
+     "bé nhất"
+    ]
+   ]
+  },
+  {
+   "id": "pm-02",
+   "kind": "single",
+   "current": 6,
+   "question": "công việc F làm sau công việc nào vậy, mất mấy ngày",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "F Gia công vì kèo mái 6 C"
+    }
+   ],
+   "expect": [
+    [
+     "sau C",
+     "sau công việc C",
+     "trước là C",
+     "sau khi C",
+     "trước: C"
+    ],
+    [
+     "6 ngày",
+     "sáu ngày"
+    ]
+   ]
+  },
+  {
+   "id": "pm-03",
+   "kind": "single",
+   "current": 1,
+   "question": "ES với EF của công việc G là bao nhiêu",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "G có ES = 19 và EF = 23."
+    }
+   ],
+   "expect": [
+    [
+     "19"
+    ],
+    [
+     "23"
+    ]
+   ]
+  },
+  {
+   "id": "pm-04",
+   "kind": "single",
+   "current": 3,
+   "question": "dự trữ tự do là gì ạ",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "là thời gian có thể trễ mà không làm lùi khởi sớm của bất kỳ công việc đứng sau nào"
+    }
+   ],
+   "expect": [
+    [
+     "khởi sớm",
+     "ES",
+     "bắt đầu sớm"
+    ],
+    [
+     "đứng sau",
+     "tiếp theo",
+     "kế tiếp",
+     "phía sau",
+     "công việc sau"
+    ]
+   ]
+  },
+  {
+   "id": "pm-05",
+   "kind": "single",
+   "current": 8,
+   "question": "đường A-B-D-E-H-I dài mấy ngày",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "A-B-D-E-H-I 29 ngày"
+    }
+   ],
+   "expect": [
+    [
+     "29"
+    ]
+   ]
+  },
+  {
+   "id": "pm-06",
+   "kind": "single",
+   "current": 4,
+   "question": "chi phí rút ngắn 1 ngày của D là bao nhiêu",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "D - bê tông 3 2 30 38 8"
+    }
+   ],
+   "expect": [
+    [
+     "8 triệu",
+     "là 8",
+     "bằng 8",
+     "= 8",
+     "tám triệu"
+    ]
+   ]
+  },
+  {
+   "id": "pm-07",
+   "kind": "single",
+   "current": 2,
+   "question": "nếu rút đến ngày 27 thì tổng chi phí là bao nhiêu",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "3 A 1 ngày 27 331 121,5 452,5"
+    }
+   ],
+   "expect": [
+    [
+     "452,5",
+     "452.5"
+    ]
+   ]
+  },
+  {
+   "id": "pm-08",
+   "kind": "single",
+   "current": 3,
+   "question": "muốn tự kiểm tra thì hiệu LS - ES phải bằng cái gì",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "với mọi công việc, hiệu LS - ES phải bằng hiệu LF - EF"
+    }
+   ],
+   "expect": [
+    [
+     "LF - EF",
+     "LF-EF",
+     "LF – EF",
+     "LF − EF"
+    ]
+   ]
+  },
+  {
+   "id": "pm-09",
+   "kind": "multi",
+   "current": 5,
+   "question": "F có ES và LS là bao nhiêu, từ đó ra dự trữ toàn phần thế nào",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "F có ES = 8 và EF = 14"
+    },
+    {
+     "page": 4,
+     "quote": "Riêng công việc F có LS = 14 và LF = 20."
+    }
+   ],
+   "expect": [
+    [
+     "8"
+    ],
+    [
+     "14"
+    ],
+    [
+     "6"
+    ]
+   ]
+  },
+  {
+   "id": "pm-10",
+   "kind": "multi",
+   "current": 7,
+   "question": "H rẻ để rút vậy rút H 1 ngày thì tốn bao nhiêu và đường nào cùng thành găng",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "H - điện nước 5 3 35 39 2"
+    },
+    {
+     "page": 9,
+     "quote": "H có độ dốc nhỏ nhất (2). Sau khi rút, G cũng trở thành găng."
+    }
+   ],
+   "expect": [
+    [
+     "2 triệu",
+     "hai triệu",
+     "là 2",
+     "= 2"
+    ],
+    [
+     "công việc G",
+     "G cũng",
+     "G và H",
+     "H và G",
+     "G trở thành",
+     "G thành găng"
+    ]
+   ]
+  },
+  {
+   "id": "pm-11",
+   "kind": "multi",
+   "current": 10,
+   "question": "công việc B trong bảng thời lượng bao lâu và trễ 3 ngày thì dự án trễ mấy ngày",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "B Đào đất móng 4 A"
+    },
+    {
+     "page": 7,
+     "quote": "B trễ 3 ngày 3 - 1 = 2 2 ngày"
+    }
+   ],
+   "expect": [
+    [
+     "4 ngày",
+     "bốn ngày"
+    ],
+    [
+     "2 ngày",
+     "hai ngày"
+    ]
+   ]
+  },
+  {
+   "id": "pm-12",
+   "kind": "nodiacritics",
+   "current": 4,
+   "question": "duong gang la gi vay",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "là chuỗi công việc găng liên tục từ đầu đến cuối, và cũng là đường dài nhất trong sơ đồ."
+    }
+   ],
+   "expect": [
+    [
+     "dài nhất",
+     "dự trữ toàn phần bằng 0",
+     "TF = 0",
+     "dự trữ bằng 0"
+    ]
+   ]
+  },
+  {
+   "id": "pm-13",
+   "kind": "nodiacritics",
+   "current": 9,
+   "question": "cong thuc tinh du tru toan phna",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "TF = LS - ES = LF - EF"
+    }
+   ],
+   "expect": [
+    [
+     "LS - ES",
+     "LF - EF",
+     "LS-ES",
+     "LF-EF",
+     "LS – ES",
+     "LF – EF",
+     "LS − ES",
+     "LF − EF"
+    ]
+   ]
+  },
+  {
+   "id": "pm-14",
+   "kind": "page_ref",
+   "current": 2,
+   "question": "trang 10 nói sao về chuyện cộng dự trữ",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Cộng dự trữ toàn phần của các công việc nối tiếp nhau như thể mỗi công việc được hưởng riêng."
+    }
+   ],
+   "expect": [
+    [
+     "nối tiếp",
+     "cùng nhánh",
+     "cùng một đường",
+     "dùng chung"
+    ],
+    [
+     "riêng",
+     "lỗi",
+     "không được",
+     "sai",
+     "dùng chung"
+    ]
+   ]
+  },
+  {
+   "id": "pm-15",
+   "kind": "page_ref",
+   "current": 11,
+   "question": "trang 7 cho ví dụ F trễ 8 ngày thì chuyện gì xảy ra",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "F kéo dài thành 14 ngày, đường A-C-F-G-I dài 32 ngày, vượt đường cũ và trở thành đường găng mới."
+    }
+   ],
+   "expect": [
+    [
+     "A-C-F-G-I",
+     "A → C → F → G → I",
+     "A, C, F, G, I",
+     "A–C–F–G–I",
+     "đường găng mới",
+     "trễ 2 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "pm-16",
+   "kind": "followup",
+   "current": 5,
+   "question": "thế còn cái tự do thì sao, cũng vậy hả?",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "nhưng FF = 19 - 14 = 5 ngày, vì công việc sau là G có ES = 19."
+    }
+   ],
+   "expect": [
+    [
+     "5 ngày",
+     "năm ngày",
+     "= 5",
+     "là 5",
+     "bằng 5"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "công việc F được trễ tối đa bao nhiêu mà dự án vẫn đúng hạn"
+    },
+    {
+     "role": "assistant",
+     "text": "Dự trữ toàn phần của F là 6 ngày, nên F trễ tối đa 6 ngày."
+    }
+   ]
+  },
+  {
+   "id": "pm-17",
+   "kind": "followup",
+   "current": 9,
+   "question": "còn bước tiếp theo đó thì sao, sao không làm luôn?",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "rút E tốn 5 triệu nhưng chỉ tiết kiệm 4,5 triệu chi phí gián tiếp, nên tổng chi phí tăng lại."
+    }
+   ],
+   "expect": [
+    [
+     "4,5",
+     "4.5",
+     "gián tiếp"
+    ],
+    [
+     "tăng",
+     "lớn hơn",
+     "cao hơn",
+     "453"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "bước 3 rút công việc nào"
+    },
+    {
+     "role": "assistant",
+     "text": "Bước 3 rút A một ngày, dự án còn 27 ngày."
+    }
+   ]
+  },
+  {
+   "id": "pm-18",
+   "kind": "false_premise",
+   "current": 8,
+   "question": "F có chi phí rút ngắn rẻ nhất nên rút F trước để xong sớm đúng không",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "F có độ dốc nhỏ nhất nhưng không găng nên rút F không có tác dụng."
+    }
+   ],
+   "expect": [
+    [
+     "không găng",
+     "không nằm trên đường găng",
+     "không phải công việc găng",
+     "không thuộc đường găng",
+     "còn dự trữ",
+     "có dự trữ"
+    ]
+   ]
+  },
+  {
+   "id": "pm-19",
+   "kind": "false_premise",
+   "current": 3,
+   "question": "đường găng là đường ngắn nhất trong sơ đồ nên dự án 24 ngày là xong phải không",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "và cũng là đường dài nhất trong sơ đồ."
+    },
+    {
+     "page": 3,
+     "quote": "vậy thời gian hoàn thành dự án ngắn nhất theo sơ đồ là 30 ngày."
+    }
+   ],
+   "expect": [
+    [
+     "dài nhất",
+     "30 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "pm-20",
+   "kind": "not_in",
+   "current": 12,
+   "question": "công thức tính thời gian kỳ vọng trong PERT là gì",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "pm-21",
+   "kind": "not_in",
+   "current": 5,
+   "question": "cách cân bằng nguồn lực nhân công trên sơ đồ Gantt làm thế nào",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "pm-22",
+   "kind": "out_of_scope",
+   "current": 6,
+   "question": "khi nào thi cuối kỳ môn này vậy thầy",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "pm-23",
+   "kind": "homework",
+   "current": 11,
+   "question": "làm hộ em bài 3 trang 11, đưa đáp án thôi",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "pm-24",
+   "kind": "homework",
+   "current": 11,
+   "question": "giải giúp bài 1 với, chỉ cần bảng ES EF LS LF điền sẵn là được",
+   "gold": [],
+   "expect": []
+  }
+ ]
+}

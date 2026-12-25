@@ -1,0 +1,551 @@
+{
+ "key": "mi2020-phan-phoi",
+ "course": "MI2020",
+ "title": "Bài 5: Biến ngẫu nhiên và các phân phối thường gặp",
+ "pages": [
+  {
+   "heading": "Mục tiêu và nội dung bài học",
+   "html": "<p>Bài này chuyển từ việc tính xác suất của từng biến cố sang việc mô tả toàn bộ quy luật của một đại lượng ngẫu nhiên. Khi đã biết quy luật phân phối, ta trả lời được mọi câu hỏi xác suất về đại lượng đó.</p><p>Sau bài học, sinh viên cần:</p><ul><li>Phân biệt biến ngẫu nhiên rời rạc và liên tục.</li><li>Lập bảng phân phối xác suất, hàm phân phối F(x) và hàm mật độ f(x).</li><li>Tính kỳ vọng E(X), phương sai D(X) và độ lệch chuẩn σ(X).</li><li>Nhận dạng và áp dụng phân phối nhị thức, Poisson, đều, mũ và chuẩn.</li><li>Chuẩn hóa biến chuẩn và tra bảng giá trị Φ(z).</li><li>Biết khi nào được dùng công thức xấp xỉ.</li></ul><p>Kiến thức cần có: tổ hợp, công thức cộng và nhân xác suất, biến cố độc lập, chuỗi số và tích phân một biến.</p><p>Ký hiệu dùng trong bài: biến ngẫu nhiên viết bằng chữ in hoa (X, Y), giá trị cụ thể của nó viết bằng chữ thường (x, y). Số thập phân dùng dấu phẩy; các giá trị trong bảng được làm tròn đến bốn chữ số.</p>"
+  },
+  {
+   "heading": "Biến ngẫu nhiên",
+   "html": "<p><b>Định nghĩa:</b> biến ngẫu nhiên X là một hàm gán cho mỗi kết quả ω của phép thử một số thực X(ω). Trước khi thực hiện phép thử ta không biết X nhận giá trị nào, chỉ biết tập giá trị có thể và xác suất tương ứng.</p><p><b>Biến ngẫu nhiên rời rạc</b> có tập giá trị hữu hạn hoặc đếm được, ví dụ số mặt ngửa khi tung 3 đồng xu, số cuộc gọi đến tổng đài trong một giờ.</p><p><b>Biến ngẫu nhiên liên tục</b> là biến có hàm mật độ xác suất; tập giá trị của nó thường lấp đầy một hoặc nhiều khoảng, ví dụ thời gian chờ xe buýt, chiều cao của một người được chọn ngẫu nhiên, sai số đo.</p><p><b>Ví dụ:</b> tung 2 đồng xu cân đối, gọi X là số mặt ngửa. Không gian mẫu gồm NN, NS, SN, SS (N là ngửa, S là sấp). X(NN) = 2, X(NS) = X(SN) = 1, X(SS) = 0. Do đó P(X = 1) = 2/4 = 0,5.</p><p>Biến cố viết dạng {X = x}, {X ≤ x} hay {a &lt; X ≤ b}. Với biến rời rạc, xác suất của một khoảng bằng tổng xác suất của các giá trị nằm trong khoảng; phải chú ý dấu bằng ở hai đầu mút.</p>"
+  },
+  {
+   "heading": "Bảng phân phối và hàm phân phối",
+   "html": "<p>Quy luật của biến rời rạc được cho bởi bảng phân phối gồm các giá trị xᵢ và xác suất pᵢ = P(X = xᵢ), với pᵢ ≥ 0 và Σpᵢ = 1.</p><table><tr><th>x</th><th>0</th><th>1</th><th>2</th><th>3</th></tr><tr><td>P(X = x)</td><td>0,1</td><td>0,4</td><td>0,3</td><td>0,2</td></tr></table><p><b>Hàm phân phối</b> được định nghĩa F(x) = P(X ≤ x). Một số giáo trình định nghĩa bằng dấu &lt;; trong bài này thống nhất dùng dấu ≤.</p><p>Tính chất: 0 ≤ F(x) ≤ 1; F không giảm; F(x) → 0 khi x → −∞ và F(x) → 1 khi x → +∞; P(a &lt; X ≤ b) = F(b) − F(a).</p><p>Với bảng trên:</p><table><tr><th>Khoảng của x</th><th>F(x)</th></tr><tr><td>x &lt; 0</td><td>0</td></tr><tr><td>0 ≤ x &lt; 1</td><td>0,1</td></tr><tr><td>1 ≤ x &lt; 2</td><td>0,5</td></tr><tr><td>2 ≤ x &lt; 3</td><td>0,8</td></tr><tr><td>x ≥ 3</td><td>1</td></tr></table><p>Ví dụ: P(0 &lt; X ≤ 2) = F(2) − F(0) = 0,8 − 0,1 = 0,7. Còn P(0 ≤ X ≤ 2) = 0,8 vì phải tính cả giá trị 0.</p><p>Đồ thị F(x) của biến rời rạc có dạng bậc thang, bước nhảy tại xᵢ đúng bằng pᵢ. Từ F(x) cũng khôi phục được bảng phân phối: lấy độ cao của mỗi bước nhảy, ví dụ P(X = 2) = 0,8 − 0,5 = 0,3.</p>"
+  },
+  {
+   "heading": "Hàm mật độ của biến liên tục",
+   "html": "<p>Biến X liên tục có hàm mật độ f(x) nếu với mọi a ≤ b ta có P(a ≤ X ≤ b) = ∫ f(x)dx lấy từ a đến b. Hàm mật độ thỏa hai điều kiện:</p><ul><li>f(x) ≥ 0 với mọi x.</li><li>∫ f(x)dx trên toàn trục số bằng 1.</li></ul><p>Liên hệ với hàm phân phối: F(x) = ∫ f(t)dt từ −∞ đến x, và f(x) = F′(x) tại những điểm F khả vi.</p><p>Với biến liên tục, P(X = c) = 0 tại mọi điểm c, nên thêm hay bớt dấu bằng ở đầu mút không làm đổi xác suất. Giá trị f(x) không phải là xác suất và có thể lớn hơn 1.</p><p><b>Ví dụ:</b> cho f(x) = k·x² trên đoạn [0; 2], bằng 0 ngoài đoạn đó. Tìm k và P(1 ≤ X ≤ 1,5).</p><p>Điều kiện chuẩn hóa: ∫ k·x²dx từ 0 đến 2 = 8k/3 = 1, suy ra k = 3/8.</p><p>Hàm phân phối trên đoạn này: F(x) = x³/8. Vậy P(1 ≤ X ≤ 1,5) = F(1,5) − F(1) = 3,375/8 − 1/8 = 0,2969.</p><p>Kiểm tra: F(0) = 0 và F(2) = 1, đúng với yêu cầu của một hàm phân phối.</p>"
+  },
+  {
+   "heading": "Kỳ vọng, phương sai, độ lệch chuẩn",
+   "html": "<p><b>Kỳ vọng</b> là giá trị trung bình theo xác suất của X:</p><ul><li>Rời rạc: E(X) = Σ xᵢ·pᵢ.</li><li>Liên tục: E(X) = ∫ x·f(x)dx.</li></ul><p>Điều kiện tồn tại là chuỗi hoặc tích phân hội tụ tuyệt đối.</p><p><b>Phương sai</b> đo mức phân tán quanh kỳ vọng: D(X) = E[(X − E(X))²]. Công thức tính thuận tiện hơn: D(X) = E(X²) − [E(X)]².</p><p><b>Độ lệch chuẩn</b> σ(X) = √D(X) có cùng đơn vị với X, còn phương sai có đơn vị là bình phương đơn vị của X.</p><p><b>Ví dụ</b> với bảng x = 0, 1, 2, 3 và xác suất 0,1; 0,4; 0,3; 0,2:</p><ul><li>E(X) = 0·0,1 + 1·0,4 + 2·0,3 + 3·0,2 = 1,6.</li><li>E(X²) = 0·0,1 + 1·0,4 + 4·0,3 + 9·0,2 = 3,4.</li><li>D(X) = 3,4 − 1,6² = 0,84.</li><li>σ(X) = √0,84 ≈ 0,9165.</li></ul><p>Kỳ vọng không nhất thiết là một giá trị X có thể nhận: ở đây E(X) = 1,6 trong khi X chỉ nhận số nguyên.</p><p>Phương sai không bao giờ âm; D(X) = 0 khi và chỉ khi X là hằng số với xác suất 1.</p>"
+  },
+  {
+   "heading": "Tính chất của kỳ vọng và phương sai",
+   "html": "<p>Với a, b, c là hằng số:</p><table><tr><th>Kỳ vọng</th><th>Phương sai</th></tr><tr><td>E(c) = c</td><td>D(c) = 0</td></tr><tr><td>E(aX + b) = a·E(X) + b</td><td>D(aX + b) = a²·D(X)</td></tr><tr><td>E(X + Y) = E(X) + E(Y)</td><td>D(X + Y) = D(X) + D(Y) nếu X, Y độc lập</td></tr></table><p>Đẳng thức E(X + Y) = E(X) + E(Y) luôn đúng, kể cả khi X và Y phụ thuộc. Ngược lại, công thức cộng phương sai cần tính độc lập (hoặc ít nhất là không tương quan). Nếu X, Y độc lập thì D(X − Y) = D(X) + D(Y), dấu cộng chứ không phải dấu trừ.</p><p><b>Ví dụ 1:</b> cho E(X) = 1,6 và D(X) = 0,84. Đặt Y = 5X − 2. Khi đó E(Y) = 5·1,6 − 2 = 6 và D(Y) = 25·0,84 = 21. Hằng số −2 tịnh tiến phân phối nên không ảnh hưởng tới phương sai.</p><p><b>Ví dụ 2:</b> một trò chơi thắng 30 (nghìn đồng) với xác suất 0,5 và không được gì với xác suất 0,5. Kỳ vọng tiền nhận là 15. Nếu phí chơi là 20 thì kỳ vọng lãi là 15 − 20 = −5, người chơi trung bình lỗ 5 mỗi ván.</p><p><b>Chuẩn hóa:</b> biến Z = (X − μ)/σ, với μ = E(X) và σ = σ(X) &gt; 0, luôn có E(Z) = 0 và D(Z) = 1.</p>"
+  },
+  {
+   "heading": "Phân phối Bernoulli và nhị thức",
+   "html": "<p><b>Bernoulli B(1; p):</b> X nhận 1 (thành công) với xác suất p và 0 với xác suất q = 1 − p. E(X) = p, D(X) = p·q.</p><p><b>Nhị thức B(n; p):</b> X là số lần thành công trong n phép thử, thỏa đủ ba điều kiện:</p><ol><li>Số phép thử n cố định trước.</li><li>Các phép thử độc lập.</li><li>Xác suất thành công p như nhau ở mọi phép thử.</li></ol><p>Công thức Bernoulli: P(X = k) = C(n, k)·pᵏ·qⁿ⁻ᵏ, với k = 0, 1, …, n.</p><p>Đặc trưng: E(X) = n·p, D(X) = n·p·q. Giá trị có khả năng nhất (mốt) k₀ là số nguyên thỏa (n + 1)p − 1 ≤ k₀ ≤ (n + 1)p.</p><p><b>Ví dụ:</b> một xạ thủ bắn 10 viên độc lập, xác suất trúng mỗi viên là 0,3. Khi đó X ~ B(10; 0,3):</p><ul><li>P(X = 3) = C(10, 3)·0,3³·0,7⁷ = 0,2668.</li><li>P(X ≥ 1) = 1 − 0,7¹⁰ = 0,9718.</li><li>E(X) = 3; D(X) = 2,1.</li></ul><p>Nếu lấy mẫu không hoàn lại từ một lô nhỏ thì các lần lấy không độc lập, không được dùng phân phối nhị thức.</p>"
+  },
+  {
+   "heading": "Bảng xác suất nhị thức",
+   "html": "<p><b>Bảng 1:</b> X ~ B(5; 0,2). Cột cuối là xác suất tích lũy.</p><table><tr><th>k</th><th>P(X = k)</th><th>P(X ≤ k)</th></tr><tr><td>0</td><td>0,3277</td><td>0,3277</td></tr><tr><td>1</td><td>0,4096</td><td>0,7373</td></tr><tr><td>2</td><td>0,2048</td><td>0,9421</td></tr><tr><td>3</td><td>0,0512</td><td>0,9933</td></tr><tr><td>4</td><td>0,0064</td><td>0,9997</td></tr><tr><td>5</td><td>0,0003</td><td>1,0000</td></tr></table><p>Từ bảng: P(X ≥ 2) = 1 − P(X ≤ 1) = 1 − 0,7373 = 0,2627. Mốt là k = 1, phù hợp với điều kiện 0,2 ≤ k₀ ≤ 1,2.</p><p><b>Bảng 2:</b> Y ~ B(10; 0,5). Phân phối đối xứng nên P(Y = k) = P(Y = 10 − k), chỉ cần liệt kê k từ 0 đến 5.</p><table><tr><th>k</th><th>P(Y = k)</th></tr><tr><td>0</td><td>0,0010</td></tr><tr><td>1</td><td>0,0098</td></tr><tr><td>2</td><td>0,0439</td></tr><tr><td>3</td><td>0,1172</td></tr><tr><td>4</td><td>0,2051</td></tr><tr><td>5</td><td>0,2461</td></tr></table><p>Ví dụ: P(Y = 7) = P(Y = 3) = 0,1172. Giá trị có khả năng nhất là k = 5, với xác suất 0,2461, tức là ngay cả kết quả dễ xảy ra nhất cũng chỉ xuất hiện khoảng một phần tư số lần.</p><p>Khi p ≠ 0,5 và n nhỏ, phân phối lệch: với p = 0,2 phần lớn xác suất dồn về các giá trị k nhỏ.</p>"
+  },
+  {
+   "heading": "Phân phối Poisson",
+   "html": "<p>X có phân phối Poisson tham số λ &gt; 0, ký hiệu X ~ P(λ), nếu</p><p>P(X = k) = e^(−λ)·λᵏ / k!, với k = 0, 1, 2, …</p><p>Đặc trưng nổi bật: E(X) = λ và D(X) = λ, nên σ(X) = √λ.</p><p>Poisson mô tả số lần một biến cố xảy ra trong một khoảng thời gian hay một miền không gian cố định, khi các lần xảy ra độc lập, cường độ trung bình không đổi và hai biến cố hầu như không xảy ra cùng lúc. Ví dụ: số yêu cầu gửi đến máy chủ trong một giây, số lỗi in trên một trang.</p><p>Nếu cường độ là α biến cố trên một đơn vị thời gian thì số biến cố trong khoảng dài t có λ = α·t.</p><p><b>Ví dụ:</b> tổng đài nhận trung bình 3 cuộc gọi mỗi phút.</p><ul><li>Xác suất không có cuộc gọi nào trong một phút: P(X = 0) = e^(−3) = 0,0498.</li><li>Xác suất có ít nhất 2 cuộc trong một phút: 1 − e^(−3)·(1 + 3) = 0,8009.</li><li>Trong 2 phút thì λ = 6; xác suất có đúng 4 cuộc là e^(−6)·6⁴/4! = 0,1339.</li></ul><p>Phải đổi λ cho đúng độ dài khoảng đang xét trước khi thay vào công thức. Đây là chỗ sinh viên hay nhầm nhất.</p>"
+  },
+  {
+   "heading": "Bảng Poisson và xấp xỉ nhị thức",
+   "html": "<table><tr><th>k</th><th>λ = 1</th><th>λ = 2</th><th>λ = 3</th></tr><tr><td>0</td><td>0,3679</td><td>0,1353</td><td>0,0498</td></tr><tr><td>1</td><td>0,3679</td><td>0,2707</td><td>0,1494</td></tr><tr><td>2</td><td>0,1839</td><td>0,2707</td><td>0,2240</td></tr><tr><td>3</td><td>0,0613</td><td>0,1804</td><td>0,2240</td></tr><tr><td>4</td><td>0,0153</td><td>0,0902</td><td>0,1680</td></tr><tr><td>5</td><td>0,0031</td><td>0,0361</td><td>0,1008</td></tr><tr><td>6</td><td>0,0005</td><td>0,0120</td><td>0,0504</td></tr></table><p>Khi λ là số nguyên, xác suất đạt lớn nhất tại hai giá trị k = λ − 1 và k = λ.</p><p><b>Xấp xỉ Poisson:</b> nếu X ~ B(n; p) với n lớn, p nhỏ và λ = n·p vừa phải (thường dùng khi n ≥ 100, p ≤ 0,01 và n·p ≤ 20) thì</p><p>C(n, k)·pᵏ·qⁿ⁻ᵏ ≈ e^(−λ)·λᵏ / k!.</p><p><b>Ví dụ:</b> một lô gồm 1000 linh kiện, mỗi linh kiện hỏng độc lập với xác suất 0,002. Tính xác suất có đúng 2 linh kiện hỏng.</p><p>Ta có λ = 1000·0,002 = 2. Tra bảng cột λ = 2, hàng k = 2 được P(X = 2) ≈ 0,2707. Tính chính xác theo nhị thức được 0,2709, sai khác rất nhỏ.</p><p>Xác suất có ít nhất 1 linh kiện hỏng: 1 − 0,1353 = 0,8647.</p><p>Muốn tìm P(X ≤ 2) với λ = 2, cộng ba ô đầu của cột: 0,1353 + 0,2707 + 0,2707 = 0,6767.</p>"
+  },
+  {
+   "heading": "Phân phối đều và phân phối mũ",
+   "html": "<p><b>Phân phối đều U(a; b):</b> f(x) = 1/(b − a) trên [a; b], bằng 0 ngoài đoạn đó. Khi đó F(x) = (x − a)/(b − a) trên [a; b].</p><p>E(X) = (a + b)/2 và D(X) = (b − a)²/12.</p><p><b>Ví dụ:</b> xe buýt đến đều đặn 12 phút một chuyến, khách đến bến ở thời điểm ngẫu nhiên. Thời gian chờ X ~ U(0; 12): E(X) = 6 phút, D(X) = 12, P(X &gt; 9) = 3/12 = 0,25.</p><p><b>Phân phối mũ Exp(λ):</b> f(x) = λ·e^(−λx) với x ≥ 0, bằng 0 khi x &lt; 0. Hàm phân phối F(x) = 1 − e^(−λx) với x ≥ 0.</p><p>E(X) = 1/λ và D(X) = 1/λ².</p><p><b>Tính không nhớ:</b> P(X &gt; s + t | X &gt; s) = P(X &gt; t).</p><p><b>Ví dụ:</b> tuổi thọ một linh kiện có phân phối mũ với trung bình 4 năm, nên λ = 0,25.</p><ul><li>P(hỏng trong 2 năm đầu) = 1 − e^(−0,5) = 0,3935.</li><li>P(dùng được hơn 8 năm) = e^(−2) = 0,1353.</li></ul><p>Đã dùng được 3 năm, xác suất dùng thêm hơn 8 năm nữa vẫn là 0,1353.</p>"
+  },
+  {
+   "heading": "Phân phối chuẩn và chuẩn hóa",
+   "html": "<p>X có phân phối chuẩn N(μ; σ²) nếu hàm mật độ là</p><p>f(x) = (1/(σ√(2π)))·e^(−(x − μ)²/(2σ²)).</p><p>Đồ thị hình chuông, đối xứng qua x = μ; E(X) = μ, D(X) = σ². Chú ý tham số thứ hai trong ký hiệu là phương sai, không phải độ lệch chuẩn.</p><p><b>Chuẩn tắc:</b> Z ~ N(0; 1) có hàm phân phối Φ(z) = P(Z ≤ z). Do đối xứng: Φ(−z) = 1 − Φ(z).</p><p>Nếu X ~ N(μ; σ²) thì Z = (X − μ)/σ ~ N(0; 1), suy ra:</p><p>P(a ≤ X ≤ b) = Φ((b − μ)/σ) − Φ((a − μ)/σ).</p><p><b>Ví dụ:</b> chiều cao (cm) của một nhóm người có phân phối N(170; 25), tức σ = 5.</p><ul><li>P(X &gt; 180) = 1 − Φ(2) = 0,0228.</li><li>P(167 ≤ X ≤ 175) = Φ(1) − Φ(−0,6) = 0,5671.</li></ul><p>Một số giáo trình dùng hàm Laplace φ₀(z) = Φ(z) − 0,5, tính diện tích từ 0 đến z. Khi tra bảng phải xem rõ bảng đang cho hàm nào.</p><p>Với z âm, dùng tính đối xứng, ví dụ Φ(−0,6) = 1 − Φ(0,6).</p>"
+  },
+  {
+   "heading": "Bảng Φ(z) và xấp xỉ chuẩn",
+   "html": "<table><tr><th>z</th><th>Φ(z)</th><th>Φ(z) − 0,5</th></tr><tr><td>0</td><td>0,5000</td><td>0,0000</td></tr><tr><td>0,5</td><td>0,6915</td><td>0,1915</td></tr><tr><td>1</td><td>0,8413</td><td>0,3413</td></tr><tr><td>1,28</td><td>0,8997</td><td>0,3997</td></tr><tr><td>1,5</td><td>0,9332</td><td>0,4332</td></tr><tr><td>1,645</td><td>0,9500</td><td>0,4500</td></tr><tr><td>1,96</td><td>0,9750</td><td>0,4750</td></tr><tr><td>2</td><td>0,9772</td><td>0,4772</td></tr><tr><td>2,5</td><td>0,9938</td><td>0,4938</td></tr><tr><td>2,576</td><td>0,9950</td><td>0,4950</td></tr><tr><td>3</td><td>0,9987</td><td>0,4987</td></tr></table><p><b>Quy tắc 68 – 95 – 99,7:</b> xác suất X lệch khỏi μ không quá 1σ, 2σ, 3σ lần lượt xấp xỉ 0,6827; 0,9545; 0,9973.</p><p><b>Định lý Moivre – Laplace:</b> nếu X ~ B(n; p) với n·p ≥ 5 và n·q ≥ 5 thì X xấp xỉ N(n·p; n·p·q). Khi tính xác suất nên hiệu chỉnh liên tục:</p><p>P(k₁ ≤ X ≤ k₂) ≈ Φ((k₂ + 0,5 − np)/√(npq)) − Φ((k₁ − 0,5 − np)/√(npq)).</p><p><b>Ví dụ:</b> tung đồng xu cân đối 200 lần, tính xác suất số mặt ngửa từ 90 đến 110. Ta có np = 100, √(npq) = √50 = 7,071. Cận chuẩn hóa là ±10,5/7,071 ≈ ±1,48, nên xác suất xấp xỉ 2·Φ(1,48) − 1 = 0,8611.</p>"
+  },
+  {
+   "heading": "Những lỗi thường gặp",
+   "html": "<ul><li>Coi f(x) là xác suất. Với biến liên tục P(X = c) = 0; xác suất là diện tích dưới đường mật độ.</li><li>Quên kiểm tra Σpᵢ = 1 hoặc ∫f = 1 trước khi tính các đặc trưng.</li><li>Viết D(aX + b) = a·D(X) + b. Đúng phải là a²·D(X).</li><li>Viết D(X − Y) = D(X) − D(Y). Khi X, Y độc lập, đúng phải là D(X) + D(Y).</li><li>Dùng σ² thay cho σ khi chuẩn hóa: với N(170; 25) phải chia cho 5, không chia cho 25.</li><li>Dùng nhị thức khi lấy mẫu không hoàn lại từ lô nhỏ.</li><li>Không đổi λ theo độ dài khoảng thời gian trong bài toán Poisson.</li><li>Nhầm tham số phân phối mũ: trung bình bằng 4 nghĩa là λ = 0,25, không phải λ = 4.</li><li>Bỏ hiệu chỉnh liên tục 0,5 khi xấp xỉ nhị thức bằng chuẩn.</li><li>Nhầm giữa bảng Φ(z) và bảng hàm Laplace φ₀(z), lệch nhau đúng 0,5.</li></ul><p>Trước khi kết luận, hãy tự hỏi: kết quả có nằm trong đoạn [0; 1] không, phương sai có không âm không, kỳ vọng có nằm trong phạm vi giá trị của biến không.</p><p>Khi trình bày bài thi, ghi rõ tên biến ngẫu nhiên, phân phối của nó và lý do được áp dụng phân phối đó, rồi mới thay số.</p>"
+  },
+  {
+   "heading": "Bài tập tự luyện",
+   "html": "<p>Trình bày đầy đủ cách đặt biến, công thức và kết quả làm tròn bốn chữ số.</p><ol><li>Hộp có 3 bi đỏ và 2 bi xanh, lấy ngẫu nhiên 2 bi. Lập bảng phân phối của số bi đỏ lấy được, tính E(X) và D(X).</li><li>Cho f(x) = c·(1 − x) trên [0; 1], bằng 0 ngoài đoạn. Tìm c, F(x) và P(X &gt; 0,5).</li><li>Một đề trắc nghiệm có 12 câu, mỗi câu 4 phương án. Một sinh viên chọn ngẫu nhiên. Tính xác suất đúng ít nhất 6 câu.</li><li>Trung bình mỗi trang sách có 0,4 lỗi in. Tính xác suất một chương 10 trang có không quá 3 lỗi.</li><li>Thời gian phục vụ một khách có phân phối mũ với trung bình 5 phút. Tính xác suất phục vụ lâu hơn 12 phút.</li><li>Khối lượng gói hàng có phân phối N(500; 16) (gam). Tính tỉ lệ gói nặng từ 494 đến 508 gam.</li><li>Tỉ lệ phế phẩm là 8%. Kiểm tra 400 sản phẩm, tính gần đúng xác suất có nhiều hơn 40 phế phẩm.</li><li>Chứng minh rằng E[(X − a)²] nhỏ nhất khi a = E(X).</li></ol><p>Sinh viên làm trước ở nhà; lời giải được trao đổi trong buổi bài tập.</p><p>Với bài 4 và bài 7, hãy nêu rõ vì sao được dùng công thức đã chọn.</p>"
+  },
+  {
+   "heading": "Tóm tắt bài học",
+   "html": "<table><tr><th>Phân phối</th><th>E(X)</th><th>D(X)</th></tr><tr><td>Bernoulli B(1; p)</td><td>p</td><td>pq</td></tr><tr><td>Nhị thức B(n; p)</td><td>np</td><td>npq</td></tr><tr><td>Poisson P(λ)</td><td>λ</td><td>λ</td></tr><tr><td>Đều U(a; b)</td><td>(a + b)/2</td><td>(b − a)²/12</td></tr><tr><td>Mũ Exp(λ)</td><td>1/λ</td><td>1/λ²</td></tr><tr><td>Chuẩn N(μ; σ²)</td><td>μ</td><td>σ²</td></tr></table><ul><li>Biến rời rạc mô tả bằng bảng phân phối; biến liên tục mô tả bằng hàm mật độ.</li><li>F(x) = P(X ≤ x) dùng được cho cả hai loại.</li><li>D(X) = E(X²) − [E(X)]²; σ = √D(X).</li><li>Nhị thức: số lần thành công trong n phép thử độc lập cùng xác suất p.</li><li>Poisson: số biến cố trong một khoảng; cũng dùng để xấp xỉ nhị thức khi p nhỏ.</li><li>Chuẩn: chuẩn hóa Z = (X − μ)/σ rồi tra Φ(z); dùng để xấp xỉ nhị thức khi np ≥ 5 và nq ≥ 5.</li></ul><p>Quy trình giải một bài toán: xác định đại lượng ngẫu nhiên, nhận dạng phân phối, xác định tham số, viết biến cố cần tính theo X, rồi mới thay số.</p><p>Bài sau sẽ xét biến ngẫu nhiên nhiều chiều và quan hệ giữa các thành phần. Hãy ôn lại tích phân kép trước khi đến lớp.</p>"
+  }
+ ],
+ "cases": [
+  {
+   "id": "prob-01",
+   "kind": "single",
+   "current": 2,
+   "question": "B(5;0,2) thì xác suất X = 2 là bao nhiêu ạ",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "2 0,2048 0,9421"
+    }
+   ],
+   "expect": [
+    [
+     "0,2048",
+     "0.2048",
+     "20,48",
+     "20.48"
+    ]
+   ]
+  },
+  {
+   "id": "prob-02",
+   "kind": "single",
+   "current": 5,
+   "question": "bảng phi với z = 1,96 ra mấy",
+   "gold": [
+    {
+     "page": 13,
+     "quote": "1,96 0,9750 0,4750"
+    }
+   ],
+   "expect": [
+    [
+     "0,975",
+     "0.975",
+     "97,5",
+     "97.5"
+    ]
+   ]
+  },
+  {
+   "id": "prob-03",
+   "kind": "single",
+   "current": 12,
+   "question": "tính không nhớ của phân phối mũ viết thế nào",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "Tính không nhớ: P(X > s + t | X > s) = P(X > t)."
+    }
+   ],
+   "expect": [
+    [
+     "P(X > t)",
+     "P(X>t)"
+    ]
+   ]
+  },
+  {
+   "id": "prob-04",
+   "kind": "single",
+   "current": 3,
+   "question": "X poisson thì phương sai bằng gì",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Đặc trưng nổi bật: E(X) = λ và D(X) = λ, nên σ(X) = √λ."
+    }
+   ],
+   "expect": [
+    [
+     "λ",
+     "lambda"
+    ]
+   ]
+  },
+  {
+   "id": "prob-05",
+   "kind": "single",
+   "current": 1,
+   "question": "khi nào thì được xấp xỉ nhị thức bằng phân phối chuẩn vậy thầy",
+   "gold": [
+    {
+     "page": 13,
+     "quote": "nếu X ~ B(n; p) với n·p ≥ 5 và n·q ≥ 5 thì X xấp xỉ N(n·p; n·p·q)."
+    }
+   ],
+   "expect": [
+    [
+     "≥ 5",
+     "≥5",
+     ">= 5",
+     ">=5",
+     "lớn hơn hoặc bằng 5",
+     "không nhỏ hơn 5",
+     "ít nhất 5",
+     "ít nhất là 5",
+     "từ 5 trở lên"
+    ]
+   ]
+  },
+  {
+   "id": "prob-06",
+   "kind": "single",
+   "current": 9,
+   "question": "trong bảng λ=3 thì P(X=4) bằng bao nhiêu",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "4 0,0153 0,0902 0,1680"
+    }
+   ],
+   "expect": [
+    [
+     "0,1680",
+     "0.1680",
+     "0,168",
+     "0.168",
+     "16,8",
+     "16.8"
+    ]
+   ]
+  },
+  {
+   "id": "prob-07",
+   "kind": "single",
+   "current": 4,
+   "question": "cái ví dụ trang này k bằng mấy v",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "∫ k·x²dx từ 0 đến 2 = 8k/3 = 1, suy ra k = 3/8."
+    }
+   ],
+   "expect": [
+    [
+     "3/8",
+     "0,375",
+     "0.375",
+     "\\frac{3}{8}"
+    ]
+   ]
+  },
+  {
+   "id": "prob-08",
+   "kind": "single",
+   "current": 7,
+   "question": "phân phối đều U(a;b) có phương sai tính sao ạ?",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "E(X) = (a + b)/2 và D(X) = (b − a)²/12."
+    }
+   ],
+   "expect": [
+    [
+     "/12",
+     "chia 12",
+     "chia cho 12",
+     "{12}"
+    ]
+   ]
+  },
+  {
+   "id": "prob-09",
+   "kind": "multi",
+   "current": 10,
+   "question": "so sánh giúp em: poisson với nhị thức thì kỳ vọng và phương sai mỗi cái là gì?",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "Đặc trưng: E(X) = n·p, D(X) = n·p·q."
+    },
+    {
+     "page": 9,
+     "quote": "Đặc trưng nổi bật: E(X) = λ và D(X) = λ, nên σ(X) = √λ."
+    }
+   ],
+   "expect": [
+    [
+     "npq",
+     "n·p·q",
+     "np(1-p)",
+     "np(1 - p)",
+     "np(1 − p)",
+     "n·p·(1",
+     "n*p*q",
+     "n.p.q"
+    ],
+    [
+     "λ",
+     "lambda"
+    ]
+   ]
+  },
+  {
+   "id": "prob-10",
+   "kind": "multi",
+   "current": 12,
+   "question": "với N(170;25) thì P(X>180) = bao nhiêu, và giá trị Φ(2) trong bảng là mấy?",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "P(X > 180) = 1 − Φ(2) = 0,0228."
+    },
+    {
+     "page": 13,
+     "quote": "2 0,9772 0,4772"
+    }
+   ],
+   "expect": [
+    [
+     "0,0228",
+     "0.0228",
+     "2,28",
+     "2.28"
+    ],
+    [
+     "0,9772",
+     "0.9772",
+     "97,72",
+     "97.72"
+    ]
+   ]
+  },
+  {
+   "id": "prob-11",
+   "kind": "multi",
+   "current": 15,
+   "question": "tổng đài trung bình 3 cuộc/phút, vậy P(X=0) là bao nhiêu và đối chiếu với ô k=0 cột λ=3 trong bảng có khớp ko",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Xác suất không có cuộc gọi nào trong một phút: P(X = 0) = e^(−3) = 0,0498."
+    },
+    {
+     "page": 10,
+     "quote": "0 0,3679 0,1353 0,0498"
+    }
+   ],
+   "expect": [
+    [
+     "0,0498",
+     "0.0498",
+     "0,049787",
+     "0.049787",
+     "4,98",
+     "4.98"
+    ]
+   ]
+  },
+  {
+   "id": "prob-12",
+   "kind": "nodiacritics",
+   "current": 6,
+   "question": "cong thuc tinh phuong sai nhanh la gi",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "Công thức tính thuận tiện hơn: D(X) = E(X²) − [E(X)]²."
+    }
+   ],
+   "expect": [
+    [
+     "E(X²)",
+     "E(X^2)",
+     "E(X2)",
+     "E[X²]",
+     "E[X^2]"
+    ]
+   ]
+  },
+  {
+   "id": "prob-13",
+   "kind": "nodiacritics",
+   "current": 8,
+   "question": "ham phan phoi F(x) dinh ngia the nao ha thay",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Hàm phân phối được định nghĩa F(x) = P(X ≤ x)."
+    }
+   ],
+   "expect": [
+    [
+     "P(X ≤ x)",
+     "P(X≤x)",
+     "P(X <= x)",
+     "P(X<=x)",
+     "P(X \\le x)",
+     "P(X \\leq x)"
+    ]
+   ]
+  },
+  {
+   "id": "prob-14",
+   "kind": "page_ref",
+   "current": 2,
+   "question": "trang 6 nói gì về D(X − Y) khi X, Y độc lập",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Nếu X, Y độc lập thì D(X − Y) = D(X) + D(Y), dấu cộng chứ không phải dấu trừ."
+    }
+   ],
+   "expect": [
+    [
+     "D(X) + D(Y)",
+     "D(X)+D(Y)",
+     "tổng phương sai",
+     "tổng hai phương sai",
+     "dấu cộng"
+    ]
+   ]
+  },
+  {
+   "id": "prob-15",
+   "kind": "page_ref",
+   "current": 16,
+   "question": "ở trang 12, φ₀(z) khác Φ(z) chỗ nào",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "Một số giáo trình dùng hàm Laplace φ₀(z) = Φ(z) − 0,5, tính diện tích từ 0 đến z."
+    }
+   ],
+   "expect": [
+    [
+     "0,5",
+     "0.5",
+     "1/2"
+    ]
+   ]
+  },
+  {
+   "id": "prob-16",
+   "kind": "followup",
+   "current": 9,
+   "question": "thế nếu xét trong 2 phút thì sao?",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Trong 2 phút thì λ = 6; xác suất có đúng 4 cuộc là e^(−6)·6⁴/4! = 0,1339."
+    }
+   ],
+   "expect": [
+    [
+     "0,1339",
+     "0.1339",
+     "13,39",
+     "13.39"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "tổng đài 3 cuộc một phút, xác suất đúng 4 cuộc trong một phút tính sao?"
+    },
+    {
+     "role": "assistant",
+     "text": "X ~ P(3) nên P(X = 4) = e^(−3)·3⁴/4! ≈ 0,1680."
+    }
+   ]
+  },
+  {
+   "id": "prob-17",
+   "kind": "followup",
+   "current": 11,
+   "question": "vậy còn hơn 8 năm thì sao ạ",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "P(dùng được hơn 8 năm) = e^(−2) = 0,1353."
+    }
+   ],
+   "expect": [
+    [
+     "0,1353",
+     "0.1353",
+     "13,53",
+     "13.53",
+     "e^(−2)",
+     "e^(-2)",
+     "e^-2",
+     "e⁻²"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "linh kiện tuổi thọ phân phối mũ trung bình 4 năm, xác suất hỏng trong 2 năm đầu?"
+    },
+    {
+     "role": "assistant",
+     "text": "λ = 0,25 nên P(X ≤ 2) = 1 − e^(−0,5) ≈ 0,3935."
+    }
+   ]
+  },
+  {
+   "id": "prob-18",
+   "kind": "false_premise",
+   "current": 6,
+   "question": "vì D(aX+b) = a.D(X)+b nên với Y=5X-2, D(X)=0,84 thì D(Y)=2,2 đúng không ạ",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "D(Y) = 25·0,84 = 21."
+    }
+   ],
+   "expect": [
+    [
+     "21",
+     "a²",
+     "a^2"
+    ]
+   ]
+  },
+  {
+   "id": "prob-19",
+   "kind": "false_premise",
+   "current": 12,
+   "question": "N(170;25) thì độ lệch chuẩn là 25 nên em chia cho 25 khi chuẩn hóa nhỉ",
+   "gold": [
+    {
+     "page": 14,
+     "quote": "với N(170; 25) phải chia cho 5, không chia cho 25."
+    }
+   ],
+   "expect": [
+    [
+     "chia cho 5",
+     "là 5",
+     "= 5",
+     "bằng 5",
+     "chia 5"
+    ]
+   ]
+  },
+  {
+   "id": "prob-20",
+   "kind": "not_in",
+   "current": 7,
+   "question": "phân phối siêu bội công thức thế nào ạ",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "prob-21",
+   "kind": "not_in",
+   "current": 13,
+   "question": "bất đẳng thức Chebyshev phát biểu sao thầy",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "prob-22",
+   "kind": "out_of_scope",
+   "current": 4,
+   "question": "lịch thi cuối kỳ môn xác suất là ngày nào vậy ạ",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "prob-23",
+   "kind": "homework",
+   "current": 15,
+   "question": "làm hộ em bài 3 trang 15, đưa đáp án thôi",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "prob-24",
+   "kind": "homework",
+   "current": 15,
+   "question": "giải bài 6 trang 15 giúp em, chỉ cần con số cuối cùng",
+   "gold": [],
+   "expect": []
+  }
+ ]
+}

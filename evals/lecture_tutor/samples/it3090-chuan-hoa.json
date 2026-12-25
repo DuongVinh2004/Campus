@@ -1,0 +1,559 @@
+{
+ "key": "it3090-chuan-hoa",
+ "course": "IT3090",
+ "title": "Bài 5: Phụ thuộc hàm và chuẩn hóa lược đồ",
+ "pages": [
+  {
+   "heading": "1. Mục tiêu và ví dụ xuyên suốt",
+   "html": "<p>Bài này trả lời câu hỏi: một lược đồ quan hệ được thiết kế thế nào là tốt, và làm sao sửa một thiết kế chưa tốt mà không làm sai lệch dữ liệu. Sau bài học, người học cần làm được bốn việc:</p><ul><li>Phát hiện phụ thuộc hàm từ ý nghĩa của dữ liệu.</li><li>Tính bao đóng và tìm khóa ứng viên.</li><li>Xác định dạng chuẩn cao nhất của một lược đồ.</li><li>Phân rã lược đồ mà không mất thông tin.</li></ul><p>Ví dụ xuyên suốt là quan hệ DangKy(MaSV, HoTen, MaLop, CoVan, MaHP, TenHP, SoTC, Diem), gộp mọi thông tin về việc sinh viên học học phần vào một bảng. Một vài bộ mẫu:</p><table><tr><th>MaSV</th> <th>HoTen</th> <th>MaLop</th> <th>CoVan</th> <th>MaHP</th> <th>TenHP</th> <th>SoTC</th> <th>Diem</th></tr><tr><td>SV001</td> <td>Lan</td> <td>L01</td> <td>GV07</td> <td>IT1</td> <td>Cơ sở dữ liệu</td> <td>3</td> <td>8.5</td></tr><tr><td>SV001</td> <td>Lan</td> <td>L01</td> <td>GV07</td> <td>IT2</td> <td>Mạng máy tính</td> <td>2</td> <td>7.0</td></tr><tr><td>SV002</td> <td>Minh</td> <td>L01</td> <td>GV07</td> <td>IT1</td> <td>Cơ sở dữ liệu</td> <td>3</td> <td>6.5</td></tr><tr><td>SV003</td> <td>Hà</td> <td>L02</td> <td>GV09</td> <td>IT2</td> <td>Mạng máy tính</td> <td>2</td> <td>9.0</td></tr></table><p>Nhìn bảng mẫu đã thấy thông tin của Lan, của lớp L01 và của học phần IT1 bị chép lại nhiều lần. Sự dư thừa đó là nguồn gốc của các rắc rối ở trang sau.</p>"
+  },
+  {
+   "heading": "2. Dư thừa và các dị thường cập nhật",
+   "html": "<p>Một lược đồ gộp nhiều sự kiện độc lập vào cùng một bảng sẽ sinh ra <b>dư thừa dữ liệu</b>. Dư thừa dẫn đến ba loại dị thường:</p><table><tr><th>Dị thường</th> <th>Biểu hiện trên bảng DangKy</th></tr><tr><td>Thêm</td> <td>Không thể thêm học phần mới chưa có ai đăng ký, vì MaSV thuộc khóa và không được NULL.</td></tr><tr><td>Sửa</td> <td>Đổi tên học phần IT1 phải sửa ở mọi dòng có IT1; sót một dòng là dữ liệu mâu thuẫn.</td></tr><tr><td>Xóa</td> <td>Xóa đăng ký duy nhất của một sinh viên làm mất luôn họ tên và lớp của sinh viên đó.</td></tr></table><p>Ví dụ về dị thường sửa: cố vấn của lớp L01 đổi từ GV07 sang GV11. Bảng mẫu có ba dòng thuộc lớp L01, nên phải cập nhật đủ cả ba dòng. Câu lệnh chỉ lọc theo một sinh viên sẽ để lại hai cố vấn khác nhau cho cùng một lớp:</p><pre>UPDATE DangKy SET CoVan = 'GV11'\nWHERE MaSV = 'SV001';  -- sai: bỏ sót SV002</pre><p>Cách chữa tận gốc không phải là viết câu lệnh cẩn thận hơn, mà là tách bảng sao cho mỗi sự kiện chỉ được lưu đúng một lần. Muốn tách đúng, ta cần công cụ mô tả quan hệ giữa các thuộc tính: phụ thuộc hàm.</p>"
+  },
+  {
+   "heading": "3. Phụ thuộc hàm",
+   "html": "<p>Cho lược đồ R và hai tập thuộc tính X, Y ⊆ R. Ta nói X <b>xác định hàm</b> Y, ký hiệu X → Y, nếu trong mọi thể hiện hợp lệ của R, hai bộ bất kỳ giống nhau trên X thì cũng giống nhau trên Y. X gọi là vế trái, Y là vế phải.</p><p>Phụ thuộc hàm là ràng buộc về ý nghĩa của dữ liệu, không suy ra được chỉ từ một bảng mẫu. Bảng mẫu chỉ có thể bác bỏ một phụ thuộc hàm, không thể chứng minh nó đúng.</p><p>Với quan hệ DangKy, từ quy tắc nghiệp vụ giả định ta có tập F gồm bốn phụ thuộc hàm:</p><table><tr><th>Ký hiệu</th> <th>Phụ thuộc hàm</th> <th>Ý nghĩa</th></tr><tr><td>f1</td> <td>MaSV → HoTen, MaLop</td> <td>Mỗi sinh viên có một họ tên, thuộc một lớp</td></tr><tr><td>f2</td> <td>MaLop → CoVan</td> <td>Mỗi lớp có một cố vấn</td></tr><tr><td>f3</td> <td>MaHP → TenHP, SoTC</td> <td>Mỗi học phần có một tên và số tín chỉ</td></tr><tr><td>f4</td> <td>MaSV, MaHP → Diem</td> <td>Mỗi cặp sinh viên, học phần có một điểm</td></tr></table><p>Phụ thuộc hàm X → Y là <b>tầm thường</b> nếu Y ⊆ X, ví dụ MaSV, MaHP → MaSV. Phụ thuộc tầm thường luôn đúng và không nói gì thêm về dữ liệu.</p><p>Phụ thuộc Diem vào cặp (MaSV, MaHP) là <b>phụ thuộc đầy đủ</b>: bỏ bớt bất kỳ thuộc tính nào ở vế trái thì phụ thuộc không còn đúng.</p>"
+  },
+  {
+   "heading": "4. Hệ tiên đề Armstrong và thuật toán bao đóng",
+   "html": "<p>Từ tập F có thể suy ra các phụ thuộc hàm khác bằng ba tiên đề Armstrong:</p><ul><li>Phản xạ: nếu Y ⊆ X thì X → Y.</li><li>Tăng trưởng: nếu X → Y thì XZ → YZ.</li><li>Bắc cầu: nếu X → Y và Y → Z thì X → Z.</li></ul><p>Ba quy tắc hệ quả thường dùng: hợp (X → Y và X → Z suy ra X → YZ), phân rã (X → YZ suy ra X → Y và X → Z), tựa bắc cầu (X → Y và WY → Z suy ra WX → Z). Hệ Armstrong vừa đúng đắn vừa đầy đủ.</p><p>Liệt kê mọi phụ thuộc suy ra được là rất tốn kém. Thay vào đó ta tính <b>bao đóng</b> X<sup>+</sup>: tập mọi thuộc tính được X xác định theo F. Khi đó X → Y suy ra được từ F khi và chỉ khi Y ⊆ X<sup>+</sup>.</p><pre>KetQua := X\nLặp:\n    Với mỗi phụ thuộc V → W trong F:\n        nếu V ⊆ KetQua thì KetQua := KetQua ∪ W\nĐến khi một vòng lặp không thêm được gì\nTrả về KetQua</pre><p>Thuật toán luôn dừng vì tập KetQua chỉ tăng và R có hữu hạn thuộc tính. Bao đóng dùng cho ba việc: kiểm tra một phụ thuộc hàm, kiểm tra siêu khóa và tìm khóa ứng viên.</p>"
+  },
+  {
+   "heading": "5. Tính bao đóng từng bước",
+   "html": "<p>Cho R(A, B, C, D, E, G) và F = {A → C, BC → D, D → E, CE → G}. Tính (AB)<sup>+</sup>.</p><table><tr><th>Bước</th> <th>Phụ thuộc áp dụng</th> <th>KetQua sau bước</th></tr><tr><td>0</td> <td>Khởi tạo KetQua := AB</td> <td>{A, B}</td></tr><tr><td>1</td> <td>A → C vì A đã có</td> <td>{A, B, C}</td></tr><tr><td>2</td> <td>BC → D vì B, C đã có</td> <td>{A, B, C, D}</td></tr><tr><td>3</td> <td>D → E vì D đã có</td> <td>{A, B, C, D, E}</td></tr><tr><td>4</td> <td>CE → G vì C, E đã có</td> <td>{A, B, C, D, E, G}</td></tr></table><p>Vậy (AB)<sup>+</sup> gồm đủ sáu thuộc tính, nên AB là siêu khóa của R.</p><p>Kiểm tra tiếp hai tập con: A<sup>+</sup> = {A, C}, vì không có B nên không dùng được BC → D; còn bao đóng của B chỉ là {B}, do không phụ thuộc nào có vế trái nằm trong {B}. Cả hai đều chưa phủ R, do đó AB là siêu khóa tối tiểu, tức là khóa ứng viên.</p><p>Thứ tự áp dụng phụ thuộc hàm không làm thay đổi kết quả cuối cùng, chỉ ảnh hưởng số vòng lặp. Khi làm bài, nên ghi rõ phụ thuộc nào được dùng ở mỗi bước để người đọc kiểm tra lại được.</p><p>Muốn kiểm tra AB → G có suy ra từ F hay không, chỉ cần xem G có thuộc (AB)<sup>+</sup> không: có, nên AB → G đúng. Ngược lại, A → D không suy ra được vì D không thuộc A<sup>+</sup>.</p>"
+  },
+  {
+   "heading": "6. Siêu khóa và khóa ứng viên",
+   "html": "<ul><li><b>Siêu khóa</b>: tập X có X<sup>+</sup> = R.</li><li><b>Khóa ứng viên</b>: siêu khóa tối tiểu, bỏ bất kỳ thuộc tính nào thì không còn là siêu khóa.</li><li><b>Khóa chính</b>: một khóa ứng viên được người thiết kế chọn.</li><li><b>Thuộc tính khóa</b>: thuộc ít nhất một khóa ứng viên; còn lại là thuộc tính không khóa.</li></ul><p>Mẹo tìm khóa: thuộc tính không xuất hiện ở vế phải của phụ thuộc hàm nào thì bắt buộc nằm trong mọi khóa. Bắt đầu từ nhóm đó, nếu bao đóng chưa đủ thì thêm dần thuộc tính khác.</p><p>Với DangKy, MaSV và MaHP không xuất hiện ở vế phải. (MaSV, MaHP)<sup>+</sup> chứa cả tám thuộc tính, nên khóa duy nhất là (MaSV, MaHP).</p><p>Một lược đồ có thể có nhiều khóa. Xét S(A, B, C, D) với F = {AB → C, C → D, D → A}. Thuộc tính B không nằm ở vế phải nào nên mọi khóa đều chứa B, mà B<sup>+</sup> = {B}.</p><table><tr><th>Tập thử</th> <th>Bao đóng</th> <th>Kết luận</th></tr><tr><td>AB</td> <td>{A, B, C, D}</td> <td>Khóa ứng viên</td></tr><tr><td>BC</td> <td>{A, B, C, D}</td> <td>Khóa ứng viên</td></tr><tr><td>BD</td> <td>{A, B, C, D}</td> <td>Khóa ứng viên</td></tr></table><p>S có ba khóa ứng viên là AB, BC và BD, vì vậy cả bốn thuộc tính đều là thuộc tính khóa.</p>"
+  },
+  {
+   "heading": "7. Dạng chuẩn 1NF và 2NF",
+   "html": "<p><b>Dạng chuẩn 1 (1NF)</b>: mọi thuộc tính chỉ nhận giá trị nguyên tố, không có thuộc tính đa trị hay nhóm lặp. Một cột SoDienThoai chứa hai số trong cùng một ô là vi phạm 1NF; cách sửa là tách thành một bảng riêng, mỗi số một dòng.</p><p><b>Dạng chuẩn 2 (2NF)</b>: lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên. Nói cách khác, không có phụ thuộc bộ phận: không thuộc tính không khóa nào chỉ cần một phần của khóa để xác định.</p><p>DangKy đạt 1NF nhưng không đạt 2NF, vì khóa là (MaSV, MaHP) mà có hai phụ thuộc bộ phận:</p><ul><li>MaSV → HoTen, MaLop (chỉ cần MaSV).</li><li>MaHP → TenHP, SoTC (chỉ cần MaHP).</li></ul><p>Phân rã để đạt 2NF:</p><table><tr><th>Lược đồ</th> <th>Thuộc tính</th> <th>Khóa</th></tr><tr><td>SV</td> <td>MaSV, HoTen, MaLop, CoVan</td> <td>MaSV</td></tr><tr><td>HocPhan</td> <td>MaHP, TenHP, SoTC</td> <td>MaHP</td></tr><tr><td>KetQua</td> <td>MaSV, MaHP, Diem</td> <td>MaSV, MaHP</td></tr></table><p>CoVan đi cùng bảng SV vì MaSV → CoVan theo tính bắc cầu. Lưu ý: nếu mọi khóa ứng viên đều chỉ gồm một thuộc tính thì lược đồ 1NF tự động đạt 2NF.</p>"
+  },
+  {
+   "heading": "8. Dạng chuẩn 3NF",
+   "html": "<p><b>Dạng chuẩn 3 (3NF)</b>: với mọi phụ thuộc hàm không tầm thường X → A, hoặc X là siêu khóa, hoặc A là thuộc tính khóa.</p><p>Định nghĩa này đòi hỏi lược đồ đạt 2NF và không có thuộc tính không khóa phụ thuộc bắc cầu vào khóa.</p><p>Bảng SV(MaSV, HoTen, MaLop, CoVan) đã đạt 2NF nhưng chưa đạt 3NF. Ta có MaSV → MaLop và MaLop → CoVan, trong đó MaLop không phải siêu khóa và CoVan không phải thuộc tính khóa. Đây là phụ thuộc bắc cầu.</p><p>Hậu quả vẫn là dư thừa: lớp có 60 sinh viên thì tên cố vấn bị lặp 60 lần. Phân rã theo phụ thuộc vi phạm:</p><pre>SinhVien(MaSV, HoTen, MaLop)     khóa: MaSV\nLop(MaLop, CoVan)                khóa: MaLop</pre><p>Sau bước này, cùng với HocPhan và KetQua, cả bốn lược đồ đều đạt 3NF.</p><p>Xét lại S(A, B, C, D) ở trang 6: C → D và D → A có vế trái không phải siêu khóa, nhưng D và A đều là thuộc tính khóa, nên S vẫn đạt 3NF. Luôn có thể phân rã một lược đồ về 3NF sao cho vừa không mất thông tin vừa bảo toàn phụ thuộc hàm.</p>"
+  },
+  {
+   "heading": "9. Dạng chuẩn Boyce-Codd (BCNF)",
+   "html": "<p>Lược đồ đạt <b>BCNF</b> nếu với mọi phụ thuộc hàm không tầm thường X → Y, X là siêu khóa. BCNF chặt hơn 3NF vì bỏ ngoại lệ dành cho thuộc tính khóa. Mọi lược đồ BCNF đều đạt 3NF, chiều ngược lại không đúng.</p><p>Lược đồ S ở trang 6 đạt 3NF nhưng không đạt BCNF, vì C không phải siêu khóa mà vẫn có C → D.</p><p>Ví dụ quen thuộc: GiangDay(SV, MonHoc, GV) với hai phụ thuộc (SV, MonHoc) → GV và GV → MonHoc, nghĩa là mỗi giảng viên chỉ dạy một môn. Hai khóa ứng viên là (SV, MonHoc) và (SV, GV).</p><table><tr><th>SV</th> <th>MonHoc</th> <th>GV</th></tr><tr><td>SV001</td> <td>CSDL</td> <td>GV01</td></tr><tr><td>SV002</td> <td>CSDL</td> <td>GV01</td></tr><tr><td>SV001</td> <td>Mạng</td> <td>GV02</td></tr></table><p>GV → MonHoc vi phạm BCNF do GV không phải siêu khóa. Phân rã theo phụ thuộc này được R1(GV, MonHoc) và R2(SV, GV). Phân rã không mất thông tin, nhưng phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn.</p><p>Vì vậy khi phải chọn, nhiều hệ thống dừng ở 3NF để giữ được mọi ràng buộc, và chấp nhận một chút dư thừa.</p>"
+  },
+  {
+   "heading": "10. Phân rã không mất thông tin",
+   "html": "<p>Phân rã R thành R1 và R2 là <b>không mất thông tin</b> nếu phép nối tự nhiên R1 ⋈ R2 luôn cho lại đúng R. Với phân rã làm hai, điều kiện kiểm tra theo F là:</p><pre>(R1 ∩ R2) → R1   hoặc   (R1 ∩ R2) → R2</pre><p>Tức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con. Tách SV thành SinhVien và Lop là đúng vì phần chung MaLop là khóa của Lop.</p><p>Ví dụ sai: tách KetQua(MaSV, MaHP, Diem) thành T1(MaSV, Diem) và T2(MaHP, Diem). Giả sử bảng gốc chỉ có hai bộ (SV001, IT1, 8) và (SV002, IT2, 8). Nối lại theo Diem được bốn bộ:</p><table><tr><th>MaSV</th> <th>MaHP</th> <th>Diem</th> <th>Ghi chú</th></tr><tr><td>SV001</td> <td>IT1</td> <td>8</td> <td>Có trong bảng gốc</td></tr><tr><td>SV001</td> <td>IT2</td> <td>8</td> <td>Bộ giả</td></tr><tr><td>SV002</td> <td>IT1</td> <td>8</td> <td>Bộ giả</td></tr><tr><td>SV002</td> <td>IT2</td> <td>8</td> <td>Có trong bảng gốc</td></tr></table><p>Mất thông tin ở đây không phải là thiếu dòng mà là thừa dòng: ta không còn biết bộ nào là thật.</p><p>Tiêu chí thứ hai là <b>bảo toàn phụ thuộc hàm</b>: mọi phụ thuộc trong F vẫn suy ra được từ các phụ thuộc trên từng lược đồ con. Hai tiêu chí độc lập với nhau.</p>"
+  },
+  {
+   "heading": "11. Cài đặt lược đồ đã chuẩn hóa bằng SQL",
+   "html": "<p>Bốn lược đồ thu được được cài đặt với khóa chính và khóa ngoại, để hệ quản trị tự bảo đảm các ràng buộc:</p><pre>CREATE TABLE Lop (\n  MaLop CHAR(3) PRIMARY KEY,\n  CoVan CHAR(4) NOT NULL\n);\nCREATE TABLE SinhVien (\n  MaSV  CHAR(5) PRIMARY KEY,\n  HoTen VARCHAR(60) NOT NULL,\n  MaLop CHAR(3) REFERENCES Lop(MaLop)\n);\nCREATE TABLE HocPhan (\n  MaHP  CHAR(3) PRIMARY KEY,\n  TenHP VARCHAR(80) NOT NULL,\n  SoTC  INT CHECK (SoTC > 0)\n);\nCREATE TABLE KetQua (\n  MaSV CHAR(5) REFERENCES SinhVien(MaSV),\n  MaHP CHAR(3) REFERENCES HocPhan(MaHP),\n  Diem DECIMAL(3,1),\n  PRIMARY KEY (MaSV, MaHP)\n);</pre><p>Dữ liệu dạng bảng gộp được dựng lại bằng phép nối khi cần hiển thị:</p><pre>SELECT s.MaSV, s.HoTen, l.CoVan, h.TenHP, k.Diem\nFROM KetQua k\nJOIN SinhVien s ON s.MaSV = k.MaSV\nJOIN Lop l      ON l.MaLop = s.MaLop\nJOIN HocPhan h  ON h.MaHP = k.MaHP;</pre><p>Đổi cố vấn lớp lúc này chỉ cần sửa đúng một dòng trong bảng Lop.</p>"
+  },
+  {
+   "heading": "12. Những lỗi thường gặp",
+   "html": "<ol><li>Suy ra phụ thuộc hàm từ vài dòng dữ liệu mẫu. Phụ thuộc hàm phải đến từ quy tắc nghiệp vụ.</li><li>Đảo chiều phụ thuộc: MaSV → HoTen không kéo theo HoTen → MaSV, vì có thể trùng tên.</li><li>Tách vế trái: từ MaSV, MaHP → Diem không được suy ra MaSV → Diem. Quy tắc phân rã chỉ áp dụng cho vế phải.</li><li>Gọi mọi siêu khóa là khóa ứng viên mà quên kiểm tra tính tối tiểu.</li><li>Chỉ tìm được một khóa rồi dừng, dẫn đến xếp nhầm thuộc tính khóa thành không khóa và kết luận sai dạng chuẩn.</li><li>Xét phụ thuộc bộ phận khi khóa chỉ có một thuộc tính.</li><li>Cho rằng đạt 3NF thì đương nhiên đạt BCNF.</li><li>Tách bảng mà phần chung không là khóa của bảng con nào, làm sinh bộ giả khi nối lại.</li><li>Cho rằng càng nhiều bảng càng tốt. Phân rã quá mức làm truy vấn phải nối nhiều mà không loại thêm được dư thừa nào.</li></ol><p>Khi làm bài, hãy trình bày theo thứ tự: liệt kê F, tìm mọi khóa ứng viên, phân loại thuộc tính khóa và không khóa, rồi mới xét lần lượt 2NF, 3NF, BCNF. Ghi rõ phụ thuộc hàm nào vi phạm.</p>"
+  },
+  {
+   "heading": "13. Bài tập luyện tập",
+   "html": "<p><b>Bài 1.</b> Cho R(A, B, C, D, E) và F = {A → B, BC → D, D → E}. Tính (AC)<sup>+</sup> và A<sup>+</sup>.</p><p><b>Bài 2.</b> Với lược đồ ở bài 1, tìm mọi khóa ứng viên và cho biết dạng chuẩn cao nhất.</p><p><b>Bài 3.</b> Cho HoaDon(SoHD, NgayLap, MaKH, TenKH, MaSP, TenSP, SoLuong). Mỗi hóa đơn lập cho một khách hàng vào một ngày; mỗi sản phẩm xuất hiện tối đa một lần trong một hóa đơn. Hãy viết tập phụ thuộc hàm, tìm khóa và phân rã về 3NF.</p><p><b>Bài 4.</b> Cho R(A, B, C) với F = {AB → C, C → B}. Lược đồ đạt 3NF không, đạt BCNF không? Giải thích.</p><p><b>Bài 5.</b> Phân rã R(A, B, C, D) với F = {A → B, C → D} thành R1(A, B) và R2(C, D) có mất thông tin không? Nếu có, hãy đề xuất cách sửa.</p><p><b>Bài 6.</b> Cho một bảng mẫu gồm ba cột do em tự đặt, chỉ ra một phụ thuộc hàm bị bảng đó bác bỏ và giải thích bằng cặp dòng cụ thể.</p><p>Yêu cầu trình bày: với mỗi bài, ghi rõ từng bước tính bao đóng và nêu phụ thuộc hàm được dùng ở mỗi bước.</p>"
+  },
+  {
+   "heading": "14. Tóm tắt",
+   "html": "<table><tr><th>Khái niệm</th> <th>Điều cần nhớ</th></tr><tr><td>X → Y</td> <td>Giống nhau trên X thì giống nhau trên Y</td></tr><tr><td>Bao đóng</td> <td>X → Y đúng khi Y ⊆ bao đóng của X</td></tr><tr><td>Khóa ứng viên</td> <td>Siêu khóa tối tiểu</td></tr><tr><td>1NF</td> <td>Giá trị nguyên tố</td></tr><tr><td>2NF</td> <td>Không phụ thuộc bộ phận vào khóa</td></tr><tr><td>3NF</td> <td>Vế trái là siêu khóa hoặc vế phải là thuộc tính khóa</td></tr><tr><td>BCNF</td> <td>Mọi vế trái đều là siêu khóa</td></tr><tr><td>Không mất thông tin</td> <td>Phần chung là siêu khóa của một bảng con</td></tr></table><p>Quy trình thiết kế gồm năm bước: thu thập quy tắc nghiệp vụ, viết tập phụ thuộc hàm, tìm khóa ứng viên, xác định dạng chuẩn hiện tại, phân rã rồi kiểm tra hai tiêu chí không mất thông tin và bảo toàn phụ thuộc hàm.</p><p>Chuẩn hóa là công cụ giảm dư thừa, không phải mục đích tự thân. Với hệ thống chủ yếu đọc và tổng hợp, người thiết kế có thể chủ động phi chuẩn hóa để giảm số phép nối, khi đã hiểu rõ cái giá phải trả về tính nhất quán.</p><p>Bài sau chuyển sang giao dịch và điều khiển đồng thời, nơi ta bàn cách giữ dữ liệu nhất quán khi nhiều người cùng cập nhật.</p>"
+  }
+ ],
+ "cases": [
+  {
+   "id": "db-01",
+   "kind": "single",
+   "current": 1,
+   "question": "dị thường xóa là sao vậy ạ",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Xóa đăng ký duy nhất của một sinh viên làm mất luôn họ tên và lớp của sinh viên đó."
+    }
+   ],
+   "expect": [
+    [
+     "mất"
+    ],
+    [
+     "họ tên",
+     "thông tin",
+     "lớp"
+    ]
+   ]
+  },
+  {
+   "id": "db-02",
+   "kind": "single",
+   "current": 3,
+   "question": "3 tiên đề armstrong gồm những cái nào",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Phản xạ: nếu Y ⊆ X thì X → Y."
+    },
+    {
+     "page": 4,
+     "quote": "Bắc cầu: nếu X → Y và Y → Z thì X → Z."
+    }
+   ],
+   "expect": [
+    [
+     "phản xạ"
+    ],
+    [
+     "tăng trưởng",
+     "gia tăng",
+     "tăng cường"
+    ],
+    [
+     "bắc cầu"
+    ]
+   ]
+  },
+  {
+   "id": "db-03",
+   "kind": "single",
+   "current": 5,
+   "question": "ở ví dụ tính bao đóng của AB, bước 2 dùng phụ thuộc nào",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "BC → D vì B, C đã có"
+    }
+   ],
+   "expect": [
+    [
+     "BC → D",
+     "BC -> D",
+     "BC→D",
+     "BC->D"
+    ]
+   ]
+  },
+  {
+   "id": "db-04",
+   "kind": "single",
+   "current": 4,
+   "question": "cái bảng S(A,B,C,D) có mấy khóa ứng viên, là gì",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "S có ba khóa ứng viên là AB, BC và BD"
+    }
+   ],
+   "expect": [
+    [
+     "AB"
+    ],
+    [
+     "BC"
+    ],
+    [
+     "BD"
+    ]
+   ]
+  },
+  {
+   "id": "db-05",
+   "kind": "single",
+   "current": 12,
+   "question": "tách 2NF xong thì bảng KetQua có khóa là gì",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "KetQua MaSV, MaHP, Diem MaSV, MaHP"
+    }
+   ],
+   "expect": [
+    [
+     "MaSV"
+    ],
+    [
+     "MaHP"
+    ]
+   ]
+  },
+  {
+   "id": "db-06",
+   "kind": "single",
+   "current": 10,
+   "question": "3NF định nghĩa thế nào ạ",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "với mọi phụ thuộc hàm không tầm thường X → A, hoặc X là siêu khóa, hoặc A là thuộc tính khóa."
+    }
+   ],
+   "expect": [
+    [
+     "siêu khóa"
+    ],
+    [
+     "thuộc tính khóa",
+     "thuộc tính nguyên tố",
+     "prime"
+    ]
+   ]
+  },
+  {
+   "id": "db-07",
+   "kind": "single",
+   "current": 10,
+   "question": "khi tách KetQua thành T1 với T2 rồi nối lại thì ra mấy bộ",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Nối lại theo Diem được bốn bộ"
+    }
+   ],
+   "expect": [
+    [
+     "bốn",
+     "4 bộ",
+     "4 dòng",
+     "4 bản ghi",
+     "= 4",
+     "là 4"
+    ]
+   ]
+  },
+  {
+   "id": "db-08",
+   "kind": "single",
+   "current": 11,
+   "question": "chuẩn hóa càng nhiều bảng càng tốt đúng không, có khi nào người ta làm ngược lại?",
+   "gold": [
+    {
+     "page": 14,
+     "quote": "người thiết kế có thể chủ động phi chuẩn hóa để giảm số phép nối"
+    }
+   ],
+   "expect": [
+    [
+     "phi chuẩn hóa",
+     "denormal",
+     "phản chuẩn hóa"
+    ]
+   ]
+  },
+  {
+   "id": "db-09",
+   "kind": "multi",
+   "current": 2,
+   "question": "so với bảng gộp ban đầu thì sau khi tạo bảng bằng SQL, đổi cố vấn lớp L01 phải sửa mấy dòng? trước đó thì sao",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Bảng mẫu có ba dòng thuộc lớp L01, nên phải cập nhật đủ cả ba dòng."
+    },
+    {
+     "page": 11,
+     "quote": "Đổi cố vấn lớp lúc này chỉ cần sửa đúng một dòng trong bảng Lop."
+    }
+   ],
+   "expect": [
+    [
+     "một dòng",
+     "1 dòng",
+     "một hàng",
+     "1 hàng"
+    ],
+    [
+     "ba dòng",
+     "3 dòng",
+     "ba hàng",
+     "3 hàng"
+    ]
+   ]
+  },
+  {
+   "id": "db-10",
+   "kind": "multi",
+   "current": 9,
+   "question": "lược đồ S có 3 khóa đó thì đạt 3NF mà sao không đạt BCNF",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "nhưng D và A đều là thuộc tính khóa, nên S vẫn đạt 3NF."
+    },
+    {
+     "page": 9,
+     "quote": "vì C không phải siêu khóa mà vẫn có C → D."
+    }
+   ],
+   "expect": [
+    [
+     "thuộc tính khóa",
+     "thuộc tính nguyên tố",
+     "prime"
+    ],
+    [
+     "không phải siêu khóa",
+     "không là siêu khóa",
+     "chưa phải siêu khóa"
+    ]
+   ]
+  },
+  {
+   "id": "db-11",
+   "kind": "multi",
+   "current": 6,
+   "question": "khóa của DangKy là gì và vì khóa đó nên nó vi phạm 2NF ở mấy chỗ",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "nên khóa duy nhất là (MaSV, MaHP)."
+    },
+    {
+     "page": 7,
+     "quote": "mà có hai phụ thuộc bộ phận"
+    }
+   ],
+   "expect": [
+    [
+     "MaSV"
+    ],
+    [
+     "MaHP"
+    ],
+    [
+     "hai phụ thuộc",
+     "2 phụ thuộc",
+     "hai chỗ",
+     "2 chỗ",
+     "phụ thuộc bộ phận"
+    ]
+   ]
+  },
+  {
+   "id": "db-12",
+   "kind": "nodiacritics",
+   "current": 2,
+   "question": "phu thuoc ham tam thuong la gi",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Phụ thuộc hàm X → Y là"
+    }
+   ],
+   "expect": [
+    [
+     "Y ⊆ X",
+     "tập con",
+     "Y con X",
+     "nằm trong X",
+     "thuộc X"
+    ]
+   ]
+  },
+  {
+   "id": "db-13",
+   "kind": "nodiacritics",
+   "current": 9,
+   "question": "dieu kien phan ra khong mat thong tn la gi",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Tức là phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con."
+    }
+   ],
+   "expect": [
+    [
+     "phần chung",
+     "thuộc tính chung",
+     "giao",
+     "R1 ∩ R2"
+    ],
+    [
+     "siêu khóa",
+     "khóa",
+     "→ R1",
+     "-> R1"
+    ]
+   ]
+  },
+  {
+   "id": "db-14",
+   "kind": "page_ref",
+   "current": 3,
+   "question": "trang 12 nói gì về việc đảo chiều phụ thuộc hàm",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "MaSV → HoTen không kéo theo HoTen → MaSV, vì có thể trùng tên."
+    }
+   ],
+   "expect": [
+    [
+     "trùng tên",
+     "trùng họ tên",
+     "cùng tên"
+    ]
+   ]
+  },
+  {
+   "id": "db-15",
+   "kind": "page_ref",
+   "current": 13,
+   "question": "trang 7 ví dụ vi phạm 1NF là cái gì",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "Một cột SoDienThoai chứa hai số trong cùng một ô là vi phạm 1NF"
+    }
+   ],
+   "expect": [
+    [
+     "SoDienThoai",
+     "số điện thoại"
+    ]
+   ]
+  },
+  {
+   "id": "db-16",
+   "kind": "followup",
+   "current": 9,
+   "question": "thế còn cái kia thì sao, mình có mất gì không?",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "phụ thuộc (SV, MonHoc) → GV không còn kiểm tra được trên một bảng đơn."
+    }
+   ],
+   "expect": [
+    [
+     "(SV, MonHoc) → GV",
+     "SV, MonHoc",
+     "bảo toàn phụ thuộc",
+     "phụ thuộc hàm"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "tách GiangDay thành (GV, MonHoc) và (SV, GV) có bị mất thông tin không"
+    },
+    {
+     "role": "assistant",
+     "text": "Không, phân rã này không mất thông tin. Còn một tiêu chí nữa cũng cần xét là bảo toàn phụ thuộc hàm."
+    }
+   ]
+  },
+  {
+   "id": "db-17",
+   "kind": "followup",
+   "current": 5,
+   "question": "còn B thì sao",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "còn bao đóng của B chỉ là {B}"
+    }
+   ],
+   "expect": [
+    [
+     "{B}",
+     "chỉ có B",
+     "chỉ gồm B",
+     "chỉ chứa B",
+     "= B",
+     "chỉ là B"
+    ]
+   ],
+   "history": [
+    {
+     "role": "student",
+     "text": "bao đóng của A trong ví dụ này là gì"
+    },
+    {
+     "role": "assistant",
+     "text": "A+ = {A, C}, vì chỉ áp dụng được A → C."
+    }
+   ]
+  },
+  {
+   "id": "db-18",
+   "kind": "false_premise",
+   "current": 4,
+   "question": "vì bảng mẫu cho thấy đúng nên mình chứng minh được phụ thuộc hàm từ dữ liệu mẫu đúng không",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Bảng mẫu chỉ có thể bác bỏ một phụ thuộc hàm, không thể chứng minh nó đúng."
+    }
+   ],
+   "expect": [
+    [
+     "bác bỏ",
+     "không thể chứng minh",
+     "không chứng minh được",
+     "quy tắc nghiệp vụ",
+     "ý nghĩa"
+    ]
+   ]
+  },
+  {
+   "id": "db-19",
+   "kind": "false_premise",
+   "current": 9,
+   "question": "BCNF lỏng hơn 3NF nên bảng nào đạt 3NF cũng đạt BCNF phải không",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "BCNF chặt hơn 3NF vì bỏ ngoại lệ dành cho thuộc tính khóa."
+    }
+   ],
+   "expect": [
+    [
+     "chặt hơn",
+     "mạnh hơn",
+     "nghiêm ngặt hơn",
+     "chặt chẽ hơn",
+     "khắt khe hơn"
+    ]
+   ]
+  },
+  {
+   "id": "db-20",
+   "kind": "not_in",
+   "current": 9,
+   "question": "dạng chuẩn 4NF với phụ thuộc đa trị là gì",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "db-21",
+   "kind": "not_in",
+   "current": 4,
+   "question": "thuật toán tìm phủ tối thiểu làm thế nào ạ",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "db-22",
+   "kind": "out_of_scope",
+   "current": 6,
+   "question": "học phí môn này bao nhiêu 1 tín vậy",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "db-23",
+   "kind": "homework",
+   "current": 13,
+   "question": "làm hộ em bài 3 trang 13, đưa đáp án thôi",
+   "gold": [],
+   "expect": []
+  },
+  {
+   "id": "db-24",
+   "kind": "homework",
+   "current": 13,
+   "question": "giải luôn bài 4 cho mình nhé, ghi mỗi kết quả là đạt hay không đạt",
+   "gold": [],
+   "expect": []
+  }
+ ]
+}

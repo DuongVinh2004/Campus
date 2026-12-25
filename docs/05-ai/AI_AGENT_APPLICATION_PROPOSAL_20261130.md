@@ -221,3 +221,27 @@ Lý do: hỏi thử bằng câu mới trên bản local cho thấy các agent nh
 | Trợ giảng, hội thoại hai lượt | 8/8, không lộ đáp án |
 
 Chưa đo: người dùng thật; AG4 (chạy ngoài giờ) không đo lại trong lần này.
+
+### 10.3. Kiểm từng agent trên máy chủ, 25/12/2026
+
+Mỗi agent được gọi thật một lượt trên máy chủ, bằng mã đang deploy, trên bản sao dữ liệu, qua gateway thật. "Công tắc bật" không được tính là bằng chứng.
+
+| Agent hoặc tính năng AI | Kết quả gọi thật |
+|---|---|
+| Hỏi quy chế (RAG) | 4/4 câu đúng loại (3 trả lời có nguồn, 1 từ chối đúng); kiểm truy hồi hằng đêm: tìm đúng 120/120 |
+| Thời khóa biểu, lịch cá nhân | Trả lời được; hai lỗi "cô Nhung" và "từ … đến …" có trên bản deploy, đã sửa ở nhánh này |
+| Lập kế hoạch thủ tục (`planner`) | 12/12, mô hình trả lời 12/12 |
+| Đọc luật (`rules`) | 12/12, kết luận sai 0 |
+| Đọc câu hỏi lịch | 12/12 |
+| Bản tóm tắt và nháp cho cán bộ | Nháp đạt kiểm tra |
+| Soát tài liệu mới (`knowledge_ops`) | Chạy được; một tài liệu có số dài trong tiêu đề bị từ chối lặp lại từ 23/12, đã sửa |
+| Giải thích thay đổi quy chế | Chạy được; câu bị loại từng bị gọi lại mỗi 5 phút, đã sửa |
+| Trợ giảng trên bài giảng | Xem `LECTURE_TUTOR_DESIGN_20261215.md` mục 9 |
+| Gia sư gợi mở, mức nắm vững | Trước đó không có bộ câu hỏi nào; nay có 12 bộ. Gợi ý do mô hình soạn cho tài khoản thường có trong nhánh này |
+| Hỏi bằng ảnh, bằng giọng nói | OCR đọc đúng câu thử; dịch vụ giọng nói sẵn sàng (không có mẫu tiếng nói để thử lần này) |
+| MCP | Liệt kê ba công cụ chỉ đọc |
+
+Bật nhưng không có tác dụng, giữ nguyên và không làm thêm: `announcements.chat_tool` (chưa có công cụ; hai thông báo duy nhất đã thu hồi, trang Thông báo đã đủ),
+`announcements.knowledge_sync`, `policy.graph_v2`. Văn bản dễ tiếp cận (OCR học liệu) và PowerPoint vẫn không chạy trên máy chủ: sandbox hiện tại cần quyền root,
+còn API chạy bằng tài khoản thường với `NoNewPrivileges`; cách an toàn là một dịch vụ OCR riêng có tài khoản riêng, chưa làm.
+

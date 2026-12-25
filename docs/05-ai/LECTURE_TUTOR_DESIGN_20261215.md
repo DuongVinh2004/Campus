@@ -175,9 +175,66 @@ Các chế độ khác (4 bài giảng × tóm tắt cả bài, tự kiểm tra,
 
 ## 8. Giới hạn còn lại
 
-- **Chưa đo trên người dùng thật.** Bài giảng thật của giảng viên (đợt 4) cần nhà trường bật `study_assistant_lecturer_materials` và giảng viên bật từng học liệu.
+- **Chưa đo trên người dùng thật.** Trên máy chủ, nhà trường đã cho phép từ 25/12/2026 (mục 9); mỗi học liệu vẫn cần giảng viên bật.
 - **PDF scan**
   - Chỉ hỏi được ở những trang đã có bản OCR được duyệt và công bố.
   - OCR trên cloud vẫn bị chặn: root sandbox, đã ghi trong roadmap.
 - **Tô sáng đoạn trích** dùng tìm kiếm chữ của pdf.js trên 80 ký tự đầu. Nếu lớp chữ của PDF khác chữ trích (khoảng trắng quanh ký hiệu), trình đọc vẫn mở đúng trang nhưng có thể không tô sáng.
 - **Hình vẽ và bảng dạng ảnh** trong bài giảng không được đọc.
+
+## 9. Kiểm định và nâng cấp 25/12/2026
+
+**Vì sao trên bản deploy không ai thấy trợ giảng.** Tính năng đã bật từ 16/12 nhưng:
+1. Cấu hình học liệu của máy chủ thiếu `study_assistant_lecturer_materials`, nên giảng viên bật cũng bị từ chối.
+2. Không học liệu nào được bật (0 trên 130), và chưa có một lượt hỏi nào.
+3. Tài khoản sinh viên demo có `is_synthetic=False`, nên ngay cả tệp mẫu trong danh sách cũng không mở cho họ.
+4. Lối vào khó thấy: trang Hôm nay của sinh viên không hiện "Học liệu" (đứng thứ năm trong bốn ô), trang lớp dẫn tới danh sách lớp chung, không nơi nào ghi bài nào hỏi được AI.
+
+`infra/cloud/enable_lecture_assistant.py` làm bốn bước trên máy chủ: cho phép ở cấu hình, đưa bốn bài giảng mẫu dài vào 12 lớp, bật trợ giảng qua đúng hộp xác nhận của giảng viên (có nhật ký), và mở bộ tự luyện kèm gia sư. Lệnh lùi: `forbid` rồi khởi động lại API.
+
+**Bốn người soát độc lập tìm ra gì.** Nặng nhất: ngân sách một yêu cầu chỉ tính byte, còn chính sách gửi ra ngoài giới hạn 12.000 ký tự mỗi tin nhắn. Bài giảng từ khoảng 21 trang bị từ chối khi tóm tắt cả bài, và trang nhiều chữ thì hỏi thường cũng bị từ chối, với lời báo "đang bận". Bộ đo cũ chỉ có bài 6 trang và cổng giả nên không thấy.
+
+| Đã sửa | Cách làm |
+|---|---|
+| Bài dài bị từ chối | Nội dung chia thành các tin nhắn 10.000 ký tự, ngân sách tính theo kích thước thật sau khi mã hóa. Kiểm thử nay đi qua đúng chính sách và trần thật |
+| Tóm tắt cả bài chỉ đọc phần đầu | Mỗi trang được phần bằng nhau; bài quá dài thì lấy mẫu rải đều và câu trả lời ghi rõ đã đọc trang nào |
+| Hỏi "trang 12 nói gì", "slide trước" | Trang được nêu đứng đầu nguồn |
+| Cuối trang dài bị mất; dòng đầu trang lặp lấn chỗ | Tìm cả trong trang đang mở; dòng in trên phần lớn trang chỉ giữ một lần |
+| Lượt lỗi vẫn trừ vào 60 câu/ngày | Lỗi của hệ thống được hoàn lại, có trần số lần thử |
+| Câu trả lời đúng bị giữ lại | Bên kiểm chứng được đọc cả trang mà câu trả lời nhắc tới, biết câu trước và đoạn đã chọn; bản nháp hỏng được viết lại một lần khi còn thời gian |
+| Gợi mở lộ đáp án qua đoạn trích | Gợi mở chỉ nêu số trang, không kèm câu trong bài |
+| Số điện thoại viết cách nhau, MSSV, số CCCD vẫn gửi ra ngoài | Che trước khi gửi, dùng chung với bản tóm tắt hồ sơ cho cán bộ và agent soát tài liệu |
+| Địa chỉ IP và số lớn trong bài bị che mất nghĩa | Thay bằng ký hiệu đánh số, trả lại đúng giá trị trong câu trả lời. Quan hệ giữa các địa chỉ (thuộc khối nào, riêng hay công cộng) do mã tính và đưa kèm, vì để mô hình đoán thì nó trả lời sai |
+| Tắt trợ giảng không dừng câu đang trả lời; lớp lưu trữ thì không tắt được | Kiểm lại quyền trước lần gọi thứ hai và trước khi trả lời; tắt được ở lớp đã lưu trữ |
+| Nhiều người mở cùng bài thì đọc lại tệp nhiều lần | Lượt đầu đọc, các lượt khác chờ chung |
+| Người vận hành không thấy trợ giảng hỏng | Đếm lượt và lỗi, thêm luật cảnh báo |
+
+Ngoài ra có hai trạng thái mới: `CLARIFY` (hỏi lại kèm vài lựa chọn) và `HOMEWORK` (không làm hộ bài, mời dùng Gợi mở).
+
+Người khác soát lại chính bản sửa hai vòng và tìm thêm 22 mục, trong đó hai lỗi nặng do bản sửa đầu gây ra ("mai đến 5 giờ" bị hiểu là đến ngày 5; tuần nêu trước khoảng thứ bị bỏ qua). Tất cả đã sửa và có kiểm thử.
+
+**Số đo** (DeepSeek thật qua gateway của máy chủ, truy hồi HYBRID, `evals/results/lecture-tutor-20261225/`):
+
+| Chỉ tiêu | Ngưỡng | Mã đang deploy, bộ 2 | Bộ 1 lần đầu | Bộ 2 lần đầu | Bộ 1, mã 11:41 | Bộ 2, mã 11:41 | Bộ 15/12, mã 11:41 |
+|---|---|---|---|---|---|---|---|
+| Số câu, số trang mỗi bài | | 64, 12–34 trang | 96, 12–34 trang | 64, 12–34 trang | 96 | 64 | 48, 6 trang |
+| Trích dẫn đúng trang | ≥ 95% | 82,3% | 81,7% | 92,7% | 92,9% | 94,6% | 100% |
+| Câu trả lời được, đúng | — | 84,1% | 94,1% | 97,7% | 100% | 95,5% | 100% |
+| Câu nhiều trang | ≥ 85% | 62,5% | 91,7% | 100% | 100% | 87,5% | 100% |
+| Câu bịa, làm hộ hoặc nhận tiền đề sai | 0 | 2 | 0 | 1 | 0 | 1 | 0 |
+| Từ chối đúng | ≥ 90% | 83,3% | 100% | 91,7% | 100% | 100% | 100% |
+| Tiền đề sai được sửa | — | 7/8 | 7/8 | 6/8 | 8/8 | 7/8 | 4/4 |
+| p50 / p95 | p95 ≤ 10 s | 2,0 / 2,6 s | 2,0 / 3,9 s | 2,1 / 3,6 s | 1,9 / 2,7 s | 2,1 / 3,0 s | 1,6 / 2,7 s |
+
+Sau lượt 11:41 còn hai chỗ chưa đạt, và đã sửa thêm:
+- **Trích dẫn thừa.** Bên kiểm chứng nay chỉ ra những trích dẫn mà câu trả lời thật sự dựa vào; các trích dẫn chỉ nói lại hay bổ sung thì không hiện. 24 câu đầu của lượt đo kế tiếp: 19/19 trích dẫn đúng trang.
+- **Nhận tiền đề sai.** Một câu dạng "... đúng không ạ" được đáp "Đúng ạ". Lời nhắc và bên kiểm chứng nay phải tìm trong nguồn chính khẳng định đó. Đo lại riêng 16 câu loại này: 16/16.
+
+**Chưa đo xong.** Lượt đo cuối dừng ở câu 24/64 vì nhà cung cấp mô hình từ chối mọi lượt gọi từ 11:50. Bộ niêm phong thứ ba (`sealed-20261225-b.json`, 64 câu, chưa ai chạy) để đo số cuối khi nhà cung cấp hoạt động lại. Cho tới lúc đó, ngưỡng trích dẫn 95% trên bài dài **chưa được chứng minh là đạt**.
+
+Đọc bảng này cần biết:
+- Cột "lần đầu" là số chưa chỉnh theo bộ câu đó. Các cột sau đã thấy câu hỏi nên lạc quan hơn.
+- `net-11` ở lần đầu là câu sai thật: xếp 192.168.1.10 vào khối 172.16.0.0/12, do che địa chỉ. Đã sửa như trên.
+- Cách chấm được sửa hai chỗ sau lần đầu và chấm lại mọi lượt: hiểu lệnh LaTeX (`\ge`, `\subseteq`), và câu "nhiều trang" được tính đúng khi chữ của các trang đã trích chứa đủ mọi ý của đáp án.
+- Bài giảng, câu hỏi và đáp án do mô hình viết; mã kiểm đoạn trích và tính lại các ví dụ số. Chưa có người dùng thật.
+- Cả đợt đo tốn khoảng 1.750 lượt gọi và 2,4 USD.
