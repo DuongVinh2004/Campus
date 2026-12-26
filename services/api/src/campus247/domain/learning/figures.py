@@ -29,8 +29,9 @@ _UNIT = r"\s*[%°A-Za-z²³]{0,4}\s*[)\]}]*\s*"
 _OPERAND_BEFORE = re.compile(rf"\d{_UNIT}[×·*^+/÷:]\s*[(\[{{]*\s*[-−]?$")
 _OPERAND_AFTER = re.compile(rf"{_UNIT}(?:[×·*^+/÷]\s*[(\[{{]*\s*[-−]?[\dA-Za-z]|[-−]\s*[(\[{{]*\s*\d[\d.,]*{_UNIT}[=≈])")
 _TAKEN_AWAY = re.compile(rf"\d{_UNIT}[-−]\s*[(\[{{]*\s*$")
+_FUNCTION_OF = re.compile(r"(?:(?<![^\W\d_])(?:log|ln|lg|exp|sin|cos|tan)[_\d{}]{0,6}|√|\\sqrt)\s*[({]*\s*$")
 _INDEX = r"(?:\d|_\{?[A-Za-z0-9,]{1,8}\}?)?"
-_RESULT_OF = re.compile(rf"(?:[\d)\]}}%²³]\s*[=≈]|(?<![^\W\d_])(?:[A-Za-zα-ωΑ-Ω]|[A-Z][a-z]){_INDEX}\s*[=≈≠<>≤≥])\s*[(\[{{]*\s*[-−]?$")
+_RESULT_OF = re.compile(rf"(?:[\d)\]}}%²³!]\s*[=≈]|(?<![^\W\d_])(?:[A-Za-zα-ωΑ-Ω]|[A-Z][a-z]){_INDEX}\s*[=≈≠<>≤≥])\s*[(\[{{]*\s*[-−]?$")
 _NAMED_RESULT = re.compile(rf"(?<![^\W\d_])[A-Za-z]{{2,3}}{_INDEX}\s*[=≈]\s*[(\[{{]*\s*[-−]?$")
 _SUM = re.compile(r"\d\s*[)\]}]*\s*[×·*^+÷/−-]\s*[(\[{]*\s*\d")
 # "1.200 triệu / 5 năm = 240 triệu": the units are words, at most two on each side, and the sum ends where the equality stands. "3-5 ngày" is a range.
@@ -146,7 +147,7 @@ def _worked(line: str, found: re.Match, sums: bool) -> str:
     before, after = line[max(0, found.start() - NEAR):found.start()], line[found.end():found.end() + NEAR]
     if _RESULT_OF.search(before) or _SUM_IN_WORDS.search(before) or _IS_SUM_IN_WORDS.match(after) or (sums and _NAMED_RESULT.search(before)):
         return "result"
-    return "into" * bool(_OPERAND_BEFORE.search(before) or _OPERAND_AFTER.match(after)
+    return "into" * bool(_FUNCTION_OF.search(before) or _OPERAND_BEFORE.search(before) or _OPERAND_AFTER.match(after)
                 or (_TAKEN_AWAY.search(before) and re.match(rf"{_UNIT}[=≈]", after)))
 
 

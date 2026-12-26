@@ -47,7 +47,7 @@ def _expected(before: str) -> list[float]:
     lead = before[:chain.start()]
     if re.search(r"[\w²³]$|[×·*^+÷/−√!)}\]|-]\s*$", lead) or _FUNCTION.search(lead):
         return []
-    text, shares, numbers, values = "", 0, [], []
+    text, terms, shares, numbers, values = "", "", 0, [], []
     for part in _PART.finditer(chain.group()):
         if part["number"]:
             digits = part["number"].rstrip("% ")
@@ -56,14 +56,17 @@ def _expected(before: str) -> list[float]:
             values.append([_read(digits, grouped)[0] / (100 if share else 1) for grouped in ((True, False) if _TWO_WAYS.fullmatch(digits) else (True,))])
             shares += share
             text += "{}"
+            terms += "%" if share else "n"
         elif part["sign"]:
-            text += _SIGNS[" ".join(part["sign"].split())]
+            sign = _SIGNS[" ".join(part["sign"].split())]
+            text += sign
+            terms += sign
         elif part["bracket"]:
             text += "(" if part["bracket"] in "([" else ")"
         elif part["unit"] and len(part["unit"]) == 1 and part["unit"] not in _LETTERS:
             return []
-    if len(numbers) < 2 or len(numbers) > 8 or set("".join(numbers)) <= {"0", "1"} or (0 < shares < len(numbers) and re.search(r"[+-]", text)):
-        return []
+    if len(numbers) < 2 or len(numbers) > 8 or set("".join(numbers)) <= {"0", "1"} or (0 < shares < len(numbers) and re.search(r"[+-]%(?![*/])|^%[+-]", terms)):
+        return []   # "1.200 + 10 %" speaks of ten percent of what stands before
     while text.startswith("(") and text.count("(") > text.count(")"):
         text = text[1:]
     try:
@@ -73,8 +76,8 @@ def _expected(before: str) -> list[float]:
 
 
 def disagrees(before: str, token: str, after: str) -> bool:
-    """Whether the number `token`, written after `before` as its result, is not what the sum there comes to. A factor of ten is let through:
-    the two sides may speak in thousands and in units."""
+    """Whether the number `token`, written after `before` as its result, is not what the sum there comes to. Thousands beside units are let
+    through, and any power of ten where a measure changes (m2 into dm2)."""
     if _MORE.match(re.sub(r"^\s*%", "", after)):
         return False
     unit = _TIME.match(after)
@@ -83,14 +86,16 @@ def disagrees(before: str, token: str, after: str) -> bool:
     said, places = _read(token)
     if re.match(r"\s*%", after):
         said, places = said / 100, places + 2
+    measured = bool(re.match(r"\s*(?!(?:triệu|tỷ|tỉ|nghìn|ngàn|đồng|đ|vnd|usd)(?!\w))[^\W\d_]", after, re.IGNORECASE))
     worths = _expected(before)
-    return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places) for worth in worths)
+    return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places, 1 if measured else 3) for worth in worths)
 
 
-def _far(worth: float, said: float, places: int) -> bool:
-    if abs(worth - said) <= max(10.0 ** -places, .01 * said):   # rounded, up or down
+def _far(worth: float, said: float, places: int, steps: int) -> bool:
+    if abs(worth - said) < 10.0 ** -places - 1e-9 or abs(worth - said) <= .01 * said:   # rounded, up or down
         return False
     if not said or not worth:
         return True
     ratio = worth / said
-    return abs(ratio / 10 ** round(math.log10(ratio)) - 1) > .01
+    power = round(math.log10(ratio))
+    return power % steps != 0 or abs(ratio / 10 ** power - 1) > .01
