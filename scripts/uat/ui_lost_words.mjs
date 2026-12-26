@@ -22,8 +22,10 @@ async function walk(user) {
   await ctx.route("**/v1/**", route => ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort());
   const page = await ctx.newPage(); let native = 0; page.on("dialog", dialog => { native++; void dialog.accept().catch(() => {}); }); // the browser's own question, at a link that loads a page anew
   const quiet = async (ms = 250) => { await page.waitForTimeout(ms); await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {}); };
-  const open = async where => { await page.goto(base + where, { waitUntil: "domcontentloaded" }).catch(() => {}); await page.locator("main").first().waitFor({ timeout: 15000 }).catch(() => {}); await quiet(300); };
-  const boxes = () => page.locator("main textarea:visible:enabled");
+  const open = async where => { await page.goto(base + where, { waitUntil: "domcontentloaded" }).catch(() => {}); await page.locator("main").first().waitFor({ timeout: 15000 }).catch(() => {}); await quiet(300);
+    await page.locator("main details:not([open])").evaluateAll(list => list.forEach(d => { d.open = true; })).catch(() => {}); };
+  const BOX = "main :is(textarea, " + [200, 300, 500, 1000, 2000].map(n => `input[maxlength="${n}"]`).join(", ") + "):not([name=q])"; // a line for a sentence counts as well
+  const boxes = () => page.locator(BOX).and(page.locator(":visible:enabled"));
   const buttons = () => page.locator("main button:visible:enabled").evaluateAll(list => list.map((b, at) => ({ at, name: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(), submit: b.type === "submit" })));
   const asked = () => page.getByRole("dialog").getByRole("button", { name: "Ở lại" });
 
@@ -33,7 +35,7 @@ async function walk(user) {
     const where = queue.shift(), kind = where.replace(/[0-9a-f-]{20,}|=[A-Z0-9][\w.-]*\d[\w.-]*/g, "#"); if (seen.has(kind) || /logout|\/login|^\/(api|v1)\//.test(where)) continue; seen.add(kind);
     await open(where); for (const next of await links()) if (!PAGES && next && !next.includes("#")) queue.push(next);
     // The forms of this page: the one on show, and those a button opens.
-    const ways = []; if (await boxes().count()) ways.push(null);
+    const ways = []; for (let at = 0; at < Math.min(await boxes().count(), 4); at++) ways.push(at);
     const names = new Map(); for (const b of await buttons()) if (b.name && !b.submit && !SKIP.test(b.name) && !names.has(b.name.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"))) names.set(b.name.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"), b.name);
     const had = await boxes().count();
     for (const name of [...names.values()].slice(0, 16)) {
@@ -45,9 +47,9 @@ async function walk(user) {
       if (modal || page.url() !== url || await boxes().count() !== had) await open(where);
     }
     for (const way of ways) {
-      forms++; const start = async () => { await open(where); if (way) { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); } };
-      const type = async () => { const all = await boxes().count(); if (!all) return false; const box = boxes().nth(way ? all - 1 : 0); await box.click({ timeout: 2500 }).catch(() => {}); await page.keyboard.type(WORDS); await page.waitForTimeout(120); return true; };
-      const there = async () => (await page.locator("main textarea").evaluateAll(list => list.filter(b => b.offsetParent).map(b => b.value))).some(value => value.includes(WORDS));
+      forms++; const start = async () => { await open(where); if (typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); } };
+      const type = async () => { const all = await boxes().count(); if (!all) return false; const box = boxes().nth(typeof way === "string" ? all - 1 : Math.min(way, all - 1)); await box.click({ timeout: 2500 }).catch(() => {}); await page.keyboard.type(WORDS); await page.waitForTimeout(120); return true; };
+      const there = async () => (await page.locator(BOX).evaluateAll(list => list.filter(b => b.offsetParent).map(b => b.value))).some(value => value.includes(WORDS));
       // Everything that may put another part in the place of this one: not the buttons of the form itself.
       await start(); if (!(await type())) continue;
       const turns = await page.evaluate(() => { const box = document.activeElement, form = box.closest("form, .campus-entry-form") ?? box.parentElement, list = [], main = document.querySelector("main"), row = box.closest("li"); let n = 0;
@@ -70,7 +72,7 @@ async function walk(user) {
         else if (turn.tag === "search") { await (el ?? target.first()).fill("zzz", { timeout: 2500 }).catch(() => {}); await page.waitForTimeout(500); }
         else await (el ?? page.locator("main").getByRole(turn.tag === "A" ? "link" : "button", { name: turn.text, exact: true }).or(page.locator("main").getByRole("tab", { name: turn.text, exact: true })).first()).click({ timeout: 2500 }).catch(() => {});
         await quiet(350);
-        const what = `${user} ${where} | ${way ?? "ô có sẵn"} → ${turn.tag === "select" ? "ô chọn " : turn.tag === "search" ? "ô tìm " : ""}${flat(turn.text)}`;
+        const what = `${user} ${where} | ${typeof way === "string" ? way : `ô có sẵn ${way + 1}`} → ${turn.tag === "select" ? "ô chọn " : turn.tag === "search" ? "ô tìm " : ""}${flat(turn.text)}`;
         if (native > said) { results.push({ ok: true, how: "asked", what }); fresh = false; continue; }
         if (await asked().count()) { results.push({ ok: true, how: "asked", what }); await asked().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); if (!(await there())) { results.push({ ok: false, what: what + " | Ở lại mà chữ mất" }); } fresh = await there(); continue; }
         if (await there()) { results.push({ ok: true, how: "still there", what }); fresh = page.url() === base + where && fresh; if (await page.getByRole("dialog").count()) fresh = false; continue; }
@@ -78,7 +80,7 @@ async function walk(user) {
         fresh = false; if (page.url() !== url) { await page.goBack({ timeout: 3000 }).catch(() => {}); await quiet(300); }
         if (turn.tag === "search") { await page.locator("main input[type=search]:visible").first().fill("", { timeout: 2500 }).catch(() => {}); await quiet(700); }
         let back = await there(); for (const n of back ? [] : was) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
-        if (!back && way) { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
+        if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
         results.push({ ok: back, how: back ? "comes back" : "LOST", what });
       }
     }
