@@ -19,6 +19,7 @@ _FUNCTION = re.compile(r"(?:sin|cos|tan|cot|log|ln|lg|exp|max|min|căn|căn bậ
 _TIME = re.compile(r"\s*(giờ|phút|giây|ngày|tuần|tháng|năm|quý|h|độ|rad|°|')(?!\w)")
 _TWO_WAYS = re.compile(r"\d{1,3}[.,]\d{3}")
 _MORE = re.compile(r"\s*(?:[×·*^+÷/:²³!]|[−-]\s*\d|\(?\s*dư\b)")
+_MEASURE = re.compile(r"(?<![^\W\d_])(?!(?:triệu|tỷ|tỉ|nghìn|ngàn|đồng|đ|vnd|usd|của|nhân|chia|cho|cộng|trừ|được|bằng|là)(?!\w))[^\W\d_]", re.IGNORECASE)
 _WORK = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
 
@@ -56,7 +57,7 @@ def _expected(before: str) -> list[float]:
             values.append([_read(digits, grouped)[0] / (100 if share else 1) for grouped in ((True, False) if _TWO_WAYS.fullmatch(digits) else (True,))])
             shares += share
             text += "{}"
-            terms += "%" if share else "n"
+            terms += "%" if share else "1" if digits.strip() == "1" else "n"
         elif part["sign"]:
             sign = _SIGNS[" ".join(part["sign"].split())]
             text += sign
@@ -65,8 +66,8 @@ def _expected(before: str) -> list[float]:
             text += "(" if part["bracket"] in "([" else ")"
         elif part["unit"] and len(part["unit"]) == 1 and part["unit"] not in _LETTERS:
             return []
-    if len(numbers) < 2 or len(numbers) > 8 or set("".join(numbers)) <= {"0", "1"} or (0 < shares < len(numbers) and re.search(r"[+-]%(?![*/])|^%[+-]", terms)):
-        return []   # "1.200 + 10 %" speaks of ten percent of what stands before
+    if len(numbers) < 2 or len(numbers) > 8 or set("".join(numbers)) <= {"0", "1"} or (0 < shares < len(numbers) and re.search(r"(?<!1)[+-]%(?![*/])|^%[+-]", terms)):
+        return []   # "1.200 + 10 %" speaks of ten percent of what stands before; "1 + 10 %" is a factor
     while text.startswith("(") and text.count("(") > text.count(")"):
         text = text[1:]
     try:
@@ -86,8 +87,9 @@ def disagrees(before: str, token: str, after: str) -> bool:
     said, places = _read(token)
     if re.match(r"\s*%", after):
         said, places = said / 100, places + 2
-    measured = bool(re.match(r"\s*(?!(?:triệu|tỷ|tỉ|nghìn|ngàn|đồng|đ|vnd|usd)(?!\w))[^\W\d_]", after, re.IGNORECASE))
-    worths = _expected(before)
+    chain = _CHAIN.search(before)
+    measured = bool(chain and _MEASURE.search(chain.group()) and _MEASURE.match(after.lstrip()))
+    worths = _expected(before) + ([worth / 100 for worth in _expected(before)] if "%" in after[:2] else [])   # "36 : 45 × 100 = 80 %"
     return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places, 1 if measured else 3) for worth in worths)
 
 
