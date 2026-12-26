@@ -156,15 +156,20 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
     found no share, no decimal and no date."""
     whole = _plain("\n".join(given))
     known: set[str] = set()
+    priced: set[str] = set()      # those that may be a sum of money: not the 2 of "m2"
     fractions: set[str] = set()   # 12 % of the source, written 0,12; the other way round is asked of each share below
     for found in _NUMBER.finditer(whole):
         token = found.group()
         known |= _values(token)
         if "," not in token or _GROUPED.fullmatch(token):   # "350" of 350.000, "2" of section 2.3, but no "35" of 1,35
             known |= {v for part in re.split(r"[.,\s]", token) for v in _values(part)}
+        if not whole[max(0, found.start() - 1):found.start()].isalpha():
+            priced |= _values(token) | {v for part in re.split(r"[.,\s]", token) for v in _values(part) if "," not in token}
         if _PERCENT.match(whole, found.end()):
             fractions |= _times(token, .01)
-    known |= {str(n) for n in spelled_numbers(whole)}
+    spelled = {str(n) for n in spelled_numbers(whole)}
+    known |= spelled
+    priced |= spelled
     named = {v for token in _NUMBER.findall(labels) for v in _values(token)}
     links = {_address(link) for link in _LINK.findall(whole)}
     days = {_day(found) for found in _DATE.finditer(whole)}
@@ -199,11 +204,12 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
                 invented.append(token)
             elif worked and not (large and (worked == "into" or not sums)):   # a result may be said again, also as a percentage
                 known |= _values(token)
+                priced |= _values(token)
                 fractions |= _times(token, .01) if share else set()
             else:
                 left.append((token, share, bool(_MONEY.match(after))))
     for token, share, money in left:
         sure = known if share else known | fractions if re.search(r"[.,]", token) else known | named
-        if not _values(token) & sure and not (share and _times(token, .01) & known) and not _rounded(token, share, known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share and not money):
+        if not _values(token) & (sure & priced if money else sure) and not (share and _times(token, .01) & known) and not _rounded(token, share, known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share and not money):
             invented.append(token)
     return invented + [str(n) for n in sorted(spelled_numbers(text, certain=True)) if n > COUNTS_UP_TO and str(n) not in known | named]

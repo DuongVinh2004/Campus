@@ -27,6 +27,8 @@ def test_a_wrong_result_is_named(line, wrong):
 def test_a_sum_of_money_nobody_gave_is_no_count_and_no_operand():
     assert unfounded("Phạt 5 tỷ đồng", PAGE) == ["5"]
     assert unfounded("Vốn P = 9.999 triệu", PAGE) == ["9.999"]
+    assert unfounded("Phạt 2 triệu đồng", PAGE) == ["2"]  # the 2 of "m2" is no sum of money
+    assert unfounded("Lãi 180 triệu", "Lãi 180 triệu mỗi năm") == unfounded("Vốn 1,2 tỷ đồng, tức 1.200 triệu", PAGE + " Vốn 1,2 tỷ.") == []
     assert unfounded("Có 5 bước", PAGE) == []
 
 
