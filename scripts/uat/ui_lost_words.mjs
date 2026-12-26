@@ -49,7 +49,7 @@ async function walk(user) {
     }
     for (const way of ways) {
       forms++; const start = async () => { await open(where); if (typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); } };
-      const type = async () => { const all = await boxes().count(); if (!all) return false; const box = boxes().nth(typeof way === "string" ? all - 1 : Math.min(way, all - 1)); await box.click({ timeout: 2500 }).catch(() => {}); await page.keyboard.type(WORDS); await page.waitForTimeout(120); return true; };
+      const type = async () => { const all = await boxes().count(); if (!all) return false; const box = boxes().nth(typeof way === "string" ? all - 1 : Math.min(way, all - 1)); await box.click({ timeout: 2500 }).catch(() => {}); await page.keyboard.type(WORDS); await page.waitForTimeout(120); return there(); }; // a box under another layer takes no words
       const there = async () => (await page.locator(BOX).evaluateAll(list => list.filter(b => b.offsetParent).map(b => b.value))).some(value => value.includes(WORDS));
       // Everything that may put another part in the place of this one: not the buttons of the form itself.
       await start(); if (!(await type())) continue;
