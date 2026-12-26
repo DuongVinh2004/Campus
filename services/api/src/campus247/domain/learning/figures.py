@@ -13,7 +13,8 @@ _DAY_AND_MONTH = re.compile(r"(?:ngày|hạn|chót|trước|sau|đến|tới|t�
 _ADDRESS = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?")   # an address has its own checks (Veil)
 _LINK = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+"
                    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
-                   r"|(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:com|net|org|vn|info|io|ly|me|co|cc|gl|app|xyz|site|online|top|link|example)(?![\w.-]*\w)(?:/[^\s)\]>\"']*)?", re.IGNORECASE)
+                   r"|(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:com|net|org|vn|info|io|ly|me|co|cc|gl|app|xyz|site|online|top|link|example)(?![\w.-]*\w)(?:/[^\s)\]>\"']*)?"
+                   r"|(?<![\w@./-])(?:[a-z0-9-]{2,}\.)+[a-z]{2,}/[a-z0-9][^\s)\]>\"']*", re.IGNORECASE)
 # Working something out: a sign between two numbers, or an equality whose left side is a number, a bracket or a symbol. "/" and ":" also stand
 # in a date, a time and a price for one unit, so they count only where the line works something out. "GPA ≥ 3,65" states a rule: a comparison
 # has a one-letter symbol before it, and a name of several letters gets its value from a sum on the same line.
@@ -127,7 +128,7 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
     known: set[str] = set()
     for found in _NUMBER.finditer(whole):
         token = found.group()
-        known |= _values(token) | {v for part in re.split(r"[.,\s]", token) for v in _values(part)} | (_times(token, .01) if _PERCENT.match(whole, found.end()) else _times(token, 100))
+        known |= _values(token) | {v for part in re.split(r"[.,\s]", token) for v in _values(part)} | (_times(token, .01) if _PERCENT.match(whole, found.end()) else _times(token, 100) if re.search(r"[.,]", token) else set())
     known |= {str(n) for n in spelled_numbers(whole)}
     named = {v for token in _NUMBER.findall(labels) for v in _values(token)}
     links = {link.rstrip(".,;:").casefold() for link in _LINK.findall(whole)}
