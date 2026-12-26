@@ -66,9 +66,9 @@ async function walk(user) {
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
         const said = native, url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
-        tries++; const target = turn.tag === "select" ? page.locator("main select:visible").filter({ has: page.locator("option") }) : page.locator("main input[type=search]:visible");
+        let chose = null; tries++; const target = turn.tag === "select" ? page.locator("main select:visible").filter({ has: page.locator("option") }) : page.locator("main input[type=search]:visible");
         const exact = fresh ? page.locator(`main [data-at="${turn.at}"]`) : null, el = exact && await exact.count() ? exact.first() : null;
-        if (turn.tag === "select") { const box = el ?? target.first(); const other = await box.evaluate(s => [...s.options].find(o => !o.disabled && o.value !== s.value)?.value).catch(() => undefined); if (other === undefined) continue; await box.selectOption(other, { timeout: 2500 }).catch(() => {}); }
+        if (turn.tag === "select") { const box = el ?? target.first(); const other = await box.evaluate(s => [...s.options].find(o => !o.disabled && o.value !== s.value)?.value).catch(() => undefined); if (other === undefined) continue; chose = await box.evaluate(s => ({ at: [...document.querySelectorAll("main select")].filter(x => x.offsetParent).indexOf(s), value: s.value })); await box.selectOption(other, { timeout: 2500 }).catch(() => {}); }
         else if (turn.tag === "search") { await (el ?? target.first()).fill("zzz", { timeout: 2500 }).catch(() => {}); await page.waitForTimeout(500); }
         else await (el ?? page.locator("main").getByRole(turn.tag === "A" ? "link" : "button", { name: turn.text, exact: true }).or(page.locator("main").getByRole("tab", { name: turn.text, exact: true })).first()).click({ timeout: 2500 }).catch(() => {});
         await quiet(350);
@@ -79,6 +79,7 @@ async function walk(user) {
         // Gone from view: does it come back with the part it was on?
         fresh = false; if (page.url() !== url) { await page.goBack({ timeout: 3000 }).catch(() => {}); await quiet(300); }
         if (turn.tag === "search") { await page.locator("main input[type=search]:visible").first().fill("", { timeout: 2500 }).catch(() => {}); await quiet(700); }
+        if (chose) { await page.locator("main select:visible").nth(chose.at).selectOption(chose.value, { timeout: 2500 }).catch(() => {}); await quiet(700); } // chosen back
         let back = await there(); for (const n of back ? [] : was) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
         if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
         results.push({ ok: back, how: back ? "comes back" : "LOST", what });
