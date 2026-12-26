@@ -1,6 +1,6 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
-import { underOneKey } from "./one-key";
+import { takeAway, underOneKey } from "./one-key";
 
 export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; hint?: string | null; value_labels?: Record<string, string> }
 export interface ProcedureInfo { id: string; title: string; description: string; fields: ProcedureField[]; sources: string[] }
@@ -27,5 +27,6 @@ export const proceduresApi = {
   preview: (id: string) => client().post<ProcedurePreview>(`/v1/procedures/runs/${encodeURIComponent(id)}:submit-preview`),
   confirm: (previewId: string, token: string, idempotencyKey: string) =>
     client().post<ProcedureRun>("/v1/procedures/runs:submit-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": idempotencyKey }),
-  cancel: (id: string) => client().post<ProcedureRun>(`/v1/procedures/runs/${encodeURIComponent(id)}:cancel`),
+  cancel: (id: string): Promise<ProcedureRun> => takeAway("procedure", id, () => client().post<ProcedureRun>(`/v1/procedures/runs/${encodeURIComponent(id)}:cancel`),
+    async refused => { const now = await proceduresApi.get(id); if (now.state !== "CANCELLED") throw refused; return now; }),
 };

@@ -2,7 +2,8 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scheduleApi, staffApi, ticketsApi } from "./campus-ops-api";
 import { installMutationObserver } from "./mutation-feedback";
-import { underOneKey, useSaveOver } from "./one-key";
+import { LearningGateway } from "./data/api/learning-gateway";
+import { takeAway, underOneKey, useSaveOver } from "./one-key";
 
 const failure = (status?: number) => Object.assign(new Error("x"), status === undefined ? {} : { status });
 const keysOf = async (answers: (Error | "ok")[], whats: string[]) => {
@@ -75,6 +76,22 @@ describe("writes that make something new", () => {
     expect(keys[2]).toBeTruthy();
     expect(keys[2]).not.toBe(keys[0]);
   });
+
+  it("keeps the key of something of another kind", async () => {
+    let n = 0;
+    const [lost, , again] = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? staffApi.archiveTemplate("m1") : staffApi.note("t1", "Đã gọi điện.")));
+    expect(again).toBe(lost);
+  });
+
+  it("knows a note that was put away from a question that was not, on a lecture", async () => {
+    const lecture = new LearningGateway(undefined, "sv1"); let n = 0;
+    const away = () => lecture.write("/me/annotations/a1", { status: "ARCHIVED", revision: 1 }, "PATCH");
+    const note = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? away() : lecture.write("/me/annotations", { body: "x" })));
+    expect(note[2]).not.toBe(note[0]);
+    stop(); n = 0;
+    const question = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? away() : lecture.write("/versions/v1/questions", { body: "x" })));
+    expect(question[2]).toBe(question[0]);
+  });
 });
 
 describe("saving over a save that was never answered", () => {
@@ -107,5 +124,22 @@ describe("saving over a save that was never answered", () => {
     expect(second).not.toHaveBeenCalled();
     await expect(save("d1", "two", second)).resolves.toBe(5);
     expect(second).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("taking something away", () => {
+  it("counts what is not there any more as done, and nothing else", async () => {
+    await expect(takeAway("draft", "a", () => Promise.reject(failure(404)))).resolves.toBeUndefined();
+    await expect(takeAway("draft", "a", () => Promise.reject(failure(409)))).rejects.toMatchObject({ status: 409 });
+    await expect(takeAway("draft", "a", () => Promise.reject(failure(403)))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("looks at what stays with another state only after an answer that never came", async () => {
+    const look = vi.fn(async () => "cancelled"), refuse = () => Promise.reject(failure(409));
+    await expect(takeAway("case", "b", refuse, look)).rejects.toMatchObject({ status: 409 });   // closed by somebody else
+    expect(look).not.toHaveBeenCalled();
+    await takeAway("case", "b", () => Promise.reject(failure(0)), look).catch(() => undefined);
+    await expect(takeAway("case", "b", refuse, look)).resolves.toBe("cancelled");
+    await expect(takeAway("case", "b", refuse, look)).rejects.toMatchObject({ status: 409 });
   });
 });

@@ -1,6 +1,6 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
-import { underOneKey } from "./one-key";
+import { forgetUnanswered, takeAway, underOneKey } from "./one-key";
 
 export type AnnouncementPriority = "NORMAL" | "IMPORTANT" | "URGENT";
 
@@ -56,7 +56,7 @@ export const announcementsApi = {
     client().post<{ id: string; row_version: number }>("/v1/announcements/drafts", input, { "Idempotency-Key": key })),
   updateDraft: (id: string, input: DraftInput, rowVersion: number) =>
     client().put<{ id: string; row_version: number }>(`/v1/announcements/${encodeURIComponent(id)}/draft`, { ...input, row_version: rowVersion }),
-  deleteDraft: (id: string) => client().delete<{ id: string }>(`/v1/announcements/${encodeURIComponent(id)}/draft`),
+  deleteDraft: (id: string) => takeAway("announcement", id, () => client().delete<{ id: string }>(`/v1/announcements/${encodeURIComponent(id)}/draft`)),
   unschedule: (id: string) => client().post<{ id: string; status: string }>(`/v1/announcements/${encodeURIComponent(id)}:unschedule`),
   audienceCount: (audience: Audience) => client().post<AudienceCount>("/v1/announcements:audience-preview", { audience }),
   publishPreview: (id: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`),
@@ -75,5 +75,6 @@ export const announcementsApi = {
     client().post<{ id: string; revision: number; pending_approval?: boolean }>("/v1/announcements:revision-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key }),
   withdrawPreview: (id: string, reason: string) => client().post<WithdrawPreview>(`/v1/announcements/${encodeURIComponent(id)}:withdraw-preview`, { reason }),
   withdrawConfirm: (previewId: string, token: string, key: string) =>
-    client().post<{ id: string; status: string }>("/v1/announcements:withdraw-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key }),
+    client().post<{ id: string; status: string }>("/v1/announcements:withdraw-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key })
+      .then(answer => { forgetUnanswered(what => what[0] === "announcement"); return answer; }),
 };

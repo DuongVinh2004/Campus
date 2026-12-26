@@ -108,3 +108,33 @@ it("marks the field the server refuses, ties the message to it and puts the curs
   expect(phone.getAttribute("aria-describedby")).toBe(message.id);
   expect(document.activeElement).toBe(phone);
 });
+
+it("goes on from a save whose answer never came", async () => {
+  let now = profile(), lost = true;
+  const api = open({ "GET /v1/account/profile": () => now, "PATCH /v1/account/profile": () => { if (lost) { lost = false; throw new TypeError("Failed to fetch"); } return now; } });
+  fireEvent.click(await screen.findByRole("button", { name: "Sửa Thông tin liên hệ" }));
+  const form = () => screen.getByRole("form", { name: "Thông tin liên hệ" });
+  fireEvent.change(screen.getByLabelText("Số điện thoại"), { target: { value: "0900000000" } });
+  fireEvent.submit(form());
+  await screen.findByRole("alert");
+  now = profile({ revision: 4, contact: { personal_email: "a@example.invalid", phone: "0900000000", address: "" } });
+  fireEvent.change(screen.getByLabelText("Địa chỉ"), { target: { value: "Số 1" } });
+  fireEvent.submit(form());
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Thông tin liên hệ" })).toBeNull());
+  expect(api.writes().map(call => call.body)).toEqual([{ revision: 3, changes: { phone: "0900000000" } }, { revision: 3, changes: { phone: "0900000000" } }, { revision: 4, changes: { phone: "0900000000", address: "Số 1" } }]);
+});
+
+it("takes what was saved elsewhere into the boxes not touched, and keeps the words typed here", async () => {
+  let now = profile();
+  const api = open({ "GET /v1/account/profile": () => now, "PATCH /v1/account/profile": body => body?.revision === now.revision ? { ...now, revision: 9 } : { status: 409, body: { code: "STALE_PROFILE", detail: "Thông tin vừa được sửa ở nơi khác." } } });
+  fireEvent.click(await screen.findByRole("button", { name: "Sửa Thông tin liên hệ" }));
+  fireEvent.change(screen.getByLabelText("Địa chỉ"), { target: { value: "Số 1" } });
+  now = profile({ revision: 4, contact: { personal_email: "a@example.invalid", phone: "0911111111", address: "" } });
+  fireEvent.submit(screen.getByRole("form", { name: "Thông tin liên hệ" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Tải lại" }));
+  await waitFor(() => expect(screen.getByLabelText("Số điện thoại")).toHaveValue("0911111111"));
+  expect(screen.getByLabelText("Địa chỉ")).toHaveValue("Số 1");
+  fireEvent.submit(screen.getByRole("form", { name: "Thông tin liên hệ" }));
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(api.writes()[1].body).toEqual({ revision: 4, changes: { address: "Số 1" } });
+});

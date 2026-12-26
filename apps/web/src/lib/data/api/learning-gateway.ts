@@ -1,4 +1,7 @@
-import { underOneKey } from "../../one-key";
+import { forgetUnanswered, underOneKey } from "../../one-key";
+
+/** `/questions/ID` and `/practice-items/ID/removal`: the kind of thing at that address. */
+const kindAt = (path: string) => path.split("?")[0].replace(/\/(retirement|removal|delete)$/, "").split("/").slice(-2)[0];
 
 /** Authenticated learning API. All calls stay on the Campus entry origin. */
 export interface LearningPage<T> { items: T[]; page?: { next_cursor: string | null; has_more?: boolean; limit?: number } }
@@ -184,7 +187,10 @@ export class LearningGateway {
   }
   write<T>(path: string, value: unknown, method = "POST", givenKey?: string, extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
     const send = (key: string) => this.request<T>(path, { method, headers: { ...extraHeaders, "Content-Type": "application/json", "Idempotency-Key": key, "X-Campus-Request": "learning" }, body: JSON.stringify(value), signal });
-    return givenKey ? send(givenKey) : underOneKey(["learning", this.actorId, method, path, value], send);
+    const answer = givenKey ? send(givenKey) : underOneKey(["learning", this.actorId, method, path, value], send);
+    const away = /\/(retirement|removal|delete)$/.test(path) || ["ARCHIVED", "RETIRED"].includes(String((value as { status?: unknown } | null)?.status));
+    // `/lists/ID/items` makes what `/practice-items/ID/removal` takes away.
+    return away ? answer.then(done => { forgetUnanswered(what => what[0] === "learning" && kindAt(path).endsWith(String(what[3]).split("/").at(-1)!)); return done; }) : answer;
   }
   studyAsk(versionId: string, body: StudyQuestion, signal?: AbortSignal) {
     return this.write<StudyAnswer>(`/versions/${learningId(versionId)}/study-questions`, body, "POST", undefined, {}, signal);

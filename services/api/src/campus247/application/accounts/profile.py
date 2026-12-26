@@ -77,7 +77,8 @@ class Profiles:
             c.execute("INSERT INTO acc_profiles(id, created_at, updated_at, source, revision) VALUES(?,?,?,'APP',0) ON CONFLICT(id) DO NOTHING",
                       (identity.subject_id, stamp, stamp))
             before = dict(c.execute("SELECT * FROM acc_profiles WHERE id = ?", (identity.subject_id,)).fetchone())
-            if before["revision"] != revision:
+            same = before["revision"] == revision + 1 and all(before[key] == value for key, value in values.items())  # this very save: its first answer was lost
+            if before["revision"] != revision and not same:
                 raise conflict("STALE_PROFILE", "Thông tin vừa được sửa ở nơi khác. Tải lại trang rồi sửa tiếp.")
             changed = [key for key, value in values.items() if before[key] != value]
             if changed:

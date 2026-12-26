@@ -44,7 +44,7 @@ const LearningPdfReader = dynamic(() => import("./reader/LearningPdfReader").the
 const LectureTutor = dynamic(() => import("./LectureTutor").then(module => module.LectureTutor));
 
 type Catalog = { id: string; name?: string; code?: string; title?: string; display_name?: string; subject_id?: string; user_id?: string; role?: string; status?: string; revision?: number };
-type Bookmark = { id: string; page_no: number; label: string };
+type Bookmark = { id: string; page_no: number; label: string; revision: number };
 type ReaderSync = {
   actorId: string;
   revision: number;
@@ -555,11 +555,21 @@ export function LearningWorkspace() {
       const marks = await gateway.list<Bookmark>(`/me/bookmarks?version_id=${readerId}`);
       if (readerEpoch.current !== readerGeneration) return;
       setBookmarks(marks);
-      setNotice(t("lwx.13"));
+      setError(""); setNotice(t("lwx.13"));
     } catch (caught) {
       setError(errorText(caught));
       throw caught;
     }
+  }
+  async function removeBookmark(id: string) {
+    const mark = bookmarks.find(one => one.id === id);
+    if (!mark || !readerId) return;
+    try {
+      await gateway.write(`/me/bookmarks/${id}`, { status: "ARCHIVED", revision: mark.revision }, "PATCH");
+      if (readerEpoch.current !== readerGeneration) return;
+      setBookmarks(current => current.filter(one => one.id !== id));
+      setError(""); setNotice(t("lwx.unmarked"));
+    } catch (caught) { setError(errorText(caught)); }
   }
   async function resolveReaderConflict(useLocal: boolean) {
     const sync = readerId ? readerSync.current.get(readerId) : undefined;
@@ -705,7 +715,7 @@ export function LearningWorkspace() {
     onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards && has("learning.idea_cards") ? beginIdea : undefined}
     onAsk={canAsk ? value => { setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })); bringIntoView("lecture-tutor"); } : undefined}
     onAnnotationClick={note=>{setAnchorId(note.id);setSelection({version_id:reader.version_id||reader.id,page_no:note.page_no,anchor:note.anchor});}}
-    onBookmark={saveBookmark}/>;
+    onBookmark={saveBookmark} onUnmark={removeBookmark}/>;
 
   // An open document or exit ticket gets the page to itself; a lecturer keeps the class tools below, because
   // an exit ticket or a shared explanation is written from the page being read.

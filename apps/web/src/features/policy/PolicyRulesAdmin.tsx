@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FileCheck2, Scale } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { CheckedForm, Field } from "@/components/shared/fields";
@@ -32,6 +32,8 @@ type RuleBody = { conclusion?: { label?: string } };
 function message(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Không thực hiện được. Hãy thử lại.";
 }
+
+const pretty = (json: string) => { try { return JSON.stringify(JSON.parse(json), null, 2); } catch { return json; } };
 
 function issueText(issue: unknown): string {
   if (typeof issue === "string") return ISSUES[issue] ?? issue;
@@ -92,10 +94,16 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
   const saveOver = useSaveOver<{ row_version: number }>();
+  const typed = useRef(""), base = useRef({ text: "", version: 0 }); // what stands in the box, and the saved text it started from
+  const put = (value: string) => { typed.current = value; setText(value); };
 
   const load = useCallback(async () => {
-    try { const value = await policyRulesApi.draft(draftId); setDraft(value); setText(JSON.stringify(value.body, null, 2)); setError(null); }
-    catch (e) { setError(message(e)); }
+    try {
+      const value = await policyRulesApi.draft(draftId), saved = JSON.stringify(value.body, null, 2);
+      setDraft(value); setError(null);
+      // Words that are not saved yet stay in the box, over the version they started from.
+      if (typed.current === base.current.text || pretty(typed.current) === saved) { base.current = { text: saved, version: value.row_version }; put(saved); }
+    } catch (e) { setError(message(e)); }
   }, [draftId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -105,7 +113,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
   }
 
   if (!draft) return <AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải bản nháp…" onRetry={() => void load()} />;
-  const ready = draft.issues.length === 0 && draft.mismatches.length === 0;
+  const ready = draft.issues.length === 0 && draft.mismatches.length === 0, unsaved = text !== base.current.text;
   const discard = async () => {
     if (!await confirm({ title: "Bỏ bản nháp này?", description: <p>Bản nháp <strong>{name}</strong> sẽ rời danh sách chờ duyệt. Luật đang áp dụng không thay đổi.</p>, confirmLabel: "Bỏ bản nháp", destructive: true })) return;
     setError(null); setBusy(true);
@@ -116,6 +124,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
       {draft.issues.length > 0
         ? <div role="status" className="campus-alert" data-tone="danger"><div><strong>Còn {draft.issues.length} chỗ phải sửa trước khi duyệt</strong><ul>{draft.issues.map((issue, i) => <li key={i}>{issueText(issue)}</li>)}</ul></div></div>
         : <p role="status" className="campus-alert" data-tone={ready ? "success" : "warning"}>{ready ? `Đã khớp nguyên văn quy chế, ${draft.vector_count} trường hợp thử đều đúng.` : `Đã khớp nguyên văn quy chế, nhưng ${draft.mismatches.length} trong ${draft.vector_count} trường hợp thử cho kết quả lệch.`}</p>}
+      {unsaved && <p className="campus-note">Kết quả trên là của bản đã lưu, chưa tính phần bạn đang sửa bên dưới.</p>}
       <Quotes sources={draft.sources} />
       {draft.reviews.length > 0 && <ul className="campus-lines" aria-label="Các lần duyệt">{draft.reviews.map((r, i) => <li key={i}><strong>{r.note}</strong><span>{whenText(r.at, t)}{r.current ? "" : ", về bản trước khi sửa"}</span><span className="campus-pill" data-tone={r.verdict === "approved" ? "success" : r.verdict === "rejected" ? "danger" : "warning"}>{VERDICT[r.verdict]}</span></li>)}</ul>}
       {!draft.can_review ? <p className="campus-note">{draft.can_publish ? "Bạn đã soạn hoặc sửa bản nháp này, nên cần người khác duyệt." : "Bản nháp đang chờ quản trị tri thức duyệt."}</p> : <CheckedForm label="Kết luận của người duyệt" title="Kết luận của người duyệt" submit="Lưu kết luận" busy={busy} onSubmit={() => void run(() => policyRulesApi.review(draft.id, verdict, note.trim()).then(() => setNote("")), "Đã lưu kết luận.")}>
@@ -124,8 +133,8 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
         <Field label="Bạn đã đối chiếu những gì" wide><textarea rows={2} required data-min={8} data-need="Bạn đã đối chiếu những gì (ít nhất 8 ký tự)" value={note} onChange={e => setNote(e.target.value)} /></Field>
       </CheckedForm>}
       <div className="campus-form-foot">
-        {draft.can_publish && <button className={ready && draft.approved ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy || !draft.approved} onClick={async () => { setError(null); setStatus(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }}>Công bố luật</button>}
-        <button className="campus-text-button" type="button" disabled={busy} onClick={() => void run(() => policyRulesApi.validate(draft.id), "Đã kiểm tra lại.")}>Kiểm tra lại</button>
+        {draft.can_publish && <button className={ready && draft.approved ? "fluent-btn-primary" : "fluent-btn-secondary"} type="button" disabled={busy || !draft.approved} onClick={() => void leaveBy(async () => { setError(null); setStatus(null); try { setPreview(await policyRulesApi.publishPreview(draft.id)); } catch (e) { setError(message(e)); } }, "switch")}>Công bố luật</button>}
+        <button className="campus-text-button" type="button" disabled={busy} onClick={() => void run(() => policyRulesApi.validate(draft.id), unsaved ? "Đã kiểm tra lại bản đã lưu. Phần bạn đang sửa chưa lưu nên chưa được kiểm." : "Đã kiểm tra lại.")}>Kiểm tra lại</button>
         <button className="campus-text-button" data-tone="danger" type="button" disabled={busy} onClick={() => void discard()}>Bỏ bản nháp</button>
       </div>
       {preview && <ConfirmChange preview={preview} name={name} onCancel={() => setPreview(null)} onDone={() => { setPreview(null); setStatus("Đã công bố."); onChanged(); }} />}
@@ -136,9 +145,9 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
           onSubmit={() => {
             let body: Record<string, unknown>;
             try { body = JSON.parse(text); } catch { setStatus(null); setError("Nội dung không phải JSON hợp lệ."); return; }
-            void run(() => saveOver(draft.id, body, before => policyRulesApi.updateDraft(draft.id, body, (before ?? draft).row_version)), "Đã lưu bản nháp.");
+            void run(() => saveOver(draft.id, body, before => policyRulesApi.updateDraft(draft.id, body, before?.row_version ?? base.current.version)), "Đã lưu bản nháp.");
           }}>
-          <Field label="Nội dung luật (JSON)" wide><textarea className="kb-code" value={text} rows={14} spellCheck={false} onChange={e => setText(e.target.value)} /></Field>
+          <Field label="Nội dung luật (JSON)" wide><textarea className="kb-code" value={text} rows={14} spellCheck={false} onChange={e => put(e.target.value)} /></Field>
         </CheckedForm></details>
     </section>
   );

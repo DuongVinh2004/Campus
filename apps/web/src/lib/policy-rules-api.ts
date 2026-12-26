@@ -1,6 +1,6 @@
 import { ApiClient } from "./api/client";
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
-import { underOneKey } from "./one-key";
+import { takeAway, underOneKey } from "./one-key";
 
 export type RuleStatus = "PUBLISHED" | "STALE" | "RETIRED";
 export interface RuleRow { rule_id: string; version: number; topic: string; status: RuleStatus; label: string; release_id: string | null; published_at: string | null; published_by: string | null }
@@ -20,10 +20,11 @@ export const policyRulesApi = {
   list: () => client().get<RuleList>("/v1/policy-rules"),
   draft: (draftId: string) => client().get<DraftView>(`/v1/policy-rules/drafts/${id(draftId)}`),
   rule: (ruleId: string) => client().get<RuleView>(`/v1/policy-rules/rules/${id(ruleId)}`),
-  createDraft: (body: Record<string, unknown>) => client().post<{ id: string; row_version: number }>("/v1/policy-rules/drafts", { body, origin: "MANUAL" }),
+  createDraft: (body: Record<string, unknown>) => underOneKey(["rule-draft", body], key =>
+    client().post<{ id: string; row_version: number }>("/v1/policy-rules/drafts", { body, origin: "MANUAL" }, { "Idempotency-Key": key })),
   updateDraft: (draftId: string, body: Record<string, unknown>, rowVersion: number) =>
     client().put<{ id: string; row_version: number }>(`/v1/policy-rules/drafts/${id(draftId)}`, { body, row_version: rowVersion }),
-  discardDraft: (draftId: string) => client().delete<{ id: string; status: string }>(`/v1/policy-rules/drafts/${id(draftId)}`),
+  discardDraft: (draftId: string) => takeAway("rule-draft", draftId, () => client().delete<{ id: string; status: string }>(`/v1/policy-rules/drafts/${id(draftId)}`)),
   validate: (draftId: string) => client().post<{ issues: unknown[]; vector_count: number; mismatches: unknown[]; next_version: number }>(`/v1/policy-rules/drafts/${id(draftId)}/validate`, {}),
   review: (draftId: string, verdict: Review["verdict"], note: string) => client().post(`/v1/policy-rules/drafts/${id(draftId)}/review`, { verdict, note }),
   publishPreview: (draftId: string) => client().post<Preview>(`/v1/policy-rules/drafts/${id(draftId)}/publish-preview`, {}),

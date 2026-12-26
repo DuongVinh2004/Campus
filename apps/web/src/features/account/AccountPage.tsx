@@ -21,6 +21,7 @@ import { Facts, Loading, LoadError, useLoad } from "@/features/records/shared";
 import { useFocusKept } from "@/components/shared/focus";
 import { PasswordForm } from "./PasswordForm";
 import { say } from "@/lib/api/page-language";
+import { useSaveOver } from "@/lib/one-key";
 
 /** The server names a device in Vietnamese: "Chrome trên Windows". */
 const deviceText = (device: string) => say(device, device.replace("Trình duyệt khác", "Another browser").replace(" trên ", " on "));
@@ -68,12 +69,13 @@ function Profile() {
   const me = saved ?? mine.data;
   if (!me) return <Loading label={t("me.loading")} />;
   const reload = () => { setSaved(null); mine.reload(); };
+  const newer = async () => { const now = await accountApi.profile(); setSaved(now); return now; };
   return (
     <div className="tr-office rec acc">
       {me.sample && <p className="campus-data-note"><Info size={16} aria-hidden="true" />{t("me.sample")}</p>}
       <Identity me={me} />
-      <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={reload} />
-      {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={reload} />}
+      <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />
+      {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} />}
       <Password me={me} onDone={reload} />
       <Sessions />
       <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
@@ -126,7 +128,7 @@ const EMERGENCY: FieldSpec[] = [
 const RELATION: Record<string, MessageKey> = { "Bố": "me.father", "Mẹ": "me.mother", "Anh chị em": "me.sibling", "Vợ hoặc chồng": "me.spouse", "Người giám hộ": "me.guardian", "Khác": "me.other" };
 
 /** One group of details: read until "Sửa" is pressed, then a form that sends only what changed. */
-function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountProfile; title: MessageKey; note: MessageKey; fields: FieldSpec[]; onSaved: (me: AccountProfile) => void; onStale: () => void }) {
+function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountProfile; title: MessageKey; note: MessageKey; fields: FieldSpec[]; onSaved: (me: AccountProfile) => void; onStale: () => Promise<AccountProfile> }) {
   const t = useT();
   const now = { ...me.contact, ...me.emergency } as Record<FieldName, string>;
   const [editing, setEditing] = useState(false);
@@ -140,6 +142,16 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
   const edit = useRef<HTMLButtonElement>(null), submit = useRef<HTMLButtonElement>(null);
   useFocusKept(busy, submit);
   useFocusKept(editing, edit);
+  const saveOver = useSaveOver<AccountProfile>();
+  /** What was saved elsewhere comes into the boxes that were not touched; the words typed here stay. */
+  const takeNewer = async (form: HTMLFormElement) => {
+    setBusy(true);
+    try {
+      const fresh = await onStale(), then = { ...fresh.contact, ...fresh.emergency } as Record<FieldName, string>;
+      for (const field of fields) { const box = form.elements.namedItem(field.name) as HTMLInputElement | HTMLSelectElement | null; if (box && box.value.trim() === from[field.name]) box.value = then[field.name]; }
+      setFrom(then); setStale(false); setError("");
+    } catch (caught) { setError(trainingErrorMessage(caught, t("me.saveFailed"))); } finally { setBusy(false); }
+  };
   const close = () => { setEditing(false); setError(""); setWrong(null); setStale(false); setBusy(false); };
   const shown = (field: FieldSpec) => { const value = now[field.name]; return !value ? t("me.empty") : field.choice && RELATION[value] ? t(RELATION[value]) : value; };
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -148,7 +160,7 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
     const changes = Object.fromEntries(fields.map(f => [f.name, String(data.get(f.name) ?? "").trim()]).filter(([name, value]) => value !== from[name as FieldName]));
     if (!Object.keys(changes).length) { close(); return; }
     setBusy(true); setError(""); setWrong(null);
-    try { onSaved(await accountApi.update(me.revision, changes)); close(); } catch (caught) {
+    try { onSaved(await saveOver("me", changes, before => accountApi.update((before ?? me).revision, changes))); close(); } catch (caught) {
       setStale(caught instanceof TrainingApiError && caught.code === "STALE_PROFILE");
       const message = trainingErrorMessage(caught, t("me.saveFailed"));
       const named = message.startsWith("Liên hệ khẩn cấp") ? (String(data.get("emergency_name") ?? "").trim() ? "emergency_phone" : "emergency_name")
@@ -172,7 +184,7 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
           ))}</div>
           {error && <p id={errorId} role="alert" className="campus-field-error">{error}</p>}
           <div className="campus-form-foot">
-            {stale ? <button type="button" className="fluent-btn-primary" onClick={() => { close(); onStale(); }}>{t("me.reload")}</button> : <button ref={submit} type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
+            {stale ? <button type="button" className="fluent-btn-primary" disabled={busy} onClick={event => void takeNewer(event.currentTarget.form!)}>{t("me.reload")}</button> : <button ref={submit} type="submit" className="fluent-btn-primary" disabled={busy}>{t(busy ? "me.saving" : "me.save")}</button>}
             <button type="button" className="fluent-btn-secondary" onClick={close}>{t("me.close")}</button>
           </div>
         </form>

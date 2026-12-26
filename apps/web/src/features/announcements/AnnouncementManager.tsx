@@ -296,7 +296,7 @@ function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => vo
 function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?: (item: AuthoredItem) => void; onDone: () => void; onError: (message: string) => void }) {
   const t = useT();
   const confirm = useConfirm();
-  const run = async (call: () => Promise<unknown>) => { try { await call(); onDone(); } catch (e) { onError(message(e)); } };
+  const run = async (call: () => Promise<unknown>) => { try { await call(); onDone(); } catch (e) { onDone(); onError(message(e)); } }; // read again: it may have changed, or be done
   const remove = async () => {
     if (await confirm({ title: "Xóa bản nháp này?", description: <p>Bản nháp <strong>{item.title}</strong> sẽ không còn trong danh sách của bạn. Chưa ai nhận thông báo này.</p>,
       details: [{ label: "Mã", value: item.code }], confirmLabel: "Xóa bản nháp", destructive: true })) await run(() => announcementsApi.deleteDraft(item.id));

@@ -210,3 +210,10 @@ def test_a_yes_or_no_condition_reads_as_an_answer(op, value, asked):
     node = {"id": "c1", "pred": {"var": "semester.is_first", "op": op, "value": value}}
     assert eval_node(vocab, node, {})[1]["text"].endswith(f"(yêu cầu: {asked})")
     assert eval_node(vocab, node, {"semester.is_first": True})[1]["text"].endswith(f": có — yêu cầu: {asked}")
+
+
+def test_a_revision_started_again_after_a_lost_answer_is_one_draft(svc):
+    first = svc.create_draft(CONTRIB, revised(svc), key="k1")
+    assert svc.create_draft(CONTRIB, revised(svc), key="k1") == first
+    assert svc.create_draft(CONTRIB, revised(svc), key="k2")["id"] != first["id"]
+    assert svc.create_draft(ADMIN, revised(svc), key="k1")["id"] != first["id"]  # a key is one person's

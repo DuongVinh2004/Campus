@@ -249,3 +249,20 @@ it("tells the board numbers and hides a small number of students", async () => {
   expect(screen.getByText("không nêu")).toBeTruthy(); // held back, so that the small group cannot be worked out
   expect(screen.getByRole("rowheader", { name: "Bộ môn A" }).closest("tr")!.textContent).toMatch(/đang nhập 2, đã công bố 1.*1 lớp quá hạn/);
 });
+
+it("lets go of a file that is gone, by the cross or by handing in, and keeps the words", async () => {
+  const file = (id: string) => ({ id, filename: `${id}.pdf`, media_type: "application/pdf", byte_size: 9, created_at: "", download_url: "" });
+  let there = [file("f1"), file("f2")];
+  const gone = () => ({ status: 404, body: { code: "NOT_FOUND", detail: "Không tìm thấy tệp." } });
+  fakeApi({ "GET /v1/assignments/a1": () => task({ waiting_files: there }), "DELETE /v1/assignments/files/f1": gone,
+    "POST /v1/assignments/previews": () => ({ status: 409, body: { code: "FILE_GONE", detail: "Có tệp không còn trên hệ thống." } }) });
+  show(<AssignmentsPanel section={student} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Bài làm"), { target: { value: "Lời giải dài" } });
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ tệp f1.pdf" }));
+  await waitFor(() => expect(screen.queryByText("f1.pdf")).toBeNull());
+  there = [];
+  fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+  expect(await screen.findByText("Có tệp không còn trên hệ thống.")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("f2.pdf")).toBeNull());
+  expect(screen.getByLabelText("Bài làm")).toHaveValue("Lời giải dài");
+});

@@ -2,7 +2,7 @@
 // All calls use the same-origin entry point and the session cookie; state-changing calls that must not be
 // repeated carry an Idempotency-Key.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
-import { underOneKey } from "./one-key";
+import { takeAway, underOneKey } from "./one-key";
 import { ApiClient, ApiClientError, SESSION_EXPIRED_MESSAGE } from "./api/client";
 
 export { ApiClientError };
@@ -92,7 +92,7 @@ export const scheduleApi = {
     client().get<ScheduleResponse>(`/v1/students/me/schedule?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`),
   create: (body: PersonalEventInput) => underOneKey(["event", body], key => client().post<ScheduleItem>("/v1/students/me/schedule/events", body, { "Idempotency-Key": key })),
   update: (id: string, body: PersonalEventInput) => client().put<ScheduleItem>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`, body),
-  remove: (id: string) => client().delete<{ id: string; deleted: boolean }>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`),
+  remove: (id: string) => takeAway("event", id, () => client().delete<{ id: string; deleted: boolean }>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`)),
 };
 
 // -------------------------------------------------------- notifications
@@ -176,7 +176,8 @@ export const ticketsApi = {
   /** `key` stays the same while the same text is sent again, so a reply whose answer was lost is not kept twice. */
   reply: (id: string, text: string) => underOneKey(["reply", id, text], key =>
     client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }, { "Idempotency-Key": key })),
-  cancel: (id: string, reason = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
+  cancel: (id: string, reason = ""): Promise<TicketDetail> => takeAway("ticket", id, () => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
+    async refused => { const now = await ticketsApi.detail(id); if (now.status !== "CANCELLED") throw refused; return now; }),
   reopen: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reopen`, { body: text }),
   nudge: (id: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/nudge`, {}),
   rate: (id: string, score: number, comment = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/rating`, { score, comment }),
@@ -208,7 +209,7 @@ export const staffApi = {
   createTemplate: (title: string, body: string) => underOneKey(["template", title, body], key =>
     client().post<ReplyTemplate>("/v1/staff/reply-templates", { title, body }, { "Idempotency-Key": key })),
   updateTemplate: (id: string, title: string, body: string) => client().put<ReplyTemplate>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`, { title, body }),
-  archiveTemplate: (id: string) => client().delete<{ id: string; archived: boolean }>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`),
+  archiveTemplate: (id: string) => takeAway("template", id, () => client().delete<{ id: string; archived: boolean }>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`)),
   agentBrief: (id: string) => client().post<AgentBrief>(`/v1/staff/tickets/${encodeURIComponent(id)}/agent-brief`, {}),
 };
 

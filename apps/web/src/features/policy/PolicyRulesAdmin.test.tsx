@@ -121,6 +121,25 @@ describe("PolicyRulesAdmin", () => {
     expect(await screen.findByRole("region", { name: "Bản nháp Đủ điều kiện dự thi" })).toBeTruthy();
   });
 
+  it("checks the saved draft again without touching the words in the box, and says which of the two it checked", async () => {
+    render(<PolicyRulesAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
+    const box = (await screen.findAllByLabelText("Nội dung luật (JSON)"))[0] as HTMLTextAreaElement, mine = '{ "rule_id": "attendance-requirement", "description": "sửa" }';
+    fireEvent.change(box, { target: { value: mine } });
+    api.validate.mockResolvedValue({});
+    api.draft.mockResolvedValue({ ...draft, row_version: 2, body: { rule_id: "attendance-requirement", description: "người khác sửa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra lại" }));
+    expect(await screen.findByText(/Đã kiểm tra lại bản đã lưu/)).toBeTruthy();
+    expect(box.value).toBe(mine);
+    expect(screen.getByText(/chưa tính phần bạn đang sửa/)).toBeTruthy();
+    // The other person's change is not written over without a word: the save still names the version these words started from.
+    api.updateDraft.mockResolvedValue({ id: "d1", row_version: 3 });
+    api.draft.mockResolvedValue({ ...draft, row_version: 3, body: JSON.parse(mine) });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+    await waitFor(() => expect(api.updateDraft).toHaveBeenCalledWith("d1", JSON.parse(mine), 1));
+    await waitFor(() => expect(screen.queryByText(/chưa tính phần bạn đang sửa/)).toBeNull());
+  });
+
   it("refuses a draft body that is not JSON without calling the API", async () => {
     render(<PolicyRulesAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));

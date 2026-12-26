@@ -356,6 +356,7 @@ def test_one_edits_ones_own_contact_details_and_nothing_else(aw):
     done = save(me, {"personal_email": "an@vidu.vn", "phone": "0912 345.678", "emergency_name": "Nguyễn Thị Mẹ", "emergency_phone": "+84 912 000 111", "emergency_relation": "Mẹ"}, 0)
     assert done["contact"] == {"personal_email": "an@vidu.vn", "phone": "0912345678", "address": ""} and done["emergency"]["emergency_phone"] == "+84912000111"
     assert aw.refused(lambda: save(me, {"phone": "0900000000"}, 0)) == (409, "STALE_PROFILE")
+    assert save(me, {"phone": "0912 345 678"}, 0)["revision"] == done["revision"]  # the same save again: its first answer was lost
     cleared = save(me, {"emergency_name": "", "emergency_phone": "", "emergency_relation": ""}, done["revision"])
     assert cleared["emergency"]["emergency_name"] == "" and cleared["contact"]["phone"] == "0912345678"
     assert aw.refused(lambda: save(aw.enter("gv.lan").identity, {"emergency_name": "x"}, 0)) == (422, "INVALID_INPUT"), "students only"

@@ -38,6 +38,7 @@ export interface LearningPdfReaderProps {
   version: LearningReaderVersion;
   initialState?: Partial<ReaderState> | null;
   bookmarks?: { id: string; page_no: number; label?: string }[];
+  onUnmark?: (id: string) => void | Promise<void>;
   onStateChange?: (state: ReaderState) => void | Promise<void>;
   onBookmark?: (page: number, label?: string) => void | Promise<void>;
   annotations?: ReaderAnnotation[];
@@ -112,7 +113,7 @@ function PageThumbnail({ doc, pageNo, selected, onSelect }: { doc: PDFDocumentPr
   return <button ref={button} type="button" className="learning-reader-thumbnail" aria-label={t("pdfx.61", { p: pageNo })} aria-current={selected ? "page" : undefined} onClick={onSelect}><canvas ref={canvas} aria-hidden="true" /><span>Trang {pageNo}</span></button>;
 }
 
-export function LearningPdfReader({ version, initialState, bookmarks = [], onStateChange, onBookmark, annotations = [], citation, navigation, focusedAnnotationId, onSelection, onIdeaSelection, onAsk, onAnnotationClick, presentation, onPageChange, accessAllowed=true, onAccessDenied, className = "" }: LearningPdfReaderProps) {
+export function LearningPdfReader({ version, initialState, bookmarks = [], onStateChange, onBookmark, onUnmark, annotations = [], citation, navigation, focusedAnnotationId, onSelection, onIdeaSelection, onAsk, onAnnotationClick, presentation, onPageChange, accessAllowed=true, onAccessDenied, className = "" }: LearningPdfReaderProps) {
   const t = useT();
   const shell = useRef<HTMLElement>(null), container = useRef<HTMLDivElement>(null), pages = useRef<HTMLDivElement>(null);
   const runtime = useRef<ReaderRuntime | null>(null);
@@ -381,6 +382,7 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
     setBookmarkSaving(true);
     try {
       await callbacks.current.onBookmark?.(current, label);
+      setStatus("");
       if (label !== undefined) setBookmarkLabel("");
     } catch {
       setStatus(t("pdfx.9"));
@@ -468,7 +470,8 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
           {sidebar === "pages" && doc && Array.from({ length: count }, (_, i) => <PageThumbnail key={i} doc={doc} pageNo={i + 1} selected={current === i + 1} onSelect={() => go(i + 1)} />)}
           {sidebar === "outline" && (outline.length ? outline.map((entry, i) => <button type="button" className="lpr-side-item" key={i} style={{ paddingInlineStart: `${10 + entry.depth * 14}px` }} onClick={() => { if (entry.dest) void runtime.current?.links.goToDestination(entry.dest); }}>{entry.title}</button>) : <p className="lpr-side-empty">{t("pdfx.53")}</p>)}
           {sidebar === "bookmarks" && <>
-            {bookmarks.length ? bookmarks.map(mark => <button type="button" className="lpr-side-item" key={mark.id} onClick={() => go(mark.page_no)}><Bookmark size={14} aria-hidden="true" /> {mark.label || t("pdfx.69", { p: mark.page_no })}</button>) : <p className="lpr-side-empty">{t("pdfx.54")}</p>}
+            {bookmarks.length ? bookmarks.map(mark => <div className="lpr-side-mark" key={mark.id}><button type="button" className="lpr-side-item" onClick={() => go(mark.page_no)}><Bookmark size={14} aria-hidden="true" /> {mark.label || t("pdfx.69", { p: mark.page_no })}</button>
+              {onUnmark && <IconButton label={t("pdfx.unmark", { name: mark.label || t("pdfx.69", { p: mark.page_no }) })} onClick={() => void onUnmark(mark.id)}><X size={16} aria-hidden="true" /></IconButton>}</div>) : <p className="lpr-side-empty">{t("pdfx.54")}</p>}
             {onBookmark && <form className="learning-reader-bookmark-form" onSubmit={event => { event.preventDefault(); void bookmark(bookmarkLabel); }}>
               <label>{t("pdfx.55")}<input maxLength={500} value={bookmarkLabel} onChange={event => setBookmarkLabel(event.target.value)} /></label>
               <button type="submit" disabled={!ready || bookmarkSaving}>{t("pdfx.56")}</button>

@@ -148,7 +148,10 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: () => void }) {
   };
   const send = async () => {
     if (!text.trim() && !files.length) { setProblem(t("asg.empty")); return; }
-    if (await write.run(assignmentsApi.submit(data.id, text, files.map(file => file.id)), { title: t("asg.sendAsk"), confirmLabel: t("asg.send") })) { setText(""); onDone(); }
+    if (await write.run(assignmentsApi.submit(data.id, text, files.map(file => file.id)), { title: t("asg.sendAsk"), confirmLabel: t("asg.send") })) { setText(""); onDone(); return; }
+    // A file can be gone meanwhile (dropped in another window, or kept for a day only): what is no longer there leaves the list, the words stay.
+    const there = files.length ? await assignmentsApi.one(data.id).then(now => now.waiting_files, () => undefined) : undefined;
+    if (there) setFiles(now => now.filter(file => there.some(one => one.id === file.id)));
   };
   const again: MessageKey = data.submissions!.length ? "asg.sendAgain" : "asg.handIn";
   return (

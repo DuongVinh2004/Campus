@@ -9,7 +9,6 @@
 import { asThisActor } from "./acting-as";
 import { limitMessage, rateLimited } from "./api/client";
 import { say } from "./api/page-language";
-import { forgetUnanswered } from "./one-key";
 import { isTimeout, noConnection, unanswered } from "./api/timeout";
 
 export type MutationOutcome =
@@ -267,13 +266,7 @@ function numbers(answer: unknown): string[] {
   return Object.entries(answer).flatMap(([key, value]) => typeof value === "string" ? (/^preview_id$|(^|_)token$/.test(key) ? [value] : []) : numbers(value));
 }
 
-/** Takes something away: deleted, put in the archive, cancelled. */
-const REMOVES = /(\/|:)(delete|archive|cancel|discard|retirement|removal|withdraw-confirm)$/;
-const removes = (method: string, url: string, body: unknown) => method === "DELETE" || REMOVES.test(pathOf(url))
-  || (typeof body === "string" && /"status":"(ARCHIVED|RETIRED|DELETED|CANCELLED)"/.test(body));
-
-function tellSaved(method: string, url: string, body: unknown, silent: boolean, response: Response) {
-  if (removes(method, url, body)) forgetUnanswered();
+function tellSaved(url: string, body: unknown, silent: boolean, response: Response) {
   const sent = flat(strings(body).join("\n"));
   if (silent && !KEEPS_QUIETLY.test(pathOf(url))) {
     const seen = { sent, ids: [] as string[] };
@@ -304,12 +297,12 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
     if (!write) return original(input, init);
     if (isSilent(method, url)) {
       const response = await original(input, init);
-      if (response.ok) tellSaved(method, url, init?.body, true, response);
+      if (response.ok) tellSaved(url, init?.body, true, response);
       return response;
     }
     try {
       const response = await original(input, init);
-      if (response.ok) tellSaved(method, url, init?.body, false, response);
+      if (response.ok) tellSaved(url, init?.body, false, response);
       const report = installed;
       if (report) {
         if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));

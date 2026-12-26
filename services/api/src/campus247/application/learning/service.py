@@ -839,6 +839,9 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         if action == "bookmark-create":
             version, _, _, _ = self.version(s, actor, p["version_id"])
             require(1 <= p["page_no"] <= version.get("page_count", 0), 422, "INVALID_PAGE", "Trang không hợp lệ.")
+            mine = (actor.subject_id, "ACTIVE", p["version_id"], p["page_no"], p.get("label", ""))
+            if same := next((b for b in s["bookmarks"].values() if (b["actor_id"], b["status"], b["version_id"], b["page_no"], b["label"]) == mine), None):
+                return same  # pressed twice: one mark for one page and label
             row = base | p | {"actor_id": actor.subject_id, "status": "ACTIVE"}
             s["bookmarks"][identifier] = row
             return row
