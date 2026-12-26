@@ -7,7 +7,7 @@ from campus247.application.campus_ops.service import CampusOpsService
 from campus247.application.records.overview import groups, people
 from records_helpers import refused
 
-CODE = "HS-2027-000001"
+CODE = "HS-2099-000001"  # a year the numbering of real cases does not reach
 
 
 def case(rw, who="sv001", course="608825", code=CODE, at=None):
@@ -29,7 +29,7 @@ def ap(rw):
 
 def listed(rw, who):
     """Without the case the store of every simulated campus starts with."""
-    return [x for x in rw.records.appeals.listed(rw[who])["items"] if x["ticket_code"].startswith("HS-2027")]
+    return [x for x in rw.records.appeals.listed(rw[who])["items"] if x["ticket_code"].startswith("HS-2099")]
 
 
 def ticket(rw):
@@ -94,11 +94,11 @@ def test_a_new_mark_answers_the_case_when_it_is_applied(ap):
 
 
 def test_words_that_name_no_course_stay_with_the_office(ap):
-    case(ap, course="môn hôm thứ hai", code="HS-2027-000002")
-    case(ap, who="sv002", course="", code="HS-2027-000003")
+    case(ap, course="môn hôm thứ hai", code="HS-2099-000002")
+    case(ap, who="sv002", course="", code="HS-2099-000003")
     assert [x["ticket_code"] for x in listed(ap, "gv_khmt")] == [CODE]
     lost = [x for x in listed(ap, "qldt") if x["section_id"] is None]
-    assert len(lost) == 2 and refused(ap.ask, "gv_khmt", "grades.appeal_keep", ticket_code="HS-2027-000002", reason="Giữ nguyên điểm cũ") == (404, "NOT_FOUND")
+    assert len(lost) == 2 and refused(ap.ask, "gv_khmt", "grades.appeal_keep", ticket_code="HS-2099-000002", reason="Giữ nguyên điểm cũ") == (404, "NOT_FOUND")
 
 
 def test_a_case_that_closed_meanwhile_is_not_opened_again(ap):

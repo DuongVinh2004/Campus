@@ -7,6 +7,7 @@ UAM_MATRIX (privacy.process: a system administrator, never on their own request 
 import asyncio
 import json
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from campus247.application.campus_ops.service import CampusOpsService
@@ -37,7 +38,8 @@ TENANT = "huce-local-public"
 
 
 def identity(role, name, code=None):
-    return replace(person(role, name, code), tenant_id=TENANT, session_id="session-" + role.value.lower())
+    return replace(person(role, name, code), tenant_id=TENANT, session_id="session-" + role.value.lower(),
+                   expires_at=datetime.now(timezone.utc) + timedelta(days=60))  # made while the tests are collected, used much later
 
 
 STUDENT = identity(IdentityRole.STUDENT, "Sinh viên A", "LOCAL-STUDENT-001")

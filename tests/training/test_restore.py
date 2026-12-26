@@ -1,5 +1,5 @@
 """Bringing back a deleted course, meeting or exam: the timetable rules run again with the row in place."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -85,6 +85,8 @@ def test_a_course_and_an_exam_come_back(desk):
 def test_a_room_of_a_term_being_planned_is_kept(desk):
     w = desk
     w.section("608825", "608825-1")
+    with w.store.tx() as c:
+        c.execute("UPDATE trn_terms SET starts_on = ?", ((date.today() + timedelta(days=30)).isoformat(),))
     room = w.store.one("SELECT id FROM ops_rooms WHERE code='H3-201'")["id"]
     refused(lambda: w.records.delete(w.admin, "room", room, "Phòng dừng khai thác"), "ROOM_IN_USE")
 
