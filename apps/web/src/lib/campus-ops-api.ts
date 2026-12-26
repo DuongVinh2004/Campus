@@ -89,7 +89,7 @@ export const scheduleIcsHref = (fromIso: string, toIso: string) =>
 export const scheduleApi = {
   list: (fromIso: string, toIso: string) =>
     client().get<ScheduleResponse>(`/v1/students/me/schedule?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`),
-  create: (body: PersonalEventInput) => client().post<ScheduleItem>("/v1/students/me/schedule/events", body),
+  create: (body: PersonalEventInput, key: string = newKey()) => client().post<ScheduleItem>("/v1/students/me/schedule/events", body, { "Idempotency-Key": key }),
   update: (id: string, body: PersonalEventInput) => client().put<ScheduleItem>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`, body),
   remove: (id: string) => client().delete<{ id: string; deleted: boolean }>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`),
 };

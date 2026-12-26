@@ -2,10 +2,11 @@
 //
 // Screens call the API through several clients (ApiClient, the learning gateway, the knowledge pages' own fetch), so the
 // one place every write passes is window.fetch. `installMutationObserver` watches same-origin /v1/ requests whose method
-// is not GET and reports what happened; it never changes the request or the response. `classifyMutation` decides what a
+// is not GET and reports what happened; all it adds to the request is whose page it comes from (lib/acting-as), and the response is untouched. `classifyMutation` decides what a
 // person is told: requests that only read or preview (search, preview, evaluate, chat streams...) stay silent, the rest
 // get a success message, specific for the actions people care about and generic otherwise.
 
+import { asThisActor } from "./acting-as";
 import { limitMessage, rateLimited } from "./api/client";
 import { say } from "./api/page-language";
 import { isTimeout, noConnection, unanswered } from "./api/timeout";
@@ -236,6 +237,14 @@ export async function errorMessage(response: Response): Promise<string> {
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 let installed: ((outcome: MutationOutcome) => void) | null = null;
 
+const savedListeners = new Set<() => void>();
+
+/** Told of every write that went through: what was typed is on the server now. */
+export function onSaved(listener: () => void): () => void {
+  savedListeners.add(listener);
+  return () => { savedListeners.delete(listener); };
+}
+
 /** Watches writes to the campus API and reports each outcome. Returns a function that stops watching. */
 export function installMutationObserver(report: (outcome: MutationOutcome) => void): () => void {
   if (typeof window === "undefined") return () => {};
@@ -245,10 +254,12 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
   const observed: typeof fetch = async (input, init) => {
     const method = (init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const watch = WRITE.has(method) && sameOriginApi(url) && !isSilent(method, url);
-    if (!watch) return original(input, init);
+    const write = WRITE.has(method) && sameOriginApi(url);
+    if (write) init = { ...init, headers: asThisActor(init?.headers ?? (input instanceof Request ? input.headers : undefined)) };
+    if (!write || isSilent(method, url)) return original(input, init);
     try {
       const response = await original(input, init);
+      if (response.ok) savedListeners.forEach(listener => listener());
       const report = installed;
       if (report) {
         if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));

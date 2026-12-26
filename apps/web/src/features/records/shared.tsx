@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Download, Info } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { focusBack, focusLost, keepFocus, placeOf, type Place } from "@/components/shared/focus";
-import { guardHistory } from "@/lib/history-guard";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type Absence, type AttendanceState, type OwnState, type RecordAction, type RecordProblem, type Term } from "@/lib/records-api";
 import { serverText } from "@/lib/server-text";
@@ -15,6 +14,7 @@ import { clock, dayName, type Translate } from "@/lib/vn-date";
 import { searchKey } from "@/features/knowledge/platform-model";
 import { confirmOnce, type WriteCard } from "@/features/training/shared";
 
+export { KeepTyped, useUnsaved } from "@/components/shared/unsaved";
 export { Empty, Forbidden, Loading, LoadError, NOTE_MIN, useLoad } from "@/features/training/shared";
 export const REASON_MAX = 500;
 
@@ -95,71 +95,6 @@ export function useRecordWrite(): RecordWrite {
 
   const clear = useCallback(() => { setProblems([]); setError(null); }, []);
   return { run, busy, error, problems, clear };
-}
-
-/** Inside a form whose fields keep their own text (a reason, an answer): leaving asks first once something was typed. */
-export function KeepTyped() {
-  const mark = useRef<HTMLSpanElement>(null);
-  const [typed, setTyped] = useState(false);
-  useEffect(() => {
-    const form = mark.current?.closest("form");
-    if (!form) return;
-    const look = () => setTyped([...form.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input[name]:not([type=radio], [type=checkbox])")].some(x => x.value.trim() !== x.defaultValue.trim()));
-    form.addEventListener("input", look);
-    return () => form.removeEventListener("input", look);
-  }, []);
-  useUnsaved(typed);
-  return <span ref={mark} hidden />;
-}
-
-/**
- * What was typed is not on the server yet: closing or reloading the page, following a link and going back or forward ask first.
- * A `router.push` of the screen itself (after a save) is not asked about.
- */
-export function useUnsaved(dirty: boolean) {
-  const confirm = useConfirm();
-  const t = useT();
-  const ask = useRef<() => Promise<boolean>>(async () => true);
-  ask.current = () => confirm({ title: t("rec.leaveTitle"), description: t("rec.leaveText"), confirmLabel: t("rec.leaveYes"), cancelLabel: t("rec.leaveStay"), destructive: true });
-  useEffect(() => {
-    if (!dirty) return;
-    const here = window.location.pathname + window.location.search, href = window.location.href, state = window.history.state;
-    let allowed = false;
-    const unload = (event: BeforeUnloadEvent) => event.preventDefault();
-    // Capture on the window: before React (and so Next's Link) hears of the click.
-    const click = (event: MouseEvent) => {
-      if (allowed) { allowed = false; return; }
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
-      if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
-      const to = new URL(link.href, window.location.href);
-      if (to.origin !== window.location.origin || to.pathname + to.search === window.location.pathname + window.location.search) return;
-      event.preventDefault();
-      event.stopPropagation();
-      void ask.current().then(yes => {
-        if (!yes) return;
-        if (!link.isConnected) { window.location.assign(to.href); return; }
-        allowed = true;
-        link.click();
-      });
-    };
-    // Back or forward has already moved: keep Next from drawing that page, put this one back, then ask.
-    const pop = (event: PopStateEvent) => {
-      if (window.location.pathname + window.location.search === here) return;
-      event.stopImmediatePropagation();
-      window.history.pushState(state, "", href);
-      void ask.current().then(yes => { if (yes) { stop(); window.history.back(); } });
-    };
-    const letGo = guardHistory(pop);
-    const stop = () => {
-      window.removeEventListener("beforeunload", unload);
-      window.removeEventListener("click", click, true);
-      letGo();
-    };
-    window.addEventListener("beforeunload", unload);
-    window.addEventListener("click", click, true);
-    return stop;
-  }, [dirty]);
 }
 
 /** What stopped a write, next to its button. */

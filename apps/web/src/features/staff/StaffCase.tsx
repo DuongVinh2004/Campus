@@ -280,7 +280,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
           <label htmlFor="staff-reply-input">Nội dung trả lời</label>
           <ReplyTemplatePicker ticket={detail} onPick={add} disabled={busy} />
         </div>
-        <textarea id="staff-reply-input" data-testid="staff-reply-input" value={draft} onChange={(event) => { onDraft(event.target.value); setError(null); }} maxLength={MAX_TEXT} rows={5} placeholder="Viết rõ việc đã làm và việc sinh viên cần làm tiếp" />
+        <textarea id="staff-reply-input" data-keeps-text data-testid="staff-reply-input" value={draft} onChange={(event) => { onDraft(event.target.value); setError(null); }} maxLength={MAX_TEXT} rows={5} placeholder="Viết rõ việc đã làm và việc sinh viên cần làm tiếp" />
         {draft.length > MAX_TEXT * 0.8 && <small>{draft.length}/{MAX_TEXT} ký tự</small>}
       </div>
       <fieldset className="desk-outcome">

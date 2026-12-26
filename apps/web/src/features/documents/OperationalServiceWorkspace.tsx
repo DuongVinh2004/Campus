@@ -387,7 +387,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
               {form.kind === "GRADE_APPEAL" && field("osw-course", "osw.19", "course", 500, "oswx.16", true)}
               <div className="campus-field">
                 <label htmlFor="osw-reason">{t("osw.20")}</label>
-                <textarea id="osw-reason" rows={6} maxLength={reasonMax(form)} required aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} />
+                <textarea id="osw-reason" data-keeps-text rows={6} maxLength={reasonMax(form)} required aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} />
                 <small id="osw-reason-hint">{t(form.kind === "GRADE_APPEAL" ? "osw.15" : form.kind === "STUDENT_CERTIFICATE" ? "osw.16" : "osw.36")}</small>
               </div>
               <div className="draft-foot">

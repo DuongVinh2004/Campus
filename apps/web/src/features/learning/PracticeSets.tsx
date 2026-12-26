@@ -161,7 +161,7 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
   }
 
   return (
-    <form onSubmit={(event) => void save(event)} className={styles.stack} aria-label={item ? t("psx.52", { q: item.prompt }) : t("psx.22")}>
+    <form onSubmit={(event) => void save(event)} data-ask className={styles.stack} aria-label={item ? t("psx.52", { q: item.prompt }) : t("psx.22")}>
       <div className={styles.form}><label>{t("psx.23")}
         <select value={kind} onChange={(event) => {
           const next = event.target.value as StudentItem["kind"];

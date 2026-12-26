@@ -47,3 +47,14 @@ it("leaves a success to the page when the page has just told it in its own words
   await save();
   expect(screen.getByText("Đã báo kết quả cho người gửi yêu cầu phòng.")).toBeInTheDocument();
 });
+
+it("does not add a second story when the form has just told of a lost connection in its own words", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 10, bottom: 40, height: 30 } as DOMRect);
+  window.fetch = vi.fn(async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch;
+  const view = (note?: string) => <ToastProvider><MutationToaster />{note && <p role="alert">{note}</p>}</ToastProvider>;
+  const { rerender } = render(view());
+  await act(async () => { await window.fetch("/v1/rooms/requests/r1/decision", { method: "POST" }).catch(() => {}); });
+  rerender(view("Mất kết nối nên chưa rõ đã ghi hay chưa."));
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+});

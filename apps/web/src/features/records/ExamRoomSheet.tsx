@@ -107,7 +107,7 @@ function Room({ data, room, onDone }: { data: ExamList; room: ExamRoom; onDone: 
                 <td data-label={writing ? "Vắng thi" : "Dự thi"}>{writing ? (
                   <span className="rec-absent"><label><input type="checkbox" checked={p.student_code in absent} onChange={() => flip(p.student_code)} /> Vắng<span className="sr-only"> thi, {p.display_name}</span></label>
                     {p.student_code in absent && <input aria-label={`Ghi chú về ${p.display_name}`} placeholder="Ghi chú" maxLength={200} value={absent[p.student_code]} onChange={event => setAbsent(now => ({ ...now, [p.student_code]: event.target.value }))} />}</span>
-                ) : p.presence ? <span className="campus-pill" data-tone={p.presence === "ABSENT" ? "danger" : "success"}>{p.presence === "ABSENT" ? "Vắng" : "Có mặt"}</span> : mayMove ? <button type="button" className="campus-text-button" onClick={() => setMoving(p)}>Chuyển phòng<span className="sr-only"> cho {p.display_name}</span></button> : <span className="rec-share">Chưa ghi</span>}
+                ) : p.presence ? <span className="campus-pill" data-tone={p.presence === "ABSENT" ? "danger" : "success"}>{p.presence === "ABSENT" ? "Vắng" : "Có mặt"}</span> : mayMove ? <button type="button" className="campus-text-button" onClick={() => setMoving(p)}>Chuyển phòng<span className="sr-only"> cho {p.display_name}</span></button> : <span className="rec-share rec-not-yet">Chưa ghi</span>}
                   {!writing && p.note && <small>{p.note}</small>}</td>
                 <td className="rec-sign" />
               </tr>

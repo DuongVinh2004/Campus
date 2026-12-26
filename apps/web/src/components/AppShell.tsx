@@ -1,7 +1,8 @@
 "use client";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
+import { actAs } from "@/lib/acting-as";
 import { clearLegacyLocalToken, sessionLoginHref } from "../features/chat/local-session";
-import { LearningSessionNotice, PreservedActivity, useLearningSession } from "../features/learning/learning-session";
+import { announceSessionChange, LearningSessionNotice, PreservedActivity, useLearningSession } from "../features/learning/learning-session";
 import { ChatDraftActor, chatDraftActorScope } from "../features/chat/draft-store";
 import { useUnreadNotifications } from "../lib/use-unread-notifications";
 import { useFeatureCheck, useNavEnabled } from "../lib/features";
@@ -303,6 +304,7 @@ export function AppShell({
       // Leave anyway: the login page below makes the state visible and the session still expires on its own.
     }
     forgetPerson();
+    announceSessionChange(); // the other tabs hide what they show of this account at once
     window.location.assign("/login");
   }, []);
 
@@ -327,6 +329,7 @@ export function AppShell({
   useEffect(() => { if (mustChangePassword && activeNav !== "account") window.location.replace("/account"); }, [mustChangePassword, activeNav]);
   const signedInId = localActor?.user_id || localActor?.subject_id;
   useEffect(() => { if (operational && signedInId) { void releaseForeignPush(); forgetOthers(signedInId); } }, [operational, signedInId]);
+  useEffect(() => { if (operational && actorLoaded) actAs(signedInId ?? null); }, [operational, actorLoaded, signedInId]);
   const ownLabel = (item: NavigationItem): NavigationItem => ({ ...item, label: ROLE_LABELS[userRole]?.[item.key] ?? item.label });
   const granted = (item: NavigationItem) => !item.grantedTo || !actorRoles.length || actorRoles.some(role => item.grantedTo!.includes(role));
   const allNavItems = operational ? knowledgeNavigation.filter(item => item.roles.includes(userRole) && granted(item)).map(ownLabel) : isPublic

@@ -6,6 +6,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { ATTACHMENT_MAX_BYTES, problemMessage, ticketsApi, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
+import { useDeskDrafts } from "@/features/staff/desk-drafts";
 import { useSameKey } from "@/lib/same-key";
 import { fieldLabel } from "@/lib/ticket-labels";
 import { whenIn } from "@/lib/vn-date";
@@ -141,7 +142,9 @@ function ReplyForm({ detail, onChange }: FormProps) {
   const t = useT();
   const confirm = useConfirm();
   const keyOf = useSameKey();
-  const [text, setText] = useState("");
+  // Waits in this tab, under one's own account, while another case is looked at.
+  const [drafts, setDraft] = useDeskDrafts(), mine = `own:${detail.id}`, text = drafts[mine] ?? "";
+  const setText = (value: string) => setDraft(mine, value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: React.FormEvent) => {
@@ -164,7 +167,7 @@ function ReplyForm({ detail, onChange }: FormProps) {
     <form className="campus-form case-reply" onSubmit={(event) => void submit(event)}>
       <div className="campus-field">
         <label htmlFor="ticket-reply-input">{t("stx.24")}</label>
-        <textarea id="ticket-reply-input" data-testid="ticket-reply-input" value={text} onChange={(event) => setText(event.target.value)} maxLength={MAX_TEXT} rows={3} placeholder={t("stx.26")} />
+        <textarea id="ticket-reply-input" data-keeps-text data-testid="ticket-reply-input" value={text} onChange={(event) => setText(event.target.value)} maxLength={MAX_TEXT} rows={3} placeholder={t("stx.26")} />
       </div>
       {error && <p role="alert" className="campus-field-error">{error}</p>}
       <div className="case-send">

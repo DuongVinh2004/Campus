@@ -559,7 +559,10 @@ html [data-campus-ui] .week-event h3 button { min-height: 24px; padding: 0; bord
   .week-day h2 em { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .week-day[data-today] h2 strong { padding: 0 8px; margin-left: -8px; border-radius: 999px; background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
   .week-day[data-today] h2 > span:first-child { color: var(--color-primary); }
-  .week-holiday { position: absolute; top: 66px; left: 6px; right: 6px; z-index: 1; padding: 5px 8px; border-radius: 8px; background: var(--color-danger-subtle); font-size: 13px; line-height: 1.35; }
+  /* The name of the holiday stands above the hours, so a week that has one gets a taller head: over the first hour it covered what is planned then. */
+  .week-grid[data-holiday] .week-hours { padding-top: 112px; }
+  html [data-campus-ui] .week-grid[data-holiday] .week-day h2 { height: 112px; }
+  .week-holiday { align-self: stretch; margin: 5px -4px 0; padding: 4px 8px; border-radius: 8px; background: var(--color-danger-subtle); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .week-free { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .week-slots, .week-day:not([data-free]) .week-slots { position: relative; display: block; margin: 0; height: calc(var(--hours) * var(--hour)); background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--hour) - 1px), var(--border-color) calc(var(--hour) - 1px) var(--hour)); }
   .week-day[data-today] .week-slots { background-color: color-mix(in srgb, var(--color-primary-light) 34%, transparent); }
@@ -1242,11 +1245,12 @@ html [data-campus-ui] .adm-areas > .campus-panel { break-inside: avoid; margin: 
 html [data-campus-ui] table.adm-table :is(td, th) { padding: 7px 14px 7px 0; vertical-align: middle; }
 html [data-campus-ui] table.adm-table tbody th { font-size: 15px; font-weight: 600; color: var(--text-primary); }
 html [data-campus-ui] table.adm-table td:last-child { padding-right: 0; }
-.adm-table .campus-text-button { min-height: 40px; }
+.adm-table .campus-text-button { min-height: 40px; white-space: nowrap; }
+.adm-table tbody th { overflow-wrap: anywhere; }
 .adm-table tbody th .campus-pill { margin-left: 8px; }
 .adm-table tbody th small { display: block; font-size: 14px; font-weight: 400; color: var(--text-secondary); }
 .adm-table td { color: var(--text-secondary); overflow-wrap: anywhere; }
-.adm-table td > div { display: flex; justify-content: flex-end; gap: 4px 18px; }
+.adm-table td > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
 .adm-checks { display: grid; margin: 0; padding: 0; list-style: none; }
 .adm-checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 12px 0; font-size: 15px; }
 .adm-checks li + li { border-top: 1px solid var(--border-color); }

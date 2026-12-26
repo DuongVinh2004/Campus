@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Award, CalendarClock, CalendarX2, ClipboardCheck, DoorOpen, FileCheck2, MessageSquareWarning, NotebookPen, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type WaitingItem, type WaitingKind } from "@/lib/records-api";
-import { vnDayMonth } from "@/lib/schedule-time";
+import { vnClock, vnDayMonth } from "@/lib/schedule-time";
 import type { Translate } from "@/lib/vn-date";
 import { LoadProblem, useLoaded } from "../home/loaded";
 import { useNumbers } from "./shared";
@@ -34,7 +34,7 @@ const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: stri
 
 const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string): { text: string; tone?: string } | null => {
   if (item.kind === "ABSENCE") return { text: t("att.share", { pct: share(item.percent_x10 ?? 0) }), tone: item.level === 3 ? "danger" : "warning" };
-  if (item.kind === "ASSIGNMENT_DUE" && item.due_at) return { text: t("wait.until", { day: vnDayMonth(item.due_at) }), tone: "warning" };
+  if (item.kind === "ASSIGNMENT_DUE" && item.due_at) return { text: t("wait.untilTime", { time: vnClock(item.due_at), day: vnDayMonth(item.due_at) }), tone: "warning" };
   if (item.starts_at) return { text: vnDayMonth(item.starts_at) };
   if (item.kind !== "GRADES_DUE" || !item.due_on) return null;
   return (item.days_left ?? 0) < 0 ? { text: t("wait.late"), tone: "danger" } : { text: t("wait.until", { day: vnDayMonth(`${item.due_on}T00:00:00+07:00`) }) };

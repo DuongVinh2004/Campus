@@ -152,6 +152,30 @@ describe("training office and registration toasts", () => {
   });
 });
 
+describe("whose page a write comes from", () => {
+  it("goes with every write, silent ones too, and with nothing else", async () => {
+    const { actAs, ACTOR_HEADER } = await import("./acting-as");
+    const original = window.fetch;
+    const sent: [string, string | null, string | null][] = [];
+    window.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      sent.push([String(input), headers.get(ACTOR_HEADER), headers.get("Content-Type")]);
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    const stop = installMutationObserver(() => {});
+    try {
+      await window.fetch("/v1/classes/previews", { method: "POST" }); // nobody known yet
+      actAs("person-1");
+      await window.fetch("/v1/classes/previews", { method: "POST", headers: { "Content-Type": "application/json" } });
+      await window.fetch("/v1/classes/previews/p1:confirm", { method: "POST" });
+      await window.fetch("/v1/users/me");
+      await window.fetch("https://example.org/v1/x", { method: "POST" });
+    } finally { actAs(null); stop(); window.fetch = original; }
+    expect(sent.map(([, who]) => who)).toEqual([null, "person-1", "person-1", null, null]);
+    expect(sent[1][2]).toBe("application/json");
+  });
+});
+
 async function waitForOutcome(outcomes: MutationOutcome[]) {
   for (let i = 0; i < 20 && outcomes.length === 0; i += 1) await new Promise(resolve => setTimeout(resolve, 0));
 }

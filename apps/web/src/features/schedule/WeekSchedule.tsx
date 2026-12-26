@@ -1,6 +1,7 @@
 "use client";
 
 import { PageMark } from "@/components/brand/page-mark";
+import { useSameKey } from "@/lib/same-key";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -159,6 +160,7 @@ export function WeekSchedule() {
   const [formNote, setFormNote] = useState("");
   const [timeError, setTimeError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const keyOf = useSameKey(); // saving again after a lost answer must not write the event twice
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(0); // counts changes, so the month beside the week reads itself again
 
@@ -383,7 +385,7 @@ export function WeekSchedule() {
       if (editingItem) {
         await scheduleApi.update(editingItem.id, body);
       } else {
-        await scheduleApi.create(body);
+        await scheduleApi.create(body, keyOf(JSON.stringify(body)));
       }
 
       window.dispatchEvent(new Event("campus:notifications-changed"));
@@ -557,7 +559,7 @@ export function WeekSchedule() {
                   </div>
                 )}
 
-                <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
+                <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} data-holiday={weekDays.some((day) => day.holiday) || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
                   <div className="week-hours" aria-hidden="true">{hours.map((hour) => <span key={hour}>{pad(hour)}:00</span>)}</div>
                   {weekDays.map((day) => {
                     const lanes = lanesOf(day.events);

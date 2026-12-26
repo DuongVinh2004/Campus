@@ -5,6 +5,7 @@ import { Award, BookCheck } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import Link from "next/link";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { say } from "@/lib/api/page-language";
 import { accountApi } from "@/lib/account-api";
 import { useFeature } from "@/lib/features";
 import { gradesApi, type Transcript, type TranscriptRow } from "@/lib/records-api";
@@ -61,7 +62,7 @@ export function TranscriptView({ data, own, who }: { data: Transcript; own?: boo
           </table>
         </section>
       ))}
-      <p className="campus-note">{t("trs.basis", { basis: data.basis })}</p>
+      <p className="campus-note">{t("trs.basis", { basis: say(data.basis, data.basis.replaceAll("Điều", "Article").replaceAll(" và ", " and ")) })}</p>
     </>
   );
 }

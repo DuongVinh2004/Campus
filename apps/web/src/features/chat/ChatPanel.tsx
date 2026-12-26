@@ -421,6 +421,7 @@ export function ChatPanel({
               <textarea
                 ref={textareaRef}
                 id="chat-input"
+                data-keeps-text
                 maxLength={10000}
                 value={composerValue ?? input}
                 disabled={!composerReady}

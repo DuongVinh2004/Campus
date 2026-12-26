@@ -205,6 +205,9 @@ function ExistingChatPage() {
             conversationIdRef.current = conversationId;
             citationSetsRef.current = sets;
             sequenceRef.current = lastSequence;
+            // The page was closed or reloaded before the answer came, and the server stops working for nobody: say so, with the way to ask again.
+            const unanswered = restored[restored.length - 1];
+            if (unanswered?.role === "user") restored.push({ id: `unanswered-${unanswered.id}`, role: "assistant", content: t("cpage.7"), timestamp: unanswered.timestamp, status: "stopped" });
             const latestAssistant = [...restored].reverse().find(message => message.role === "assistant");
             setMessages(restored); setCitations(latestAssistant ? sets[latestAssistant.id] || [] : []);
             setStatus("success"); setErrorMessage("");
