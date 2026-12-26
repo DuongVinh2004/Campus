@@ -63,7 +63,7 @@ async function walk(user) {
           if (el.matches("[aria-selected=true], [aria-pressed=true], [aria-current=page]")) continue;
           list.push({ at, tag: el.tagName, text }); }
         const names = new Set(); return list.filter(x => { const key = x.tag + x.text.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"); if (names.has(key)) return false; names.add(key); return true; }).slice(0, 14); });
-      let fresh = true;
+      let fresh = true; const hides = []; // the parts that hide the words and give them back
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
         const said = native, url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true], main [aria-current]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
@@ -85,7 +85,25 @@ async function walk(user) {
         if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
         if (!back && new URL(url).searchParams.has("version_id")) { await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); } // the lecture that was open
         for (let i = 0; i < 8 && !back; i++) { await unfold(); await page.waitForTimeout(500); back = await there(); } // folded again, or still being fetched
-        results.push({ ok: back, how: back ? "comes back" : "LOST", what });
+        results.push({ ok: back, how: back ? "comes back" : "LOST", what }); if (back && turn.tag === "BUTTON" && new URL(page.url()).pathname === new URL(url).pathname) hides.push(turn);
+      }
+      // Two steps: the words are kept while another part is on show, and a button over there may still put something in their place.
+      for (const turn of hides.slice(0, 5)) {
+        const name = text => text.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"), tab = () => page.locator("main").getByRole("tab", { name: turn.text, exact: true }).or(page.locator("main").getByRole("button", { name: turn.text, exact: true })).first();
+        let ready = false, second; const done = new Set();
+        const reach = async () => { await start(); if (!(await type())) return false; second = await page.locator("main [aria-selected=true], main [aria-pressed=true], main [aria-current]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })); await tab().click({ timeout: 2500 }).catch(() => {}); await quiet(500); return !(await there()); };
+        for (let n = 0; n < 6; n++) {
+          if (!ready && !(ready = await reach())) break;
+          const next = (await buttons()).find(b => b.name && !b.submit && !SKIP.test(b.name) && b.name !== turn.text && !done.has(name(b.name))); if (!next) break; done.add(name(next.name)); tries++;
+          const said = native, button = page.locator("main button:visible:enabled").nth(next.at); if (await button.evaluate(b => b.matches("[role=tab], [aria-pressed], nav button")).catch(() => true)) continue;
+          await button.click({ timeout: 2500 }).catch(() => {}); await quiet(400); const what = `${user} ${where} | ${typeof way === "string" ? way : `ô có sẵn ${way + 1}`} → ${flat(turn.text)} → ${flat(next.name)}`;
+          if (native > said) { results.push({ ok: true, how: "asked", what }); ready = false; continue; }
+          const question = await asked().count() > 0; if (question) { await asked().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); }
+          else if (await page.getByRole("dialog").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
+          let back = await there(); for (const n of back ? [] : second) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(300); if ((back = await there())) break; }
+          if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
+          results.push({ ok: back, how: !back ? "LOST" : question ? "asked" : "comes back", what }); ready = back; if (back) { await tab().click({ timeout: 2500 }).catch(() => {}); await quiet(300); ready = !(await there()); }
+        }
       }
     }
   }
