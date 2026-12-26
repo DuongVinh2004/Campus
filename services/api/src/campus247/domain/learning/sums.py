@@ -87,6 +87,9 @@ def _expected(before: str) -> list[float]:
             text += "(" if part["bracket"] in "([" else ")"
         elif part["unit"] and len(part["unit"]) == 1 and part["unit"] not in _LETTERS:
             return []
+    if terms in {"n+%", "n-%"}:   # "1.200 + 10 % = 1.320"; also "15 + 5 % = 20 %" and "0,5 + 30 % = 0,8"
+        sign = 1 if "+" in terms else -1
+        return [worth for whole in values[0] for share in values[1] for worth in (whole * (1 + sign * share), whole / 100 + sign * share, whole + sign * share if whole <= 1 else whole * (1 + sign * share))]
     if len(numbers) < 2 or len(numbers) > 8 or set("".join(numbers)) <= {"0", "1"} or (0 < shares < len(numbers) and re.search(r"(?<!1)[+-]%(?![*/])|^%[+-]", terms)):
         return []   # "1.200 + 10 %" speaks of ten percent of what stands before; "1 + 10 %" is a factor
     while text.startswith("(") and text.count("(") > text.count(")"):
@@ -110,14 +113,15 @@ def disagrees(before: str, token: str, after: str) -> bool:
     unit = _TIME.match(after)
     if unit and unit[1] not in before:
         return False
-    said, places = _read(token)
+    readings = [_read(token, grouped) for grouped in ((True, False) if _TWO_WAYS.fullmatch(token) else (True,))]   # "1,326" is 1326 or 1,326
     if re.match(r"\s*%", after):
-        said, places = said / 100, places + 2
+        readings = [(said / 100, places + 2) for said, places in readings]
     chain = _CHAIN.search(before)
     measured = bool(chain and _MEASURE.search(chain.group()) and _MEASURE.match(after.lstrip()))
     bare = bool(chain and "%" in after[:2] and not re.search(r"[^\W\d_]", chain.group()))
     worths = _expected(before) + ([worth / 100 for worth in _expected(before)] if "%" in after[:2] else [])   # "36 : 45 × 100 = 80 %"
-    return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places, 1 if measured else 0 if bare else 3) for worth in worths)
+    steps = 1 if measured else 0 if bare else 3
+    return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places, steps) for worth in worths for said, places in readings)
 
 
 def _far(worth: float, said: float, places: int, steps: int) -> bool:
