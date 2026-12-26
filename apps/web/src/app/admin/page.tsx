@@ -34,7 +34,7 @@ export default function AdminDashboardPage() {
       </header>
       {OPS_ENABLED && (
         <AdminOnly>
-          <AdminTabs current={tab} onTab={(next) => void leaveBy(() => { setActor(null); go(next); })} />
+          <AdminTabs current={tab} onTab={(next) => { const show = () => { setActor(null); go(next); }; if (next === tab) show(); else void leaveBy(show); }} />
           {tab === "figures" && <AdminOverviewPanel onShowLog={() => go("log")} />}
           {tab === "log" && <AuditLogPanel key={actor?.id} person={actor} />}
           {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => void leaveBy(() => { setActor({ id, name }); go("log"); })} />}

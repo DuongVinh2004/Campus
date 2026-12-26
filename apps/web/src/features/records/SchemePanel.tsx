@@ -21,7 +21,7 @@ export function SchemePanel({ course, office }: { course?: string | null; office
   if (list.error || list.forbidden) return <LoadError message={list.error ?? "Chỉ trưởng bộ môn và Phòng Đào tạo đặt cơ cấu điểm."} onRetry={list.reload} />;
   const data = list.data;
   if (!data) return <Loading label="Đang tải cơ cấu điểm…" />;
-  const rows = data.items.filter(item => matches(words, item.course_code, item.course_name));
+  const rows = data.items.filter(item => item.course_code === open || matches(words, item.course_code, item.course_name)); // what is typed in the open form goes with its line
   const without = data.items.filter(item => !item.scheme).length;
   return (
     <section className="campus-panel rec-panel" aria-label="Cơ cấu điểm">
@@ -32,7 +32,7 @@ export function SchemePanel({ course, office }: { course?: string | null; office
         {data.items.length >= SEARCH_FROM && <SearchField label="Tìm học phần" value={words} placeholder="Mã hoặc tên học phần" onChange={value => { step.current = {}; setWords(value); }} />}
       </div>
       {data.items.length > 0 && rows.length === 0 ? <Empty>Không có học phần nào khớp.</Empty> : (
-        <ul className="campus-entries">{rows.slice(0, SHOWN).map(item => (
+        <ul className="campus-entries">{rows.filter((item, at) => at < SHOWN || item.course_code === open).map(item => (
           <li key={item.course_code} className="campus-entry">
             <div className="campus-entry-what"><strong>{item.course_name}</strong><span>{item.course_code} · {item.credits} tín chỉ · {item.sections.length} lớp</span>
               {item.scheme ? <span>{item.scheme.components.map(c => `${c.label} ${c.weight_pct}%`).join(", ")}{item.scheme.grading === "PASS" && " (đạt hoặc không đạt)"}</span> : <span className="campus-pill" data-tone="warning">Chưa có cơ cấu điểm</span>}</div>

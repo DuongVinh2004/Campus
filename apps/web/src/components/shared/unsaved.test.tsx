@@ -206,6 +206,7 @@ it("asks before another item of the same page takes the place of a box that page
   void leaveBy(go, "switch");
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
   await waitFor(() => expect(go).toHaveBeenCalledOnce());
+  await new Promise(resolve => window.setTimeout(resolve, 1100));
 });
 
 it("asks on the way back to the tab where words were typed that have been let go of", async () => {
@@ -218,4 +219,33 @@ it("asks on the way back to the tab where words were typed that have been let go
   moveTo("/privacy"); window.dispatchEvent(new PopStateEvent("popstate"));
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   expect(window.location.search).toBe("?tab=marks");
+});
+
+it("still asks when the part that holds the words was drawn anew with them, and at a reload also while it is not on show", async () => {
+  function Reasons() {
+    const [shown, setShown] = useState(true), [text, setText] = useActorRouteState("sv", "reason", "");
+    return <><button onClick={() => setShown(now => !now)}>Lọc</button>{shown && <textarea aria-label="Nội dung" value={text} onChange={event => setText(event.target.value)} />}</>;
+  }
+  render(<ConfirmProvider><ChatDraftSessionProvider><TypedTextGuard /><Menu /><Reasons /></ChatDraftSessionProvider></ConfirmProvider>);
+  const reload = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+  write();
+  fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
+  expect(reload()).toBe(true);
+  leave(); expect(followed).toHaveBeenCalledOnce(); // the page has the words; they come back with the box
+  fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
+  expect(reload()).toBe(true);
+  leave();
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(followed).toHaveBeenCalledOnce();
+});
+
+it("asks only about the words in the part that will be replaced", async () => {
+  open(<><section data-testid="above"><Form /></section><section data-testid="below"><button>Mở lớp</button></section></>);
+  write();
+  const go = vi.fn();
+  void leaveBy(go, "leave", screen.getByTestId("below"));
+  expect(go).toHaveBeenCalledOnce();
+  void leaveBy(go, "leave", screen.getByTestId("above"));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(go).toHaveBeenCalledOnce();
 });

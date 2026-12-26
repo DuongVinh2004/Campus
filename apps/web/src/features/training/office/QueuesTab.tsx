@@ -21,6 +21,9 @@ export function QueuesTab({ term, year, onOpenTab }: OfficeContext) {
   );
 }
 
+/** Opens a form in its own list: only what is being written in that list is replaced, not a reason in the one above or below. */
+const besides = (event: React.MouseEvent, go: () => void) => void leaveBy(go, "leave", event.currentTarget.closest("section"));
+
 const who = (w: Withdrawal) => w.display_name ? `${w.display_name} (${w.student_code})` : w.student_code ?? "Chưa rõ";
 
 function Withdrawals({ termId }: { termId: string }) {
@@ -56,7 +59,7 @@ function Withdrawals({ termId }: { termId: string }) {
                 </div>
                 {!open && (
                   <div className="campus-entry-actions">
-                    <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void leaveBy(() => { write.clear(); setTouched(w.id); setActing({ id: w.id, note: "" }); })}>Từ chối</button>
+                    <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={event => besides(event, () => { write.clear(); setTouched(w.id); setActing({ id: w.id, note: "" }); })}>Từ chối</button>
                     <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => decide(w, "APPROVED", "")}>Chấp nhận</button>
                   </div>
                 )}
@@ -116,9 +119,9 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
                 {w.status !== "OPEN" && <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span>}
                 {w.status === "OPEN" && !form && !refusal && <div className="campus-entry-actions">
                   <button type="button" className="campus-text-button" disabled={write.busy}
-                    onClick={() => void leaveBy(() => { write.clear(); setOpening(null); setDeclining({ course: w.course_code, reason: "" }); })}>Không mở lớp<span className="sr-only"> {w.course_name || w.course_code}</span></button>
+                    onClick={event => besides(event, () => { write.clear(); setOpening(null); setDeclining({ course: w.course_code, reason: "" }); })}>Không mở lớp<span className="sr-only"> {w.course_name || w.course_code}</span></button>
                   {editable && <button type="button" className="fluent-btn-secondary" disabled={write.busy}
-                    onClick={() => void leaveBy(() => { write.clear(); setDeclining(null); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); })}>Mở lớp</button>}
+                    onClick={event => besides(event, () => { write.clear(); setDeclining(null); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); })}>Mở lớp</button>}
                 </div>}
                 {refusal && (
                   <div className="campus-entry-form">

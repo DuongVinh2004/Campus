@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { KnowledgeDocuments, type PipelineItem } from "./KnowledgeDocuments";
+import { leaveBy } from "@/components/shared/unsaved";
 import { ShellActorContext } from "@/lib/shell-actor";
 
 const item = (over: Partial<PipelineItem>): PipelineItem => ({
@@ -327,4 +328,18 @@ it("a document with possible personal data is never ticked together with others,
   const check = screen.getByText("Có phần giống dữ liệu cá nhân, người duyệt cần xem").closest("li")!;
   expect(check.textContent).toContain("Cần xem");
   expect(check.textContent).toContain("số điện thoại (3)");
+});
+
+it("asks before the page is left with a reason typed for a document that the search leaves out", async () => {
+  listing = { items: [item({ can_reject: true })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+  fireEvent.change(screen.getByLabelText("Lý do từ chối"), { target: { value: "Sai đơn vị ban hành" } });
+  listing = { ...listing, items: [] };
+  fireEvent.change(screen.getByRole("searchbox", { name: "Tìm trong danh sách" }), { target: { value: "học phí" } });
+  expect(await screen.findByText("Không có tài liệu nào khớp “học phí”.")).toBeTruthy();
+  const go = vi.fn();
+  void leaveBy(go);
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  expect(go).not.toHaveBeenCalled();
 });

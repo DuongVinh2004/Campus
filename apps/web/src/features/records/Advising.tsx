@@ -7,7 +7,6 @@ import Link from "@/components/shared/PageLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
-import { leaveBy } from "@/components/shared/unsaved";
 import { progressApi, type AdvisedClass, type AdvisedStudent, type Lecturer } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";
@@ -40,13 +39,14 @@ function Classes({ tab }: { tab: string | null }) {
   const list = useLoad("advised", progressApi.classes);
   const [words, setWords] = useState("");
   const [bare, setBare] = useState(false);
+  const [open, setOpen] = useState<string[]>([]); // a line with a form open stays, whatever is searched for: its words would go with it
   const bar = useOpenPart(tab ?? "classes", list.data);
   if (list.forbidden) return <Forbidden who={WHO} />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   if (!list.data) return <Loading label="Đang tải các lớp…" />;
   const { items, can_assign, lecturers } = list.data;
   const waiting = items.filter(item => !item.advisor || !item.advisor.active);
-  const shown = items.filter(item => (!bare || waiting.includes(item)) && matches(words, item.class_code, item.advisor?.display_name));
+  const shown = items.filter(item => open.includes(item.class_code) || (!bare || waiting.includes(item)) && matches(words, item.class_code, item.advisor?.display_name));
   const parts = (
     <nav ref={bar} aria-label="Các phần của trang cố vấn" className="campus-segments tr-tabs">
       <Link href="/advising" aria-current={tab === "warnings" ? undefined : "page"} scroll={false}>Lớp</Link>
@@ -60,21 +60,23 @@ function Classes({ tab }: { tab: string | null }) {
       <section className="campus-panel rec-panel" aria-label="Lớp hành chính">
         <h2>{can_assign ? `${items.length} lớp hành chính` : `Bạn là cố vấn của ${items.length} lớp`}</h2>
         {can_assign && waiting.length > 0 && <div className="campus-quick" role="group" aria-label="Lọc lớp">
-          <button type="button" aria-pressed={!bare} onClick={() => void leaveBy(() => setBare(false))}>Tất cả <small>{items.length}</small></button>
-          <button type="button" aria-pressed={bare} onClick={() => void leaveBy(() => setBare(true))}>Cần phân công <small>{waiting.length}</small></button>
+          <button type="button" aria-pressed={!bare} onClick={() => setBare(false)}>Tất cả <small>{items.length}</small></button>
+          <button type="button" aria-pressed={bare} onClick={() => setBare(true)}>Cần phân công <small>{waiting.length}</small></button>
         </div>}
         {items.length >= 8 && <SearchField label="Tìm lớp" value={words} placeholder="Mã lớp hoặc tên cố vấn" onChange={setWords} />}
         {items.length === 0 ? <Empty>Bạn chưa được phân công làm cố vấn của lớp nào. Phòng Đào tạo phân công việc này.</Empty> : shown.length === 0 ? <Empty>Không có lớp nào khớp.</Empty> : (
-          <ul className="campus-entries">{shown.map(item => <ClassLine key={item.class_code} item={item} lecturers={lecturers} canAssign={can_assign} onDone={list.reload} />)}</ul>
+          <ul className="campus-entries">{shown.map(item => <ClassLine key={item.class_code} item={item} lecturers={lecturers} canAssign={can_assign} onDone={list.reload}
+            onForm={on => setOpen(now => [...now.filter(code => code !== item.class_code), ...(on ? [item.class_code] : [])])} />)}</ul>
         )}
       </section>
     </>
   );
 }
 
-function ClassLine({ item, lecturers, canAssign, onDone }: { item: AdvisedClass; lecturers: Lecturer[]; canAssign: boolean; onDone: () => void }) {
+function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: AdvisedClass; lecturers: Lecturer[]; canAssign: boolean; onDone: () => void; onForm: (open: boolean) => void }) {
   const write = useRecordWrite();
-  const [form, setForm] = useState<"assign" | "end" | null>(null);
+  const [form, open] = useState<"assign" | "end" | null>(null);
+  const setForm = (next: typeof form) => { open(next); onForm(!!next); };
   const { advisor, class_code } = item;
   const assign = async (data: FormData) => {
     const who = lecturers.find(x => x.subject_id === data.get("who"));

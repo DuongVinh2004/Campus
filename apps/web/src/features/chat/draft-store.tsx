@@ -10,6 +10,8 @@ type DraftStore = {
   listeners: Set<() => void>;
   /** The drafts whose words are nowhere else, also while another page is on show: a reload loses them, so TypedTextGuard asks. */
   unsent: Set<string>;
+  /** The drafts that say it themselves, saved or not: nobody has to guess from the box they were typed in. */
+  spoken: Set<string>;
 };
 export const DraftContext = createContext<DraftStore | null>(null);
 export const ActorContext = createContext<string | null>(null);
@@ -45,6 +47,7 @@ export function useUnsentDraft(scope: string | null, name: string, unsent: boole
   useEffect(() => {
     if (!store || !scope) return;
     const key = JSON.stringify(["workspace", scope, name]);
+    store.spoken.add(key);
     if (unsent) store.unsent.add(key); else store.unsent.delete(key);
   }, [store, scope, name, unsent]);
 }
@@ -56,6 +59,6 @@ export function chatDraftActorScope(actor: { user_id?: string; subject_id?: stri
 
 // Tab memory only: no server submission, browser storage, or account-wide cache.
 export function ChatDraftSessionProvider({ children }: { children: React.ReactNode }) {
-  const store = useRef<DraftStore>({ values: new Map(), listeners: new Set(), unsent: new Set() });
+  const store = useRef<DraftStore>({ values: new Map(), listeners: new Set(), unsent: new Set(), spoken: new Set() });
   return <DraftContext.Provider value={store.current}>{children}</DraftContext.Provider>;
 }

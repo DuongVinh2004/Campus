@@ -90,7 +90,8 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
   const act = (id: string, kind: "edit" | "enrol" | "cancel") => void leaveBy(() => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); });
 
   const all = list.data ?? [];
-  const rows = filterSections(all, filters);
+  const matching = filterSections(all, filters);
+  const rows = all.filter(s => s.id === acting?.id || matching.includes(s)); // the class with an open form stays: its words would go with it
   const filtered = Object.values(filters).some(Boolean);
   return (
     <section className="campus-panel" aria-label="Lớp học phần">
@@ -117,7 +118,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
         <Field label="Chỗ trống"><select value={filters.seats} onChange={e => setFilters({ ...filters, seats: e.target.value as SectionFilters["seats"] })}>
           <option value="">Tất cả</option><option value="free">Còn chỗ</option><option value="full">Đã đủ</option></select></Field>
       </div>}
-      {filtered && list.data && <p className="campus-note" role="status">{rows.length} lớp khớp. <button type="button" className="campus-text-button" onClick={() => setFilters(NO_FILTER)}>Bỏ lọc</button></p>}
+      {filtered && list.data && <p className="campus-note" role="status">{matching.length} lớp khớp. <button type="button" className="campus-text-button" onClick={() => setFilters(NO_FILTER)}>Bỏ lọc</button></p>}
       {list.loading && !list.data ? <Loading label="Đang tải lớp học phần…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         rows.length === 0 ? <Empty>{all.length ? "Không có lớp học phần nào khớp bộ lọc." : "Học kỳ chưa có lớp học phần nào."}</Empty> : (
           <table className="campus-table campus-rows">

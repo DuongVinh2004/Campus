@@ -36,7 +36,7 @@ const KEPT_BY_THE_PAGE = /^\/(chat|learning|knowledge\/sources)(\/|$)/;
 export function TypedTextGuard() {
   const pathname = usePathname();
   const typed = useRef(new Map<HTMLTextAreaElement, string>());
-  const kept = useContext(DraftContext)?.unsent; // drafts of pages that may not be on show any more
+  const drafts = useContext(DraftContext), kept = drafts?.unsent; // drafts of pages that may not be on show any more
   const [any, setAny] = useState(0); // which bout of typing this is; 0: none
   useEffect(() => {
     const before = new WeakMap<HTMLTextAreaElement, string>();
@@ -45,7 +45,7 @@ export function TypedTextGuard() {
       if (!(event.target instanceof HTMLTextAreaElement)) return;
       if (typed.current.has(event.target)) return;
       const others = [...typed.current.keys()].filter(box => box.isConnected);
-      if (!others.length) { typed.current.clear(); setAny(bout => bout + 1); } // it begins here, not where words that were let go of stood
+      if (!others.length) setAny(bout => bout + 1); // it begins here, not where words that were let go of stood
       typed.current.set(event.target, before.get(event.target) ?? "");
     };
     // Only the boxes whose words went out: approving one request says nothing about the reason being typed for another.
@@ -53,9 +53,8 @@ export function TypedTextGuard() {
     let pressed: EventTarget[] = [];
     const press = (event: Event) => { if (!(event.target as Element | null)?.closest?.(".confirm-card")) pressed = event.composedPath(); };
     const near = (box: Element) => pressed.findIndex(up => up instanceof Element && up.contains(box));
-    const words = (box: HTMLTextAreaElement) => box.value.replace(/\s+/g, " ").trim();
     const saved = (went: (text: string) => boolean) => {
-      const gone = [...typed.current.keys()].filter(box => !box.isConnected || went(box.value));
+      const gone = [...typed.current.keys()].filter(box => went(box.value));
       const twins = gone.filter(box => gone.some(other => other !== box && box.isConnected && other.isConnected && words(other).includes(words(box)) && near(other) < near(box)));
       for (const box of gone) if (!twins.includes(box)) { before.set(box, box.value); typed.current.delete(box); }
       if (!typed.current.size && !kept?.size) setAny(0);
@@ -66,12 +65,25 @@ export function TypedTextGuard() {
     const letGo = onSaved(saved);
     return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); document.removeEventListener("click", press, true); letGo(); };
   }, [kept]);
-  const unsent = (way: Way = "leave") => (way === "unload" && !!kept?.size) || [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
+  const unsent = (way: Way = "leave", within?: Element | null) => (way === "unload" && !!kept?.size) || [...typed.current].some(([old, was]) => {
+    if (!words(old) || words(old) === flat(was)) return false;
+    // A part shown again draws its boxes anew: the same words in one of them are still the ones that were typed.
+    const box = old.isConnected ? old : [...document.querySelectorAll("textarea")].find(other => !typed.current.has(other) && words(other) === words(old));
+    if (box !== old && drafts && holds([...drafts.spoken].map(key => drafts.values.get(key)), words(old))) return false; // asked about above, unless it was saved
+    if (!box) return way === "unload" && !!drafts && holds(drafts.values.values(), words(old)); // not on show, but its page would have shown it again
+    if (box !== old) { typed.current.delete(old); typed.current.set(box, was); }
+    return (!within || within.contains(box))
     && (way === "unload" ? !box.closest("[data-keeps-text=reload]")
-      : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest(way === "switch" ? "[data-ask]" : "[data-ask]:not([data-ask=switch])"))));
+      : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest(way === "switch" ? "[data-ask]" : "[data-ask]:not([data-ask=switch])")));
+  });
   useUnsaved(any, unsent);
   return null;
 }
+
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+const words = (box: HTMLTextAreaElement) => flat(box.value);
+const holds = (values: Iterable<unknown>, text: string): boolean => [...values].some(value =>
+  typeof value === "string" ? flat(value) === text : !!value && typeof value === "object" && holds(Object.values(value), text));
 
 /** Another page, another part of this one, or the tab itself, and its memory with it. */
 type Way = "leave" | "switch" | "unload";
@@ -85,33 +97,33 @@ function letPass(way: "click" | "back" | "page", go: () => void | Promise<void>)
   void Promise.resolve(done).finally(() => window.setTimeout(() => { passing = ""; }, 1000)); // or it led nowhere
 }
 
-const guards = new Set<{ look: (way?: Way) => boolean; ask: () => Promise<boolean> }>();
+const guards = new Set<{ look: (way?: Way, within?: Element | null) => boolean; ask: () => Promise<boolean> }>();
 
 /**
  * For a screen that leaves by itself (a search result, signing out) or puts another part of itself in the place of a form (a tab that is a
- * button, a term, the same form for another row): asks when something typed would be lost, then goes.
+ * button, a term, the same form for another row): asks when something typed would be lost, then goes. `within`: only what stands there is.
  */
-export async function leaveBy(go: () => void | Promise<void>, way: Way = "leave"): Promise<void> {
-  const holds = [...guards].reverse().find(guard => guard.look(way));
-  if (!holds) await go();
-  else if (await holds.ask()) letPass("page", go);
+export async function leaveBy(go: () => void | Promise<void>, way: Way = "leave", within?: Element | null): Promise<void> {
+  const stands = [...guards].reverse().find(guard => guard.look(way, within));
+  if (!stands) await go();
+  else if (await stands.ask()) letPass("page", go);
 }
 
 /**
  * Asks before the page is left while `dirty`; `still` looks again at that moment.
  * A `router.push` of the screen itself (after a save) is not asked about.
  */
-export function useUnsaved(dirty: boolean | number, still?: (way?: Way) => boolean) {
+export function useUnsaved(dirty: boolean | number, still?: (way?: Way, within?: Element | null) => boolean) {
   const confirm = useConfirm();
   const t = useT();
   const ask = useRef<() => Promise<boolean>>(async () => true);
-  const look = useRef<(way?: Way) => boolean>(() => true);
+  const look = useRef<(way?: Way, within?: Element | null) => boolean>(() => true);
   ask.current = () => confirm({ title: t("rec.leaveTitle"), description: t("rec.leaveText"), confirmLabel: t("rec.leaveYes"), cancelLabel: t("rec.leaveStay"), destructive: true });
   look.current = still ?? (() => true);
   useEffect(() => {
     if (!dirty) return;
     const first = window.location.pathname + window.location.search;
-    const guard = { look: (way?: Way) => look.current(way), ask: () => ask.current() };
+    const guard = { look: (way?: Way, within?: Element | null) => look.current(way, within), ask: () => ask.current() };
     guards.add(guard);
     const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current("unload")) event.preventDefault(); };
     // Capture on the window: before React (and so Next's Link) hears of the click.

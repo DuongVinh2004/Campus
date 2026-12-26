@@ -7,7 +7,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { DateInput } from "@/components/shared/DateInput";
 import { IconButton } from "@/components/shared/IconButton";
 import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
-import { leaveBy } from "@/components/shared/unsaved";
+import { useUnsaved } from "@/components/shared/unsaved";
 import { AgentReview } from "./AgentReview";
 import { BulkApproval } from "./BulkApproval";
 import { DocumentChanges, DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
@@ -82,6 +82,7 @@ export function KnowledgeDocuments() {
   const [attested, setAttested] = useState(false);
   const [asking, setAsking] = useState<{ id: string; action: Action } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  useUnsaved(Object.values(notes).some(note => note.trim())); // also of a document the search leaves out just now
   const key = useRef<string | null>(null);
   const messages = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
@@ -186,7 +187,7 @@ export function KnowledgeDocuments() {
     const at = steps.indexOf(item.state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : item.state);
     const problem = item.state === "NEEDS_ATTENTION";
     const open = asking?.id === item.version_id ? asking.action : null;
-    const ask = (action: Action) => open === action ? setAsking(null) : void leaveBy(() => setAsking({ id: item.version_id, action }));
+    const ask = (action: Action) => setAsking(open === action ? null : { id: item.version_id, action });
     return (
       <li key={item.version_id} className="campus-entry kb-doc" data-state={item.state} data-muted={ENDED.includes(item.state) || undefined}>
         <div className="campus-entry-what">
@@ -220,7 +221,7 @@ export function KnowledgeDocuments() {
         {open && (
           <div className="campus-entry-form">
             <CheckedForm label={`Ghi chú cho ${item.title}`} submit={open === "approve" ? "Duyệt kèm ghi chú" : open === "reject" ? "Từ chối tài liệu" : "Thu hồi tài liệu"} danger={open !== "approve"} busy={busy}
-              onClose={() => setAsking(null)} onSubmit={() => void act(item, open)}>
+              onClose={() => { setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" })); }} onSubmit={() => void act(item, open)}>
               <Field wide label={open === "revoke" ? "Lý do thu hồi" : open === "reject" ? "Lý do từ chối" : "Ghi chú khi duyệt"} hint={open === "reject" ? "Người gửi sẽ thấy lý do này." : undefined}>
                 <textarea rows={2} maxLength={1000} required data-min={open === "approve" ? undefined : 5} data-need={open === "revoke" ? "Lý do thu hồi (ít nhất 5 ký tự)" : open === "reject" ? "Lý do từ chối (ít nhất 5 ký tự)" : undefined}
                   value={notes[item.version_id] || ""} onChange={event => setNotes(old => ({ ...old, [item.version_id]: event.target.value }))} />

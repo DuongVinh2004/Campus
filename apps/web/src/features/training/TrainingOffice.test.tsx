@@ -606,6 +606,17 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     await waitFor(() => expect(api.writes().some(w => w.path.endsWith("pv-d:confirm"))).toBe(true));
   });
 
+  it("keeps the class whose reason is being written while the list is filtered", async () => {
+    fakeApi(base({ "GET /v1/training/terms/t1/sections": () => [section(), section({ id: "s2", section_code: "IT3090-02" })] }));
+    show("sections");
+    fireEvent.click(await screen.findByRole("button", { name: "Hủy lớp IT3090-01" }));
+    fireEvent.change(screen.getByLabelText(/^Lý do/), { target: { value: "Quá ít sinh viên" } });
+    fireEvent.change(screen.getByLabelText("Tìm lớp"), { target: { value: "IT3090-02" } });
+    expect(screen.getByLabelText(/^Lý do/)).toHaveValue("Quá ít sinh viên");
+    expect(screen.getByText(/^1 lớp khớp/)).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+  });
+
   it("corrects a class, and never under the number of students it has", async () => {
     const api = fakeApi(base({ "PUT /v1/training/sections/s1": () => preview({ preview_id: "pv-s" }), "POST /v1/training/previews/pv-s:confirm": () => ({ id: "s1" }) }));
     show("sections");

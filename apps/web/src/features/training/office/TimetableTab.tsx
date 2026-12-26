@@ -149,7 +149,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
     <section className="campus-panel" aria-label="Thời khóa biểu">
       <div className="tr-toolbar">
         <div className="campus-segments" role="group" aria-label="Xem theo">
-          {(Object.keys(GRID_BY_LABEL) as GridBy[]).map(b => <button key={b} type="button" aria-pressed={by === b} onClick={() => move(() => { setBy(b); setKey(""); })}>{GRID_BY_LABEL[b]}</button>)}
+          {(Object.keys(GRID_BY_LABEL) as GridBy[]).map(b => <button key={b} type="button" aria-pressed={by === b} onClick={() => { if (b !== by) move(() => { setBy(b); setKey(""); }); }}>{GRID_BY_LABEL[b]}</button>)}
         </div>
         <div className="tr-weeknav">
           <IconButton label="Tuần trước" icon={<ChevronLeft size={20} />} variant="outline" disabled={index <= 0} onClick={() => go(allWeeks[index - 1])} />
@@ -167,7 +167,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
             {placed.length === 0 && <p className="campus-note" data-testid="empty">{keys.length ? `Tuần ${shown} chưa có buổi nào của ${nameOf(current)}.` : examWeek ? `Tuần ${shown} là tuần thi, không có buổi học.` : `Tuần ${shown} chưa có buổi học nào.`}</p>}
             <WeekGrid label={`Thời khóa biểu tuần ${shown} theo ${GRID_BY_LABEL[by].toLowerCase()}${current ? ` ${nameOf(current)}` : ""}`} periods={periods}
               entries={toEntries(placed, by)} daysOff={daysOff} dates={data.days} selected={picked}
-              onSelect={(weekday, period) => void leaveBy(() => setPicked({ weekday, period }))} />
+              onSelect={(weekday, period) => { if (picked?.weekday !== weekday || picked.period !== period) void leaveBy(() => setPicked({ weekday, period })); }} />
             {term.period_set === "HUCE_15" && <p className="campus-note">Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút (Sổ tay sinh viên 2026–2027, tr. 30).</p>}
           </div>
           <aside ref={panel} className="tr-cellpanel" aria-label="Chi tiết ô đã chọn">

@@ -76,6 +76,7 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
   const unassigned = data.sections.filter(s => !s.lecturer_subject_id);
   const [onlyOpen, setOnlyOpen] = useState(unassigned.length > 0);
   const [choosing, setChoosing] = useState<string | null>(null);
+  const pick = (open: boolean) => open !== onlyOpen && void leaveBy(() => { setOnlyOpen(open); setChoosing(null); });
   const rows = onlyOpen ? unassigned : data.sections;
   const running = data.term_status === "FINALIZED";
   const fromWeek = data.from_week ?? 1;
@@ -93,8 +94,8 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
         {running && <p className="campus-note">Học kỳ đã chốt. Đổi giảng viên từ buổi chưa dạy trở đi; buổi đã dạy giữ nguyên.</p>}
         {data.sections.length > 0 && (
           <div className="campus-quick" role="group" aria-label="Lọc lớp">
-            <button type="button" aria-pressed={onlyOpen} onClick={() => void leaveBy(() => { setOnlyOpen(true); setChoosing(null); })}>Chưa phân công <small>{unassigned.length}</small></button>
-            <button type="button" aria-pressed={!onlyOpen} onClick={() => void leaveBy(() => { setOnlyOpen(false); setChoosing(null); })}>Tất cả <small>{data.sections.length}</small></button>
+            <button type="button" aria-pressed={onlyOpen} onClick={() => pick(true)}>Chưa phân công <small>{unassigned.length}</small></button>
+            <button type="button" aria-pressed={!onlyOpen} onClick={() => pick(false)}>Tất cả <small>{data.sections.length}</small></button>
           </div>
         )}
         {rows.length === 0 ? <Empty>{data.sections.length ? "Không còn lớp nào chờ phân công." : "Bộ môn chưa có lớp học phần nào trong học kỳ."}</Empty> : (

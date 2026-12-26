@@ -123,3 +123,17 @@ it("says in English what the server wrote to a student, and leaves the rest as i
   expect(serverText("Chỉ nhận tệp PDF, Word (.docx), ZIP, PNG hoặc JPG.")).toBe("Only these files are accepted: PDF, Word (.docx), ZIP, PNG or JPG.");
   expect(serverText("Một câu không có trong danh sách.")).toBe("Một câu không có trong danh sách.");
 });
+
+it("keeps the line in which a reason is being written, whatever class is searched for", async () => {
+  Object.assign(here, { roles: ["TRAINING_OFFICER"] });
+  const advisor = { subject_id: "g1", display_name: "Cô A", active: true, contact: "", since: "2026-09-01T00:00:00+00:00", mine: false };
+  fakeApi({ "GET /v1/advising/classes": () => ({ items: Array.from({ length: 9 }, (_, n) => ({ class_code: `66IT${n + 1}`, students: 40, program_code: "CNTT", cohort: "K66", advisor })), can_assign: true, all_classes: true, lecturers: [] }) });
+  show(<AdvisingHome />);
+  fireEvent.click(await screen.findByRole("button", { name: /Thôi phân công lớp 66IT3/ }));
+  fireEvent.change(screen.getByLabelText(/^Lý do/), { target: { value: "Cô A nghỉ" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Tìm lớp" }), { target: { value: "66IT7" } });
+  expect((screen.getByLabelText(/^Lý do/) as HTMLTextAreaElement).value).toBe("Cô A nghỉ");
+  expect(screen.getAllByRole("link", { name: /^Lớp 66IT/ }).map(link => link.textContent)).toEqual(["Lớp 66IT3", "Lớp 66IT7"]);
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  expect(screen.getAllByRole("link", { name: /^Lớp 66IT/ })).toHaveLength(1);
+});

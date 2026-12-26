@@ -78,7 +78,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
     setTab(next);
     window.history.replaceState(null, "", next === "overview" ? window.location.pathname : `?tab=${next}`);
   };
-  const openTab = (next: OfficeTab) => void leaveBy(() => show(next)); // the panel goes, and with it a reason half written
+  const openTab = (next: OfficeTab) => next === tab ? show(next) : void leaveBy(() => show(next)); // the panel goes, and with it a reason half written
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = OFFICE_TABS.findIndex(item => item.key === tab);
     const last = OFFICE_TABS.length - 1;
@@ -109,7 +109,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         </Field>
         {!creating && termList.length > 0 && (
           <Field label="Học kỳ">
-            <select value={termId} onChange={event => { const id = event.target.value; void leaveBy(() => setTermId(id)); }}>
+            <select value={termId} onChange={event => { const id = event.target.value; if (tab === "year" || tab === "catalog") setTermId(id); else void leaveBy(() => setTermId(id)); }}>
               {termList.map(t => <option key={t.id} value={t.id}>{shortTerm(t.name || t.code)} · {TERM_STATUS_LABEL[t.status]}</option>)}
             </select>
           </Field>
@@ -125,7 +125,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         {!years.data && !years.error ? <Loading label="Đang tải kế hoạch năm học…" /> : years.error ? <LoadError message={years.error} onRetry={years.reload} /> : (
           <>
             {tab === "overview" && <OverviewTab {...context} />}
-            {tab === "year" && <YearTab key={creating ? NEW_YEAR : "year"} {...context} />}
+            {tab === "year" && <YearTab key={creating ? NEW_YEAR : yearId} {...context} />}
             {tab === "catalog" && <CatalogTab />}
             {tab === "sections" && <SectionsTab {...context} />}
             {tab === "timetable" && <TimetableTab {...context} />}
