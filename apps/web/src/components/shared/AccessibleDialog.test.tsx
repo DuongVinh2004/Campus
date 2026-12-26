@@ -81,3 +81,25 @@ it("lets the second tap of a double tap go nowhere: what stood behind the dialog
   fireEvent.click(behind, { ...at, detail: 1 });
   expect(opened).toHaveBeenCalledTimes(3);
 });
+
+it("stays open, unanswered, when the button that opens it is double-clicked", async () => {
+  const yes = vi.fn();
+  function Page() {
+    const [asking, setAsking] = useState(false);
+    return <><button type="button" onClick={() => setAsking(true)}>Gửi trả lời</button>
+      <AccessibleDialog open={asking} onClose={() => setAsking(false)} labelledBy="t"><h2 id="t">Gửi?</h2><button type="button" onClick={yes}>Gửi</button></AccessibleDialog></>;
+  }
+  render(<Page />);
+  const at = { clientX: 500, clientY: 600, detail: 1 }, opener = screen.getByRole("button", { name: "Gửi trả lời" });
+  fireEvent.mouseDown(opener, at); fireEvent.click(opener, at);
+  const backdrop = screen.getByRole("dialog").parentElement!, send = () => screen.getByRole("button", { name: "Gửi" });
+  fireEvent.mouseDown(backdrop, at); fireEvent.click(backdrop, at);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.mouseDown(send(), at); fireEvent.click(send(), at); // it may as well land on the answer
+  expect(yes).not.toHaveBeenCalled();
+  await new Promise(resolve => window.setTimeout(resolve, 450));
+  fireEvent.mouseDown(send(), at); fireEvent.click(send(), at);
+  expect(yes).toHaveBeenCalledOnce();
+  fireEvent.mouseDown(backdrop, { clientX: 5, clientY: 5 });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

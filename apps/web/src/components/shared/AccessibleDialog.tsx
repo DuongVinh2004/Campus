@@ -29,9 +29,13 @@ const FOCUSABLE_SELECTOR = [
 // The dialogs on screen, the newest last: a confirm card can open over another dialog, and only the top one takes the keys.
 const openDialogs: HTMLElement[] = [];
 
-/** Where and when a dialog was last pressed. The second tap of a double tap lands on whatever stood behind the dialog the first one closed. */
-let press = { x: 0, y: 0, at: -Infinity };
+/** The last press on the page. The second one of a double click lands on the dialog that the first one opened, or on what stood behind the one it closed. */
+let press = { x: 0, y: 0, at: -Infinity, again: false };
 const DOUBLE_TAP_MS = 400;
+if (typeof window !== "undefined") window.addEventListener("mousedown", ({ clientX: x, clientY: y }) => {
+  const at = performance.now();
+  press = { x, y, at, again: at - press.at < DOUBLE_TAP_MS && Math.hypot(x - press.x, y - press.y) <= 30 };
+}, true);
 function swallowSecondTap() {
   const first = press, left = DOUBLE_TAP_MS - (performance.now() - first.at);
   if (left <= 0) return;
@@ -66,6 +70,8 @@ export function AccessibleDialog({
   const openerRef = useRef<Place | null | undefined>(undefined);
   if (!open) openerRef.current = undefined;
   else if (openerRef.current === undefined && typeof document !== "undefined") openerRef.current = placeOf(document.activeElement);
+  const openedAt = useRef(-Infinity);
+  const opening = () => press.again && press.at - openedAt.current < DOUBLE_TAP_MS;
   const onCloseRef = useRef(onClose);
   const preventCloseRef = useRef(preventClose);
 
@@ -98,6 +104,7 @@ export function AccessibleDialog({
     (dialog.querySelector<HTMLElement>("[data-autofocus]") || focusable[0] || dialog).focus();
 
     openDialogs.push(dialog);
+    openedAt.current = performance.now();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (openDialogs[openDialogs.length - 1] !== dialog) return;
       if (event.key === "Escape") {
@@ -148,9 +155,9 @@ export function AccessibleDialog({
     <div
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in"
-      onMouseDownCapture={(event) => { press = { x: event.clientX, y: event.clientY, at: performance.now() }; }}
+      onClickCapture={(event) => { if (event.detail && opening()) { event.preventDefault(); event.stopPropagation(); } }}
       onMouseDown={(event) => {
-        if (closeOnBackdrop && !preventClose && event.target === event.currentTarget) onClose();
+        if (!opening() && closeOnBackdrop && !preventClose && event.target === event.currentTarget) onClose();
       }}
     >
       <div
