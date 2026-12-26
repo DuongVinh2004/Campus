@@ -122,6 +122,11 @@ def test_schedule_is_owner_scoped_and_personal_events_crud(svc, student):
     event = svc.create_event(student, {"title": "Nhóm đồ án", "starts_at": "2026-11-20T19:00:00+07:00",
                                        "ends_at": "2026-11-20T21:00:00+07:00", "location": "TV-01"})
     assert event["editable"] and event["kind"] == "PERSONAL"
+    # Saved again because the first answer was lost: the same event. Another key, or another person's same key: another event.
+    again = {"title": "Ôn thi", "starts_at": "2026-11-21T19:00:00+07:00", "ends_at": "2026-11-21T21:00:00+07:00"}
+    first = svc.create_event(student, again, "k1")
+    assert svc.create_event(student, again, "k1") == first and svc.create_event(student, again, "k2")["id"] != first["id"]
+    assert svc.create_event(stranger, again, "k1")["id"] != first["id"]
     changed = svc.update_event(student, event["id"], {"title": "Nhóm đồ án (đổi)", "starts_at": "2026-11-20T20:00:00+07:00",
                                                       "ends_at": "2026-11-20T21:00:00+07:00"})
     assert changed["course_name"] == "Nhóm đồ án (đổi)"

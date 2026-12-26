@@ -29,6 +29,19 @@ STATUS_CODE_MAP: dict[int, tuple[str, str]] = {
     503: ("DEPENDENCY_UNAVAILABLE", "Hệ thống đang bảo trì hoặc quá tải"),
 }
 
+# What a person reads when a route gave only a note for programmers ("Conversation not found"): the pages show the sentence of a refusal.
+PLAIN = {
+    400: "Yêu cầu chưa đúng. Hãy kiểm tra lại rồi thử lại.",
+    401: "Bạn cần đăng nhập để tiếp tục.",
+    403: "Tài khoản của bạn không có quyền làm việc này.",
+    404: "Không tìm thấy nội dung này. Có thể nó đã bị xóa hoặc không thuộc về bạn.",
+    405: "Địa chỉ này không nhận thao tác đó.",
+    409: "Nội dung vừa thay đổi nên không làm được việc này. Hãy tải lại trang.",
+    422: "Yêu cầu chưa đúng. Hãy kiểm tra lại rồi thử lại.",
+    503: "Hệ thống tạm gián đoạn. Hãy thử lại sau ít phút.",
+}
+VIETNAMESE = re.compile(r"[à-ỹÀ-ỸđĐ]")
+
 
 def create_problem_details(
     status: int,
@@ -141,6 +154,10 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     elif status == 404:
         code = "RESOURCE_NOT_FOUND"
         title = "Tài nguyên không tồn tại"
+
+    if isinstance(exc.detail, str) and status in PLAIN and not VIETNAMESE.search(detail_str):
+        LOG.info("problem_note status=%d route=%s note=%s", status, route_of(request), detail_str[:200])
+        detail_str = PLAIN[status]
 
     response = create_problem_details(
         status=status,

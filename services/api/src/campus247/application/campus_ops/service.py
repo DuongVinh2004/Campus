@@ -11,6 +11,7 @@ import secrets
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from campus247.application.campus_ops.audit_names import OF_TRAINING, SOURCE_READ, TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
@@ -718,11 +719,14 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_TEXT", "Nội dung có ký tự điều khiển không hợp lệ.")
         return {"title": title, "starts_at": _iso(start), "ends_at": _iso(end), "location": location, "note": note}
 
-    def create_event(self, identity: IdentityContext, body: dict[str, Any]) -> dict[str, Any]:
+    def create_event(self, identity: IdentityContext, body: dict[str, Any], key: str | None = None) -> dict[str, Any]:
+        """`key` makes a repeated save (the answer to the first was lost) the same event instead of a second one."""
         code = schedule_owner(identity)
         f = self._event_fields(body)
-        stamp, event_id = now_iso(), uuid7()
+        stamp, event_id = now_iso(), str(uuid5(NAMESPACE_URL, f"schedule:{code}:{key}")) if key else uuid7()
         with self.store.tx() as c:
+            if key and (saved := c.execute("SELECT * FROM ops_schedule WHERE id=? AND owner_key=?", (event_id, code)).fetchone()) is not None:
+                return self._event_view(dict(saved))
             if c.execute("SELECT COUNT(*) n FROM ops_schedule WHERE owner_key=? AND kind='PERSONAL' AND deleted_at IS NULL", (code,)).fetchone()["n"] >= 500:
                 raise OpsError(409, "EVENT_LIMIT", "Đã đạt giới hạn 500 sự kiện cá nhân.")
             c.execute("""INSERT INTO ops_schedule(id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at)
@@ -1591,7 +1595,7 @@ class CampusOpsService:
                 if self.on_unlock is not None:
                     self.on_unlock(c, account["subject_id"])
             self.store.audit(c, identity.subject_id, "account.lock" if locked else "account.unlock", account["subject_id"],
-                             {"reason": reason} if locked else {})
+                             {"reason": reason[:300]} if reason else {})
         return {"subject_id": account["subject_id"], "locked": locked}
 
 

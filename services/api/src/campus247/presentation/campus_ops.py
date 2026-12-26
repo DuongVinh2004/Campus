@@ -201,8 +201,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
                         headers={**NO_STORE, "Content-Disposition": 'attachment; filename="lich-hoc-campus247.ics"', "X-Content-Type-Options": "nosniff"})
 
     @r.post("/v1/students/me/schedule/events")
-    def create_event(body: EventBody, request: Request):
-        return _json(service.create_event(get_current_identity(request), body.model_dump()), 201)
+    def create_event(body: EventBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key", max_length=120)):
+        return _json(service.create_event(get_current_identity(request), body.model_dump(), idempotency_key), 201)
 
     @r.put("/v1/students/me/schedule/events/{event_id}")
     def update_event(event_id: str, body: EventBody, request: Request):
