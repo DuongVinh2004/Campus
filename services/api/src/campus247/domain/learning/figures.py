@@ -143,7 +143,7 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
     for found in _DAY_AND_MONTH.finditer(text):
         day, month = (int(x) for x in found.groups() if x)
         if 1 <= day <= 31 and 1 <= month <= 12 and not re.search(rf"(?<!\d)0?{day}(?:/|\s+tháng\s+)0?{month}(?!\d)", whole):
-            invented.append(re.search(r"\d.*", found.group()).group())
+            invented.append(re.sub(r"^\D+", "", found.group()))
     lines = _DAY_AND_MONTH.sub(" ", text).splitlines()
     left: list[tuple[str, bool]] = []
     for line in lines:
