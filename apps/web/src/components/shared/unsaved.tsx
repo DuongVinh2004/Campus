@@ -42,10 +42,10 @@ export function TypedTextGuard() {
       if (!typed.current.has(event.target)) typed.current.set(event.target, before.get(event.target) ?? "");
       setAny(true);
     };
-    const saved = () => {
-      for (const box of typed.current.keys()) before.set(box, box.value);
-      typed.current.clear();
-      setAny(false);
+    // Only the boxes whose words went out: approving one request says nothing about the reason being typed for another.
+    const saved = (went: (text: string) => boolean) => {
+      for (const box of [...typed.current.keys()]) if (!box.isConnected || went(box.value)) { before.set(box, box.value); typed.current.delete(box); }
+      if (!typed.current.size) setAny(false);
     };
     document.addEventListener("focusin", focus);
     document.addEventListener("input", input, true);
@@ -58,8 +58,22 @@ export function TypedTextGuard() {
   return null;
 }
 
-/** A click let through after a "yes" is heard by every guard on the page, and none of them asks again. */
+/** A "yes" lets the page go: every other guard hears of the same click or step back, and none of them asks again. */
 let passing = false;
+function letPass(go: () => void | Promise<void>) {
+  passing = true;
+  // A step back or a new page is heard of a moment later, and may lead nowhere.
+  void Promise.resolve(go()).finally(() => window.setTimeout(() => { passing = false; }, 1000));
+}
+
+const guards = new Set<{ look: () => boolean; ask: () => Promise<boolean> }>();
+
+/** For a screen that leaves by itself (a search result, signing out): asks when something typed would be lost, then goes. */
+export async function leaveBy(go: () => void | Promise<void>): Promise<void> {
+  const holds = [...guards].reverse().find(guard => guard.look());
+  if (!holds) await go();
+  else if (await holds.ask()) letPass(go);
+}
 
 /**
  * Asks before the page is left while `dirty`; `still` looks again at that moment.
@@ -75,7 +89,9 @@ export function useUnsaved(dirty: boolean, still?: () => boolean) {
   useEffect(() => {
     if (!dirty) return;
     const here = window.location.pathname + window.location.search, href = window.location.href, state = window.history.state;
-    const unload = (event: BeforeUnloadEvent) => { if (look.current()) event.preventDefault(); };
+    const guard = { look: () => look.current(), ask: () => ask.current() };
+    guards.add(guard);
+    const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current()) event.preventDefault(); };
     // Capture on the window: before React (and so Next's Link) hears of the click.
     const click = (event: MouseEvent) => {
       if (passing) return;
@@ -89,21 +105,20 @@ export function useUnsaved(dirty: boolean, still?: () => boolean) {
       event.stopPropagation();
       void ask.current().then(yes => {
         if (!yes) return;
-        if (!link.isConnected) { window.location.assign(to.href); return; }
-        passing = true;
-        try { link.click(); } finally { passing = false; }
+        letPass(() => { if (link.isConnected) link.click(); else window.location.assign(to.href); });
       });
     };
     // Back or forward has already moved: keep Next from drawing that page, put this one back, then ask.
     const pop = (event: PopStateEvent) => {
-      if (window.location.pathname + window.location.search === here || !look.current()) return false;
+      if (passing || window.location.pathname + window.location.search === here || !look.current()) return false;
       event.stopImmediatePropagation();
       window.history.pushState(state, "", href);
-      void ask.current().then(yes => { if (yes) { stop(); window.history.back(); } });
+      void ask.current().then(yes => { if (yes) letPass(() => window.history.back()); });
       return true;
     };
     const letGo = guardHistory(pop);
     const stop = () => {
+      guards.delete(guard);
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("click", click, true);
       letGo();

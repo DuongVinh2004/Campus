@@ -108,8 +108,11 @@ export function MyMastery({ offeringId }: { offeringId: string }) {
             {view.concepts.map((row) => (
               <li key={row.concept_id}>
                 <span>{row.label}: {t(BANDS[row.band])}</span>
-                <meter className="sr-only" min={0} max={1} value={row.p_known} aria-label={`${row.label}: ${t(BANDS[row.band])}`} />
-                <div className={styles.progress} aria-hidden="true"><i style={{ width: `${Math.round(row.p_known * 100)}%` }} /></div>
+                {/* Before there are answers to go by, the number is only a starting guess: no bar. */}
+                {row.band !== "NOT_ENOUGH_DATA" && <>
+                  <meter className="sr-only" min={0} max={1} value={row.p_known} aria-label={`${row.label}: ${t(BANDS[row.band])}`} />
+                  <div className={styles.progress} aria-hidden="true"><i style={{ width: `${Math.round(row.p_known * 100)}%` }} /></div>
+                </>}
               </li>
             ))}
           </ul>

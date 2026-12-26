@@ -161,7 +161,7 @@ function PageReview({ value, pageNo, nextPage, busy, onSource, onSave }: {
         candidate_sha256: value.candidate.sha256, review_confirmed: true, blocks: reviewed }, advance ? nextPage : undefined);
     } catch (error) { setError(errorMessage(error)); }
   }
-  return <form className="campus-form" onSubmit={submit}>
+  return <form className="campus-form" data-ask onSubmit={submit}>
     <p className="campus-note">{value.review ? "Đang sửa bản duyệt đã lưu." : "Đây là bản nháp chỉ giảng viên thấy. Hãy đối chiếu với ảnh gốc trước khi lưu."}
       {multiColumn && " Trang có thể có nhiều cột. Đối chiếu chữ theo từng cột và chỉnh thứ tự các khối theo ảnh gốc."}
       {blocks.length > 0 && " Nếu chưa đối chiếu được đầy đủ một khối, chọn loại “Chỉ dẫn đến ảnh gốc” cho khối đó."}</p>

@@ -163,7 +163,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     { mode: "explain", label: "sta.starter.explain" }, { mode: "summary", label: "sta.starter.summary", scope: "document" }, { mode: "quiz", label: "sta.starter.quiz" },
   ];
 
-  return <section className={styles.tutor} id="lecture-tutor" aria-label={t("sta.title")}>
+  return <section className={styles.tutor} data-ask id="lecture-tutor" aria-label={t("sta.title")}>
     <header className={styles.tutorHead}>
       <div><h3><Sparkles size={18} aria-hidden="true" /> {t("sta.title")}</h3><p>{t("sta.subtitle")}</p></div>
       <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={clear} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={18} aria-hidden="true" /></button>

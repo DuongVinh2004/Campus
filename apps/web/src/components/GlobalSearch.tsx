@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bot, CornerDownLeft, FileText, LayoutGrid, Search, Zap, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { leaveBy } from "@/components/shared/unsaved";
 import { markAsk } from "@/lib/ask-handoff";
 import { OPS_ENABLED, staffApi, ticketsApi, type Ticket } from "@/lib/campus-ops-api";
 import { isTyping, shortcutsOn } from "@/lib/shortcuts";
@@ -107,7 +108,7 @@ export function GlobalSearch({ pages, inner = NONE, actions = NONE, scope, expan
     setOpen(false);
     if (result.kind === "ask") markAsk(query);
     if (result.external) window.open(result.href, "_blank", "noopener,noreferrer");
-    else window.location.assign(result.href); // AppShell renders outside the app router in some surfaces
+    else void leaveBy(() => window.location.assign(result.href)); // AppShell renders outside the app router in some surfaces
   };
 
   const showList = open && results.length > 0;

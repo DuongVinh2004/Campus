@@ -237,12 +237,36 @@ export async function errorMessage(response: Response): Promise<string> {
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 let installed: ((outcome: MutationOutcome) => void) | null = null;
 
-const savedListeners = new Set<() => void>();
+type Went = (text: string) => boolean;
+const savedListeners = new Set<(went: Went) => void>();
+/** What previews sent since the last confirmation: the confirmation itself carries only a number. */
+let previewed: string[] = [];
 
-/** Told of every write that went through: what was typed is on the server now. */
-export function onSaved(listener: () => void): () => void {
+/** Told of every write that went through, with a way to ask whether a text was part of it. */
+export function onSaved(listener: (went: Went) => void): () => void {
   savedListeners.add(listener);
   return () => { savedListeners.delete(listener); };
+}
+
+const flat = (text: string) => text.normalize("NFC").replace(/[|\s]+/g, " ").trim(); // a table is typed with bars between its cells
+function strings(value: unknown): string[] {
+  if (typeof value === "string") {
+    if (/^\s*[[{]/.test(value)) try { return strings(JSON.parse(value)); } catch { /* words that begin with a bracket */ }
+    return [value];
+  }
+  if (value instanceof FormData || value instanceof URLSearchParams) return [...value.values()].flatMap(strings);
+  return value && typeof value === "object" && !(value instanceof Blob) ? Object.values(value).flatMap(strings) : [];
+}
+/** Silent writes that keep what was typed all the same: a draft, an answer; the other silent ones only look at it. */
+const KEEPS_QUIETLY = /\/drafts?$|:publish-confirm$|\/student-preparations\/save$|\/rooms\/book$|\/exit-tickets\/|\/attempts$|\/replies\/[^/]+$|\/snooze$/;
+
+function tellSaved(url: string, body: unknown, silent: boolean) {
+  const sent = flat(strings(body).join("\n"));
+  if (silent && !KEEPS_QUIETLY.test(pathOf(url))) { previewed = [...previewed.slice(-19), sent]; return; }
+  const all = [...previewed, sent];
+  previewed = [];
+  // A box of several lines may go out as a list, one entry a line.
+  savedListeners.forEach(listener => listener(text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => one.includes(line)))));
 }
 
 /** Watches writes to the campus API and reports each outcome. Returns a function that stops watching. */
@@ -256,10 +280,15 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const write = WRITE.has(method) && sameOriginApi(url);
     if (write) init = { ...init, headers: asThisActor(init?.headers ?? (input instanceof Request ? input.headers : undefined)) };
-    if (!write || isSilent(method, url)) return original(input, init);
+    if (!write) return original(input, init);
+    if (isSilent(method, url)) {
+      const response = await original(input, init);
+      if (response.ok) tellSaved(url, init?.body, true);
+      return response;
+    }
     try {
       const response = await original(input, init);
-      if (response.ok) savedListeners.forEach(listener => listener());
+      if (response.ok) tellSaved(url, init?.body, false);
       const report = installed;
       if (report) {
         if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));

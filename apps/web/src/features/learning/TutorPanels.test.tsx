@@ -74,6 +74,15 @@ describe("mastery views", () => {
     expect(screen.getByText("Đây là ước lượng theo các câu đã làm, không phải điểm.")).toBeTruthy();
   });
 
+  it("draws no bar for a concept there are no answers for yet", async () => {
+    calls.request.mockResolvedValue({ concepts: [
+      { concept_id: "c1", label: "Dạng chuẩn", p_known: 0.2, attempts: 0, band: "NOT_ENOUGH_DATA" },
+      { concept_id: "c2", label: "Phụ thuộc hàm", p_known: 0.7, attempts: 5, band: "PROGRESSING" }], review_first: null });
+    render(<MyMastery offeringId="o1" />);
+    expect(await screen.findByText("Dạng chuẩn: Chưa đủ dữ liệu")).toBeTruthy();
+    expect(screen.getAllByRole("meter").map((m) => m.getAttribute("aria-label"))).toEqual(["Phụ thuộc hàm: Đang tiến bộ"]);
+  });
+
   it("renders nothing when the feature is off", async () => {
     calls.request.mockRejectedValue(new Error("404"));
     const { container } = render(<MyMastery offeringId="o1" />);

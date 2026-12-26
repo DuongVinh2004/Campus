@@ -69,6 +69,7 @@ import { SERVICE_DEMO } from "../lib/data/api/service-gateway";
 import { AccessibleDialog } from "./shared/AccessibleDialog";
 import { useOptionalUnifiedAssistant } from "../lib/assistant-runtime-context";
 import { PanelResizeHandle } from "./shared/PanelResizeHandle";
+import { leaveBy } from "./shared/unsaved";
 
 // "training" = Phòng Đào tạo (TRAINING_OFFICER), "board" = Ban Giám hiệu (ACADEMIC_BOARD). A department head is a
 // "lecturer" whose account also holds DEPARTMENT_HEAD: the grantedTo check adds their item to the lecturer menu.
@@ -294,7 +295,7 @@ export function AppShell({
 
   const closeMenu = useCallback(() => setMobileOpen(false), []);
   const [signingOut, setSigningOut] = useState(false);
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(() => leaveBy(async () => {
     setSigningOut(true);
     await removeBrowserPush(); // first: removing the server's row needs the session
     try {
@@ -306,7 +307,7 @@ export function AppShell({
     forgetPerson();
     announceSessionChange(); // the other tabs hide what they show of this account at once
     window.location.assign("/login");
-  }, []);
+  }), []);
 
   const operational = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true";
   const unreadCount = useUnreadNotifications(operational && !!localActor);

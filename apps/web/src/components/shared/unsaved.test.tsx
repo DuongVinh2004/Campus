@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { guardHistory } from "@/lib/history-guard";
 import { installMutationObserver } from "@/lib/mutation-feedback";
 import { ConfirmProvider } from "./ConfirmProvider";
-import { TypedTextGuard, useUnsaved } from "./unsaved";
+import { leaveBy, TypedTextGuard, useUnsaved } from "./unsaved";
 
 let here = "/privacy";
 vi.mock("next/navigation", () => ({ usePathname: () => here }));
@@ -18,7 +18,7 @@ function Form({ own = false, ...box }: { own?: boolean } & React.TextareaHTMLAtt
   return <><textarea aria-label="Nội dung" {...box} value={text} onChange={event => setText(event.target.value)} /><button onClick={() => setText("")}>Xóa chữ</button></>;
 }
 const open = (form: React.ReactNode) => render(<ConfirmProvider><TypedTextGuard /><Menu />{form}</ConfirmProvider>);
-const write = (value = "Em xin bản sao dữ liệu của mình") => { fireEvent.focusIn(screen.getByLabelText("Nội dung")); fireEvent.change(screen.getByLabelText("Nội dung"), { target: { value } }); };
+const write = (value = "Em xin bản sao dữ liệu của mình") => { fireEvent.focusIn(screen.getByLabelText("Nội dung")); fireEvent.input(screen.getByLabelText("Nội dung"), { target: { value } }); };
 const leave = () => fireEvent.click(screen.getByRole("link", { name: "Lịch học" }));
 
 beforeEach(() => { followed.mockReset(); here = "/privacy"; window.history.replaceState(null, "", "/privacy"); });
@@ -33,6 +33,7 @@ it("asks before a paragraph typed in any form of the site is lost, once, and let
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
   await waitFor(() => expect(followed).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("dialog")).toBeNull();
+  await new Promise(resolve => window.setTimeout(resolve, 1100));
 });
 
 it("asks nothing once the text is gone, was sent, or comes back by itself", async () => {
@@ -43,7 +44,7 @@ it("asks nothing once the text is gone, was sent, or comes back by itself", asyn
   window.fetch = vi.fn(async () => new Response("{}", { status: 200 })) as typeof fetch;
   const stop = installMutationObserver(() => {});
   write();
-  await act(async () => { await window.fetch("/v1/privacy/requests", { method: "POST" }); });
+  await act(async () => { await window.fetch("/v1/privacy/requests", { method: "POST", body: JSON.stringify({ kind: "COPY", detail: "Em xin bản sao dữ liệu của mình" }) }); });
   stop(); window.fetch = original;
   leave();
   expect(followed).toHaveBeenCalledTimes(2);
@@ -55,6 +56,46 @@ it("asks nothing once the text is gone, was sent, or comes back by itself", asyn
   open(<Form />);
   write(); leave();
   expect(followed).toHaveBeenCalledTimes(4);
+});
+
+const settled = () => new Promise(resolve => window.setTimeout(resolve, 1100)); // a "yes" lets everything pass for a second
+
+it.each([
+  ["another request is answered on the same page", [["/v1/classes/previews/7:confirm", {}]], true],
+  ["a preview of the text was only looked at", [["/v1/classes/12/leave:preview", { reason: "Em xin bản sao\ndữ liệu của mình" }]], true],
+  ["the preview with the text was confirmed", [["/v1/classes/12/leave:preview", { reason: "Em xin bản sao\ndữ liệu của mình" }], ["/v1/classes/previews/7:confirm", {}]], false],
+  ["a draft was saved without a word", [["/v1/announcements/drafts", { body: ["Em xin bản sao", "dữ liệu của mình"] }]], false],
+])("after %s", async (_, writes, asks) => {
+  open(<Form />);
+  const original = window.fetch;
+  window.fetch = vi.fn(async () => new Response("{}", { status: 200 })) as typeof fetch;
+  const stop = installMutationObserver(() => {});
+  write("Em xin bản sao\ndữ liệu của mình");
+  for (const [url, body] of writes) await act(async () => { await window.fetch(url as string, { method: "POST", body: JSON.stringify(body) }); });
+  stop(); window.fetch = original;
+  leave();
+  expect(followed).toHaveBeenCalledTimes(asks ? 0 : 1);
+  if (asks) fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+});
+
+it("asks for a screen that leaves by itself, and only once for a step back past two guards", async () => {
+  open(<Form own />);
+  write();
+  const go = vi.fn();
+  void leaveBy(go);
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(go).not.toHaveBeenCalled();
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => { window.history.replaceState(null, "", "/schedule"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  window.history.replaceState(null, "", "/schedule");
+  act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+  expect(window.location.pathname).toBe("/privacy"); // put back until answered
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
+  await waitFor(() => expect(back).toHaveBeenCalledOnce());
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(window.location.pathname).toBe("/schedule");
+  await settled();
 });
 
 it("asks the older guard when the newest has nothing to say about a step back", () => {
