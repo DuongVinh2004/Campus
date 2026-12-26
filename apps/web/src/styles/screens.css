@@ -1289,6 +1289,10 @@ html [data-campus-ui] .adm-flag-side button { min-height: 40px; padding: 6px 16p
   .adm-log summary > span { grid-column: 2; grid-row: 2; font-size: 14.5px; }
   .adm-log summary::after { grid-column: 3; grid-row: 1; }
   .adm-log details > div { padding-left: 60px; }
+}
+/* Also on a small laptop, where the menu leaves the table as little room as a tablet does. */
+:is(.campus-panel, .adm-accounts):has(> .adm-table) { container: accounts / inline-size; }
+@container accounts (max-width: 700px) {
   .adm-table, .adm-table tbody, .adm-table caption { display: block; }
   html [data-campus-ui] table.adm-table tr > :is(th, td) { padding: 0; border: 0; }
   html [data-campus-ui] table.adm-table tbody th { flex: 1 0 100%; font-size: 16px; }
