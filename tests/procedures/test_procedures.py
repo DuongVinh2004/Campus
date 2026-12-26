@@ -115,6 +115,8 @@ def test_full_run_creates_exactly_one_ticket_after_explicit_confirmation(svc):
     with pytest.raises(OpsError) as e:  # stale row_version
         s.put_fields(me, run["id"], {"copies": 2}, 1)
     assert e.value.code == "PROCEDURE_CONFLICT"
+    again = s.put_fields(me, run["id"], {"purpose": "Vay vốn"}, run["row_version"] - 1)  # the same save, its answer was lost
+    assert (again["row_version"], again["fields"]) == (run["row_version"], run["fields"])
     pv = s.submit_preview(me, run["id"])
     assert pv["ticket_preview"]["title"] == "Giấy xác nhận sinh viên — Vay vốn" and "Số bản: 1" in pv["ticket_preview"]["summary"]
     assert store.query("SELECT COUNT(*) n FROM ops_tickets")[0]["n"] == base  # nothing written yet

@@ -87,6 +87,8 @@ def test_an_approval_is_about_the_text_that_was_read(svc):
     draft = svc.create_draft(CONTRIB, revised(svc))["id"]
     svc.review(ADMIN, draft, "approved", NOTE)
     svc.update_draft(CONTRIB, draft, revised(svc, "sửa thêm sau khi duyệt"), 1)  # in the very same second
+    assert svc.update_draft(CONTRIB, draft, revised(svc, "sửa thêm sau khi duyệt"), 1)["row_version"] == 2  # sent again: its answer was lost
+    assert refused(lambda: svc.update_draft(CONTRIB, draft, revised(svc, "chữ khác"), 1)) == (409, "RULE_DRAFT_VERSION_CONFLICT")
     view = svc.draft_view(ADMIN, draft)
     assert not view["approved"] and view["reviews"][0]["current"] is False
     assert refused(lambda: svc.publish_preview(ADMIN, draft)) == (409, "RULE_NOT_APPROVED")

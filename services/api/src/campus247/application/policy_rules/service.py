@@ -275,6 +275,8 @@ class PolicyRulesService:
         try:
             self.store.update_draft(draft_id, body, row_version, now, actor.subject_id)
         except Conflict:
+            if draft["row_version"] == row_version + 1 and draft["edited_by"] == actor.subject_id and draft["body"] == body:
+                return {"id": draft_id, "row_version": draft["row_version"]}  # this very save: its first answer was lost on the way
             raise OpsError(409, "RULE_DRAFT_VERSION_CONFLICT", "Bản nháp đã được sửa ở nơi khác.") from None
         self.store.audit(now, actor.subject_id, "DRAFT_EDITED", body["rule_id"], None, {"draft_id": draft_id, "from": draft["rule_id"], "row_version": row_version + 1})
         return {"id": draft_id, "row_version": row_version + 1}

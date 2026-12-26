@@ -132,6 +132,18 @@ def test_a_note_is_needed_to_reject_but_not_to_approve(tmp_path):
     assert svc.approve(OFFICER2, created["id"], "", version)["status"] == "PUBLISHED"
 
 
+def test_a_draft_changed_again_after_a_lost_answer_goes_on_from_it(tmp_path):
+    svc, store, _ = make_service(tmp_path)
+    made = svc.create_draft(OFFICER, draft())
+    changed = draft(body="Thi tại nhà A1, phòng 204.")
+    saved = svc.update_draft(OFFICER, made["id"], changed, 1)
+    assert svc.update_draft(OFFICER, made["id"], changed, 1) == saved and saved["row_version"] == 2   # the first answer never came
+    assert count(store, "SELECT COUNT(*) n FROM ops_audit WHERE action='ANNOUNCEMENT_UPDATED'") == 1
+    assert code_of(lambda: svc.update_draft(OFFICER, made["id"], draft(body="Chữ khác."), 1)) == "ANNOUNCEMENT_CONFLICT"
+    assert svc.update_draft(OFFICER, made["id"], draft(body="Chữ khác."), 2)["row_version"] == 3
+    assert code_of(lambda: svc.update_draft(OFFICER, made["id"], changed, 1)) == "ANNOUNCEMENT_CONFLICT"   # not the last save any more
+
+
 def test_the_author_can_take_a_draft_up_again_with_the_reason_it_came_back(tmp_path):
     svc, _, _ = make_service(tmp_path, enabled=lambda key: True)
     created = svc.create_draft(OFFICER, draft(audience={"groups": [{}]}))

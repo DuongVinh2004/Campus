@@ -147,10 +147,13 @@ class ProcedureService:
         row = self._row(identity, run_id)
         if row["state"] not in EDITABLE:
             raise OpsError(409, "PROCEDURE_STATE", "Phiên này không sửa được nữa.")
-        if row["row_version"] != row_version:
-            raise OpsError(409, "PROCEDURE_CONFLICT", "Phiên đã được cập nhật ở nơi khác.")
         proc = self._proc(row["procedure_id"])
         clean, errors = validate_fields(proc, fields)
+        if row["row_version"] != row_version:
+            now = json.loads(row["fields"])
+            if row["row_version"] == row_version + 1 and not errors and all(now.get(key) == clean.get(key) for key in fields):
+                return self._view(row)  # this very save: its first answer was lost on the way
+            raise OpsError(409, "PROCEDURE_CONFLICT", "Phiên đã được cập nhật ở nơi khác.")
         if errors:
             wrong = [f for e in errors if (f := proc.field(e["field"])) is not None]
             named = "; ".join(f.label + (f" ({f.hint[0].lower()}{f.hint[1:].rstrip('.')})" if f.hint else "") for f in wrong)
