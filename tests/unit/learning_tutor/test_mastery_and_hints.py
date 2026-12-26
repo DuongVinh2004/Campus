@@ -200,6 +200,9 @@ def test_a_hint_names_no_figure_and_no_address_that_the_page_does_not_hold():
     # numbers in words, other ways to write a date, addresses without http, a share of a page number
     ("Mức phí là chín trăm triệu đồng.", ["900000000"]), ("Cần mười lăm tín chỉ, hàng trăm bạn đã qua.", []), ("Hạn là 31-12-2031.", ["31-12-2031"]), ("Hạn là ngày 5 tháng 9 năm 2031.", ["5 tháng 9 năm 2031"]),
     ("Xem bit.ly/abc hoặc hỏi ai@evil.example.", ["bit.ly/abc", "ai@evil.example"]), ("Xem tệp bai1.pdf, v.v. của TS.Nam.", []),
+    ("Hạn nộp là 31/10.", ["31"]), ("Nộp trước 31/10.", ["31/10"]), ("Nộp trước 23:59.", ["23", "59"]), ("Mức phí 500.000 đ/tín chỉ.", ["500.000"]), ("Mức phí 500.000/tín chỉ.", ["500.000"]),
+    ("Cần GPA ≥ 3,65.", ["3,65"]), ("Cần GPA = 3,65.", ["3,65"]), ("Nộp từ 5 tháng 9.", ["5 tháng 9"]), ("Lớp có 25 > 17 người.", ["17"]),
+    ("TB = (8 + 9) / 2 = 8,5.", []), ("Mx = 45,6 kNm, x ≥ 2,5.", []), ("Lấy 25/4 = 6,25.", []), ("Tỉ lệ 3/4 và 1:10.", []),
     ("Trang 40 nói về dầm.", []), ("Khoảng 40% số dầm.", ["40"]), ("Hệ số 4,0 và 2,8.", ["4,0", "2,8"]),
 ])
 def test_figures_that_nobody_gave_the_model(answer, found):
