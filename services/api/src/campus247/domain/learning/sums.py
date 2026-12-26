@@ -88,8 +88,8 @@ def _expected(before: str) -> list[float]:
         elif part["unit"] and len(part["unit"]) == 1 and part["unit"] not in _LETTERS:
             return []
     if terms in {"n+%", "n-%"}:   # "1.200 + 10 % = 1.320"; also "15 + 5 % = 20 %" and "0,5 + 30 % = 0,8"
-        sign = 1 if "+" in terms else -1
-        return [worth for whole in values[0] for share in values[1] for worth in (whole * (1 + sign * share), whole / 100 + sign * share, whole + sign * share if whole <= 1 else whole * (1 + sign * share))]
+        way = 1 if "+" in terms else -1
+        return [worth for whole in values[0] for share in values[1] for worth in (whole * (1 + way * share), whole / 100 + way * share, whole + way * share if whole <= 1 else whole * (1 + way * share))]
     if len(numbers) < 2 or len(numbers) > 8 or set("".join(numbers)) <= {"0", "1"} or (0 < shares < len(numbers) and re.search(r"(?<!1)[+-]%(?![*/])|^%[+-]", terms)):
         return []   # "1.200 + 10 %" speaks of ten percent of what stands before; "1 + 10 %" is a factor
     while text.startswith("(") and text.count("(") > text.count(")"):
