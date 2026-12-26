@@ -16,6 +16,8 @@ _CHAIN = re.compile(rf"[(\[]*{_NUMBER}{_UNIT}\s*[)\]]*(?:{_SIGN}[(\[]*{_NUMBER}{
 _PART = re.compile(rf"(?P<number>{_NUMBER})|(?P<sign>{_SIGN})|(?P<bracket>[()\[\]])|(?P<unit>[^\W\d_]+(?:/[^\W\d_]+[²³\d]?)?[²³\d]?)|\s+")
 _LETTERS = frozenset("mhsglNAVWJ")   # units of one letter; any other letter is a quantity nobody told the value of
 _FUNCTION = re.compile(r"(?:sin|cos|tan|cot|log|ln|lg|exp|max|min|căn|căn bậc hai|bình phương|logarit)\s*$", re.IGNORECASE)
+_NAMED = re.compile(rf"(?:(?<![^\W\d_])(?P<name>log|lg|ln|√)(?:_?(?P<base>2|10)(?=\s*\())?\s*(?:\(\s*(?P<of>{_NUMBER})\s*\)|(?<=√)(?P<root>{_NUMBER}))|(?<![\w.,])(?P<whole>\d{{1,2}})\s*!)\s*[=≈]\s*$")
+_LOGS = {"lg": (10.0,), "ln": (math.e,), "log": (2.0, math.e, 10.0)}   # "log" alone is written for all three
 _TIME = re.compile(r"\s*(giờ|phút|giây|ngày|tuần|tháng|năm|quý|h|độ|rad|°|')(?!\w)")
 _TWO_WAYS = re.compile(r"\d{1,3}[.,]\d{3}")
 _MORE = re.compile(r"\s*(?:[×·*^+÷/:²³!]|[−-]\s*\d|\(?\s*dư\b)")
@@ -40,10 +42,28 @@ def _worth(node: ast.expr) -> float:
     raise ValueError("not a sum")
 
 
+def _named(before: str) -> list[float]:
+    """The same for one function of one number: "5! =", "log(100) =", "√144 ="."""
+    found = _NAMED.search(before)
+    if found is None or re.search(r"[\w²³)\]}×·*^+÷/−-]\s*$", before[:found.start()]):
+        return []
+    if found["whole"]:
+        return [float(math.factorial(int(found["whole"])))]
+    written = (found["of"] or found["root"]).strip()
+    if "%" in written or (found["name"] == "√" and found["base"]):
+        return []
+    numbers = [_read(written, grouped)[0] for grouped in ((True, False) if _TWO_WAYS.fullmatch(written) else (True,))]
+    if found["name"] == "√":
+        return [math.sqrt(number) for number in numbers]
+    return [math.log(number, base) for number in numbers if number > 0 for base in ((float(found["base"]),) if found["base"] else _LOGS[found["name"]])]
+
+
 def _expected(before: str) -> list[float]:
     """What the chain that ends `before` comes to, in each way its numbers can be read; nothing when it is not one that can be judged."""
     chain = _CHAIN.search(before)
-    if chain is None or len(chain.group()) > 200:
+    if chain is None:
+        return _named(before)
+    if len(chain.group()) > 200:
         return []
     lead = before[:chain.start()]
     if re.search(r"[\w²³]$|[×·*^+÷/−√!)}\]|-]\s*$", lead) or _FUNCTION.search(lead):
