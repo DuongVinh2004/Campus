@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChatStream, ChatStreamError, SseParser, FAILED_GUIDANCE, DEPENDENCY_GUIDANCE, type SseFrame, UNKNOWN_GUIDANCE } from "./sse";
+import { ChatStream, ChatStreamError, SseParser, CHANGED_GUIDANCE, FAILED_GUIDANCE, DEPENDENCY_GUIDANCE, type SseFrame, UNKNOWN_GUIDANCE } from "./sse";
 
 // Oracle: approved stream-event.schema.json / API_CONVENTIONS 8.1, not the old UI.
 const CONVERSATION = "01923456-789a-7def-8123-456789abcdef";
@@ -174,5 +174,16 @@ describe("validated streaming lifecycle", () => {
     expect(result.text).toBe(DEPENDENCY_GUIDANCE);
     expect(result.text).not.toContain("UNTRUSTED_EXCEPTION_TEXT");
     expect(result.citations).toEqual([]);
+  });
+
+  it("says the sources were updated when a document was published while the answer was written", () => {
+    const stream = new ChatStream(CONVERSATION, MESSAGE); stream.accept(started());
+    const result = stream.accept(frame("message.failed", {
+      type: "https://campus247.example/problems/version-conflict", status: 409,
+      code: "VERSION_CONFLICT", title: "Safe title", detail: "UNTRUSTED_EXCEPTION_TEXT",
+      instance: `urn:request:${MESSAGE}`, request_id: MESSAGE, retryable: false,
+    }));
+    expect(result.phase).toBe("failed");
+    expect(result.text).toBe(CHANGED_GUIDANCE);
   });
 });
