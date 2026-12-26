@@ -1295,7 +1295,7 @@ html [data-campus-ui] .adm-flag-side button { min-height: 40px; padding: 6px 16p
 @container accounts (max-width: 700px) {
   .adm-table, .adm-table tbody, .adm-table caption { display: block; }
   html [data-campus-ui] table.adm-table tr > :is(th, td) { padding: 0; border: 0; }
-  html [data-campus-ui] table.adm-table tbody th { flex: 1 0 100%; font-size: 16px; }
+  html [data-campus-ui] table.adm-table tbody th { flex: 1 1 100%; min-width: 0; font-size: 16px; white-space: normal; }
   .adm-table td:empty { display: none; }
   .adm-table thead { display: none; }
   .adm-table tr { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 13px 0; border-bottom: 1px solid var(--border-color); }
