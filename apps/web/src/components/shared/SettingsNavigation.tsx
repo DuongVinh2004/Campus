@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ShieldCheck, Brain, Bell } from "lucide-react";
 import { useT } from "@/lib/i18n";
 

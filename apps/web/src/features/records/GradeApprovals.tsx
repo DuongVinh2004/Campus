@@ -3,7 +3,7 @@
 // /grades/approvals (Vietnamese only): what waits for a decision, how far every class of the term is, and the marking schemes.
 // The head of department sees the department, the training office everything. `?tab=` says which part is open.
 import React, { useEffect, useRef, useState, type MutableRefObject } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
@@ -102,7 +102,7 @@ function Lines({ title, rows, pick, children }: { title: string; rows: SheetLine
     <section className="campus-panel rec-panel" aria-label={title}>
       <h2>{title}</h2>
       <ul className="rec-sessions">{rows.map(row => (
-        <li key={row.id} className={pick && "rec-pick"}>{pick?.(row)}<Link href={sheetHref(row.id)} className="rec-session">
+        <li key={row.id} className={pick && "rec-pick"}>{pick?.(row)}<Link plain href={sheetHref(row.id)} className="rec-session">
           <span><strong>{row.course_name}, lớp {row.section_code}</strong><span>{row.lecturer_name ?? "Chưa có giảng viên"} · {row.student_count} sinh viên{row.approved_at ? ` · duyệt ${whenIn(row.approved_at, t)}` : row.submitted_at ? ` · gửi ${whenIn(row.submitted_at, t)}` : ""}{row.second_person && " · bạn đã nhập, gửi hoặc duyệt nên người khác công bố"}</span></span>
           <span className="rec-session-do">Mở bảng điểm</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
       ))}</ul>
@@ -172,7 +172,7 @@ function TermProgress({ data, chosen, onTerm, onDone }: { data: GradeQueue; chos
         <table className="campus-table campus-rows">
           <thead><tr><th scope="col">Lớp</th><th scope="col">Giảng viên</th><th scope="col">Hạn gửi điểm</th><th scope="col">Tình trạng</th></tr></thead>
           <tbody>{shown.slice(0, SHOWN).map(row => (
-            <tr key={row.id}><th scope="row"><Link href={sheetHref(row.id)}>{row.course_name}</Link><small>{row.section_code} · {row.student_count} sinh viên</small></th>
+            <tr key={row.id}><th scope="row"><Link plain href={sheetHref(row.id)}>{row.course_name}</Link><small>{row.section_code} · {row.student_count} sinh viên</small></th>
               <td data-label="Giảng viên">{row.lecturer_name ?? "Chưa có"}</td>
               <td data-label="Hạn gửi điểm">{row.due_on ? fullDate(row.due_on) : "Chưa có lịch thi"}{row.overdue && <small className="campus-warn">Quá hạn</small>}</td>
               <td data-label="Tình trạng"><SheetPill status={row.status} /></td></tr>

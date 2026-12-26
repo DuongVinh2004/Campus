@@ -8,6 +8,7 @@ import Link from "next/link";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { appLink } from "@/lib/app-link";
+import { usePageOpen } from "@/lib/features";
 import { vnDate, vnToday, whenText } from "@/lib/vn-date";
 import { Bell, CheckCheck, Settings2, X } from "lucide-react";
 import {
@@ -142,6 +143,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
   ].filter((group) => group.items.length > 0);
   let left = shown;
 
+  const pageOpen = usePageOpen();
   const row = (item: AppNotification) => {
     const common = {
       "data-testid": `notification-item-${item.id}`,
@@ -149,9 +151,9 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
       onClick: () => handleItemClick(item),
       children: <NotificationContent item={item} />,
     };
-    // Only addresses inside the app are followed.
+    // Only addresses inside the app are followed, and only to a page whose switch is on.
     const href = appLink(item.link);
-    return <li key={item.id}>{href ? <Link href={href} {...common} /> : <button type="button" {...common} />}</li>;
+    return <li key={item.id}>{href && pageOpen(href) ? <Link href={href} {...common} /> : <button type="button" {...common} />}</li>;
   };
 
   return (

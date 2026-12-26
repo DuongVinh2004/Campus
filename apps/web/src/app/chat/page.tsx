@@ -1,5 +1,6 @@
 "use client";
 import { useT } from "@/lib/i18n";
+import { usePageOpen } from "@/lib/features";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { limitMessage } from "@/lib/api/client";
 import { ApiCertificateGateway, CERTIFICATE_DEMO } from "../../lib/data/api/certificate-gateway";
@@ -511,6 +512,7 @@ function ExistingChatPage() {
     void handleSendMessage(askNow);
   }, [askNow, handleSendMessage]);
 
+  const cases = usePageOpen()("/tickets");
   function prepareCase(question: string, kind: CaseKind, answered: boolean) {
     if (question.trim()) leaveHandover({ question, answered });
     window.location.assign(`/tickets?kind=${kind}`);
@@ -555,15 +557,15 @@ function ExistingChatPage() {
             onSendMessage={handleSendMessage}
             onStopStreaming={() => controllerRef.current?.abort()}
             onClearMessages={() => switchConversation(null)}
-            onHandover={() => {
+            onHandover={cases ? () => {
               // Not a dead end: open the case form that fits the last question, filled in; nothing is sent until the student confirms.
               const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
               const question = lastUserIndex >= 0 ? messages[lastUserIndex].content : "";
               const reply = messages.slice(lastUserIndex + 1).find((m) => m.role === "assistant");
               const answered = !!reply && !["abstained", "failed", "unknown", "stopped", "streaming"].includes(reply.status ?? "");
               prepareCase(question, caseIntent(question) ?? "GENERAL_SUPPORT", answered);
-            }}
-            onPrepareCase={prepareCase}
+            } : undefined}
+            onPrepareCase={cases ? prepareCase : undefined}
             onFeedbackSubmit={submitFeedback}
             onCitationClick={(citationId) => {
               const selected = Object.values(citationSetsRef.current).find((items) => items.some((item) => item.id === citationId));
