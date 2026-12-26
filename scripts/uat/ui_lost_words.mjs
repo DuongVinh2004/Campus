@@ -30,7 +30,7 @@ async function walk(user) {
   const seen = new Set(), queue = PAGES ? [...PAGES] : ["/", ...(TABS[user.split(".")[0]] ?? [])]; let forms = 0, tries = 0;
   const links = () => page.locator("a[href^='/']").evaluateAll(list => list.map(a => a.getAttribute("href")));
   while (queue.length && seen.size < 60) {
-    const where = queue.shift(), kind = where.replace(/[0-9a-f-]{20,}|=[A-Z0-9][\w.-]*\d[\w.-]*/g, "#"); if (seen.has(kind) || /logout|\/login|^\/api/.test(where)) continue; seen.add(kind);
+    const where = queue.shift(), kind = where.replace(/[0-9a-f-]{20,}|=[A-Z0-9][\w.-]*\d[\w.-]*/g, "#"); if (seen.has(kind) || /logout|\/login|^\/(api|v1)\//.test(where)) continue; seen.add(kind);
     await open(where); for (const next of await links()) if (!PAGES && next && !next.includes("#")) queue.push(next);
     // The forms of this page: the one on show, and those a button opens.
     const ways = []; if (await boxes().count()) ways.push(null);
@@ -51,8 +51,9 @@ async function walk(user) {
       // Everything that may put another part in the place of this one: not the buttons of the form itself.
       await start(); if (!(await type())) continue;
       const turns = await page.evaluate(() => { const box = document.activeElement, form = box.closest("form, .campus-entry-form") ?? box.parentElement, list = [], main = document.querySelector("main"), row = box.closest("li"); let n = 0;
-        for (const el of main.querySelectorAll("button, select, a[href]")) { el.dataset.at = String(n); const at = n++; if (!el.offsetParent || el.disabled || form.contains(el)) continue;
+        for (const el of main.querySelectorAll("button, select, a[href], input[type=search]")) { el.dataset.at = String(n); const at = n++; if (!el.offsetParent || el.disabled || form.contains(el)) continue;
           const text = (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+          if (el.tagName === "INPUT") { list.push({ at, tag: "search", text: el.getAttribute("aria-label") || el.placeholder || "ô tìm" }); continue; }
           if (el.tagName === "SELECT") { if (el.options.length > 1) list.push({ at, tag: "select", text: el.getAttribute("aria-label") || el.closest("label")?.innerText.split("\n")[0] || "?" }); continue; }
           if (el.tagName === "A") { const to = new URL(el.href); if (to.pathname !== location.pathname) continue; }
           else if (!(el.matches("[role=tab], [aria-pressed], [aria-current], [aria-expanded=false], nav button") || (row && !row.contains(el) && el.closest("li")))) continue;
@@ -63,16 +64,18 @@ async function walk(user) {
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
         const url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
-        tries++; const target = turn.tag === "select" ? page.locator("main select:visible").filter({ has: page.locator("option") }) : page.locator("main").locator(turn.tag === "A" ? "a" : "button").filter({ hasText: turn.text });
+        tries++; const target = turn.tag === "select" ? page.locator("main select:visible").filter({ has: page.locator("option") }) : page.locator("main input[type=search]:visible");
         const exact = fresh ? page.locator(`main [data-at="${turn.at}"]`) : null, el = exact && await exact.count() ? exact.first() : null;
         if (turn.tag === "select") { const box = el ?? target.first(); const other = await box.evaluate(s => [...s.options].find(o => !o.disabled && o.value !== s.value)?.value).catch(() => undefined); if (other === undefined) continue; await box.selectOption(other, { timeout: 2500 }).catch(() => {}); }
+        else if (turn.tag === "search") { await (el ?? target.first()).fill("zzz", { timeout: 2500 }).catch(() => {}); await page.waitForTimeout(500); }
         else await (el ?? page.locator("main").getByRole(turn.tag === "A" ? "link" : "button", { name: turn.text, exact: true }).or(page.locator("main").getByRole("tab", { name: turn.text, exact: true })).first()).click({ timeout: 2500 }).catch(() => {});
         await quiet(350);
-        const what = `${user} ${where} | ${way ?? "ô có sẵn"} → ${turn.tag === "select" ? "ô chọn " : ""}${flat(turn.text)}`;
+        const what = `${user} ${where} | ${way ?? "ô có sẵn"} → ${turn.tag === "select" ? "ô chọn " : turn.tag === "search" ? "ô tìm " : ""}${flat(turn.text)}`;
         if (await asked().count()) { results.push({ ok: true, how: "asked", what }); await asked().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); if (!(await there())) { results.push({ ok: false, what: what + " | Ở lại mà chữ mất" }); } fresh = await there(); continue; }
         if (await there()) { results.push({ ok: true, how: "still there", what }); fresh = page.url() === base + where && fresh; if (await page.getByRole("dialog").count()) fresh = false; continue; }
         // Gone from view: does it come back with the part it was on?
         fresh = false; if (page.url() !== url) { await page.goBack({ timeout: 3000 }).catch(() => {}); await quiet(300); }
+        if (turn.tag === "search") { await page.locator("main input[type=search]:visible").first().fill("", { timeout: 2500 }).catch(() => {}); await quiet(700); }
         let back = await there(); for (const n of back ? [] : was) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
         if (!back && way) { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
         results.push({ ok: back, how: back ? "comes back" : "LOST", what });
