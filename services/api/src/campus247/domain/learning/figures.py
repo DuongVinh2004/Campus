@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from campus247.domain.learning.sums import disagrees
+
 COUNTS_UP_TO = 12       # "có 3 bước", "bước 2": counting what is on the page is not a claim the page has to hold
 NEAR = 120              # characters around a number in which its sum stands
 LARGE = 1_000_000        # what goes into a sum may be a constant (2, 100, 1024); a sum of money that nobody gave is no constant
@@ -14,6 +16,7 @@ _DATE = re.compile(r"(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?!\d)|(?<!\d)(\d{
 _DAY_AND_MONTH = re.compile(r"(?:ngày|hạn|chót|trước|sau|đến|tới|từ|hết|mùng|(?:hạn|nộp|ngày|thi)\s[^\d\n.;]{0,20})\s+(\d{1,2})/(\d{1,2})(?:/\d{2})?(?![\d/])|(?<!\d)(\d{1,2})\s+tháng\s+(\d{1,2})(?!\d)", re.IGNORECASE)
 _TIME = re.compile(r"(?<!\d)(\d{1,2})\s*(?:h|giờ|:)\s*(\d{2})(?!\d)", re.IGNORECASE)
 _AT = re.compile(rf"(?:lúc|trước|sau|đến|tới|từ|hạn|vào)\s+{_TIME.pattern}", re.IGNORECASE)
+_MONEY = re.compile(r"\s*(?:triệu|tỷ|tỉ(?!\s*(?:lệ|số|trọng))|nghìn|ngàn|đồng|đ|k|vnd|usd)(?!\w)", re.IGNORECASE)
 _ADDRESS = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?")   # an address has its own checks (Veil)
 _LINK = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+"
                    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
@@ -34,6 +37,7 @@ _SUM = re.compile(r"\d\s*[)\]}]*\s*[×·*^+÷/−-]\s*[(\[{]*\s*\d")
 _WORDS = r"(?:\s*[^\W\d_]+(?:/[^\W\d_]+[²³\d]?)?[²³\d]?){0,2}"
 _SIGN = r"\s*(?:[×·*+÷/:]|\s[−-]\s|(?<=\s)(?:của|nhân|chia(?:\s+cho)?|cộng|trừ)\s)\s*"
 _SUM_IN_WORDS = re.compile(rf"\d%?{_WORDS}{_SIGN}\d[\d.,]*\s*%?{_WORDS}\s*(?:[=≈]|(?<=\s)(?:được|bằng|là)\s)\s*$")
+_ANY_SUM = re.compile(rf"\d%?{_WORDS}{_SIGN}\d")
 _IS_SUM_IN_WORDS = re.compile(rf"\s*%?{_WORDS}\s*[=≈]\s*\d[\d.,]*\s*%?{_WORDS}{_SIGN}\d")
 _LATEX = [(re.compile(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}"), r"(\1) / (\2)"), (re.compile(r"\\(?:times|cdot|ast)\b"), "×"), (re.compile(r"\\approx\b"), "≈"),
           (re.compile(r"\\leq?\b"), "≤"), (re.compile(r"\\geq?\b"), "≥"), (re.compile(r"\{,\}"), ","), (re.compile(r"\\%"), "%"), (re.compile(r"\\[,;! ]|\$|\*\*"), " ")]
@@ -77,7 +81,8 @@ def spelled_numbers(text: str, *, certain: bool = False) -> set[int]:
                 elif w == "triệu":
                     total = (total + group or 1) * 1_000_000   # "một nghìn hai trăm triệu"
                     group = last = 0
-            found.add(total + group)
+            years = len(run) > 1 and run[-1] == "năm" and run[-2] in {"mươi", "mười"}   # "ba mươi năm" is 30 years; 35 is "ba mươi lăm"
+            found.update({total + group - 5} if years and certain else {total + group - 5, total + group} if years else {total + group})
         run.clear()
 
     previous = ""
@@ -147,7 +152,7 @@ def _worked(line: str, found: re.Match, sums: bool) -> str:
 
 def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
     """Figures, dates and links of `text` that stand in none of the given texts. A number that is being worked out ("25 × 4 = 100") may be
-    new: a result is new by nature and only a reader can check it. `labels`: numbers that only name something (the pages of a lecture); they
+    new, when the sum comes to it (sums.py). `labels`: numbers that only name something (the pages of a lecture); they
     found no share, no decimal and no date."""
     whole = _plain("\n".join(given))
     known: set[str] = set()
@@ -182,20 +187,23 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
         if (int(hour), minute) not in times:
             invented.append(re.sub(r"^\D+", "", found.group()))
     lines = _AT.sub(" ", text).splitlines()
-    left: list[tuple[str, bool]] = []
+    left: list[tuple[str, bool, bool]] = []
     for line in lines:
         signs = line if re.search(r"[=≈]", line) else re.sub(r"[/:]", ";", line)
-        sums = bool(_SUM.search(signs))
+        sums = bool(_SUM.search(signs) or _ANY_SUM.search(signs))
         for found in _NUMBER.finditer(line):
             token, share = found.group(), bool(_PERCENT.match(line, found.end()))
-            worked = _worked(signs, found, sums)
-            if worked == "result" or worked and int(re.sub(r"\D", "", token)) < LARGE:   # a result may be said again, also as a percentage
+            worked, after = _worked(signs, found, sums), line[found.end():found.end() + NEAR]
+            large = int(re.sub(r"\D", "", token)) >= LARGE or _MONEY.match(after)
+            if worked == "result" and disagrees(line[max(0, found.start() - NEAR):found.start()], token, after):
+                invented.append(token)
+            elif worked and not (large and (worked == "into" or not sums)):   # a result may be said again, also as a percentage
                 known |= _values(token)
                 fractions |= _times(token, .01) if share else set()
             else:
-                left.append((token, share))
-    for token, share in left:
+                left.append((token, share, bool(_MONEY.match(after))))
+    for token, share, money in left:
         sure = known if share else known | fractions if re.search(r"[.,]", token) else known | named
-        if not _values(token) & sure and not (share and _times(token, .01) & known) and not _rounded(token, share, known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share):
+        if not _values(token) & sure and not (share and _times(token, .01) & known) and not _rounded(token, share, known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share and not money):
             invented.append(token)
     return invented + [str(n) for n in sorted(spelled_numbers(text, certain=True)) if n > COUNTS_UP_TO and str(n) not in known | named]
