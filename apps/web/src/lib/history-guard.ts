@@ -6,6 +6,23 @@ type Guard = (event: PopStateEvent) => boolean;
 
 const guards: Guard[] = [];
 
+/** What takes the place of a list and has its own address: the name it goes by there, and whether the list keeps it when it closes. */
+const over = new Map<string, boolean>();
+export function openedOver(name: string, keeps: boolean): () => void {
+  over.set(name, keeps);
+  return () => { over.delete(name); };
+}
+/** What a move does: it leaves the page, puts another item of its list in the place of the open one, or only closes one that is kept. */
+export function moveOf(from: URL, to: URL): "leave" | "switch" | "close" {
+  if (from.pathname !== to.pathname) return "leave";
+  const name = [...over.keys()].find(key => from.searchParams.get(key) !== to.searchParams.get(key));
+  return !name ? "leave" : over.get(name) && !to.searchParams.has(name) ? "close" : "switch";
+}
+
+let own = false;
+/** A step back the screen takes by itself, after it has asked what there was to ask. */
+export function stepBack() { own = true; window.history.back(); }
+
 /** The address on show. When a move back is announced the browser has it already changed, and a guard has to put this one back. */
 let place = { href: "", state: null as unknown };
 export const placeOnShow = () => place;
@@ -18,7 +35,8 @@ if (typeof window !== "undefined") {
     window.history[name] = function (...args) { write.apply(this, args); look(); };
   }
   window.addEventListener("popstate", event => {
-    for (const guard of [...guards].reverse()) if (guard(event)) return;
+    const asked = own; own = false;
+    if (!asked) for (const guard of [...guards].reverse()) if (guard(event)) return;
     look();
   });
 }

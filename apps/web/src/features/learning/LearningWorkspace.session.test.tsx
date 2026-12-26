@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, isInaccessible, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, isInaccessible, render, screen, waitFor } from "@testing-library/react";
 import { LearningWorkspace } from "./LearningWorkspace";
 
 const api = vi.hoisted(() => ({ capabilities: vi.fn(), offerings: vi.fn(), sessions: vi.fn(), materials: vi.fn(), reader: vi.fn(), list: vi.fn(), request: vi.fn(), write: vi.fn() }));
@@ -21,6 +21,7 @@ const offering = "019a0000-0000-7000-8000-000000000004";
 let currentActor = actor;
 beforeEach(() => {
   currentActor = actor;
+  window.history.replaceState(null, "", "/learning"); // an open document stands in the address
   vi.stubGlobal("BroadcastChannel", undefined);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ user_id: currentActor, roles: ["STUDENT"] }))));
   api.capabilities.mockResolvedValue({ available: true });
@@ -67,4 +68,17 @@ it("still notices a newer published version when the focus also re-checks the ac
   fireEvent(window, new Event("focus"));
   expect(await screen.findByText("Đây không phải bản lớp đang dùng.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Mở bản đang dùng" })).toBeTruthy();
+});
+
+it("gives an open document its own address: a step back returns to the sessions, a step forward opens it again", async () => {
+  render(<LearningWorkspace />);
+  fireEvent.click(await screen.findByRole("button", { name: "Đọc bài giảng" }));
+  await screen.findByText("PDF fixture");
+  expect(window.location.search).toBe(`?version_id=${version}&session_id=${session}`);
+  window.history.back();
+  await waitFor(() => expect(screen.queryByText("PDF fixture")).toBeNull()); expect(window.location.search).toBe("");
+  window.history.forward();
+  await screen.findByText("PDF fixture");
+  fireEvent.click(screen.getByRole("button", { name: /Về buổi học|Quay lại|Về/ }));
+  await waitFor(() => expect(window.location.search).toBe("")); expect(screen.queryByText("PDF fixture")).toBeNull();
 });

@@ -14,6 +14,7 @@ import { ServiceCatalog } from "./ServiceCatalog";
 import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind, type Ticket } from "@/lib/campus-ops-api";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
+import { stepBack } from "@/lib/history-guard";
 import { chatDraftActorScope, useActorRouteState, useTabDraftOwner, useUnsentDraft } from "../chat/draft-store";
 import { handoverReason, takeHandover } from "../chat/case-intent";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
@@ -231,8 +232,30 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     setHasDraft(true);
     setSelected(next.selected); setForm(next.form); setEditing(true); setPreview(null); setPending(null); setReviewed(false); setError(""); setNotice("");
     setFocusRequest(value => value + 1);
-    window.history.replaceState(window.history.state, "", row ? `${window.location.pathname}?request=${row.id}` : `${window.location.pathname}?kind=${kind}`);
+    // The form takes the place of the lists: a step back returns to them.
+    const address = `${window.location.pathname}?${row ? `request=${row.id}` : `kind=${kind}`}`, mark = window.history.state?.opened;
+    if (editing || mark === "spare") window.history.replaceState({ opened: mark && "form" }, "", address); else window.history.pushState({ opened: "form" }, "", address);
   }
+  const closeForm = () => { setEditing(false); setPreview(null); setPending(null); };
+  const goBack = () => {
+    closeForm();
+    if (window.history.state?.opened === "form") stepBack(); else window.history.replaceState(null, "", window.location.pathname);
+  };
+  // Sent: the lists stand where the form stood, and the case just sent opens over them without another step ("spare": the lists are below too).
+  const formSent = () => { closeForm(); window.history.replaceState({ opened: window.history.state?.opened === "form" ? "spare" : undefined }, "", window.location.pathname); };
+  const moved = useRef<() => void>(() => {}), formAddress = useRef("");
+  useEffect(() => { if (editing) formAddress.current = window.location.href; });
+  moved.current = () => {
+    const address = new URLSearchParams(window.location.search);
+    if (address.has("request") || address.has("kind")) { if (!editing) { setEditing(true); setAttempt(value => value + 1); } }
+    else if (editing && (busy || uncertain)) window.history.pushState({ opened: "form" }, "", formAddress.current); // it is being saved: the button is locked as well
+    else if (editing) closeForm();
+  };
+  useEffect(() => {
+    const path = window.location.pathname, pop = () => { if (window.location.pathname === path) moved.current(); };
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
   function choose(kind: Kind) { activate(kind); }
   // Sends a saved draft to the internal one-stop workflow. The key is derived from the draft id and version, so a
   // retry (or a second click) of the same version replays the same ticket instead of creating a duplicate.
@@ -275,7 +298,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       setEntries(({ [row.id]: _gone, ...others }) => others);
       if (selected?.id === row.id) {
         setSelected(null); setForm(blank("GENERAL_SUPPORT")); setHasDraft(false);
-        window.history.replaceState(window.history.state, "", window.location.pathname);
+        const url = new URL(window.location.href); url.searchParams.delete("request"); url.searchParams.delete("kind");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search);
       }
       setNotice(t("oswx.26"));
     } catch (e) { setError(e instanceof Error ? e.message : t("oswx.27")); }
@@ -309,7 +333,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       setPreview(null); setPending(null); setUncertain(false); setShowHistory(true);
       setNotice(send ? "" : t("oswe.saved", { id: result.receipt_id }));
       if (mounted.current) window.history.replaceState(window.history.state, "", `${window.location.pathname}?request=${result.document.id}`);
-      if (send && await submitDraft(result.document, true) && mounted.current) setEditing(false);
+      if (send && await submitDraft(result.document, true) && mounted.current) formSent();
     } catch (e) {
       setUncertain(!(e instanceof ApiClientError && e.problem.status >= 400 && e.problem.status < 500));
       setError(e instanceof Error ? e.message : t("oswe.unsure"));
@@ -343,7 +367,6 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     {waiting.length > 3 && <details className="campus-more"><summary>{t("oswx.19", { n: waiting.length - 3 })}</summary><ul className="campus-entries">{waiting.slice(3).map(draftRow)}</ul></details>}
     {visibleRows.length > waiting.length && <details className="campus-more"><summary>{t("oswx.20", { n: visibleRows.length - waiting.length })}</summary><ul className="campus-entries">{visibleRows.filter(isSent).map(draftRow)}</ul></details>}
   </>;
-  const goBack = () => { setEditing(false); setPreview(null); setPending(null); };
   const field = (id: string, label: MessageKey, key: "purpose" | "recipient" | "course", max: number, hint?: MessageKey, required = false) => (
     <div className="campus-field">
       <label htmlFor={id}>{t(label)}</label>
@@ -363,7 +386,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         {submitResult.ok && <p>{t("oswx.28")}</p>}
         {submitResult.ok && submitResult.ticketId && !history && <Link className="fluent-btn-primary" href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}<ArrowRight size={17} aria-hidden="true" /></Link>}
         {!submitResult.ok && editing && selected && !isSent(selected) && <button type="button" className="fluent-btn-secondary" data-testid={`draft-submit-${selected.id}`} disabled={busy || !!submittingId}
-          onClick={() => void submitDraft(selected).then(done => { if (done && mounted.current) setEditing(false); })}>{submittingId ? t("osw.28") : t("oswx.22")}</button>}
+          onClick={() => void submitDraft(selected).then(done => { if (done && mounted.current) formSent(); })}>{submittingId ? t("osw.28") : t("oswx.22")}</button>}
       </div>
     </div>}
   </>;

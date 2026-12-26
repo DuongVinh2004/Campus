@@ -18,11 +18,21 @@ import { OPS_ENABLED } from "../../lib/campus-ops-api";
 export default function AdminDashboardPage() {
   const [tab, setTab] = useState<AdminTab>("figures");
   const [actor, setActor] = useState<{ id: string; name: string } | null>(null);
-  useEffect(() => { setTab(adminTabOf(new URLSearchParams(window.location.search).get("tab"))); }, []);
+  useEffect(() => {
+    const read = () => { setTab(adminTabOf(new URLSearchParams(window.location.search).get("tab"))); setActor(window.history.state?.person ?? null); };
+    const pop = () => { if (window.location.pathname === "/admin") read(); };
+    read(); window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
   const go = (next: AdminTab) => {
     setTab(next);
     window.history.replaceState(null, "", next === "figures" ? "/admin" : `/admin?tab=${next}`);
   };
+  /** From a figure or an account to its log: a step back returns to where that was asked. */
+  const showLog = (person: typeof actor) => void leaveBy(() => {
+    setActor(person); setTab("log");
+    window.history.pushState({ person }, "", "/admin?tab=log");
+  });
 
   return (
     <div className="campus-page">
@@ -35,9 +45,9 @@ export default function AdminDashboardPage() {
       {OPS_ENABLED && (
         <AdminOnly>
           <AdminTabs current={tab} onTab={(next) => { const show = () => { setActor(null); go(next); }; if (next === tab) show(); else void leaveBy(show); }} />
-          {tab === "figures" && <AdminOverviewPanel onShowLog={() => go("log")} />}
+          {tab === "figures" && <AdminOverviewPanel onShowLog={() => showLog(null)} />}
           {tab === "log" && <AuditLogPanel key={actor?.id} person={actor} />}
-          {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => void leaveBy(() => { setActor({ id, name }); go("log"); })} />}
+          {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => showLog({ id, name })} />}
           {tab === "records" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><RecordsPanel /></RoleGate>}
           {tab === "privacy" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><PrivacyDeskPanel /></RoleGate>}
           {tab === "system" && <OperationsPanel />}

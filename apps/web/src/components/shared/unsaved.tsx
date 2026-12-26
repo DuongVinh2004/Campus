@@ -5,7 +5,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DraftContext } from "@/features/chat/draft-store";
-import { guardHistory, placeOnShow } from "@/lib/history-guard";
+import { guardHistory, moveOf, placeOnShow } from "@/lib/history-guard";
 import { useT } from "@/lib/i18n";
 import { onSaved } from "@/lib/mutation-feedback";
 
@@ -145,9 +145,9 @@ export function useUnsaved(dirty: boolean | number, still?: (way?: Way, within?:
     // Back or forward has already moved: keep Next from drawing that page, put this one back, then ask.
     const pop = (event: PopStateEvent) => {
       if (passing === "back") { window.setTimeout(() => { passing = ""; }); return false; }
-      const { href, state } = placeOnShow(), here = new URL(href), to = window.location.pathname + window.location.search;
+      const { href, state } = placeOnShow(), here = new URL(href), to = window.location.pathname + window.location.search, way = moveOf(here, new URL(window.location.href));
       // The same page, or its tab in which the typing began.
-      if (to === here.pathname + here.search || (to === first && window.location.pathname === here.pathname) || !look.current()) return false;
+      if (to === here.pathname + here.search || way === "close" || (way === "leave" && to === first && window.location.pathname === here.pathname) || !look.current(way)) return false;
       event.stopImmediatePropagation();
       window.history.pushState(state, "", href);
       void ask.current().then(yes => { if (yes) letPass("back", () => window.history.back()); });

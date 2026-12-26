@@ -12,6 +12,8 @@ import { searchKey } from "@/features/knowledge/platform-model";
 import { rowKeys, useShortcuts } from "@/lib/shortcuts";
 import { StaffCase, focusReply } from "./StaffCase";
 import { dueText } from "./due-text";
+import { leaveBy } from "@/components/shared/unsaved";
+import { useOpened } from "@/lib/use-opened";
 import { useDeskDrafts } from "./desk-drafts";
 
 export interface StaffTicketsConsoleProps {
@@ -116,7 +118,9 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
     return () => clearInterval(interval);
   }, [loadQueue, refreshDetail, queueForbidden]);
 
-  useEffect(() => { if (initialId) { setSelectedId(initialId); setChosen(true); } }, [initialId]);
+  const address = useOpened("id", (id) => { setChosen(id !== null); if (id) setSelectedId(id); }, { keeps: true });
+  const openCase = useCallback((id: string) => { setSelectedId(id); setChosen(true); address(id, { over: !wide() }); }, [address]);
+  useEffect(() => { if (initialId) openCase(initialId); }, [initialId, openCase]);
   useEffect(() => { setNews(null); if (selectedId) void loadDetail(selectedId); }, [selectedId, loadDetail]);
 
   const found = useMemo(() => {
@@ -142,11 +146,12 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
   const first = groups[0].items[0]?.id;
   useEffect(() => { if (!selectedId && first && wide()) setSelectedId(first); }, [selectedId, first]);
 
-  const select = (id: string) => {
-    setSelectedId(id);
-    setChosen(true);
+  const show = (id: string) => {
+    openCase(id);
     window.requestAnimationFrame(() => { if (!wide()) pane.current?.scrollIntoView?.({ block: "start" }); });
   };
+  // The answer waits with its case; an internal note, a reason or a transfer being written would go.
+  const select = (id: string) => id === selectedId ? show(id) : void leaveBy(() => show(id), "leave", pane.current);
   useShortcuts({
     ...rowKeys(groups.flatMap((group) => group.items.map((row) => row.id)), selectedId, select, "staff-ticket-"),
     r: focusReply,
@@ -240,7 +245,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                 <div className="campus-panel campus-empty-state"><MessageSquareText aria-hidden="true" /><p>Chọn một hồ sơ để xem nội dung và trả lời.</p></div>
               ) : current ? (
                 <StaffCase key={current.id} detail={current} news={news === current.id} draft={drafts[current.id] ?? ""} onDraft={(text) => setDraft(current.id, text)}
-                  onReload={() => reload(current.id)} onReplaced={(next) => { setDetail(next); void loadQueue(true); }} onBack={() => setChosen(false)} />
+                  onReload={() => reload(current.id)} onReplaced={(next) => { setDetail(next); void loadQueue(true); }} onBack={() => { setChosen(false); address(null); }} />
               ) : detailError ? (
                 <div role="alert" className="campus-panel campus-empty-state" data-tone="danger">
                   <AlertCircle aria-hidden="true" />

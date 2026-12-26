@@ -24,6 +24,7 @@ import { PageExplanations, explanationLabels } from "./PageExplanations";
 import { IdeaCards, IdeaShareSummary } from "./IdeaCards";
 import type { LearningIdeaSource as IdeaSource } from "../../lib/data/api/learning-gateway";
 import { ChangeDetails, VersionChangeBanner, VersionChangeEditor, olderPublishedVersions } from "./VersionChanges";
+import { useOpened } from "@/lib/use-opened";
 import { useFeatureSwitch } from "@/lib/features";
 import { leaveBy } from "@/components/shared/unsaved";
 import { dayMonth, shortWeekday } from "@/lib/vn-date";
@@ -211,6 +212,24 @@ export function LearningWorkspace() {
   const exitTickets = exitRows?.actorId === actorId && exitRows.sessionId === sessionId ? exitRows.rows : [];
   const exitTicketId = exitEnabled && exitSelection?.actorId === actorId && exitSelection.sessionId === sessionId ? exitSelection.id : undefined;
   const exitReaderSource = readerId && readerSessionId === sessionId ? { versionId: readerId, page: readerPage } : undefined;
+  // A document or an exit ticket gets the page to itself: a step back returns to the sessions, and a reload opens it again.
+  const readerAddress = useOpened("version_id", (id, address) => {
+    if (!id) { if (readerId) void run(closeReader); }
+    else if (id !== readerId) { const link = readLink(`?${address}`); if (link) void run(() => openVersion(link.version_id, link.page_no ?? undefined, link.anchor_id ?? undefined, link.session_id ?? undefined)); }
+  }, { along: exitTicketId ? ["page_no", "anchor_id"] : ["page_no", "anchor_id", "session_id"] });
+  const exitAddress = useOpened("exit_ticket_id", (id, address) => {
+    if (!id) { if (exitTicketId) setExitSelection(undefined); }
+    else if (id !== exitTicketId && address.get("session_id") === sessionId) setExitSelection({ actorId, sessionId, id });
+  }, { along: readerId ? [] : ["offering_id", "session_id"] });
+  const hadReader = useRef(false), hadExit = useRef(false);
+  useEffect(() => {
+    if (readerId) readerAddress(readerId, { more: { session_id: readerSessionId } }); else if (hadReader.current) readerAddress(null);
+    hadReader.current = !!readerId;
+  }, [readerId, readerSessionId, readerAddress]);
+  useEffect(() => {
+    if (exitTicketId) exitAddress(exitTicketId, { more: { offering_id: offeringId, session_id: sessionId } }); else if (hadExit.current) exitAddress(null);
+    hadExit.current = !!exitTicketId;
+  }, [exitTicketId, offeringId, sessionId, exitAddress]);
   const acceptInstructionRows = useCallback((actorId: string, sessionId: string, rows: ReadingInstruction[]) => {
     setInstructionRows({ actorId, sessionId, rows });
   }, []);
@@ -489,6 +508,7 @@ export function LearningWorkspace() {
       return next;
     });
   }
+  async function closeReader() { await flushReaderState(); setStudyRequest(undefined); setReader(null); }
   async function flushReaderState(id = readerId) {
     if (!session.canAccess.current) return;
     const sync = id && readerSync.current.get(id);
@@ -920,7 +940,7 @@ export function LearningWorkspace() {
       {(reader || exitTicketId) && <div className={reader && exitTicketId ? styles.exitReaderColumns : undefined}>
       {reader && <section id="learning-reader" tabIndex={-1} className={styles.reader} aria-label={t("lwx.46")}>
         <header className={styles.readerHeader}>
-          <button type="button" className={styles.back} onClick={()=>turnTo(async()=>{await flushReaderState();setStudyRequest(undefined);setReader(null);})}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
+          <button type="button" className={styles.back} onClick={()=>turnTo(closeReader)}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
           <div><h1>{reader.title}</h1><p>{t("lwx.version", { v: reader.version_no })}</p></div>
           <div className={styles.readerActions}>
           {canAsk && <button type="button" className={styles.askButton} onClick={() => bringIntoView("lecture-tutor", "lecture-tutor-question")}><Sparkles size={18} aria-hidden="true" /> {t("sta.open")}</button>}

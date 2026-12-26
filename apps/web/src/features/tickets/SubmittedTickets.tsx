@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, FileText, MessageSquareText } from "lucide-react";
 import { problemMessage, ticketsApi, type Ticket, type TicketDetail } from "@/lib/campus-ops-api";
+import { leaveBy } from "@/components/shared/unsaved";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { rowKeys, useShortcuts } from "@/lib/shortcuts";
+import { useOpened } from "@/lib/use-opened";
 import { whenIn } from "@/lib/vn-date";
 import { CaseStatus, isOpenStatus } from "./CaseStatus";
 import { TicketDetailView } from "./TicketDetailView";
@@ -21,6 +23,8 @@ const GROUPS: { title: MessageKey; has: (ticket: Ticket) => boolean }[] = [
   { title: "case.groupOpen", has: (ticket) => ticket.status === "SUBMITTED" || ticket.status === "IN_REVIEW" },
   { title: "case.groupDone", has: (ticket) => !isOpenStatus(ticket.status) },
 ];
+
+const wide = () => window.matchMedia?.("(min-width: 960px)")?.matches ?? false;
 
 /** The cases a student has sent: what waits for them first, the chosen one open beside the list (over it on a phone). */
 export function SubmittedTickets({ initialId = null, refreshToken = 0, loaded = null }: SubmittedTicketsProps) {
@@ -66,22 +70,25 @@ export function SubmittedTickets({ initialId = null, refreshToken = 0, loaded = 
     return () => clearInterval(interval);
   }, [fetchTickets, refreshToken]);
 
-  useEffect(() => { if (initialId) { setSelectedId(initialId); setChosen(true); } }, [initialId]);
+  const address = useOpened("id", (id) => { setChosen(id !== null); if (id) setSelectedId(id); }, { keeps: true });
+  const open = useCallback((id: string) => { setSelectedId(id); setChosen(true); address(id, { over: !wide() }); }, [address]);
+  useEffect(() => { if (initialId) open(initialId); }, [initialId, open]);
   useEffect(() => { if (selectedId) void fetchDetail(selectedId); }, [selectedId, fetchDetail]);
 
   const groups = GROUPS.map((group) => ({ ...group, items: tickets.filter(group.has) })).filter((group) => group.items.length > 0);
   // Side by side there is room for a case, so the first one is already open; on a phone the list comes first.
   const first = groups[0]?.items[0]?.id;
   useEffect(() => {
-    if (!selectedId && first && window.matchMedia?.("(min-width: 960px)")?.matches) setSelectedId(first);
+    if (!selectedId && first && wide()) setSelectedId(first);
   }, [selectedId, first]);
 
-  const select = (id: string) => {
-    setSelectedId(id);
-    setChosen(true);
+  const show = (id: string) => {
+    open(id);
     // The pane replaces the list on a phone: bring its start into view and move the reader there.
-    window.requestAnimationFrame(() => { if (!window.matchMedia?.("(min-width: 960px)")?.matches) pane.current?.scrollIntoView?.({ block: "start" }); });
+    window.requestAnimationFrame(() => { if (!wide()) pane.current?.scrollIntoView?.({ block: "start" }); });
   };
+  // Another case takes the place of this one: a word about how it was handled, or a reason to open it again, goes with it.
+  const select = (id: string) => id === selectedId ? show(id) : void leaveBy(() => show(id), "leave", pane.current);
   useShortcuts(rowKeys(groups.flatMap((group) => group.items.map((row) => row.id)), selectedId, select, "submitted-ticket-"));
   const update = (next: TicketDetail) => { setDetail(next); void fetchTickets(); };
 
@@ -141,7 +148,7 @@ export function SubmittedTickets({ initialId = null, refreshToken = 0, loaded = 
         {!selectedId ? (
           <div className="campus-panel campus-empty-state"><MessageSquareText aria-hidden="true" /><p>{t("stx.11")}</p></div>
         ) : current ? (
-          <TicketDetailView key={current.id} detail={current} onChange={update} onReload={async () => { await fetchDetail(current.id); void fetchTickets(); }} onBack={() => setChosen(false)} />
+          <TicketDetailView key={current.id} detail={current} onChange={update} onReload={async () => { await fetchDetail(current.id); void fetchTickets(); }} onBack={() => { setChosen(false); address(null); }} />
         ) : detailError ? (
           <div data-testid="ticket-detail" role="alert" className="campus-panel campus-empty-state">
             <AlertCircle aria-hidden="true" />
