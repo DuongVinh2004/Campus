@@ -191,7 +191,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
 };
 
-const CONFIRMATION = /\/v1\/((training|registration|classes|grades|admin\/accounts)\/previews\/[^/]+:confirm|training\/curricula:import)$/;
+const CONFIRMATION = /\/previews\/[^/]+:confirm$|\/training\/curricula:import$/;
 
 /** The toast of a successful write, from the action a training confirmation reports when there is one. */
 async function outcomeMessage(method: string, url: string, response: Response): Promise<string> {
@@ -239,8 +239,8 @@ let installed: ((outcome: MutationOutcome) => void) | null = null;
 
 type Went = (text: string) => boolean;
 const savedListeners = new Set<(went: Went) => void>();
-/** What previews sent since the last confirmation: the confirmation itself carries only a number. */
-let previewed: string[] = [];
+/** What each preview sent, with the numbers it was answered with: the confirmation carries only such a number. */
+let previewed: { sent: string; ids: string[] }[] = [];
 
 /** Told of every write that went through, with a way to ask whether a text was part of it. */
 export function onSaved(listener: (went: Went) => void): () => void {
@@ -260,11 +260,25 @@ function strings(value: unknown): string[] {
 /** Silent writes that keep what was typed all the same: a draft, an answer; the other silent ones only look at it. */
 const KEEPS_QUIETLY = /\/drafts?$|:publish-confirm$|\/student-preparations\/save$|\/rooms\/book$|\/exit-tickets\/|\/attempts$|\/replies\/[^/]+$|\/snooze$/;
 
-function tellSaved(url: string, body: unknown, silent: boolean) {
+/** The numbers a preview is confirmed by, wherever they stand in its answer. */
+function numbers(answer: unknown): string[] {
+  if (!answer || typeof answer !== "object") return [];
+  return Object.entries(answer).flatMap(([key, value]) => typeof value === "string" ? (/^preview_id$|(^|_)token$/.test(key) ? [value] : []) : numbers(value));
+}
+
+function tellSaved(url: string, body: unknown, silent: boolean, response: Response) {
   const sent = flat(strings(body).join("\n"));
-  if (silent && !KEEPS_QUIETLY.test(pathOf(url))) { previewed = [...previewed.slice(-19), sent]; return; }
-  const all = [...previewed, sent];
-  previewed = [];
+  if (silent && !KEEPS_QUIETLY.test(pathOf(url))) {
+    const seen = { sent, ids: [] as string[] };
+    previewed = [...previewed.slice(-19), seen];
+    if (response.headers.get("content-type")?.includes("json"))
+      void response.clone().json().then(answer => { seen.ids = numbers(answer); }, () => {});
+    return;
+  }
+  // Only the preview this confirmation is for: one that was closed again wrote nothing.
+  const said = `${url}\n${sent}`, mine = previewed.filter(one => one.ids.some(id => said.includes(id)));
+  previewed = previewed.filter(one => !mine.includes(one));
+  const all = [...mine.map(one => one.sent), sent];
   // A box of several lines may go out as a list, one entry a line.
   savedListeners.forEach(listener => listener(text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => one.includes(line)))));
 }
@@ -283,12 +297,12 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
     if (!write) return original(input, init);
     if (isSilent(method, url)) {
       const response = await original(input, init);
-      if (response.ok) tellSaved(url, init?.body, true);
+      if (response.ok) tellSaved(url, init?.body, true, response);
       return response;
     }
     try {
       const response = await original(input, init);
-      if (response.ok) tellSaved(url, init?.body, false);
+      if (response.ok) tellSaved(url, init?.body, false, response);
       const report = installed;
       if (report) {
         if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));

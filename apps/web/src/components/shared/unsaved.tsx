@@ -53,7 +53,7 @@ export function TypedTextGuard() {
     return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); letGo(); };
   }, []);
   const unsent = () => [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
-    && !box.closest('[data-keeps-text], [hidden], [style*="display: none"]') && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]")));
+    && !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]")));
   useUnsaved(any, unsent);
   return null;
 }

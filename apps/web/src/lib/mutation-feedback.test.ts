@@ -150,6 +150,18 @@ describe("training office and registration toasts", () => {
       expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban Giám hiệu." }]);
     } finally { stop(); window.fetch = original; }
   });
+
+  it.each([["assignments", "assignment.submit", "Đã nộp bài."], ["exam-lists", "exam_list.build", "Đã lập danh sách dự thi."],
+    ["exam-lists/requests", "exam_request.create", "Đã gửi đơn hoãn thi."], ["advising", "advising.assign", "Đã phân công cố vấn học tập."]])("names what was confirmed under /v1/%s too", async (scope, action, message) => {
+    const original = window.fetch, outcomes: MutationOutcome[] = [];
+    window.fetch = vi.fn(async () => Response.json({ action })) as typeof fetch;
+    const stop = installMutationObserver(outcome => outcomes.push(outcome));
+    try {
+      await window.fetch(`/v1/${scope}/previews/pv-1:confirm`, { method: "POST" });
+      await waitForOutcome(outcomes);
+      expect(outcomes).toEqual([{ kind: "success", message }]);
+    } finally { stop(); window.fetch = original; }
+  });
 });
 
 describe("whose page a write comes from", () => {

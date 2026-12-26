@@ -63,12 +63,15 @@ const settled = () => new Promise(resolve => window.setTimeout(resolve, 1100)); 
 it.each([
   ["another request is answered on the same page", [["/v1/classes/previews/7:confirm", {}]], true],
   ["a preview of the text was only looked at", [["/v1/classes/12/leave:preview", { reason: "Em xin bản sao\ndữ liệu của mình" }]], true],
-  ["the preview with the text was confirmed", [["/v1/classes/12/leave:preview", { reason: "Em xin bản sao\ndữ liệu của mình" }], ["/v1/classes/previews/7:confirm", {}]], false],
+  ["the preview with the text was confirmed", [["/v1/classes/12/leave:preview", { reason: "Em xin bản sao\ndữ liệu của mình" }], ["/v1/classes/previews/preview-1:confirm", {}]], false],
+  ["its preview was closed and another request confirmed", [["/v1/classes/12/leave:preview", { reason: "Em xin bản sao\ndữ liệu của mình" }], ["/v1/classes/13/leave:preview", { approve: true }], ["/v1/classes/previews/preview-2:confirm", {}]], true],
+  ["a ticket preview with the text was confirmed by its token", [["/v1/tickets/preview", { description: "Em xin bản sao\ndữ liệu của mình" }], ["/v1/tickets", { confirmation_token: "token-1" }]], false],
   ["a draft was saved without a word", [["/v1/announcements/drafts", { body: ["Em xin bản sao", "dữ liệu của mình"] }]], false],
 ])("after %s", async (_, writes, asks) => {
   open(<Form />);
   const original = window.fetch;
-  window.fetch = vi.fn(async () => new Response("{}", { status: 200 })) as typeof fetch;
+  let count = 0;
+  window.fetch = vi.fn(async () => Response.json({ preview_id: `preview-${++count}`, summary: { confirmation_token: `token-${count}` } })) as typeof fetch;
   const stop = installMutationObserver(() => {});
   write("Em xin bản sao\ndữ liệu của mình");
   for (const [url, body] of writes) await act(async () => { await window.fetch(url as string, { method: "POST", body: JSON.stringify(body) }); });
@@ -76,6 +79,14 @@ it.each([
   leave();
   expect(followed).toHaveBeenCalledTimes(asks ? 0 : 1);
   if (asks) fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+});
+
+it("asks about a text whose tab is not the one on show", async () => {
+  open(<div hidden><Form /></div>);
+  fireEvent.input(screen.getByLabelText("Nội dung"), { target: { value: "Thông báo còn soạn dở" } });
+  leave();
+  expect(followed).not.toHaveBeenCalled();
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
 });
 
 it("asks for a screen that leaves by itself, and only once for a step back past two guards", async () => {
