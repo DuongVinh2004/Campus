@@ -45,11 +45,11 @@ const look = async (who, ctx, where) => {
   await page.waitForFunction(() => document.querySelector("nav a[href]") && !document.querySelector("main [aria-busy=true], main .animate-spin"), null, { timeout: 12000 }).catch(() => {});
   await page.waitForTimeout(400);
   const seen = await page.evaluate(() => ({ at: location.pathname, menu: [...document.querySelectorAll("nav a[href]")].map((a) => a.getAttribute("href").split(/[?#]/)[0]),
-    links: [...document.querySelectorAll("main a[href], main form[action], header form[action]")].filter((a) => a.getBoundingClientRect().height && !a.matches('[role=search].campus-toolbar-search')).map((a) => (a.getAttribute("href") || a.getAttribute("action")).split(/[?#]/)[0]), main: (document.querySelector("main") || document.body).innerText.replace(/\s+/g, " ").trim(), waiting: document.querySelectorAll("main [aria-busy=true], main .animate-spin").length }));
+    links: [...document.querySelectorAll("main a[href], main form[action], header a[href], header form[action]")].filter((a) => a.getBoundingClientRect().height && !a.matches('[role=search].campus-toolbar-search')).map((a) => (a.getAttribute("href") || a.getAttribute("action")).split(/[?#]/)[0]), main: (document.querySelector("main") || document.body).innerText.replace(/\s+/g, " ").trim(), waiting: document.querySelectorAll("main [aria-busy=true], main .animate-spin").length }));
   await page.close();
   return { who, where, faults, ...seen };
 };
-const NEAR = { sinhvien: ["services", "classes", "schedule"], giangvien: ["classes", "schedule"], canbo: ["staff", "help"], quantri: ["admin"], daotao: ["training", "overview"] }; // pages that point at others
+const NEAR = { sinhvien: ["services", "classes", "schedule"], giangvien: ["classes", "schedule"], canbo: ["staff", "help"], quantri: ["admin"], daotao: ["training", "overview", "grades/approvals"] }; // pages that point at others
 const before = Object.fromEntries(await Promise.all(Object.entries(people).map(async ([who, ctx]) => [who, (await look(who, ctx, "")).menu])));
 for (const feature of list) {
   const refused = await turn(feature.key, false);

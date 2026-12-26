@@ -11,10 +11,13 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import sys
+import time
+from pathlib import Path
 
 _TARGET = os.environ.get("CAMPUS_AUDIT_CLOCK")
 _OFFSET = (_dt.datetime.fromisoformat(_TARGET) - _dt.datetime.now(_dt.timezone.utc)) if _TARGET else _dt.timedelta(0)
 _REAL_DT, _REAL_DATE = _dt.datetime, _dt.date
+_REAL_TIME, _ROOT = time.time, str(Path(__file__).resolve().parents[3])
 
 
 class _DatetimeMeta(type):
@@ -48,10 +51,16 @@ class ShiftedDate(_REAL_DATE, metaclass=_DateMeta):
         return (_REAL_DT.now() + _OFFSET).date()
 
 
+def _ours(module) -> bool:
+    """The helpers of the tests and the runners in evals/, whatever they are called."""
+    file = str(getattr(module, "__file__", None) or "")
+    return file.startswith(_ROOT) and "site-packages" not in file and "node_modules" not in file
+
+
 def _patch_loaded() -> int:
     patched = 0
     for name, module in list(sys.modules.items()):
-        if module is None or not (name.startswith("campus247") or name.startswith("test") or name.startswith("tests")):
+        if module is None or not (name.startswith(("campus247", "test", "jwt")) or _ours(module)):
             continue
         for attr, real, fake in (("datetime", _REAL_DT, ShiftedDatetime), ("date", _REAL_DATE, ShiftedDate)):
             if getattr(module, attr, None) is real:
@@ -62,6 +71,7 @@ def _patch_loaded() -> int:
 
 def pytest_configure(config):  # noqa: D103
     if _TARGET:
+        time.time = lambda: _REAL_TIME() + _OFFSET.total_seconds()  # a session signed by one clock is read by the other
         config.addinivalue_line("markers", "shifted_clock: run with a shifted clock")
 
 
