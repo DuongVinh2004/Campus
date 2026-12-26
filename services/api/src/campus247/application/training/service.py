@@ -2043,10 +2043,11 @@ class TrainingService:
 
     # ==================================================================== changes after finalization (phase 5)
     def _still_on_leave(self, r, section_id: str, keys: Iterable[str]) -> dict[str, str]:
-        """subject -> what to add to the message about a session that is held at another time: an approved leave goes with the session."""
+        """subject -> what to add to the message about a session that is held at another time: a leave goes with the session, answered or not."""
         moved = set(keys)
-        return {who: " Đơn xin nghỉ buổi này của bạn đã được duyệt và vẫn tính cho giờ mới; học được thì bạn cứ đến lớp."
-                for key, who in self.class_records(r, section_id).get("leaves", ()) if key in moved}
+        return {who: " Đơn xin nghỉ buổi này của bạn đã được duyệt và vẫn tính cho giờ mới; học được thì bạn cứ đến lớp." if granted
+                else " Đơn xin nghỉ buổi này của bạn đang chờ trả lời và nay tính cho giờ mới; học được thì bạn hủy đơn."
+                for key, who, granted in self.class_records(r, section_id).get("leaves", ()) if key in moved}
 
     @staticmethod
     def _occurrence(s) -> str:

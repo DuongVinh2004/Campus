@@ -219,9 +219,11 @@ def test_who_is_on_leave_is_told_that_the_leave_goes_with_a_moved_session(rw):
     meeting, _, week = rw.key(rw.ai, 4).rpartition(":W")
     asked = rw.act("sv001", "leave.create", section_id=rw.ai, meeting_keys=[rw.key(rw.ai, 4)], reason="Đi khám bệnh sáng thứ Hai")["id"]
     rw.act("gv_khmt", "leave.decide", id=asked, approve=True)
+    rw.act("sv003", "leave.create", section_id=rw.ai, meeting_keys=[rw.key(rw.ai, 4)], reason="Nhà có việc sáng thứ Hai")
     said = lambda who: [n["body"] for n in rw.notices(who) if n["title"].startswith("Điều chỉnh lịch")]
     rw.do("qldt", "meeting.change", id=meeting, weeks=[int(week)], weekday=4, period_from=7, period_to=9, reason="Phòng học đang sửa")
     assert "vẫn tính cho giờ mới" in said("sv001")[-1] and "vẫn tính" not in said("sv002")[-1]
+    assert "đang chờ trả lời và nay tính cho giờ mới" in said("sv003")[-1], "a request nobody answered yet goes along too"
     rw.do("qldt", "meeting.change", id=meeting, weeks=[int(week)], cancel=True, reason="Giảng viên đi công tác")
     assert "vẫn tính" not in said("sv001")[-1], "a session that is off needs no leave"
 
