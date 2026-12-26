@@ -47,7 +47,9 @@ it.each(["11", "10,5", "8,5,5", "-1", "tám"])("does not send %s", async value =
   fireEvent.change(cell("Điểm quá trình", 2), { target: { value } });
   expect(cell("Điểm quá trình", 2).getAttribute("aria-invalid")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
-  expect(screen.getByText(/1 ô chưa đúng/)).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Lưu và gửi bảng điểm" }).textContent).toMatch(/1 ô chưa đúng/); // next to the button, not under a long table
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "8,5" } });
+  expect(screen.queryByText(/ô chưa đúng/)).toBeNull();
   expect(api.writes()).toHaveLength(0);
 });
 

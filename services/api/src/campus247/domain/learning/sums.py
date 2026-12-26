@@ -32,7 +32,7 @@ def _read(token: str, grouped: bool = True) -> tuple[float, int]:
 
 
 def _worth(node: ast.expr) -> float:
-    if isinstance(node, ast.Constant):
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
         return float(node.value)
     if isinstance(node, ast.BinOp):
         return _WORK[type(node.op)](_worth(node.left), _worth(node.right))

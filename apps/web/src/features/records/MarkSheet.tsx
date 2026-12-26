@@ -265,7 +265,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                     const elsewhere = over.find(o => o.key === key);
                     return <td key={c.key} data-label={`${c.label} (${c.weight_pct}%)`} data-num>{can.edit && !fixed
                       ? <input inputMode="decimal" autoComplete="off" maxLength={24} value={value} readOnly={waiting} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
-                          onChange={event => { keepBases({ [key]: typed(row.marks?.[c.key]) }); setDrafts(now => ({ ...now, [key]: event.target.value })); }} onKeyDown={move} onPaste={event => paste(event, row, c.key)} onFocus={event => event.currentTarget.select()} />
+                          onChange={event => { setSaid(""); keepBases({ [key]: typed(row.marks?.[c.key]) }); setDrafts(now => ({ ...now, [key]: event.target.value })); }} onKeyDown={move} onPaste={event => paste(event, row, c.key)} onFocus={event => event.currentTarget.select()} />
                       : markText(row.marks?.[c.key])}{elsewhere && <small className="campus-warn">đang lưu {elsewhere.now}</small>}</td>;
                   })}
                   <td data-label="Tình trạng" className="rec-stand">{can.edit && !fixed
@@ -287,7 +287,6 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
             })}</tbody>
           </table>
         )}
-        <p aria-live="polite" className="campus-note rec-said">{said}</p>
         {can.recognise && <Recognise sheet={sheet} onDone={onDone} />}
       </section>
       {can.edit && sheet.items.length > 0 && (
@@ -306,7 +305,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
           {write.error && !write.problems.length && <button type="button" className="campus-text-button" onClick={() => { write.clear(); onReload(); }}>Tải lại bảng điểm, giữ chỗ đang sửa</button>}
           {over.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><p><strong>Nơi khác vừa lưu, lưu tiếp sẽ ghi đè.</strong> {overText}.</p></div>}
           <div className="reg-bar rec-bar" role="group" aria-label="Lưu và gửi bảng điểm">
-            <p aria-live="polite"><strong>{waiting ? "Đang tải lại…" : changes.count ? `${changes.count} chỗ chưa lưu` : "Đã lưu mọi điểm"}</strong><span>{sheet.shared_at ? `Sinh viên xem được điểm quá trình từ ngày ${fullDate(sheet.shared_at)}` : `${sheet.complete}/${sheet.total} sinh viên đã đủ điểm`}</span></p>
+            <p aria-live="polite"><strong>{waiting ? "Đang tải lại…" : changes.count ? `${changes.count} chỗ chưa lưu` : "Đã lưu mọi điểm"}</strong><span className={said ? "rec-said" : undefined}>{said || (sheet.shared_at ? `Sinh viên xem được điểm quá trình từ ngày ${fullDate(sheet.shared_at)}` : `${sheet.complete}/${sheet.total} sinh viên đã đủ điểm`)}</span></p>
             {changes.count > 0 ? <button type="button" className="fluent-btn-primary" disabled={write.busy || waiting} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm"}</button> : <>
               {can.share && !sheet.shared_at && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void share()}>Cho sinh viên xem điểm quá trình</button>}
               <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void submit()}>Gửi duyệt</button></>}

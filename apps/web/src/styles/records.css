@@ -120,7 +120,7 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-stand > :is(.campus-pill, .rec-share) { display: inline-block; margin-top: 4px; }
 .rec-stand > .campus-field { margin-top: 8px; max-width: 260px; }
 .rec-marks tr[data-problem] > th { border-left: 3px solid var(--color-danger); padding-left: 10px !important; }
-.rec-said:empty { display: none; }
+.rec-bar .rec-said { font-weight: 600; color: var(--text-primary); } /* what a paste or a wrong mark came to: next to the button, always on screen */
 .rec-appeal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 15px; color: var(--text-secondary); }
 .rec-due { display: grid; gap: 12px; }
 .rec-due .campus-text-button { min-height: 24px; }
