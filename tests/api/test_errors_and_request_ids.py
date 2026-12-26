@@ -9,6 +9,7 @@ import sqlite3
 
 import pytest
 from campus247.bootstrap.app import create_app
+from campus247.domain.learning import LearningError
 from campus247.infrastructure.repositories.source_read_audit import SourceReadAudit
 from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
 from campus247.observability import logs
@@ -37,7 +38,8 @@ def client():
 
     def failing(kind):
         errors = {"busy": sqlite3.OperationalError("database is locked"), "disk": sqlite3.OperationalError("disk I/O error"),
-                  "bug": KeyError(SECRET), "rule": OpsError(409, "SLOT_TAKEN", "Phòng đã có người đặt.")}
+                  "bug": KeyError(SECRET), "rule": OpsError(409, "SLOT_TAKEN", "Phòng đã có người đặt."),
+                  "classes": LearningError(503, "STORAGE_UNAVAILABLE", "Kho học liệu chưa sẵn sàng.")}
         if kind == "info":
             logging.getLogger("campus247.test").info("counted n=%d", 3)
             logging.getLogger("httpx").info("GET https://example.test/?q=secret")
@@ -55,7 +57,8 @@ def client():
 
 
 @pytest.mark.parametrize("kind,status,code,retry", [("busy", 503, "DEPENDENCY_UNAVAILABLE", True), ("disk", 500, "INTERNAL_ERROR", False),
-                                                    ("bug", 500, "INTERNAL_ERROR", False), ("rule", 409, "SLOT_TAKEN", False)])
+                                                    ("bug", 500, "INTERNAL_ERROR", False), ("rule", 409, "SLOT_TAKEN", False),
+                                                    ("classes", 503, "STORAGE_UNAVAILABLE", True)])
 def test_every_failure_has_one_shape_and_its_id(client, lines, kind, status, code, retry):
     answer = client.get(f"/t/{kind}")
     body = answer.json()

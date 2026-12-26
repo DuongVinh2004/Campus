@@ -179,3 +179,22 @@ def test_two_passages_with_a_hidden_one_between_are_not_quoted_as_one():
 def test_a_page_without_any_full_stop_does_not_become_one_endless_quote():
     page = "\n".join(f"dòng chữ thường số {i} không có dấu chấm và nối nhau" for i in range(80))
     assert len(template_hint(page, "dòng", 3, 1, avoid=["zzz"])["hint"]) < 800
+
+
+def test_a_hint_names_no_figure_and_no_address_that_the_page_does_not_hold():
+    quote = "Sinh viên có điểm D được tính là đạt học phần"
+    issues = lambda hint, **more: hint_issues(hint, quote, PAGE, level=1, correct_answers=[], **more)  # noqa: E731
+    assert issues("Mức phí là 987.654.321 đồng và hạn nộp là ngày 31/02/2031.") == ["HINT_FIGURE"]
+    assert issues("Nhớ lại 3 bước đã học ở trang 40.", page_no=40) == [] and issues("Vì sao 15 tín chỉ lại nặng hơn?") == ["HINT_FIGURE"]
+    assert issues("Vì sao 15 tín chỉ lại nặng hơn?", context="Học phần 15 tín chỉ được tính thế nào?") == []
+
+
+@pytest.mark.parametrize("answer, found", [
+    ("Mức phí là 987.654.321 đồng.", ["987.654.321"]), ("Hạn nộp là ngày 31/02/2031.", ["31", "2031"]), ("Xem https://evil.example/login nhé.", ["https://evil.example/login"]),
+    ("Xem https://huce.edu.vn/lich.", []), ("Học phí là 1200000 đồng, tức 1,2 triệu.", ["1,2"]), ("Khoảng 0.5 hay 50%.", []), ("Có mười lăm tín chỉ, tức 15.", []),
+    ("Ta có 25 × 4 = 100.\nVậy kết quả là 100.", []), ("P = 0{,}6065\nTức khoảng 60,65%.", []), ("Có 3 bước, bước 2 khó nhất.", []), ("Mặt nạ là 255.255.255.0.", []),
+])
+def test_figures_that_nobody_gave_the_model(answer, found):
+    from campus247.domain.learning.figures import unfounded
+    page = "Học phí 1.200.000 đồng. Tỉ lệ 0,50 (50 %). Cần mười lăm tín chỉ, 25 người. Lịch: https://huce.edu.vn/lich"
+    assert unfounded(answer, page) == found

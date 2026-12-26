@@ -63,7 +63,7 @@ type ManagementAction = { action:string;title: string; path: string; payload: Re
 const formValue = (form: HTMLFormElement, key: string) => String(new FormData(form).get(key) ?? "").trim();
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Chưa thực hiện được. Hãy thử lại.";
 const label = (value: Catalog) => value.name || value.title || value.display_name || value.code || value.id;
-const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã học phần",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Học phần",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học"};
+const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã học phần",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Học phần",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học",material_ids:"Bài giảng trong buổi"};
 // Codes the API keeps in a preview's payload, in the words people use (the preview must never show STUDENT or INACTIVE).
 const valueLabels: Record<string,string> = {STUDENT:"Sinh viên",INSTRUCTOR:"Giảng viên",TEACHING_ASSISTANT:"Trợ giảng",ACTIVE:"Đang tham gia",INACTIVE:"Ngưng phân công",
   ARCHIVED:"Đã lưu trữ",VISIBLE:"Hiển thị",HIDDEN:"Ẩn",PUBLIC:"Công khai",PRIVATE:"Riêng tư",CLASS:"Cả lớp",true:"Có",false:"Không"};
@@ -621,6 +621,11 @@ export function LearningWorkspace() {
     const next={ preview: result, versionId, action, scheduledAt, replacementId,context };currentPublication.current=next;setPreview(next);
     }finally{if(generation===publicationGeneration.current)publicationPending.current=false;}
   }
+  /** The sessions or lectures of a confirmation in their new order, by name: an id says nothing to the person who confirms. */
+  function orderText(ids: unknown[]) {
+    if (!ids.length) return "Không có mục nào";
+    return ids.map((id, index) => `${index + 1}. ${[...sessions, ...materials].find(item => item.id === id)?.title ?? "Mục không còn trong danh sách"}`).join("; ");
+  }
   async function reorderSession(id: string, direction: number) {
     const ids = sessions.map(item=>item.id); const index=ids.indexOf(id); const next=index+direction;
     if(index<0 || next<0 || next>=ids.length) return;
@@ -1015,7 +1020,7 @@ export function LearningWorkspace() {
       </div> : management?.preview.idea_share ? <IdeaShareSummary value={management.preview.idea_share} />
       : management?.preview.ocr_release ? <OcrReleasePreview value={management.preview.ocr_release} />
       : management?.preview.study_assistant ? <StudySettingsPreview value={management.preview.study_assistant} /> : <>
-        <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTimeText(value,timeZone)}${zoneNote(timeZone)}`:valueLabels[String(value)] ?? String(value ?? "Không đặt"))}</dd></div>)}</dl>
+        <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{Array.isArray(value) ? orderText(value) : catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTimeText(value,timeZone)}${zoneNote(timeZone)}`:valueLabels[String(value)] ?? String(value ?? "Không đặt"))}</dd></div>)}</dl>
         <p>{({
           create_term:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',
           create_course:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',

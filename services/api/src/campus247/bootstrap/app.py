@@ -32,6 +32,7 @@ from campus247.bootstrap.telemetry import extract_trace_context
 from campus247.application.action.idempotency import IdempotencyLedger
 from campus247.presentation.errors import (
     http_exception_handler,
+    learning_exception_handler,
     refusal,
     database_away_handler,
     sqlite_exception_handler,
@@ -50,6 +51,7 @@ from campus247.application.ticket.confirm import TicketConfirmationService
 from campus247.application.ticket.preview import TicketPreviewService
 from campus247.bootstrap.settings import Settings, get_settings
 from campus247.domain.action.confirmation import ConfirmationTokenService
+from campus247.domain.learning import LearningError
 from campus247.domain.policy.student import StudentPolicyEngine
 from campus247.domain.shared.values import generate_uuid7
 from campus247.infrastructure.db import get_engine
@@ -249,6 +251,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     app.add_exception_handler(sqlite3.OperationalError, sqlite_exception_handler)
     for away in (ConnectionError, asyncpg.PostgresConnectionError, asyncpg.InterfaceError, asyncpg.CannotConnectNowError):
         app.add_exception_handler(away, database_away_handler)
+    app.add_exception_handler(LearningError, learning_exception_handler)
     app.add_exception_handler(Exception, unexpected_exception_handler)
 
     @app.exception_handler(ConversationStorageUnavailable)

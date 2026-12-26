@@ -8,6 +8,7 @@ from fastapi import Request
 from fastapi.exceptions import HTTPException, RequestValidationError
 from starlette.responses import JSONResponse
 
+from campus247.domain.learning import LearningError
 from campus247.domain.shared.values import generate_uuid7, is_valid_uuid7
 
 LOG = logging.getLogger("campus247.problem")
@@ -101,6 +102,11 @@ async def database_away_handler(request: Request, exc: Exception) -> JSONRespons
     LOG.error("database_away route=%s error=%s", route_of(request), type(exc).__name__)
     return create_problem_details(503, "DEPENDENCY_UNAVAILABLE", "Kho dữ liệu đang gián đoạn", "Kho dữ liệu đang gián đoạn. Hãy thử lại sau ít phút.",
                                   request, retryable=True, headers={"Cache-Control": "no-store", "Retry-After": "15"})
+
+
+async def learning_exception_handler(request: Request, exc: LearningError) -> JSONResponse:
+    """A refusal of the class materials outside their own routes, which answer it themselves: the copy of one's own data reads them too."""
+    return refusal(request, exc.status, exc.code, exc.detail)
 
 
 async def unexpected_exception_handler(request: Request, exc: Exception) -> JSONResponse:

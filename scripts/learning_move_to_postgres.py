@@ -9,7 +9,8 @@ PostgreSQL reads and page-turn saves touch only the reader's rows (docs/LOAD_CAP
 What --apply does, in order, and refuses if any step does not hold:
   1. reads the SQLite store read-only; the file is never changed, so switching the config back is the way back;
   2. requires the runtime database at the last learning migration (0034) and an empty learning tenant there;
-  3. refuses if the SQLite store holds a non-empty collection that has no PostgreSQL table;
+  3. refuses if the SQLite store holds a non-empty collection that has no PostgreSQL table, and completes the rows of
+     November 2026 that lack a field the table asks for (complete_first_rows);
   4. writes every row through PostgresLearningRepository's own transaction (the code path the API writes with);
   5. reads every row back and compares it with the SQLite record, collection by collection;
   6. keeps a copy of config.json, then sets "storage": "postgres" and "database_name".
@@ -45,6 +46,26 @@ def read_sqlite(config_path: Path, config: dict) -> tuple[int, dict]:
     return row[0], json.loads(row[1])
 
 
+def complete_first_rows(state: dict) -> dict[str, int]:
+    """What the rows of the first days of November 2026 lack and the tables ask for: a version held the facts of its file itself, and a
+    notice did not name the event it came from."""
+    from campus247.domain.shared.values import generate_uuid7
+    versions = [row for row in state.get("versions", {}).values() if not row.get("blob_id")]
+    for row in versions:
+        blob_id = generate_uuid7()
+        state.setdefault("blobs", {})[blob_id] = {"id": blob_id, **{name: row[name] for name in ("storage_key", "sha256", "byte_size")}}
+        row["blob_id"] = blob_id
+    events = {row.get("version_id"): row["id"] for row in state.get("outbox", {}).values()}
+    notices = [row for row in state.get("notifications", {}).values() if not row.get("event_id")]
+    for row in notices:
+        if row.get("version_id") not in events:   # told long ago: delivered, so that nobody is told again
+            event = {"id": generate_uuid7(), "event_type": "MATERIAL_PUBLISHED", "version_id": row.get("version_id"), "material_id": row.get("material_id"),
+                     "revision": 1, "created_at": row["created_at"], "delivered_at": row["created_at"]}
+            events[row.get("version_id")] = state.setdefault("outbox", {}).setdefault(event["id"], event)["id"]
+        row["event_id"] = events[row.get("version_id")]
+    return {"versions": len(versions), "notifications": len(notices)}
+
+
 async def connect(dsn: dict):
     import asyncpg
     return await asyncpg.create_pool(**dsn, min_size=1, max_size=2, command_timeout=600)
@@ -56,6 +77,7 @@ async def move(config_path: Path, dsn: dict, apply: bool) -> dict:
     if config.get("storage") != "sqlite":
         raise SystemExit(f"the learning store is already {config.get('storage')!r}")
     revision, state = read_sqlite(config_path, config)
+    completed = complete_first_rows(state)
     counts = {name: len(rows) for name, rows in state.items() if rows}
     pool = await connect(dsn)
     try:
@@ -67,7 +89,7 @@ async def move(config_path: Path, dsn: dict, apply: bool) -> dict:
         repository = PostgresLearningRepository(pool, tenant_id=config["tenant_id"], **SCHEMA)
         without_table = sorted(set(counts) - set(repository.collections))
         report = {"database": database, "schema": schema, "sqlite_revision": revision, "collections": counts,
-                  "rows": sum(counts.values()), "without_table": without_table, "tenant_exists": tenant is not None}
+                  "rows": sum(counts.values()), "completed": completed, "without_table": without_table, "tenant_exists": tenant is not None}
         if schema != LAST_LEARNING_REVISION:
             raise SystemExit(json.dumps(report | {"refused": f"database schema is {schema}, needs {LAST_LEARNING_REVISION}"}))
         if without_table:
