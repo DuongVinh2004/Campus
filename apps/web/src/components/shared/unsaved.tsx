@@ -46,14 +46,22 @@ export function TypedTextGuard() {
       setAny(true);
     };
     // Only the boxes whose words went out: approving one request says nothing about the reason being typed for another.
+    // The same words in two of them, sent with one button: the box nearest to that button went out, the other is still being written.
+    let pressed: EventTarget[] = [];
+    const press = (event: Event) => { if (!(event.target as Element | null)?.closest?.(".confirm-card")) pressed = event.composedPath(); };
+    const near = (box: Element) => pressed.findIndex(up => up instanceof Element && up.contains(box));
+    const words = (box: HTMLTextAreaElement) => box.value.replace(/\s+/g, " ").trim();
     const saved = (went: (text: string) => boolean) => {
-      for (const box of [...typed.current.keys()]) if (!box.isConnected || went(box.value)) { before.set(box, box.value); typed.current.delete(box); }
+      const gone = [...typed.current.keys()].filter(box => !box.isConnected || went(box.value));
+      const twins = gone.filter(box => gone.some(other => other !== box && box.isConnected && other.isConnected && words(other).includes(words(box)) && near(other) < near(box)));
+      for (const box of gone) if (!twins.includes(box)) { before.set(box, box.value); typed.current.delete(box); }
       if (!typed.current.size && !kept?.size) setAny(false);
     };
     document.addEventListener("focusin", focus);
     document.addEventListener("input", input, true);
+    document.addEventListener("click", press, true);
     const letGo = onSaved(saved);
-    return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); letGo(); };
+    return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); document.removeEventListener("click", press, true); letGo(); };
   }, [kept]);
   const unsent = (unloading = false) => (unloading && !!kept?.size) || [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
     && (unloading ? !box.closest("[data-keeps-text=reload]") : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]"))));

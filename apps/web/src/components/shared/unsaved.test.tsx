@@ -178,3 +178,21 @@ it("asks at a reload, and at a sign-out, about a draft that waits on a page that
   rerender(page(<Service saved="Em xin bản sao dữ liệu của mình" />));
   expect(reload()).toBe(false); // it was saved
 });
+
+it.each([["Buổi này kiểm tra giữa kỳ"], ["kiểm tra giữa kỳ"]])("still asks about the other request whose reason has the same words: %s", async second => {
+  const original = window.fetch;
+  window.fetch = vi.fn(async () => new Response("{}", { status: 200 })) as typeof fetch;
+  const stop = installMutationObserver(() => {});
+  open(<ul><li><Form aria-label="Lý do A" /><button>Gửi A</button></li><li><Form aria-label="Lý do B" /><button>Gửi B</button></li></ul>);
+  const say = (box: string, value: string) => fireEvent.input(screen.getByLabelText(box), { target: { value } });
+  const send = async (button: string, reason: string) => { fireEvent.click(screen.getByRole("button", { name: button })); await act(async () => { await window.fetch("/v1/privacy/requests", { method: "POST", body: JSON.stringify({ reason }) }); }); };
+  say("Lý do A", "Buổi này kiểm tra giữa kỳ"); say("Lý do B", second);
+  await send("Gửi A", "Buổi này kiểm tra giữa kỳ");
+  leave();
+  expect(followed).not.toHaveBeenCalled();
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+  await send("Gửi B", second);
+  leave();
+  expect(followed).toHaveBeenCalledOnce();
+  stop(); window.fetch = original;
+});
