@@ -11,6 +11,8 @@ const PAGES = process.env.UAT_PAGES?.split(","); // only these, to look at one o
 const users = (process.argv[3] || "sv.demo10,gv.demo05,gv.demo01,nv.demo02,qldt.demo01,bgh.demo01,ctv.demo01,learning-admin,knowledge-owner").split(",");
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
 const WORDS = "Chữ đang gõ dở ở đây", results = { all: [], push(r) { this.all.push(r); if (!r.ok) console.log(`LOI ${r.how ?? ""} ${r.what}`); } }, SKIP = /Đăng xuất|Tải lại|^In |Tải tệp|Tải xuống|giọng nói|Chụp|Giao diện|Đính kèm/i;
+// UAT_EVERY: not only what shows another part, but every button outside the form; previews and checks are let through, nothing is saved by them.
+const EVERY = !!process.env.UAT_EVERY, HARMLESS = /(\/validate|[:/-]preview|\/previews|:check|:from-text)$/, LEAVE = /Đăng xuất|^In |Tải tệp|Tải xuống|giọng nói|Chụp|Giao diện|Đính kèm/i;
 // Parts that no link leads to.
 const TABS = { qldt: ["year", "catalog", "sections", "timetable", "exams", "rounds", "queues", "publish"].map(tab => `/training?tab=${tab}`), "learning-admin": ["log", "accounts", "records", "privacy", "system"].map(tab => `/admin?tab=${tab}`) };
 const flat = text => text.replace(/\s+/g, " ").trim().slice(0, 70);
@@ -19,7 +21,7 @@ async function walk(user) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 950 }, locale: "vi-VN", timezoneId: "Asia/Ho_Chi_Minh" });
   const signed = await ctx.request.post(base + "/v1/knowledge/platform/session", { headers: { Origin: base }, data: { username: user, password: found.get(user) } });
   if (signed.status() !== 200) { results.push({ ok: false, what: `${user} sign in ${signed.status()}` }); return; }
-  await ctx.route("**/v1/**", route => ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort());
+  await ctx.route("**/v1/**", route => ["GET", "HEAD"].includes(route.request().method()) || (EVERY && HARMLESS.test(new URL(route.request().url()).pathname)) ? route.continue() : route.abort());
   const page = await ctx.newPage(); let native = 0; page.on("dialog", dialog => { native++; void dialog.accept().catch(() => {}); }); // the browser's own question, at a link that loads a page anew
   const quiet = async (ms = 250) => { await page.waitForTimeout(ms); await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {}); };
   const unfold = () => page.locator("main details:not([open])").evaluateAll(list => list.forEach(d => { d.open = true; })).catch(() => {});
@@ -53,16 +55,17 @@ async function walk(user) {
       const there = async () => (await page.locator(BOX).evaluateAll(list => list.filter(b => b.offsetParent).map(b => b.value))).some(value => value.includes(WORDS));
       // Everything that may put another part in the place of this one: not the buttons of the form itself.
       await start(); if (!(await type())) continue;
-      const turns = await page.evaluate(() => { const box = document.activeElement, form = box.closest("form, .campus-entry-form") ?? box.parentElement, list = [], main = document.querySelector("main"), row = box.closest("li"); let n = 0;
+      const turns = await page.evaluate(({ every, leave }) => { const box = document.activeElement, form = box.closest("form, .campus-entry-form") ?? box.parentElement, list = [], main = document.querySelector("main"), row = box.closest("li"); let n = 0;
         for (const el of main.querySelectorAll("button, select, a[href], input[type=search]")) { el.dataset.at = String(n); const at = n++; if (!el.offsetParent || el.disabled || form.contains(el)) continue;
           const text = (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
           if (el.tagName === "INPUT") { list.push({ at, tag: "search", text: el.getAttribute("aria-label") || el.placeholder || "ô tìm" }); continue; }
           if (el.tagName === "SELECT") { if (el.options.length > 1) list.push({ at, tag: "select", text: el.getAttribute("aria-label") || el.closest("label")?.innerText.split("\n")[0] || "?" }); continue; }
           if (el.tagName === "A") { const to = new URL(el.href); if (to.pathname !== location.pathname) continue; }
+          else if (every) { if (el.type === "submit" || new RegExp(leave, "i").test(text)) continue; }
           else if (!(el.matches("[role=tab], [aria-pressed], [aria-current], [aria-expanded=false], nav button") || (row && !row.contains(el) && el.closest("li")))) continue;
           if (el.matches("[aria-selected=true], [aria-pressed=true], [aria-current=page]")) continue;
           list.push({ at, tag: el.tagName, text }); }
-        const names = new Set(); return list.filter(x => { const key = x.tag + x.text.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"); if (names.has(key)) return false; names.add(key); return true; }).slice(0, 14); });
+        const names = new Set(); return list.filter(x => { const key = x.tag + x.text.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"); if (names.has(key)) return false; names.add(key); return true; }).slice(0, every ? 30 : 14); }, { every: EVERY, leave: LEAVE.source });
       let fresh = true; const hides = []; // the parts that hide the words and give them back
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
