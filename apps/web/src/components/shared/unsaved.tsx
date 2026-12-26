@@ -1,10 +1,11 @@
 "use client";
 
 // What was typed is not on the server yet: closing or reloading the page, following a link and going back or forward ask first.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
-import { guardHistory } from "@/lib/history-guard";
+import { DraftContext } from "@/features/chat/draft-store";
+import { guardHistory, placeOnShow } from "@/lib/history-guard";
 import { useT } from "@/lib/i18n";
 import { onSaved } from "@/lib/mutation-feedback";
 
@@ -34,6 +35,7 @@ const KEPT_BY_THE_PAGE = /^\/(chat|learning|knowledge\/sources)(\/|$)/;
 export function TypedTextGuard() {
   const pathname = usePathname();
   const typed = useRef(new Map<HTMLTextAreaElement, string>());
+  const kept = useContext(DraftContext)?.unsent; // drafts of pages that may not be on show any more
   const [any, setAny] = useState(false);
   useEffect(() => {
     const before = new WeakMap<HTMLTextAreaElement, string>();
@@ -46,14 +48,14 @@ export function TypedTextGuard() {
     // Only the boxes whose words went out: approving one request says nothing about the reason being typed for another.
     const saved = (went: (text: string) => boolean) => {
       for (const box of [...typed.current.keys()]) if (!box.isConnected || went(box.value)) { before.set(box, box.value); typed.current.delete(box); }
-      if (!typed.current.size) setAny(false);
+      if (!typed.current.size && !kept?.size) setAny(false);
     };
     document.addEventListener("focusin", focus);
     document.addEventListener("input", input, true);
     const letGo = onSaved(saved);
     return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); letGo(); };
-  }, []);
-  const unsent = (unloading = false) => [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
+  }, [kept]);
+  const unsent = (unloading = false) => (unloading && !!kept?.size) || [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
     && (unloading ? !box.closest("[data-keeps-text=reload]") : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]"))));
   useUnsaved(any, unsent);
   return null;
@@ -68,11 +70,11 @@ function letPass(way: "click" | "back" | "page", go: () => void | Promise<void>)
   void Promise.resolve(done).finally(() => window.setTimeout(() => { passing = ""; }, 1000)); // or it led nowhere
 }
 
-const guards = new Set<{ look: () => boolean; ask: () => Promise<boolean> }>();
+const guards = new Set<{ look: (unloading?: boolean) => boolean; ask: () => Promise<boolean> }>();
 
-/** For a screen that leaves by itself (a search result, signing out): asks when something typed would be lost, then goes. */
-export async function leaveBy(go: () => void | Promise<void>): Promise<void> {
-  const holds = [...guards].reverse().find(guard => guard.look());
+/** For a screen that leaves by itself (a search result, signing out): asks when something typed would be lost, then goes. `unloading`: the tab's memory goes too. */
+export async function leaveBy(go: () => void | Promise<void>, unloading = false): Promise<void> {
+  const holds = [...guards].reverse().find(guard => guard.look(unloading));
   if (!holds) await go();
   else if (await holds.ask()) letPass("page", go);
 }
@@ -90,8 +92,8 @@ export function useUnsaved(dirty: boolean, still?: (unloading?: boolean) => bool
   look.current = still ?? (() => true);
   useEffect(() => {
     if (!dirty) return;
-    const here = window.location.pathname + window.location.search, href = window.location.href, state = window.history.state;
-    const guard = { look: () => look.current(), ask: () => ask.current() };
+    const first = window.location.pathname + window.location.search;
+    const guard = { look: (unloading?: boolean) => look.current(unloading), ask: () => ask.current() };
     guards.add(guard);
     const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current(true)) event.preventDefault(); };
     // Capture on the window: before React (and so Next's Link) hears of the click.
@@ -113,7 +115,9 @@ export function useUnsaved(dirty: boolean, still?: (unloading?: boolean) => bool
     // Back or forward has already moved: keep Next from drawing that page, put this one back, then ask.
     const pop = (event: PopStateEvent) => {
       if (passing === "back") { window.setTimeout(() => { passing = ""; }); return false; }
-      if (window.location.pathname + window.location.search === here || !look.current()) return false;
+      const { href, state } = placeOnShow(), here = new URL(href), to = window.location.pathname + window.location.search;
+      // The same page, or its tab in which the typing began.
+      if (to === here.pathname + here.search || (to === first && window.location.pathname === here.pathname) || !look.current()) return false;
       event.stopImmediatePropagation();
       window.history.pushState(state, "", href);
       void ask.current().then(yes => { if (yes) letPass("back", () => window.history.back()); });

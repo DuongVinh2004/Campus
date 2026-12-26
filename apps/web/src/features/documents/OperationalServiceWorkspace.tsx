@@ -14,7 +14,7 @@ import { ServiceCatalog } from "./ServiceCatalog";
 import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind, type Ticket } from "@/lib/campus-ops-api";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
-import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
+import { chatDraftActorScope, useActorRouteState, useTabDraftOwner, useUnsentDraft } from "../chat/draft-store";
 import { handoverReason, takeHandover } from "../chat/case-intent";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { useShellActor } from "@/lib/shell-actor";
@@ -125,6 +125,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [notice, setNotice] = useActorRouteState(ownerScope, prefix + "notice", "");
   const [working, setWorking] = useActorRouteState(ownerScope, prefix + "working", false);
   const [hasDraft, setHasDraft] = useActorRouteState(ownerScope, prefix + "has-draft", false);
+  const unsent = (draft: { selected: Draft | null; form: Form }) => !!draft.form.reason.trim() && draft.form.reason.trim() !== (draft.selected?.form.reason ?? "").trim();
+  useUnsentDraft(ownerScope, prefix + "form", unsent({ selected, form }) || Object.entries(entries).some(([key, draft]) => key !== (selected?.id || "new:" + form.kind) && unsent(draft)));
   const [initializing, setInitializing] = useState(true);
   const busy = initializing || working;
   const [focusRequest, setFocusRequest] = useState(0);

@@ -31,7 +31,7 @@ it("puts the page back on Back, out of the router's hearing, and goes back only 
   const router = vi.fn(), back = vi.spyOn(window.history, "back").mockImplementation(() => {});
   window.addEventListener("popstate", router);
   render(<ConfirmProvider><Typing /></ConfirmProvider>);
-  const press = () => { window.history.replaceState(null, "", "/classes"); fireEvent.popState(window); };
+  const press = () => { History.prototype.replaceState.call(window.history, null, "", "/classes"); fireEvent.popState(window); };
   press();
   expect(router).not.toHaveBeenCalled();
   expect(window.location.search).toBe("?id=s1&tab=grades");

@@ -55,10 +55,12 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
   );
   const update = (value: string) => {
     store.values.set(key, { text: value });
+    if (value.trim()) store.unsent.add(key); else store.unsent.delete(key);
     store.listeners.forEach(listener => listener());
     props.onComposerChange?.(value);
   };
   const send = (content: string) => {
+    store.unsent.delete(key);
     if (!retainUntilAcknowledged) { props.onSendMessage?.(content); update(""); return; }
     let boundKey = key;
     let boundPendingKey = pendingKey!;

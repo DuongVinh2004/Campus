@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { guardHistory } from "@/lib/history-guard";
 import { installMutationObserver } from "@/lib/mutation-feedback";
+import { ChatDraftSessionProvider, useActorRouteState, useUnsentDraft } from "@/features/chat/draft-store";
 import { ConfirmProvider } from "./ConfirmProvider";
 import { leaveBy, TypedTextGuard, useUnsaved } from "./unsaved";
 
@@ -17,6 +18,8 @@ function Form({ own = false, ...box }: { own?: boolean } & React.TextareaHTMLAtt
   useUnsaved(own && !!text);
   return <><textarea aria-label="Nội dung" {...box} value={text} onChange={event => setText(event.target.value)} /><button onClick={() => setText("")}>Xóa chữ</button></>;
 }
+/** The browser moves by itself: nobody calls replaceState, so the page hears of it from popstate only. */
+const moveTo = (path: string) => History.prototype.replaceState.call(window.history, null, "", path);
 const open = (form: React.ReactNode) => render(<ConfirmProvider><TypedTextGuard /><Menu />{form}</ConfirmProvider>);
 const write = (value = "Em xin bản sao dữ liệu của mình") => { fireEvent.focusIn(screen.getByLabelText("Nội dung")); fireEvent.input(screen.getByLabelText("Nội dung"), { target: { value } }); };
 const leave = () => fireEvent.click(screen.getByRole("link", { name: "Lịch học" }));
@@ -97,8 +100,8 @@ it("asks for a screen that leaves by itself, and only once for a step back past 
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(go).not.toHaveBeenCalled();
-  const back = vi.spyOn(window.history, "back").mockImplementation(() => { window.history.replaceState(null, "", "/schedule"); window.dispatchEvent(new PopStateEvent("popstate")); });
-  window.history.replaceState(null, "", "/schedule");
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => { moveTo("/schedule"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  moveTo("/schedule");
   act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(window.location.pathname).toBe("/privacy"); // put back until answered
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
@@ -135,4 +138,43 @@ it("asks at a reload about every typed paragraph but one the browser stores: the
   open(<Form />);
   write();
   expect(reload()).toBe(true);
+});
+
+it("puts back the page the words stand on, not the one where something was typed first", async () => {
+  here = "/chat"; window.history.replaceState(null, "", "/chat");
+  const { rerender } = open(<Form data-keeps-text />);
+  write("Câu hỏi còn gõ dở"); // the chat keeps it: no question on the way out
+  window.history.pushState(null, "", "/privacy"); here = "/privacy";
+  rerender(<ConfirmProvider><TypedTextGuard /><Menu /><section><Form key="privacy" /></section></ConfirmProvider>);
+  write();
+  for (const back of ["/chat", "/schedule"]) {
+    moveTo(back);
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.pathname).toBe("/privacy");
+  }
+});
+
+it("asks at a reload, and at a sign-out, about a draft that waits on a page that is not on show", async () => {
+  const reload = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+  function Service({ saved }: { saved: string }) {
+    const [text, setText] = useActorRouteState("sv1", "form", "");
+    useUnsentDraft("sv1", "form", !!text && text !== saved);
+    return <textarea aria-label="Nội dung" data-keeps-text value={text} onChange={event => setText(event.target.value)} />;
+  }
+  const page = (shown: React.ReactNode) => <ChatDraftSessionProvider><ConfirmProvider><TypedTextGuard /><Menu />{shown}</ConfirmProvider></ChatDraftSessionProvider>;
+  const { rerender } = render(page(<Service saved="" />));
+  write();
+  rerender(page(<p>Lịch học</p>));
+  leave();
+  expect(followed).toHaveBeenCalledOnce(); // within the site it is kept
+  expect(reload()).toBe(true);
+  const go = vi.fn();
+  void leaveBy(go, true);
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(go).not.toHaveBeenCalled();
+  rerender(page(<Service saved="Em xin bản sao dữ liệu của mình" />));
+  expect(reload()).toBe(false); // it was saved
 });
