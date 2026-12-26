@@ -11,6 +11,7 @@ import { ArrowRight } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 
 export const EXTRACTED_KEY = (runId: string) => `procedure-extracted:${runId}`;
 /** Values read from a chat question, kept until the student opens that procedure from the assistant's own link. */
@@ -111,6 +112,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   const [assisted, setAssisted] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<ProcedurePreview | null>(null);
   const ask = useConfirm();
+  const saveOver = useSaveOver<ProcedureRun>();
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -159,7 +161,8 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
     const clean: Record<string, unknown> = {};
     for (const f of info.fields) if (values[f.key] === undefined) { if (f.key in run.fields) clean[f.key] = null; }  // cleared: say so, or the old value would stay
       else clean[f.key] = f.type === "integer" || f.type === "number" ? Number(values[f.key]) : values[f.key];
-    const saved = await proceduresApi.putFields(run.id, clean, run.row_version, [...assisted].filter(k => k in clean));
+    const read = [...assisted].filter(k => k in clean);
+    const saved = await saveOver(run.id, [clean, read], before => proceduresApi.putFields(run.id, clean, (before ?? run).row_version, read));
     setRun(saved); setAssisted(new Set()); setPreview(null);
     try { window.sessionStorage.removeItem(EXTRACTED_KEY(run.id)); } catch { /* storage is optional */ }
     if (saved.state === "READY_FOR_PREVIEW" || saved.state === "PREVIEWED") setPreview(await proceduresApi.preview(saved.id));

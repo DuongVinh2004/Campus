@@ -80,7 +80,7 @@ it("keeps the expected revision and separate new-note draft when an existing not
   view.rerender(<View open={false} />); view.rerender(<View />); await screen.findByText("Stored note");
   expect(screen.getByRole("textbox", { name: "Sửa ghi chú" })).toHaveValue("Unsent edit of saved note");
   fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
-  await waitFor(() => expect(api.write).toHaveBeenCalledWith("/me/annotations/saved-note", { body: "Unsent edit of saved note", revision: 7 }, "PATCH", expect.any(String)));
+  await waitFor(() => expect(api.write).toHaveBeenCalledWith("/me/annotations/saved-note", { body: "Unsent edit of saved note", revision: 7 }, "PATCH"));
   expect(await screen.findByLabelText("Nội dung ghi chú")).toHaveValue("Separate new-note draft");
 });
 

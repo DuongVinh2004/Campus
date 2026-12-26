@@ -77,6 +77,25 @@ describe("announcements", () => {
     expect(again).toEqual(first);
   });
 
+  it("saves over a draft whose last saving was never answered, and makes a new one when it was deleted meanwhile", async () => {
+    api.authored.mockResolvedValue({ items: [] });
+    api.audienceCount.mockResolvedValue({ total: 5, by_role: [], by_faculty: [], by_cohort: [], warnings: [] });
+    const lost = new ApiClientError({ type: "about:blank", title: "", status: 0, detail: "Mất kết nối.", code: "NETWORK_ERROR" });
+    const draft = { ...detail(), id: "d7", code: "TB-2026-000007", row_version: 4, publish_at: null, expires_at: "2026-12-30T10:00:00Z", review_note: "", audience: { groups: [{ roles: ["STUDENT"] }] } } as AuthoredItem;
+    render(<ConfirmProvider><AnnouncementCompose draft={draft} /></ConfirmProvider>);
+    const save = async (body: string) => { fireEvent.change(screen.getByLabelText(/^Nội dung/), { target: { value: body } }); fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" })); };
+    api.updateDraft.mockRejectedValueOnce(lost).mockResolvedValueOnce({ id: "d7", row_version: 5 }).mockResolvedValueOnce({ id: "d7", row_version: 6 });
+    await save("Lần một");
+    expect(await screen.findByText("Mất kết nối.")).toBeTruthy();
+    await save("Lần một, thêm chữ");
+    expect(await screen.findByText(/Đã lưu bản nháp/)).toBeTruthy();
+    expect(api.updateDraft.mock.calls.map(([id, input, version]) => [id, input.body, version])).toEqual([["d7", "Lần một", 4], ["d7", "Lần một", 4], ["d7", "Lần một, thêm chữ", 5]]);
+    api.updateDraft.mockRejectedValueOnce(new ApiClientError({ type: "about:blank", title: "", status: 404, detail: "Không tìm thấy thông báo.", code: "ANNOUNCEMENT_NOT_FOUND" }));
+    api.createDraft.mockResolvedValue({ id: "d8", row_version: 1 });
+    await save("Viết tiếp sau khi xóa");
+    await waitFor(() => expect(api.createDraft).toHaveBeenCalledWith(expect.objectContaining({ body: "Viết tiếp sau khi xóa" })));
+  });
+
   it("says a server warning in words before sending, and never shows a code it does not know", async () => {
     api.authored.mockResolvedValue({ items: [] });
     api.audienceCount.mockResolvedValue({ total: 900, by_role: [], by_faculty: [], by_cohort: [], warnings: [] });

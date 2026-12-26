@@ -136,6 +136,18 @@ describe("a case opened from the chat", () => {
     expect(submit.mock.calls[1][1]).toBe("draft-new-draft-v3");
   });
 
+  it("does not call a cancelled case sent, and sends a new one next", async () => {
+    await lostAnswer();
+    submit.mockResolvedValueOnce({ id: "t8", code: "HS-2026-000998", status: "CANCELLED" });
+    await send();
+    await waitFor(() => expect(screen.getByTestId("draft-submit-result")).toHaveTextContent("hồ sơ HS-2026-000998, và hồ sơ đó đã hủy"));
+    await send();
+    await waitFor(() => expect(screen.getByTestId("draft-submit-result")).toHaveTextContent("Đã gửi hồ sơ HS-2026-000999"));
+    const [first, again, next] = submit.mock.calls.map(([, key]) => key);
+    expect(again).toBe(first);
+    expect(next).not.toBe(first);
+  });
+
   it("says that a draft opened again was sent already", async () => {
     mockApi();
     mine.mockResolvedValue({ items: [{ id: "t8", code: "HS-2026-000998", service_kind: "STUDENT_CERTIFICATE", created_at: "2026-11-01T00:00:01Z", summary: "Nội dung: Nháp cũ" }] });

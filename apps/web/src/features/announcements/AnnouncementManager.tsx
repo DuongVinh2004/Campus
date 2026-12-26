@@ -204,7 +204,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
     });
     if (!ok) return;
     try { await (approve ? announcementsApi.approve : announcementsApi.reject)(item.id, note.trim(), item.row_version); onDone(); }
-    catch (e) { setError(message(e)); }
+    catch (e) { setError(message(e)); window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED)); } // somebody else, or this very press, may have settled it
   };
   return (
     <li className="campus-panel campus-form ann-approval">

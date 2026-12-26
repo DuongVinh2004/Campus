@@ -4,6 +4,7 @@ import { Field } from "@/components/shared/fields";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useT } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 import { useEffect, useRef, useState } from "react";
 import {
   LearningApiError, LearningGateway, type LearningIdeaCard as Card, type LearningIdeaProse as Prose,
@@ -78,6 +79,7 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
   const [notice, setNotice] = useState("");
   const [badQuote, setBadQuote] = useState(false);
   const lifecycle = useRef<AbortController | null>(null);
+  const saveOver = useSaveOver<Card>();
   const [pending,setPending]=useActorRouteState<Record<string,string>>(owner.scope,JSON.stringify(["idea-pending-writes",actorId]),()=>({}));
   const formTitle = useRef<HTMLHeadingElement>(null);
   const appliedSource = useRef<{ actorId: string; sequence: number } | undefined>(undefined);
@@ -164,7 +166,8 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
       ...current,entries:{...current.entries,[editorKey]:emptyEditor}});
     if (editing) {
       void work(async () => {
-        await write(`/me/idea-cards/${editing.id}`, { ...draft, topic_id: topicId || null, revision: editing.revision, status: editing.status }, "PATCH");
+        const card = { ...draft, topic_id: topicId || null, status: editing.status };
+        await saveOver(editing.id, card, before => api.write<Card>(`/me/idea-cards/${editing.id}`, { ...card, revision: (before ?? editing).revision }, "PATCH", undefined, headers, lifecycle.current?.signal));
         saved();
       }, t("icx.18"));
     } else if (anchor) {

@@ -445,6 +445,7 @@ export const en: Record<MessageKey, string> = {
   "oswe.send": "Could not send the case. Your draft is kept as it was.",
   "oswe.again": "You can send it again right away; it will not be duplicated.",
   "oswe.arrived": "Your earlier send did arrive: case {code}. What you have just changed was not sent. You can reply inside that case, or send again to open one more.",
+  "oswe.cancelled": "Your earlier sending did arrive as case {code}, and that case has been cancelled. Nothing was sent this time. Review it and send once more to open a new case.",
   "oswe.already": "This draft was sent as case {code}. Sending it again opens one more case.",
   "oswe.preview": "Could not open the review. What you wrote is kept. Please try again.",
   "oswe.unsure": "It is not clear whether this was saved. Save again; it will not be duplicated.",

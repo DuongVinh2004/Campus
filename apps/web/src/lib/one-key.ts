@@ -1,24 +1,55 @@
+import { useRef } from "react";
 import { ApiClientError } from "./api/client";
 import { say } from "./api/page-language";
 import { newIdempotencyKey } from "./training-api";
 
 const waiting = new Map<string, string>(); // what was sent and never answered, with the key it went under
 
+/** Something was taken away since: what is written now is meant to be there, also when it reads like something sent before. */
+export const forgetUnanswered = () => waiting.clear();
+
+const statusOf = (error: unknown) => Number((error as { status?: unknown } | null)?.status ?? 0);
+/** No word on whether it was done: no answer at all, or the server failed on the way. */
+const isOpen = (error: unknown) => !(statusOf(error) >= 400 && statusOf(error) < 500);
+
 /**
  * Sends something that makes a new record. When no answer comes, nobody knows whether it was made: sending the same thing again goes
  * under the same key, and the server gives back the record of the first time instead of making a second one.
  */
 export async function underOneKey<T>(what: unknown[], send: (key: string) => Promise<T>): Promise<T> {
-  const stamp = JSON.stringify(what), key = waiting.get(stamp) ?? newIdempotencyKey();
+  const stamp = JSON.stringify(what), lost = waiting.get(stamp), key = lost ?? newIdempotencyKey();
   try {
     const answer = await send(key);
     waiting.delete(stamp);
     return answer;
   } catch (error) {
-    const status = Number((error as { status?: unknown } | null)?.status ?? 0);
-    if (status >= 400 && status < 500) waiting.delete(stamp); else waiting.set(stamp, key);
+    // Turned away now (signed out, too many requests) says nothing about the sending that was never answered.
+    if (isOpen(error) || (lost && !/^IDEMPOTENCY/.test(String((error as { code?: unknown }).code)))) waiting.set(stamp, key); else waiting.delete(stamp);
     throw error;
   }
+}
+
+/**
+ * Saves a thing over the version last seen of it. A save that was never answered may have been done, and the next one would be turned
+ * away as if somebody else had changed the thing. So that one is sent again first: the server knows it, and answers with what to go on
+ * from. `send` takes that answer, or nothing when there is none.
+ */
+export function useSaveOver<T>(): (id: string, what: unknown, send: (before?: T) => Promise<T>) => Promise<T> {
+  const unanswered = useRef(new Map<string, { stamp: string; again: () => Promise<T> }>());
+  return async (id, what, send) => {
+    const stamp = JSON.stringify(what), lost = unanswered.current.get(id);
+    let before: T | undefined;
+    if (lost) {
+      try { before = await lost.again(); } catch (error) { if (isOpen(error) || [401, 403, 408, 425, 429].includes(statusOf(error))) throw error; }
+      unanswered.current.delete(id);
+      if (before !== undefined && lost.stamp === stamp) return before;
+    }
+    const again = () => send(before);
+    try { return await again(); } catch (error) {
+      if (isOpen(error)) unanswered.current.set(id, { stamp, again });
+      throw error;
+    }
+  };
 }
 
 /**

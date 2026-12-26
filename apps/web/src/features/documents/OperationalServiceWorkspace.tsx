@@ -203,6 +203,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         setActor(user);
         setRows(result.items);
         setCases(mine?.items ?? null);
+        // A send that was never answered turns out to have arrived: what is sent from here on is meant to be another case.
+        if (mine) for (const row of Object.values(unsure)) {
+          const arrived = caseOf(row, mine.items);
+          if (arrived) { rememberSent(row, arrived.code); setUnsure(({ [row.id]: _known, ...others }) => others); }
+        }
         if (blocked) { setError(t("oswe.pending")); return; }
         if (hasDraft && !requested && !switchKind) {
           // Saved again elsewhere since, on this site or on another device, and nothing typed here: the newer one is on show.
@@ -290,8 +295,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         const arrived = caseOf(before, (await ticketsApi.mine()).items);
         setUnsure(({ [row.id]: _known, ...others }) => others);
         const old = before; before = undefined;
-        if (arrived) {
-          rememberSent(old, arrived.code);
+        if (arrived) rememberSent(old, arrived.code);
+        if (arrived && arrived.status !== "CANCELLED") {
           if (summaryLines(old.form).join("\n") !== summary) { setSubmitResult({ ok: false, message: t("oswe.arrived", { code: arrived.code }) }); return false; }
           return wasSent(row, arrived);
         }
@@ -300,6 +305,11 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         .filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()]));
       const ticket = await ticketsApi.submit({ service_kind: row.form.kind as ServiceKind, title: titles[row.form.kind], summary, fields }, `draft-${row.id}-v${row.version}`);
       setUnsure(({ [row.id]: _known, ...others }) => others);
+      if (ticket.status === "CANCELLED") { // the case of the first send, cancelled since: nothing went out now
+        rememberSent(row, ticket.code);
+        setSubmitResult({ ok: false, message: t("oswe.cancelled", { code: ticket.code }) });
+        return false;
+      }
       return wasSent(row, ticket);
     } catch (e) {
       const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500, first = before ?? row;

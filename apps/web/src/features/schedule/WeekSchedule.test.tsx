@@ -197,23 +197,6 @@ describe("WeekSchedule", () => {
     expect(screen.getByText("02/03 – 08/03/2026")).toBeInTheDocument();
   });
 
-  it("saves again with the same key after a lost answer, and with a new one once something was changed", async () => {
-    mockCreate.mockReset();
-    mockCreate.mockRejectedValue(new Error("Failed to fetch"));
-    render(<WeekSchedule />);
-    fireEvent.click(await screen.findByTestId("add-event-button"));
-    fireEvent.change(screen.getByLabelText(/Tên sự kiện/), { target: { value: "Ôn thi" } });
-    for (const [n, title] of [[1, "Ôn thi"], [2, "Ôn thi"], [3, "Ôn thi nhóm"]] as const) {
-      fireEvent.change(screen.getByLabelText(/Tên sự kiện/), { target: { value: title } });
-      fireEvent.click(screen.getByTestId("event-save-button"));
-      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(n));
-      await waitFor(() => expect(screen.getByTestId("event-save-button")).toBeEnabled());
-    }
-    const keys = mockCreate.mock.calls.map(([, key]) => key);
-    expect(keys[0]).toBe(keys[1]);
-    expect(keys[2]).not.toBe(keys[1]);
-  });
-
   it("mở hộp thoại thêm sự kiện, kiểm tra giờ kết thúc > giờ bắt đầu và tạo thành công", async () => {
     const notifySpy = vi.spyOn(window, "dispatchEvent");
     render(<WeekSchedule />);
@@ -252,8 +235,7 @@ describe("WeekSchedule", () => {
           title: "Ôn tập kết cấu",
           starts_at: expect.stringContaining("T14:00:00+07:00"),
           ends_at: expect.stringContaining("T16:00:00+07:00"),
-        }),
-        expect.any(String)
+        })
       );
     });
 

@@ -85,6 +85,10 @@ export function ConversationHistory({ activeId, revision, onSelect }: { activeId
       setReload(value => value + 1);
     } catch {
       setActionError(true);
+      // It may have been done, or done elsewhere: without the version it has now every other try would fail too. The list itself stays.
+      const now = await fetch(`${CAMPUS_API_BASE_URL}/v1/assistant/conversations?limit=20${archived ? "&archived=true" : ""}`, { credentials: "include", cache: "no-store" })
+        .then(answer => answer.ok ? answer.json() : null).catch(() => null) as { items?: ConversationSummary[] } | null;
+      if (Array.isArray(now?.items)) setItems(old => old.map(one => now.items!.find(row => row.id === one.id) ?? one));
     } finally {
       setBusy(false);
     }

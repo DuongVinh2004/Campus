@@ -238,8 +238,8 @@ describe("StaffTicketsConsole", () => {
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
-      // with the newest line the officer had read, and a key that stays the same if this is sent again
-      expect(staffApi.reply).toHaveBeenCalledWith("t-1", "Đã xử lý xong và cấp bảng điểm.", "RESOLVED", { key: expect.any(String), lastEvent: "ev-2" });
+      // with the newest line the officer had read
+      expect(staffApi.reply).toHaveBeenCalledWith("t-1", "Đã xử lý xong và cấp bảng điểm.", "RESOLVED", "ev-2");
     });
   });
 

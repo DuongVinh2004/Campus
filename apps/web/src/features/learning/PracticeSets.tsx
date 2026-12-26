@@ -2,6 +2,7 @@
 
 import { DoneMark } from "@/components/brand/DoneMark";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial } from "../../lib/data/api/learning-gateway";
 import { Plus, X } from "lucide-react";
@@ -132,6 +133,7 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
   const [explanation, setExplanation] = useState(item?.explanation ?? "");
   const [page, setPage] = useState(String(item?.citations[0]?.page_no ?? 1));
   const [quote, setQuote] = useState(item?.citations[0]?.quote ?? "");
+  const saveOver = useSaveOver<{ id: string; set_revision: number }>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -144,13 +146,14 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
         .map((choice, i) => ({ ...choice, id: String.fromCharCode(97 + i) }));
       if (kind !== "short_answer" && (filled.length < 2 || !filled.some((choice) => choice.right))) throw new Error(t("psx.47"));
       const body = {
-        revision: set.revision, ...(item && { item_id: item.id }), kind, prompt, explanation,
+        ...(item && { item_id: item.id }), kind, prompt, explanation,
         options: kind === "short_answer" ? [] : filled.map(({ id, text }) => ({ id, text })),
         answer: kind === "short_answer" ? [] : filled.filter((choice) => choice.right).map((choice) => choice.id),
         accepted: kind === "short_answer" ? answer.split(/[|\n]/).map((part) => part.trim()).filter(Boolean) : [],
         citations: [{ page_no: Number(page), quote }, ...(item?.citations.slice(1) ?? [])],
       };
-      const saved = await gateway.write<{ set_revision: number }>(`/practice-sets/${set.id}/items`, body, "PUT");
+      const saved = await saveOver(item?.id ?? "new", body, before => gateway.write<{ id: string; set_revision: number }>(`/practice-sets/${set.id}/items`,
+        { ...(before && { item_id: before.id }), ...body, revision: before?.set_revision ?? set.revision }, "PUT"));
       setPrompt(""); setChoices(blankChoices); setAnswer(""); setExplanation(""); setQuote("");
       onSaved(saved.set_revision);
     } catch (caught) {

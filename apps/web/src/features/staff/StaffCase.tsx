@@ -9,7 +9,6 @@ import { CaseThread } from "@/features/tickets/CaseThread";
 import { caseFacts } from "@/features/tickets/TicketDetailView";
 import { ApiClientError, ATTACHMENT_MAX_BYTES, problemMessage, staffApi, TICKET_STATUS_LABEL, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
-import { useSameKey } from "@/lib/same-key";
 import { whenIn } from "@/lib/vn-date";
 import { AgentBriefPanel } from "./AgentBriefPanel";
 import { ReplyTemplatePicker } from "./ReplyTemplates";
@@ -222,7 +221,6 @@ function Composer({ detail, draft, onDraft, onReload, canReply, canNote }: FormP
 
 function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: string; onDraft: (text: string) => void }) {
   const confirm = useConfirm();
-  const keyOf = useSameKey();
   const [outcome, setOutcome] = useState<Outcome>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -258,7 +256,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     try {
       setBusy(true);
       setError(null);
-      await staffApi.reply(detail.id, text, outcome || undefined, { key: keyOf(`${detail.id} ${outcome} ${text}`), lastEvent });
+      await staffApi.reply(detail.id, text, outcome || undefined, lastEvent);
       changed();
       onDraft("");
       setOutcome("");

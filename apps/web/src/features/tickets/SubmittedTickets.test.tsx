@@ -179,7 +179,6 @@ describe("SubmittedTickets", () => {
       expect(ticketsApi.reply).toHaveBeenCalledWith(
         "tk-001",
         "Em đã tải kèm mẫu ngân hàng theo yêu cầu.",
-        expect.any(String), // the key that keeps a repeated sending from being kept twice
       );
     });
 

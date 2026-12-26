@@ -10,6 +10,7 @@ import { IconButton } from "../../components/shared/IconButton";
 import { Pencil, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send, Trash2 } from "lucide-react";
 import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import { useFeatureSwitch } from "@/lib/features";
+import { useSaveOver } from "@/lib/one-key";
 
 type Note = ReaderAnnotation & { body: string; revision: number; status: string };
 type Scope = "CLASS" | "PRIVATE_TO_INSTRUCTORS";
@@ -65,6 +66,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
   const scopeKey=`${actorId || ""}:${versionId}`;
   const currentVersion=useRef(scopeKey);currentVersion.current=scopeKey;
   const mounted=useRef(true);
+  const saveOver=useSaveOver<Note>();
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   async function load(signal?: AbortSignal) {
     const [items,threads]=await Promise.all([api.list<Note>(`/me/annotations?version_id=${versionId}`,signal),asking?api.list<Question>(`/versions/${versionId}/questions`,signal):[]]);
@@ -86,7 +88,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     event.preventDefault();const form=event.currentTarget;const body=String(new FormData(form).get("body")||"").trim();
     const submitted = editor.drafts[noteKey];
     if(!editing&&(!selection||selection.version_id!==versionId)){setError(t("ldx.2"));return;}
-    void run(async()=>{if(editing)await writeDraft(`/me/annotations/${editing.id}`,{body,revision:editing.revision},"PATCH");else await writeDraft("/me/annotations",{version_id:versionId,...(renditionId?{rendition_id:renditionId}:{}),page_no:selection!.page_no,anchor:selection!.anchor,body});setEditor(current=>{if(current.drafts[noteKey]!==submitted)return current;const {[noteKey]:saved,...remaining}=current.drafts;return {active:current.active===editing?null:current.active,drafts:remaining};});setNotice(t("ldx.46"));});
+    void run(async()=>{if(editing)await saveOver(editing.id,body,before=>api.write<Note>(`/me/annotations/${editing.id}`,{body,revision:(before??editing).revision},"PATCH"));else await writeDraft("/me/annotations",{version_id:versionId,...(renditionId?{rendition_id:renditionId}:{}),page_no:selection!.page_no,anchor:selection!.anchor,body});setEditor(current=>{if(current.drafts[noteKey]!==submitted)return current;const {[noteKey]:saved,...remaining}=current.drafts;return {active:current.active===editing?null:current.active,drafts:remaining};});setNotice(t("ldx.46"));});
   }
   function ask(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();const form=event.currentTarget;const data=new FormData(form);

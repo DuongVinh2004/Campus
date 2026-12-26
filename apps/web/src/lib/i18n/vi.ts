@@ -444,6 +444,7 @@ export const vi = {
   "oswe.send": "Chưa gửi được hồ sơ. Bản nháp của bạn vẫn được giữ nguyên.",
   "oswe.again": "Gửi lại được ngay, hồ sơ không bị trùng.",
   "oswe.arrived": "Lần gửi trước đã đến nơi: hồ sơ {code}. Nội dung bạn vừa sửa chưa được gửi. Bạn có thể trả lời ngay trong hồ sơ đó, hoặc gửi lần nữa để có thêm một hồ sơ.",
+  "oswe.cancelled": "Lần gửi trước đã đến nơi thành hồ sơ {code}, và hồ sơ đó đã hủy. Chưa có hồ sơ nào được gửi lần này. Hãy xem lại rồi gửi lần nữa để có hồ sơ mới.",
   "oswe.already": "Bản nháp này đã được gửi thành hồ sơ {code}. Gửi lần nữa sẽ có thêm một hồ sơ mới.",
   "oswe.preview": "Chưa mở được phần xem lại. Nội dung bạn viết vẫn được giữ. Hãy thử lại.",
   "oswe.unsure": "Chưa rõ đã lưu được chưa. Hãy lưu lần nữa, hồ sơ không bị trùng.",

@@ -9,6 +9,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { Forbidden } from "@/components/Forbidden";
 import { useT } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { clock, fullDate, whenIn, whenText } from "@/lib/vn-date";
 import { policyRulesApi, type DraftView, type Preview, type Review, type RuleList, type RuleSource, type RuleView, type RuleStatus } from "../../lib/policy-rules-api";
@@ -90,6 +91,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
+  const saveOver = useSaveOver<{ row_version: number }>();
 
   const load = useCallback(async () => {
     try { const value = await policyRulesApi.draft(draftId); setDraft(value); setText(JSON.stringify(value.body, null, 2)); setError(null); }
@@ -134,7 +136,7 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
           onSubmit={() => {
             let body: Record<string, unknown>;
             try { body = JSON.parse(text); } catch { setStatus(null); setError("Nội dung không phải JSON hợp lệ."); return; }
-            void run(() => policyRulesApi.updateDraft(draft.id, body, draft.row_version), "Đã lưu bản nháp.");
+            void run(() => saveOver(draft.id, body, before => policyRulesApi.updateDraft(draft.id, body, (before ?? draft).row_version)), "Đã lưu bản nháp.");
           }}>
           <Field label="Nội dung luật (JSON)" wide><textarea className="kb-code" value={text} rows={14} spellCheck={false} onChange={e => setText(e.target.value)} /></Field>
         </CheckedForm></details>
