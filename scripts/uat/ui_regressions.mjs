@@ -12,7 +12,8 @@ const signIn = async (ctx, user) => { const r = await ctx.request.post(base + "/
 const person = async (user, options = {}) => { const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: "vi-VN", timezoneId: "Asia/Ho_Chi_Minh", ...options }); await signIn(ctx, user); return ctx; };
 const open = async (ctx, where) => { const page = await ctx.newPage(); await page.goto(base + where, { waitUntil: "domcontentloaded" }); await page.locator("h1").first().waitFor({ timeout: 20000 }); await page.waitForLoadState("networkidle").catch(() => {}); return page; };
 const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail });
-const part = (name, run) => run().catch(error => check(name, false, String(error).split("\n")[0]));
+const only = process.argv[3] && new RegExp(process.argv[3]); // node … <outdir> "CG-3[89]"
+const part = async (name, run) => { if (!only || only.test(name)) await run().catch(error => check(name, false, String(error).split("\n").slice(0, 4).join(" "))); };
 
 await Promise.all([
   part("CG-14", async () => { // on a screen 450 px high every stop of the Tab key is seen above the bottom bar
@@ -48,6 +49,25 @@ await Promise.all([
     await box.fill("Em muốn xin bản sao dữ liệu"); await page.locator('nav a[href="/schedule"]').first().click(); const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 4000 }); await dialog.getByRole("button", { name: "Ở lại" }).click(); check("CG-24 asks, and staying keeps the words", (await box.inputValue()) === "Em muốn xin bản sao dữ liệu" && page.url().includes("/privacy"));
     await page.locator('nav a[href="/schedule"]').first().click(); await dialog.getByRole("button", { name: "Rời trang" }).click(); await page.waitForURL(/schedule/, { timeout: 8000 }); check("CG-24 leaves on yes", true); await ctx.close(); }),
+  part("CG-39", async () => { // a page chosen in the search asks; a step back asks once, and the next page still guards what is typed there
+    const ctx = await person("sv.demo33"), page = await open(ctx, "/schedule"), box = page.locator("textarea").first(), dialog = page.getByRole("dialog");
+    const write = async words => { await page.locator(".campus-account").first().click(); await page.locator('a[href="/privacy"]').last().click(); await page.waitForURL(/privacy/); await page.waitForTimeout(1200);
+      if (!(await box.isVisible().catch(() => false))) await page.getByRole("button", { name: /yêu cầu/i }).first().click().catch(() => {}); await box.fill(words); };
+    await write("Đang viết dở"); await page.keyboard.press("Control+k"); await page.keyboard.type("Lịch học"); await page.getByRole("option", { name: /Lịch học/ }).first().click();
+    await dialog.waitFor({ timeout: 4000 }); await dialog.getByRole("button", { name: "Ở lại" }).click(); await dialog.waitFor({ state: "hidden" }); check("CG-40 a page chosen in the search asks too", (await box.inputValue()) === "Đang viết dở");
+    await page.goBack(); await dialog.waitFor({ timeout: 4000 }); await dialog.getByRole("button", { name: "Rời trang" }).click(); await page.waitForURL(/schedule/, { timeout: 6000 }); await page.waitForTimeout(1200); check("CG-39 a step back asks once", !(await dialog.isVisible()), page.url());
+    await write("Viết lại từ đầu"); await page.locator('nav a[href="/schedule"]').first().click(); await dialog.waitFor({ timeout: 4000 }); check("CG-36 still asks after a step back", true); await ctx.close(); }),
+  part("CG-41", async () => { // a question being typed to the lecture assistant
+    const ctx = await person("sv.demo01"), page = await open(ctx, "/learning"); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();
+    const box = page.locator("#lecture-tutor-question"); await box.waitFor({ timeout: 15000 }); await box.fill("Vì sao trang này quan trọng"); await page.locator('nav a[href="/schedule"]').first().click();
+    await page.getByRole("dialog").waitFor({ timeout: 4000 }); check("CG-41 a question to the lecture assistant is asked about", true); await ctx.close(); }),
+  part("CG-38", async () => { // a draft that was saved is not unsaved
+    const ctx = await person("nv.demo04"), page = await open(ctx, "/announcements/manage"); if (!(await page.locator("#ann-body-input").count())) await page.getByRole("button", { name: /Soạn|Tạo/ }).first().click().catch(() => {});
+    await page.locator("#ann-body-input").fill("Thông báo thử, không gửi.\nDòng thứ hai."); await page.locator("#ann-title-input").fill("Bản nháp thử, sẽ xóa"); await page.locator("#ann-classes").fill("66IT1"); await page.getByRole("button", { name: "1 tuần nữa" }).click(); await page.getByRole("button", { name: /Lưu (bản )?nháp/ }).first().click(); await page.getByText(/Đã lưu bản nháp/).first().waitFor({ timeout: 8000 });
+    await page.locator('nav a[href="/schedule"], nav a[href="/rooms"], nav a[href="/chat"]').first().click(); await page.waitForTimeout(1500); check("CG-38 a saved draft is not asked about", !(await page.getByRole("dialog").isVisible()) && !page.url().includes("manage"), page.url()); await ctx.close(); }),
+  part("CG-43", async () => { // a printed conversation shows that conversation only
+    const ctx = await person("sv.demo05"), page = await open(ctx, "/chat"); await page.emulateMedia({ media: "print" }); check("CG-43 no list of other conversations on paper", !(await page.locator(".campus-chat-history").first().isVisible().catch(() => false)));
+    const p = await open(ctx, "/exams"), pdf = await p.pdf({ format: "A4" }); fs.writeFileSync(path.join(out, "exams.pdf"), pdf); await ctx.close(); }),
   part("CG-25", async () => { const ctx = await person("sv.demo01"), page = await open(ctx, "/"); await page.waitForTimeout(1500); const text = await page.locator("main").innerText(); check("CG-25 the hour of a deadline", /Hạn \d\d:\d\d ngày \d\d\/\d\d/.test(text) && !/Bài tập[^\n]*\n[^\n]*\nHạn \d\d\/\d\d/.test(text), (text.match(/Hạn [^\n]*/g) || []).slice(0, 3).join(" | ")); await ctx.close(); }),
   part("CG-28", async () => { // paper is white, and nothing of a long page is cut off
     const ctx = await person("sv.demo01", { colorScheme: "dark" }), page = await open(ctx, "/grades"); await page.waitForTimeout(1200);
@@ -56,8 +76,8 @@ await Promise.all([
     check("CG-28 prints in light colours", before[0] && !during[0] && after[0], JSON.stringify([before, during, after]));
     for (const where of ["/schedule", "/programme"]) { const p = await open(ctx, where); await p.waitForTimeout(1000); const pdf = await p.pdf({ format: "A4", printBackground: true }); const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length; fs.writeFileSync(path.join(out, where.slice(1) + ".pdf"), pdf); check(`CG-29 ${where} prints whole`, pages > 1, `${pages} pages`); } await ctx.close(); }),
   part("CG-30", async () => { const ctx = await person("qt.hoctap.demo", { viewport: { width: 1024, height: 800 } }), page = await open(ctx, "/admin?tab=accounts"); await page.locator(".adm-table").waitFor({ timeout: 10000 });
-    const bad = await page.evaluate(() => ({ broken: [...document.querySelectorAll(".adm-table .campus-text-button")].filter(b => { const r = document.createRange(); r.selectNodeContents(b.firstChild); return r.getClientRects().length > 1; }).length, over: document.documentElement.scrollWidth - innerWidth, main: (m => m.scrollWidth - m.clientWidth)(document.querySelector("main")) }));
-    await page.screenshot({ path: path.join(out, "accounts-1024.png") }); check("CG-30 buttons in one piece, nothing sticks out", !bad.broken && bad.over <= 0 && bad.main <= 0, JSON.stringify(bad)); await ctx.close(); }),
+    const bad = await page.evaluate(() => ({ broken: [...document.querySelectorAll(".adm-table .campus-text-button")].filter(b => { const r = document.createRange(); r.selectNodeContents(b.firstChild); return r.getClientRects().length > 1; }).length, over: document.documentElement.scrollWidth - innerWidth, main: (m => m.scrollWidth - m.clientWidth)(document.querySelector("main")), panel: (t => Math.max(0, Math.round(t.getBoundingClientRect().right - t.closest(".campus-panel").getBoundingClientRect().right)))(document.querySelector(".adm-table")) }));
+    await page.screenshot({ path: path.join(out, "accounts-1024.png") }); check("CG-30 buttons in one piece, nothing sticks out", !bad.broken && bad.over <= 0 && bad.main <= 0 && !bad.panel, JSON.stringify(bad)); await ctx.close(); }),
 ]);
 await browser.close();
 for (const r of results) console.log(r.ok ? "DAT" : "LOI", r.name, r.detail);
