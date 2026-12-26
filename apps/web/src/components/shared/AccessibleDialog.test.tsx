@@ -59,3 +59,25 @@ describe("focus after a dialog closes", () => {
     expect(document.activeElement).toBe(gone ? screen.getByRole("region", { name: "Vùng" }) : screen.getByRole("button", { name: "Mở" }));
   });
 });
+
+it("lets the second tap of a double tap go nowhere: what stood behind the dialog is not opened by it", async () => {
+  const opened = vi.fn();
+  function Page() {
+    const [asking, setAsking] = useState(true);
+    return <><button type="button" onClick={opened}>Lớp học</button>
+      <AccessibleDialog open={asking} onClose={() => setAsking(false)} labelledBy="t"><h2 id="t">Gửi đơn?</h2><button type="button" onClick={() => setAsking(false)}>Gửi đơn</button></AccessibleDialog></>;
+  }
+  render(<Page />);
+  const yes = screen.getByRole("button", { name: "Gửi đơn" }), at = { clientX: 180, clientY: 780 };
+  fireEvent.mouseDown(yes, at);
+  fireEvent.click(yes, { ...at, detail: 1 });
+  const behind = screen.getByRole("button", { name: "Lớp học" });
+  fireEvent.click(behind, { clientX: 184, clientY: 777, detail: 2 });
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.click(behind, { clientX: 20, clientY: 40, detail: 1 }); // another place is meant
+  fireEvent.click(behind); // and so is the keyboard
+  expect(opened).toHaveBeenCalledTimes(2);
+  await new Promise(resolve => window.setTimeout(resolve, 450));
+  fireEvent.click(behind, { ...at, detail: 1 });
+  expect(opened).toHaveBeenCalledTimes(3);
+});

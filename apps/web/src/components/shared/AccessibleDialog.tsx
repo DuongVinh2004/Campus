@@ -29,6 +29,21 @@ const FOCUSABLE_SELECTOR = [
 // The dialogs on screen, the newest last: a confirm card can open over another dialog, and only the top one takes the keys.
 const openDialogs: HTMLElement[] = [];
 
+/** Where and when a dialog was last pressed. The second tap of a double tap lands on whatever stood behind the dialog the first one closed. */
+let press = { x: 0, y: 0, at: -Infinity };
+const DOUBLE_TAP_MS = 400;
+function swallowSecondTap() {
+  const first = press, left = DOUBLE_TAP_MS - (performance.now() - first.at);
+  if (left <= 0) return;
+  const swallow = (event: MouseEvent) => {
+    if (!event.detail || Math.hypot(event.clientX - first.x, event.clientY - first.y) > 30) return; // the keyboard, or another place
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener("click", swallow, true);
+  window.setTimeout(() => window.removeEventListener("click", swallow, true), left);
+}
+
 /**
  * Small shared modal primitive for the prototype and UAT surfaces.
  * It keeps the background inert to keyboard users, moves focus into the
@@ -123,6 +138,7 @@ export function AccessibleDialog({
       background.forEach(({ element, wasInert }) => { element.inert = wasInert; });
       document.body.style.overflow = previousOverflow;
       focusBack(opener);
+      swallowSecondTap();
     };
   }, [open]);
 
@@ -132,6 +148,7 @@ export function AccessibleDialog({
     <div
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in"
+      onMouseDownCapture={(event) => { press = { x: event.clientX, y: event.clientY, at: performance.now() }; }}
       onMouseDown={(event) => {
         if (closeOnBackdrop && !preventClose && event.target === event.currentTarget) onClose();
       }}
