@@ -56,7 +56,7 @@ function Courses() {
   if (list.loading && !list.data) return <Loading label="Đang tải học phần…" />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   const all = list.data ?? [];
-  const rows = all.filter(c => !q || `${c.code} ${c.name}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const rows = all.filter(c => c.id === editing || !q || `${c.code} ${c.name}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <section className="campus-panel" aria-label="Học phần">
       <div className="campus-panel-head">

@@ -593,6 +593,18 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(api.writes()[0].body).toEqual({ credits: 4, special: true });
   });
 
+  it("keeps the course that is being corrected while another one is searched for", async () => {
+    fakeApi(base({ "GET /v1/training/courses": () => [{ id: "c1", code: "IT3090", name: "Cơ sở dữ liệu", credits: 3, department_code: "CNPM", counts_toward_credits: true }, { id: "c2", code: "IT3080", name: "Mạng máy tính", credits: 3, department_code: "CNPM", counts_toward_credits: true }],
+      "GET /v1/training/curricula": () => [] }));
+    show("catalog");
+    fireEvent.click(await screen.findByRole("button", { name: "Học phần" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa Cơ sở dữ liệu" }));
+    fireEvent.change(screen.getByDisplayValue("Cơ sở dữ liệu"), { target: { value: "Cơ sở dữ liệu nâng cao" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Tìm học phần" }), { target: { value: "IT3080" } });
+    expect(screen.getByDisplayValue("Cơ sở dữ liệu nâng cao")).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+  });
+
   it("deletes an imported programme after a confirmation", async () => {
     const programme = { id: "cur1", program_code: "ZZZ", cohort: "K99", name: "Nhập nhầm", degree: "KY_SU", semesters: 9, total_credits: 180, simulated: 0, items: [] };
     const api = fakeApi(base({
