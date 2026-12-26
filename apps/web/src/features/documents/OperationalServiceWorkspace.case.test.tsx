@@ -6,8 +6,9 @@ import "@testing-library/jest-dom";
 // Core feature 2 end to end inside the case form: the chat's question opens the right form, the student previews and confirms
 // once, the case reaches the one-stop queue with its deadline. OPS_ENABLED as on runtime 8015 and the cloud.
 const submit = vi.hoisted(() => vi.fn());
+const mine = vi.hoisted(() => vi.fn());
 vi.mock("@/components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
-vi.mock("@/lib/campus-ops-api", async importOriginal => ({ ...(await importOriginal<object>()), OPS_ENABLED: true, ticketsApi: { submit, mine: async () => ({ items: [] }) } }));
+vi.mock("@/lib/campus-ops-api", async importOriginal => ({ ...(await importOriginal<object>()), OPS_ENABLED: true, ticketsApi: { submit, mine } }));
 vi.mock("../tickets/SubmittedTickets", () => ({ SubmittedTickets: () => <section data-testid="submitted-tickets" /> }));
 import { OperationalServiceWorkspace } from "./OperationalServiceWorkspace";
 import { leaveHandover } from "../chat/case-intent";
@@ -24,7 +25,7 @@ function mockApi() {
     let value: unknown = { items: [oldDraft] };
     if (path.endsWith("/users/me")) value = { display_name: "Sinh viên thử", roles: ["STUDENT"] };
     if (path.endsWith("/preview")) {
-      saved = { id: "new-draft", version: 1, form: body.form, status: "DRAFT", sent_to_university: false, updated_at: "2026-12-15T12:00:00Z" };
+      saved = { id: "new-draft", version: ((saved?.version as number | undefined) ?? 0) + 1, form: body.form, status: "DRAFT", sent_to_university: false, updated_at: "2026-12-15T12:00:00Z" };
       value = { preview_id: "p1", confirmation_token: "c1", expires_at: "2099-01-01T00:00:00Z", payload: { id: "new-draft", form: body.form } };
     }
     if (path.endsWith("/save")) value = { effect: "draft_saved", document: saved, receipt_id: "r1" };
@@ -34,6 +35,7 @@ function mockApi() {
 beforeEach(() => {
   window.localStorage.clear(); window.sessionStorage.clear(); saved = null;
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+  mine.mockResolvedValue({ items: [] });
   submit.mockResolvedValue({ id: "t9", code: "HS-2026-000999", due_at: "2026-12-18T09:00:00Z", sla_basis: "WORKING_DAYS_DEMO" });
 });
 afterEach(() => {
@@ -96,6 +98,52 @@ describe("a case opened from the chat", () => {
     fireEvent.click(screen.getByTestId("preview-save"));
     expect(await screen.findByText(/Đã lưu bản nháp\. .*Mã biên nhận: r1\./)).toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  const send = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));
+    fireEvent.click(await screen.findByLabelText("Tôi đã đọc lại và nội dung trên là đúng"));
+    fireEvent.click(screen.getByTestId("preview-send"));
+  };
+  const lostAnswer = async () => {
+    const fetcher = mockApi();
+    submit.mockRejectedValueOnce(new Error("network"));
+    window.history.replaceState(null, "", "/services?kind=GENERAL_SUPPORT");
+    render(<OperationalServiceWorkspace />);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nội dung / lý do" }), { target: { value: "Em cần hỗ trợ đăng ký học phần" } });
+    await send();
+    expect(await screen.findByTestId("draft-submit-result")).toHaveTextContent("hồ sơ không bị trùng");
+    return () => fetcher.mock.calls.filter(([url]) => String(url).endsWith("/save")).length;
+  };
+
+  it("sends the same words under the same number after an answer that never came", async () => {
+    const saves = await lostAnswer();
+    await send();
+    await waitFor(() => expect(screen.getByTestId("draft-submit-result")).toHaveTextContent("HS-2026-000999"));
+    expect(submit.mock.calls.map(([, key]) => key)).toEqual(["draft-new-draft-v1", "draft-new-draft-v1"]);
+    expect(saves()).toBe(1);
+  });
+
+  it("looks for the first case before other words go out after an answer that never came", async () => {
+    await lostAnswer();
+    mine.mockResolvedValue({ items: [{ id: "t8", code: "HS-2026-000998", service_kind: "GENERAL_SUPPORT", created_at: "2026-12-15T12:00:01Z", summary: submit.mock.calls[0][0].summary }] });
+    fireEvent.change(reason(), { target: { value: "Em cần hỗ trợ đăng ký học phần Giải tích 1" } });
+    await send();
+    await waitFor(() => expect(screen.getByTestId("draft-submit-result")).toHaveTextContent("Lần gửi trước đã đến nơi: hồ sơ HS-2026-000998"));
+    expect(submit).toHaveBeenCalledTimes(1);
+    await send(); // on purpose now
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+    expect(submit.mock.calls[1][1]).toBe("draft-new-draft-v3");
+  });
+
+  it("says that a draft opened again was sent already", async () => {
+    mockApi();
+    mine.mockResolvedValue({ items: [{ id: "t8", code: "HS-2026-000998", service_kind: "STUDENT_CERTIFICATE", created_at: "2026-11-01T00:00:01Z", summary: "Nội dung: Nháp cũ" }] });
+    vi.mocked(globalThis.fetch).mockImplementation(async url => new Response(JSON.stringify(String(url).endsWith("/users/me") ? { display_name: "Sinh viên thử", roles: ["STUDENT"] }
+      : String(url).endsWith("/old-draft") ? oldDraft : { items: [oldDraft] }), { headers: { "content-type": "application/json" } }));
+    window.history.replaceState(null, "", "/services?request=old-draft");
+    render(<OperationalServiceWorkspace />);
+    expect(await screen.findByText(/Bản nháp này đã được gửi thành hồ sơ HS-2026-000998/)).toBeInTheDocument();
   });
 
   it("keeps the saved draft and says so when sending fails", async () => {

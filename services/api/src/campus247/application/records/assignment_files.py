@@ -13,7 +13,7 @@ from campus247.application.records.assignments import SUBMIT, Assignments
 from campus247.application.two_step import Row, missing
 from campus247.domain.records import assignments as a
 from campus247.domain.training.timetable import iso
-from campus247.ports.campus_ops import OpsError
+from campus247.ports.campus_ops import OpsError, same_sending, sent_id
 from campus247.ports.file_scanner import FileScanner, ScannerUnavailable, ScanRejected
 from campus247.ports.identity import IdentityContext
 from campus247.ports.ticket_attachments import AttachmentStoragePort
@@ -58,8 +58,18 @@ class AssignmentFiles:
             raise OpsError(429, "FILE_DAILY_LIMIT", f"Bạn đã gửi gần {MAX_BYTES_PER_DAY // (1024 * 1024)} MB tệp trong 24 giờ qua. Hãy gửi tiếp vào ngày mai.")
         return kind
 
-    async def upload(self, identity: IdentityContext, assignment_id: str, filename: str, data: bytes) -> Row:
-        store = self.k.store
+    def _kept(self, r: Any, identity: IdentityContext, assignment_id: str, file_id: str, digest: str) -> Row | None:
+        """The file this very sending has left here already: its first answer was lost, or is still on its way."""
+        row = r.one("SELECT * FROM rec_submission_files WHERE id = ? AND owner_subject_id = ?", (file_id, identity.subject_id))
+        if row is None:
+            return None
+        same_sending(row["assignment_id"] == assignment_id and row["sha256"] == digest)
+        return self.of.file_view(row)
+
+    async def upload(self, identity: IdentityContext, assignment_id: str, filename: str, data: bytes, key: str = "") -> Row:
+        store, file_id = self.k.store, sent_id(identity.subject_id, "assignment-file", key)
+        if key and (kept := await asyncio.to_thread(self._kept, store, identity, assignment_id, file_id, hashlib.sha256(data).hexdigest())):
+            return kept
         await asyncio.to_thread(self._admit, store, identity, assignment_id, filename, data)
         if self.storage is None or self.scanner is None:
             raise NO_SCANNER
@@ -72,7 +82,7 @@ class AssignmentFiles:
                 raise OpsError(422, "FILE_REJECTED", "Tệp không qua được kiểm tra an toàn nên không được nhận.") from None
             except ScannerUnavailable:
                 raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa kiểm tra được tệp vì dịch vụ quét mã độc đang bận. Bạn thử lại sau.") from None
-            return await asyncio.to_thread(self._keep, identity, assignment_id, filename, data, staged, receipt)
+            return await asyncio.to_thread(self._keep, identity, assignment_id, filename, data, staged, receipt, file_id)
         finally:
             await asyncio.to_thread(self.storage.discard, staged)  # nothing is left there once the file was kept
 
@@ -81,7 +91,7 @@ class AssignmentFiles:
         with self.k.store.tx() as c:
             self.k.store.audit(c, identity.subject_id, "assignment.file_refused", assignment_id, {"bytes": size})
 
-    def _keep(self, identity: IdentityContext, assignment_id: str, filename: str, data: bytes, staged: Any, receipt: Any) -> Row:
+    def _keep(self, identity: IdentityContext, assignment_id: str, filename: str, data: bytes, staged: Any, receipt: Any, file_id: str) -> Row:
         from campus247.application.training.reads import ConnectionStore
         assert self.storage is not None
         digest = hashlib.sha256(data).hexdigest()
@@ -89,9 +99,11 @@ class AssignmentFiles:
             raise OpsError(409, "SCAN_MISMATCH", "Kết quả quét không khớp tệp đã gửi; hãy gửi lại.")
         with self.k.store.tx() as c:
             r = ConnectionStore(c)
+            if (kept := self._kept(r, identity, assignment_id, file_id, digest)) is not None:
+                return kept
             media, ending = self._admit(r, identity, assignment_id, filename, data)  # again inside the lock: the time may be up, others may have been kept
             new = self.k.insert(c, "rec_submission_files", {
-                "assignment_id": assignment_id, "owner_subject_id": identity.subject_id, "filename": clean_filename(filename, ending), "media_type": media,
+                "id": file_id, "assignment_id": assignment_id, "owner_subject_id": identity.subject_id, "filename": clean_filename(filename, ending), "media_type": media,
                 "byte_size": len(data), "sha256": digest, "storage_key": self.storage.commit(staged),
                 "scan": json.dumps({"engine": receipt.engine, "database_version": receipt.database_version, "scanned_at": receipt.scanned_at, "result": receipt.result})})
             self.k.store.audit(c, identity.subject_id, "assignment.file", assignment_id, {"file": new, "bytes": len(data), "type": media})

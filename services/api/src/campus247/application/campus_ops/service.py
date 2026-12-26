@@ -19,7 +19,7 @@ from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.timetable import room_codes
 from campus247.observability.logs import note_failure
-from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
+from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 OPEN_TIME, CLOSE_TIME = time(7, 0), time(21, 0)
@@ -1239,7 +1239,7 @@ class CampusOpsService:
             raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {t['assignee_display']} xử lý.")
         return t
 
-    def staff_note(self, identity: IdentityContext, ticket_id: str, text: str) -> dict[str, Any]:
+    def staff_note(self, identity: IdentityContext, ticket_id: str, text: str, key: str = "") -> dict[str, Any]:
         require_staff(identity)
         text = text.strip()
         if not 1 <= len(text) <= 2000:
@@ -1247,8 +1247,9 @@ class CampusOpsService:
         with self.store.tx() as c:
             if c.execute("SELECT 1 FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone() is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
-            self._add_event(c, ticket_id, identity, "NOTE", text, "INTERNAL")
-            self.store.audit(c, identity.subject_id, "ticket.note", ticket_id, {})
+            if not self._reply_kept(c, ticket_id, identity, text, key):
+                self._add_event(c, ticket_id, identity, "NOTE", text, "INTERNAL", key=key)
+                self.store.audit(c, identity.subject_id, "ticket.note", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
     def people_names(self, identity: IdentityContext) -> dict[str, str]:
@@ -1410,11 +1411,15 @@ class CampusOpsService:
         return {"items": [self._template_view(r) for r in rows],
                 "placeholders": {"{ho_ten}": "Họ tên sinh viên", "{ma_ho_so}": "Mã hồ sơ", "{loai_thu_tuc}": "Loại thủ tục"}}
 
-    def create_template(self, identity: IdentityContext, body: dict[str, Any]) -> dict[str, Any]:
+    def create_template(self, identity: IdentityContext, body: dict[str, Any], key: str = "") -> dict[str, Any]:
         require_staff(identity)
         title, text = self._template_fields(body)
-        template_id = uuid7()
+        template_id = sent_id(identity.subject_id, "template", key)
         with self.store.tx() as c:
+            made = c.execute("SELECT * FROM ops_reply_templates WHERE id=?", (template_id,)).fetchone()
+            if made is not None:
+                same_sending(made["title"] == title and made["body"] == text)
+                return self._template_view(dict(made))
             if c.execute("SELECT COUNT(*) n FROM ops_reply_templates WHERE archived_at IS NULL").fetchone()["n"] >= TEMPLATE_LIMIT:
                 raise OpsError(409, "TEMPLATE_LIMIT", f"Tối đa {TEMPLATE_LIMIT} mẫu đang dùng.")
             c.execute("""INSERT INTO ops_reply_templates(id,title,body,created_by,created_by_display,created_at,updated_at)

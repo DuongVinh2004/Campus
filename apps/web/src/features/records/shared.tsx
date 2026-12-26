@@ -12,7 +12,8 @@ import { serverText } from "@/lib/server-text";
 import { termName, trainingErrorMessage } from "@/lib/training-api";
 import { clock, dayName, type Translate } from "@/lib/vn-date";
 import { searchKey } from "@/features/knowledge/platform-model";
-import { confirmOnce, type WriteCard } from "@/features/training/shared";
+import type { WriteCard } from "@/features/training/shared";
+import { confirmOnce } from "@/lib/one-key";
 
 export { KeepTyped, useUnsaved } from "@/components/shared/unsaved";
 export { Empty, Forbidden, Loading, LoadError, NOTE_MIN, useLoad } from "@/features/training/shared";

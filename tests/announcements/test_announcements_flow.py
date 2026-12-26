@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from campus247.application.announcements.service import AnnouncementError
+from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import IdentityRole
 sys.path.insert(0, str(Path(__file__).parent))
 from ann_helpers import NOW, demo_accounts, draft, make_service, person, sid
@@ -50,6 +51,18 @@ def test_sends_to_exactly_the_class_and_others_get_404(tmp_path):
     other = next(s for s in range(1, 41) if sid(s) not in expected)
     assert code_of(lambda: svc.get(student(other), ann)) == "ANNOUNCEMENT_NOT_FOUND"
     assert count(store, "SELECT COUNT(*) n FROM ops_notifications WHERE kind='ANNOUNCEMENT'") == 5
+
+
+def test_a_draft_saved_again_after_a_lost_answer_is_one_draft(tmp_path):
+    svc, store, _ = make_service(tmp_path)
+    first = svc.create_draft(OFFICER, draft(), "k-1")
+    assert svc.create_draft(OFFICER, draft(), "k-1") == first
+    assert count(store, "SELECT COUNT(*) n FROM ann_announcements") == 1
+    assert svc.create_draft(OFFICER, draft(), "k-2")["id"] != first["id"]
+    assert svc.create_draft(ADMIN, draft(), "k-1")["id"] != first["id"]  # somebody else's key says nothing about this draft
+    with pytest.raises(OpsError) as caught:
+        svc.create_draft(OFFICER, draft(title="Một thông báo khác"), "k-1")
+    assert caught.value.code == "IDEMPOTENCY_KEY_REUSED"
 
 
 def test_permissions_matrix(tmp_path):

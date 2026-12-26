@@ -1,5 +1,6 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
+import { underOneKey } from "./one-key";
 
 export type AnnouncementPriority = "NORMAL" | "IMPORTANT" | "URGENT";
 
@@ -43,7 +44,6 @@ export interface WithdrawPreview { preview_id: string; confirmation_token: strin
 export interface PublishPreview { preview_id: string; confirmation_token: string; summary: { total: number; needs_approval: boolean; knowledge_sync: boolean; publish_at: string | null }; warnings: string[] }
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 export const announcementsApi = {
   mine: (filter: "active" | "unread" | "all" = "active") => client().get<{ items: AnnouncementSummary[]; next_offset: number | null }>(`/v1/announcements/mine?filter=${filter}`),
@@ -52,15 +52,16 @@ export const announcementsApi = {
   ack: (id: string) => client().post<{ acked: boolean }>(`/v1/announcements/${encodeURIComponent(id)}/ack`),
   sections: () => client().get<{ items: TaughtSection[] }>("/v1/announcements/sections"),
   authored: () => client().get<{ items: AuthoredItem[] }>("/v1/announcements/authored"),
-  createDraft: (input: DraftInput) => client().post<{ id: string; row_version: number }>("/v1/announcements/drafts", input),
+  createDraft: (input: DraftInput) => underOneKey(["announcement", input], key =>
+    client().post<{ id: string; row_version: number }>("/v1/announcements/drafts", input, { "Idempotency-Key": key })),
   updateDraft: (id: string, input: DraftInput, rowVersion: number) =>
     client().put<{ id: string; row_version: number }>(`/v1/announcements/${encodeURIComponent(id)}/draft`, { ...input, row_version: rowVersion }),
   deleteDraft: (id: string) => client().delete<{ id: string }>(`/v1/announcements/${encodeURIComponent(id)}/draft`),
   unschedule: (id: string) => client().post<{ id: string; status: string }>(`/v1/announcements/${encodeURIComponent(id)}:unschedule`),
   audienceCount: (audience: Audience) => client().post<AudienceCount>("/v1/announcements:audience-preview", { audience }),
   publishPreview: (id: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`),
-  publishConfirm: (previewId: string, token: string) =>
-    client().post<{ id: string; status: string }>("/v1/announcements:publish-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
+  publishConfirm: (previewId: string, token: string, key: string) =>
+    client().post<{ id: string; status: string }>("/v1/announcements:publish-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key }),
   /** Names of people: the server lets only the author and administrators read it, and logs each reading. At most 500 of `total`. */
   pendingAcks: (id: string) => client().get<{ items: PendingAck[]; total: number }>(`/v1/announcements/${encodeURIComponent(id)}/pending-acks`),
   stats: (id: string) => client().get<AnnouncementStats>(`/v1/announcements/${encodeURIComponent(id)}/stats`),
@@ -70,9 +71,9 @@ export const announcementsApi = {
   revisionPreview: (id: string, changes: { title?: string; body?: string; change_note: string; material: boolean }) =>
     client().post<{ preview_id: string; confirmation_token: string; expires_at: string; summary: { material: boolean; revision: number; needs_approval?: boolean }; warnings?: string[] }>(
       `/v1/announcements/${encodeURIComponent(id)}:revision-preview`, changes),
-  revisionConfirm: (previewId: string, token: string) =>
-    client().post<{ id: string; revision: number; pending_approval?: boolean }>("/v1/announcements:revision-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
+  revisionConfirm: (previewId: string, token: string, key: string) =>
+    client().post<{ id: string; revision: number; pending_approval?: boolean }>("/v1/announcements:revision-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key }),
   withdrawPreview: (id: string, reason: string) => client().post<WithdrawPreview>(`/v1/announcements/${encodeURIComponent(id)}:withdraw-preview`, { reason }),
-  withdrawConfirm: (previewId: string, token: string) =>
-    client().post<{ id: string; status: string }>("/v1/announcements:withdraw-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": newKey() }),
+  withdrawConfirm: (previewId: string, token: string, key: string) =>
+    client().post<{ id: string; status: string }>("/v1/announcements:withdraw-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key }),
 };

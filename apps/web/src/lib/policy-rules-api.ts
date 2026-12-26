@@ -1,5 +1,6 @@
 import { ApiClient } from "./api/client";
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
+import { underOneKey } from "./one-key";
 
 export type RuleStatus = "PUBLISHED" | "STALE" | "RETIRED";
 export interface RuleRow { rule_id: string; version: number; topic: string; status: RuleStatus; label: string; release_id: string | null; published_at: string | null; published_by: string | null }
@@ -27,6 +28,6 @@ export const policyRulesApi = {
   review: (draftId: string, verdict: Review["verdict"], note: string) => client().post(`/v1/policy-rules/drafts/${id(draftId)}/review`, { verdict, note }),
   publishPreview: (draftId: string) => client().post<Preview>(`/v1/policy-rules/drafts/${id(draftId)}/publish-preview`, {}),
   retirePreview: (ruleId: string) => client().post<Preview>(`/v1/policy-rules/rules/${id(ruleId)}/retire-preview`, {}),
-  confirm: (preview: Preview) => client().post<{ rule_id: string; version: number; status: string }>("/v1/policy-rules/confirm",
-    { preview_id: preview.preview_id, confirmation_token: preview.confirmation_token }, { "Idempotency-Key": crypto.randomUUID() }),
+  confirm: (preview: Preview) => underOneKey(["policy-rule", preview.preview_id], key => client().post<{ rule_id: string; version: number; status: string }>("/v1/policy-rules/confirm",
+    { preview_id: preview.preview_id, confirmation_token: preview.confirmation_token }, { "Idempotency-Key": key })),
 };

@@ -162,7 +162,13 @@ def test_ticket_lifecycle_between_student_and_staff(svc, student, staff):
     with pytest.raises(OpsError) as e:
         svc.staff_claim(other_staff, ticket["id"])
     assert e.value.code == "ALREADY_CLAIMED"
-    svc.staff_note(staff, ticket["id"], "Cần đối chiếu mã sinh viên.")
+    svc.staff_note(staff, ticket["id"], "Cần đối chiếu mã sinh viên.", "n-1")
+    # The answer to the first saving was lost and the officer pressed the button again: still one note.
+    again = svc.staff_note(staff, ticket["id"], "Cần đối chiếu mã sinh viên.", "n-1")
+    assert [ev["body"] for ev in again["events"] if ev["kind"] == "NOTE"] == ["Cần đối chiếu mã sinh viên."]
+    with pytest.raises(OpsError) as e:
+        svc.staff_note(staff, ticket["id"], "Ghi chú khác.", "n-1")
+    assert e.value.code == "IDEMPOTENCY_KEY_REUSED"
     assert svc.staff_reply(staff, ticket["id"], "Bạn bổ sung ảnh thẻ sinh viên.", "NEED_INFO")["status"] == "NEED_INFO"
     seen = svc.ticket_detail(student, ticket["id"])
     assert all(ev["visibility"] == "PUBLIC" for ev in seen["events"]) and not any(ev["kind"] == "NOTE" for ev in seen["events"])

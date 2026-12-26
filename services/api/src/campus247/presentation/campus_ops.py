@@ -301,12 +301,13 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
     # Files go as the raw request body (Content-Type of the file, name in X-File-Name, URL-encoded): no multipart
     # spooling to system temporary files. The session cookie is SameSite=Strict, so another site cannot post here.
     @r.post("/v1/tickets/{ticket_id}/attachments")
-    async def ticket_attach(ticket_id: str, request: Request, x_file_name: str = Header(default="", alias="X-File-Name", max_length=600)):
+    async def ticket_attach(ticket_id: str, request: Request, x_file_name: str = Header(default="", alias="X-File-Name", max_length=600),
+                            idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
         identity = get_current_identity(request)
         if attachments is None:
             raise OpsError(503, "ATTACHMENTS_UNAVAILABLE", "Máy chủ này chưa bật nhận tệp đính kèm.")
         data = await _bounded_body(request)
-        return _json(await attachments.upload(identity, ticket_id, unquote(x_file_name), data), 201)
+        return _json(await attachments.upload(identity, ticket_id, unquote(x_file_name), data, idempotency_key or ""), 201)
 
     @r.get("/v1/tickets/{ticket_id}/attachments/{attachment_id}")
     def ticket_attachment(ticket_id: str, attachment_id: str, request: Request):
@@ -330,8 +331,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         return _json(service.list_templates(get_current_identity(request)))
 
     @r.post("/v1/staff/reply-templates")
-    def create_template(body: TemplateBody, request: Request):
-        return _json(service.create_template(get_current_identity(request), body.model_dump()), 201)
+    def create_template(body: TemplateBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.create_template(get_current_identity(request), body.model_dump(), idempotency_key or ""), 201)
 
     @r.put("/v1/staff/reply-templates/{template_id}")
     def update_template(template_id: str, body: TemplateBody, request: Request):
@@ -369,8 +370,8 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         return _json(service.staff_transfer(get_current_identity(request), ticket_id, body.unit, body.reason))
 
     @r.post("/v1/staff/tickets/{ticket_id}/note")
-    def staff_note(ticket_id: str, body: TextBody, request: Request):
-        return _json(service.staff_note(get_current_identity(request), ticket_id, body.body))
+    def staff_note(ticket_id: str, body: TextBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return _json(service.staff_note(get_current_identity(request), ticket_id, body.body, idempotency_key or ""))
 
     # ------------------------------------------------------------------ admin
     @r.get("/v1/admin/overview")

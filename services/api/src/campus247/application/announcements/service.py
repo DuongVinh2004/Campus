@@ -15,7 +15,7 @@ from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.domain import announcements as dom
 from campus247.domain.announcements import AnnouncementInvalid, AudienceSpec, Recipient
 from campus247.observability.logs import note_failure
-from campus247.ports.campus_ops import OpsError, uuid7
+from campus247.ports.campus_ops import OpsError, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 SCHEMA = """
@@ -227,15 +227,19 @@ class AnnouncementService:
         return out
 
     # ------------------------------------------------------------------ drafts
-    def create_draft(self, actor: IdentityContext, data: dict) -> dict:
+    def create_draft(self, actor: IdentityContext, data: dict, key: str = "") -> dict:
+        announcement_id = sent_id(actor.subject_id, "announcement", key)
+        if key and (made := self.store.one("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,))):
+            return self._made(made, data)  # before the checks below: it was counted in the daily limit the first time
         now = self.clock()
         fields = self._fields(data, now=now)
         self._check_audience(actor, fields["spec"])
         unit = self._issuer(actor, fields["issuer_unit"])
         self._rate(actor, fields["priority"], unit, now)
         injected = self._injected(fields["title"] + "\n" + fields["body"])
-        announcement_id = uuid7()
         with self.store.tx() as c:
+            if key and (made := c.execute("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,)).fetchone()):
+                return self._made(made, data)  # the first sending was still being written
             number = c.execute("SELECT COUNT(*) FROM ann_announcements WHERE code LIKE ?", (f"TB-{now.year}-%",)).fetchone()[0] + 1
             code = f"TB-{now.year}-{number:06d}"
             c.execute("INSERT INTO ann_announcements(id,code,title,body,category,priority,issuer_unit,author_subject_id,audience,audience_hash,publish_at,expires_at,"
@@ -247,6 +251,11 @@ class AnnouncementService:
                        int(injected), _iso(now), _iso(now)))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_CREATED", announcement_id, {"code": code})
         return {"id": announcement_id, "code": code, "row_version": 1, "injection_flagged": injected}
+
+    @staticmethod
+    def _made(row: Any, data: dict) -> dict:
+        same_sending(row["title"] == str(data.get("title") or "").strip())
+        return {"id": row["id"], "code": row["code"], "row_version": row["row_version"], "injection_flagged": bool(row["injection_flagged"])}
 
     def update_draft(self, actor: IdentityContext, announcement_id: str, data: dict, row_version: int) -> dict:
         row = self._row(announcement_id)

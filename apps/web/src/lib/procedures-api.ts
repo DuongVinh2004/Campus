@@ -1,5 +1,6 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
+import { underOneKey } from "./one-key";
 
 export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; hint?: string | null; value_labels?: Record<string, string> }
 export interface ProcedureInfo { id: string; title: string; description: string; fields: ProcedureField[]; sources: string[] }
@@ -17,7 +18,8 @@ const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 export const proceduresApi = {
   catalog: () => client().get<{ items: ProcedureInfo[] }>("/v1/procedures"),
   fromText: (text: string) => client().post<ProcedureText>("/v1/procedures/runs:from-text", { text }),
-  start: (procedureId: string) => client().post<ProcedureRun>("/v1/procedures/runs", { procedure_id: procedureId }),
+  start: (procedureId: string) => underOneKey(["procedure", procedureId], key =>
+    client().post<ProcedureRun>("/v1/procedures/runs", { procedure_id: procedureId }, { "Idempotency-Key": key })),
   get: (id: string) => client().get<ProcedureRun>(`/v1/procedures/runs/${encodeURIComponent(id)}`),
   list: () => client().get<{ items: ProcedureRun[] }>("/v1/procedures/runs"),
   putFields: (id: string, fields: Record<string, unknown>, rowVersion: number, confirmExtracted: string[] = []) =>

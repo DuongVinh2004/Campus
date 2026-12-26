@@ -49,6 +49,10 @@ const REASON_MIN = 10;
 /** Room left for the reason once the other parts of the form are written down. */
 const reasonMax = (form: Form) => Math.max(REASON_MIN, SUMMARY_MAX - summaryLines({ ...form, reason: "x" }).join("\n").length + 1);
 const SENT_KEY = "campus:sent-drafts";
+/** The case a draft became. It carries whole seconds, the draft fractions of one: sent right after saving, it would look older than its draft. */
+const caseOf = (row: Draft, cases: Ticket[]) => cases.find(ticket => ticket.service_kind === row.form.kind
+  && Date.parse(ticket.created_at) + 1000 > Date.parse(row.updated_at) && ticket.summary === summaryLines(row.form).join("\n"));
+const same = (a: Form, b: Form) => (Object.keys(b) as (keyof Form)[]).every(key => (a[key] ?? "").trim() === (b[key] ?? "").trim());
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
 }
@@ -143,6 +147,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   useEffect(() => { setSent(readSentDrafts()); }, []);
   // On another device that memory is empty: a case with the same words, sent after the draft was last saved, is that draft.
   const [cases, setCases] = useState<Ticket[] | null>(null);
+  // A send whose answer never came may have arrived all the same: the draft as it went out, until that is known.
+  const [unsure, setUnsure] = useActorRouteState<Record<string, Draft>>(ownerScope, "student-preparation:unsure", () => ({}));
   const formPanel = useRef<HTMLElement>(null);
   const sendIntent = useRef(false);
   const mounted = useRef(true);
@@ -198,7 +204,12 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         setRows(result.items);
         setCases(mine?.items ?? null);
         if (blocked) { setError(t("oswe.pending")); return; }
-        if (hasDraft && !requested && !switchKind) return;
+        if (hasDraft && !requested && !switchKind) {
+          // Saved again elsewhere since, on this site or on another device, and nothing typed here: the newer one is on show.
+          const newer = result.items.find(row => row.id === selected?.id && row.version > selected.version);
+          if (newer && same(form, selected!.form)) { setSelected(newer); setForm(newer.form); setPreview(null); setPending(null); setReviewed(false); setNotice(""); }
+          return;
+        }
         const retained = { ...entries, [selected?.id || "new:" + form.kind]: { selected, form } };
         if (requested) {
           const restored = retained[requested.id] || { selected: requested, form: requested.form };
@@ -273,20 +284,38 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       details: [{ label: t("oswx.21"), value: t(titleKeys[row.form.kind]) }, ...lines.map(line => { const [label, ...rest] = line.split(": "); return { label, value: rest.join(": ") }; })],
       confirmLabel: t("osw.29"), cancelLabel: t("osw.13") }))) return false;
     setSubmittingId(row.id); setSubmitResult(null);
+    let before: Draft | undefined = unsure[row.id];
     try {
+      if (before && before.version !== row.version) { // the draft was saved since, so it would go out as another case
+        const arrived = caseOf(before, (await ticketsApi.mine()).items);
+        setUnsure(({ [row.id]: _known, ...others }) => others);
+        const old = before; before = undefined;
+        if (arrived) {
+          rememberSent(old, arrived.code);
+          if (summaryLines(old.form).join("\n") !== summary) { setSubmitResult({ ok: false, message: t("oswe.arrived", { code: arrived.code }) }); return false; }
+          return wasSent(row, arrived);
+        }
+      }
       const fields = Object.fromEntries(Object.entries({ purpose: row.form.purpose, recipient: row.form.recipient, course: row.form.course, reason: row.form.reason })
         .filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()]));
       const ticket = await ticketsApi.submit({ service_kind: row.form.kind as ServiceKind, title: titles[row.form.kind], summary, fields }, `draft-${row.id}-v${row.version}`);
-      setSubmitResult({ ok: true, message: t("oswe.sent", { code: ticket.code }), ticketId: ticket.id, code: ticket.code,
-        dueAt: ticket.due_at, provisional: !!ticket.sla_basis && ticket.sla_basis !== "WORKING_DAYS_APPROVED" });
-      setSent(current => { const next = { ...current, [`${row.id}-v${row.version}`]: ticket.code }; writeSentDrafts(next); return next; });
-      setTicketsRefresh(value => value + 1);
-      window.dispatchEvent(new Event("campus:notifications-changed"));
-      return true;
+      setUnsure(({ [row.id]: _known, ...others }) => others);
+      return wasSent(row, ticket);
     } catch (e) {
-      setSubmitResult({ ok: false, message: problemMessage(e, t("oswe.send")) });
+      const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500, first = before ?? row;
+      if (!refused) setUnsure(current => ({ ...current, [row.id]: first }));
+      setSubmitResult({ ok: false, message: problemMessage(e, t("oswe.send")) + (refused ? "" : ` ${t("oswe.again")}`) });
       return false;
     } finally { setSubmittingId(null); }
+  }
+  const rememberSent = (row: Draft, code: string) => setSent(current => { const next = { ...current, [`${row.id}-v${row.version}`]: code }; writeSentDrafts(next); return next; });
+  function wasSent(row: Draft, ticket: Ticket) {
+    setSubmitResult({ ok: true, message: t("oswe.sent", { code: ticket.code }), ticketId: ticket.id, code: ticket.code,
+      dueAt: ticket.due_at, provisional: !!ticket.sla_basis && ticket.sla_basis !== "WORKING_DAYS_APPROVED" });
+    rememberSent(row, ticket.code);
+    setTicketsRefresh(value => value + 1);
+    window.dispatchEvent(new Event("campus:notifications-changed"));
+    return true;
   }
   async function discard(row: Draft) {
     const code = sentCode(row);
@@ -324,6 +353,13 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   // as the "Gửi hồ sơ" button of the drafts list). Without send it stays a draft in the student's account.
   async function save(send = false) {
     if (!pending || !reviewed || busy) return;
+    // The very words whose sending was never answered: under the same number they can only become the same case.
+    if (send && selected && unsure[selected.id]?.version === selected.version && same(form, selected.form)) {
+      setWorking(true); setError(""); setPreview(null); setPending(null);
+      const done = await submitDraft(selected, true); setWorking(false);
+      if (done && mounted.current) formSent();
+      return;
+    }
     setWorking(true); setUncertain(true); setError("");
     try {
       const result = await api().post<{ effect: string; document: Draft; receipt_id: string }>(`${endpoint}/save`, pending);
@@ -342,10 +378,9 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     } finally { setWorking(false); }
   }
 
-  // The case carries whole seconds, the draft fractions of one: sent right after saving, it would look older than its draft.
-  const sentCode = (row: Draft) => sent[`${row.id}-v${row.version}`]
-    ?? cases?.find(ticket => ticket.service_kind === row.form.kind && Date.parse(ticket.created_at) + 1000 > Date.parse(row.updated_at) && ticket.summary === summaryLines(row.form).join("\n"))?.code;
+  const sentCode = (row: Draft) => sent[`${row.id}-v${row.version}`] ?? (cases ? caseOf(row, cases)?.code : undefined);
   const isSent = (row: Draft) => Boolean(sentCode(row));
+  const already = selected ? sentCode(selected) : undefined;
   const visibleRows = selected && !rows.some(row => row.id === selected.id) ? [selected, ...rows] : rows;
   const waiting = visibleRows.filter(row => !isSent(row));
   const excerpt = (row: Draft) => (row.form.reason.trim() || row.form.purpose).replace(/\s+/g, " ").trim().slice(0, 80);
@@ -379,7 +414,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const messages = <>
     {error && <p role="alert" className="campus-alert" data-tone="danger"><span>{error} {editing && t("oswx.3")}</span></p>}
     {busy && <p role="status" className="sr-only">{t("osw.2")}</p>}
-    {notice && <p role="status" className="campus-alert" data-tone="success"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></p>}
+    {editing && already && !submitResult?.ok && <p role="status" className="campus-alert" data-tone="info"><Info size={18} aria-hidden="true" /><span>{t("oswe.already", { code: already })}</span></p>}
+    {notice && !(editing && already) && <p role="status" className="campus-alert" data-tone="success"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></p>}
     {submitResult && <div role={submitResult.ok ? "status" : "alert"} data-testid="draft-submit-result" className={submitResult.ok ? "sent-card" : "campus-alert"} data-tone={submitResult.ok ? "success" : "danger"}>
       {submitResult.ok && <DoneMark />}
       <div>

@@ -10,7 +10,7 @@ from typing import Callable
 
 from campus247.domain.procedures import (EDITABLE, StateError, advance, decide_state, missing_required, render_ticket, validate_fields,
     verbatim_extraction, with_defaults, _fold, extract_candidates, recognise)
-from campus247.ports.campus_ops import OpsError, now_iso, uuid7
+from campus247.ports.campus_ops import OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 PREVIEW_TTL = timedelta(minutes=10)
@@ -85,12 +85,16 @@ class ProcedureService:
     def catalog(self) -> dict:
         return {"items": [p.catalog() for p in self.procedures.values()]}
 
-    def start(self, identity: IdentityContext, procedure_id: str) -> dict:
+    def start(self, identity: IdentityContext, procedure_id: str, key: str = "") -> dict:
         self._student(identity)
         proc = self._proc(procedure_id)
         now = self.clock()
-        run_id = uuid7()
+        run_id = sent_id(identity.subject_id, "procedure", key)
         with self.store.tx() as c:
+            made = c.execute("SELECT * FROM proc_runs WHERE id=?", (run_id,)).fetchone() if key else None
+            if made is not None:  # before the limit below: it was counted the first time
+                same_sending(made["procedure_id"] == proc.id)
+                return self._view(dict(made))
             today = c.execute("SELECT COUNT(*) n FROM proc_runs WHERE owner_subject_id=? AND created_at>=?",
                 (identity.subject_id, _iso(now - timedelta(days=1)))).fetchone()["n"]
             if today >= MAX_NEW_RUNS_PER_DAY:

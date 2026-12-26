@@ -42,6 +42,17 @@ def svc(tmp_path):
     return ProcedureService(store, ops, PROCS, clock=clock, signing_key="k"), store, clock
 
 
+def test_a_procedure_started_again_after_a_lost_answer_is_one_run(svc):
+    service, _, _ = svc
+    run = service.start(student(), "student-certificate", "k-1")
+    assert service.start(student(), "student-certificate", "k-1")["id"] == run["id"]
+    assert [r["id"] for r in service.list_runs(student())["items"]] == [run["id"]]
+    assert service.start(student(), "student-certificate")["id"] != run["id"]
+    with pytest.raises(OpsError) as caught:
+        service.start(student(), "grade-appeal", "k-1")
+    assert caught.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+
 def test_playbooks_validate_against_the_real_units():
     assert set(PROCS) == {"student-certificate", "grade-appeal", "leave-of-absence"}
     assert PROCS["leave-of-absence"].checks and PROCS["leave-of-absence"].sources

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { AnnouncementInbox } from "./AnnouncementInbox";
 import { AnnouncementCompose } from "./AnnouncementCompose";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { ApiClientError } from "@/lib/api/client";
 import { announcementsApi, type AnnouncementDetail, type AnnouncementSummary, type AuthoredItem } from "../../lib/announcements-api";
 
 vi.mock("../../lib/announcements-api", () => ({
@@ -58,7 +59,8 @@ describe("announcements", () => {
     api.audienceCount.mockResolvedValue({ total: 5, by_role: [], by_faculty: [], by_cohort: [], warnings: [] });
     api.createDraft.mockResolvedValue({ id: "d1", row_version: 1 });
     api.publishPreview.mockResolvedValue({ preview_id: "p1", confirmation_token: "t1", warnings: [], summary: { total: 5, needs_approval: false, knowledge_sync: false, publish_at: null } });
-    api.publishConfirm.mockResolvedValue({ id: "d1", status: "PUBLISHED" });
+    // The answer to the first sending is lost: the server is asked once more under the same key, and says it went out.
+    api.publishConfirm.mockRejectedValueOnce(new ApiClientError({ type: "about:blank", title: "", status: 0, detail: "", code: "NETWORK_ERROR" })).mockResolvedValue({ id: "d1", status: "PUBLISHED" });
     render(<ConfirmProvider><AnnouncementCompose /></ConfirmProvider>);
     fireEvent.change(screen.getByLabelText(/^Tiêu đề/), { target: { value: "Thông báo mới của khoa" } });
     fireEvent.change(screen.getByLabelText(/^Nội dung/), { target: { value: "Nội dung đầy đủ" } });
@@ -70,7 +72,9 @@ describe("announcements", () => {
     expect(api.publishConfirm).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
     expect(await screen.findByText("Đã gửi thông báo.")).toBeTruthy();
-    expect(api.publishConfirm).toHaveBeenCalledWith("p1", "t1");
+    const [first, again] = api.publishConfirm.mock.calls;
+    expect(first).toEqual(["p1", "t1", expect.any(String)]);
+    expect(again).toEqual(first);
   });
 
   it("says a server warning in words before sending, and never shows a code it does not know", async () => {

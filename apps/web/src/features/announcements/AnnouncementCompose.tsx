@@ -5,6 +5,7 @@ import { CheckCircle2, PencilLine, Users } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { confirmOnce } from "@/lib/one-key";
 import { addDays, vnToday, whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type Audience, type AudienceCount, type AuthoredItem, type TaughtSection } from "../../lib/announcements-api";
 import { PriorityPill } from "./AnnouncementInbox";
@@ -120,7 +121,9 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
         confirmLabel: t(preview.summary.needs_approval ? "annw.sendApproval" : starts ? "annw.sendLater" : "annw.send"), cancelLabel: t("annw.edit"),
       });
       if (!ok) { setNotice(t("annw.keptDraft")); window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED)); return; }
-      const result = await announcementsApi.publishConfirm(preview.preview_id, preview.confirmation_token);
+      const result = await confirmOnce(key => announcementsApi.publishConfirm(preview.preview_id, preview.confirmation_token, key), setError);
+      if (!result) return;
+      setError(null);
       setNotice(t(result.status === "PENDING_APPROVAL" ? "annw.pending" : result.status === "SCHEDULED" ? "annw.scheduled" : "annw.sent"));
       setTitle(""); setBody(""); setSaved(null); setDay(""); setAck(false); setBase(undefined); setKept(null);
       window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED));

@@ -1,6 +1,7 @@
 // Typed client for round 2 of the class records: programme, class advisors, coursework, exam lists, requests to sit an exam later, sessions
 // called off and made up, the board's week. Shapes follow services/api/src/campus247/application/{records,training}. Writes as in records-api.ts.
 import { fileRequest, get, query, recordAction, type Absence, type RecordAction, type RecordPreview, type Term, type Transcript } from "./records-api";
+import { underOneKey } from "./one-key";
 import { trainingRequest, writeAction } from "./training-api";
 
 // -------------------------------------------------------------------------------------------------------- programme
@@ -91,7 +92,8 @@ export const assignmentsApi = {
   list: (section_id?: string) => get<{ items: AssignmentItem[]; can_manage: boolean }>(`/v1/assignments${query({ section_id })}`),
   one: (id: string) => get<Assignment>(one(id)),
   submissions: (id: string) => get<Submissions>(`${one(id)}/submissions`),
-  addFile: async (id: string, file: File): Promise<HandedFile> => (await fileRequest("POST", `${one(id)}/files`, file, { "X-File-Name": encodeURIComponent(file.name) })).json(),
+  addFile: (id: string, file: File) => underOneKey(["handed-file", id, file.name, file.size, file.lastModified], async (key): Promise<HandedFile> =>
+    (await fileRequest("POST", `${one(id)}/files`, file, { "X-File-Name": encodeURIComponent(file.name), "Idempotency-Key": key })).json()),
   removeFile: (id: string) => trainingRequest<{ removed: boolean }>("DELETE", `/v1/assignments/files/${encodeURIComponent(id)}`),
   save: (form: AssignmentForm) => work("save", form),
   cancel: (id: string, reason: string) => work("cancel", { id, ...(reason ? { reason } : {}) }),

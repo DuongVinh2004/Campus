@@ -45,8 +45,8 @@ def create_procedures_router(service) -> APIRouter:
         return out(service.catalog())
 
     @r.post("/v1/procedures/runs")
-    def start(body: StartBody, request: Request):
-        return out(service.start(get_current_identity(request), body.procedure_id), 201)
+    def start(body: StartBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return out(service.start(get_current_identity(request), body.procedure_id, idempotency_key or ""), 201)
 
     @r.post("/v1/procedures/runs:from-text")
     def from_text(body: TextBody, request: Request):

@@ -7,6 +7,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { ApiClientError } from "@/lib/api/client";
 import { useT } from "@/lib/i18n";
+import { confirmOnce } from "@/lib/one-key";
 import { whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem, type PendingAck } from "../../lib/announcements-api";
 import { useFeature } from "../../lib/features";
@@ -85,8 +86,8 @@ function Withdraw({ item, onDone }: { item: AuthoredItem; onDone: () => void }) 
         confirmLabel: "Thu hồi", destructive: true,
       });
       if (!ok) return;
-      await announcementsApi.withdrawConfirm(preview.preview_id, preview.confirmation_token);
-      onDone();
+      if (!(await confirmOnce(key => announcementsApi.withdrawConfirm(preview.preview_id, preview.confirmation_token, key), setError))) return;
+      setError(null); onDone();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
   return (
@@ -130,8 +131,8 @@ function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
         confirmLabel: "Lưu bản sửa",
       });
       if (!ok) return;
-      await announcementsApi.revisionConfirm(preview.preview_id, preview.confirmation_token);
-      onDone();
+      if (!(await confirmOnce(key => announcementsApi.revisionConfirm(preview.preview_id, preview.confirmation_token, key), setError))) return;
+      setError(null); onDone();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
   return (
