@@ -295,14 +295,15 @@ async function strain(ctx, role) {
         const at = await page.evaluate(() => {
           const el = document.activeElement; if (!el || el === document.body) return null;
           el.dataset.walk ||= String(Math.random());
-          const s = getComputedStyle(el), b = el.getBoundingClientRect(), host = el.closest("label,.fluent-input,[data-focus-ring],li,div"), h = host && getComputedStyle(host);
+          const s = getComputedStyle(el), b = el.getBoundingClientRect(), around = []; for (let up = el.parentElement; up && around.length < 4; up = up.parentElement) around.push(getComputedStyle(up));
           const ring = (c) => c && ((c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== "none");
-          return { id: el.dataset.walk, name: (el.getAttribute("aria-label") || el.innerText || el.getAttribute("name") || el.tagName).trim().slice(0, 50), ring: ring(s) || ring(h) || (el.type === "checkbox" || el.type === "radio"),
+          const more = [...document.querySelectorAll("a[href],button,input,select,textarea,[tabindex='0']")].some((e) => !e.disabled && e.checkVisibility() && (el.compareDocumentPosition(e) & 4) && !el.contains(e));
+          return { more, id: el.dataset.walk, name: (el.getAttribute("aria-label") || el.innerText || el.getAttribute("name") || el.tagName).trim().slice(0, 50), ring: ring(s) || around.some(ring) || ["checkbox", "radio", "date", "time", "datetime-local"].includes(el.type),
             inView: b.bottom > 0 && b.top < innerHeight && b.width > 0 };
         });
         if (!at) break;
         stuck = at.id === last ? stuck + 1 : 0; last = at.id;
-        if (stuck >= 5) { say(where, "keyboard trap", at.name); break; }
+        if (stuck >= 5) { if (at.more) say(where, "keyboard trap", at.name); break; }   // the last stop of a page keeps the focus: not a trap
         if (!at.ring) hidden.add("no ring: " + at.name);
         if (!at.inView) { await page.waitForTimeout(350); const seen = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight && b.width > 0; }); if (!seen) hidden.add("off screen: " + at.name); }
       }
