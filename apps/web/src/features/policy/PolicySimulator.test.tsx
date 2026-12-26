@@ -132,6 +132,22 @@ describe("PolicySimulator", () => {
   });
 });
 
+it("shows the numbers again when the same condition is opened again", async () => {
+  Object.values(api).forEach(m => m.mockReset());
+  api.topics.mockResolvedValue({ topics: ["A", "B"].map(topic => ({ topic, label: `Chủ đề ${topic}`, description: "", rule_count: 1, effective_from: null })) });
+  api.form.mockImplementation(async (topic: string) => ({ topic, conclusion: "KQ", needs_cohort: false, fields: [
+    { var: "x", label: "Số tiết nghỉ", type: "integer", unit: "period", min: 0, max: 300, step: 1, values: [], input: "USER", help: "", source: { path: "Điều 9" } }] }));
+  window.history.pushState(null, "", "/policy/simulator");
+  render(<PolicySimulator />);
+  const open = async (name: RegExp) => { fireEvent.click(await screen.findByRole("button", { name })); return await screen.findByLabelText(/Số tiết nghỉ/) as HTMLInputElement; };
+  fireEvent.change(await open(/Chủ đề A/), { target: { value: "7" } });
+  window.history.back();
+  expect((await open(/Chủ đề B/)).value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Chọn điều kiện khác" }));
+  expect((await open(/Chủ đề A/)).value).toBe("7");
+  cleanup(); window.history.replaceState(null, "", "/");
+});
+
 it("returns to the list of conditions with a step back, and opens the one the address names", async () => {
   Object.values(api).forEach(m => m.mockReset());
   api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });

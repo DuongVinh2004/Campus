@@ -48,7 +48,7 @@ export function ReleaseDesk({ state, releaseId, busy, run, onChoose, onPreview, 
         {missing && <p id="kb-release-missing" role="alert" className="campus-field-error">Chọn một bản phát hành trước.</p>}
       </div>
       <CheckedForm label="Tìm thử trong bản phát hành" title="Thử trước khi phát hành" submit="Tìm thử" busy={busy} className="kb-try" onSubmit={search}>
-        <Field label="Câu hỏi để thử" wide><input value={query} maxLength={2000} required data-min={3} placeholder="Ví dụ: Điều kiện xét học bổng" onChange={event => setQuery(event.target.value)} /></Field>
+        <Field label="Câu hỏi để thử" wide><input name="q" value={query} maxLength={2000} required data-min={3} placeholder="Ví dụ: Điều kiện xét học bổng" onChange={event => setQuery(event.target.value)} /></Field>
       </CheckedForm>
       {hits && <div className="kb-hits">
         <p role="status" className="campus-note">{hits.length ? `Tìm được ${hits.length} đoạn cho “${asked}”. Hãy đối chiếu nội dung và vị trí trích với tài liệu gốc.` : `Không tìm được đoạn nào cho “${asked}” trong bản này.`}</p>

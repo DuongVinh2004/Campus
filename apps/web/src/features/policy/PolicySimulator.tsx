@@ -175,8 +175,12 @@ export function PolicySimulator() {
   useEffect(loadTopics, [loadTopics]);
 
   const address = useOpened("topic", id => { if (!id) close(); else if (id !== topic) open(id); });
-  const open = useCallback((next: string, prefill: Record<string, unknown> = {}) => {
-    setTopic(next); setForm(null); setResult(null); setValues(prefill); setVary(""); setCohort(""); setStale(false); setError("");
+  // What was filled in for a condition is there again when that condition is opened again, as long as the page is.
+  const filled = useRef<Record<string, { values: Record<string, unknown>; cohort: string }>>({});
+  useEffect(() => { if (topic) filled.current[topic] = { values, cohort }; }, [topic, values, cohort]);
+  const open = useCallback((next: string, prefill?: Record<string, unknown>) => {
+    const was = prefill ? { values: prefill, cohort: "" } : filled.current[next] ?? { values: {}, cohort: "" };
+    setTopic(next); setForm(null); setResult(null); setValues(was.values); setVary(""); setCohort(was.cohort); setStale(false); setError("");
     address(next);
     policyApi.form(next).then(setForm).catch(e => setError(message(e)));
   }, [address]);

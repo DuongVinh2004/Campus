@@ -249,3 +249,14 @@ it("asks only about the words in the part that will be replaced", async () => {
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   expect(go).toHaveBeenCalledOnce();
 });
+
+it("asks about a line that takes a sentence as well, but not about a short one, a search or what signs a person in", () => {
+  const Line = (box: React.InputHTMLAttributes<HTMLInputElement>) => <input aria-label="Nội dung" defaultValue="" {...box} />;
+  for (const box of [{ maxLength: 40 }, {}, { maxLength: 2000, name: "q" }, { maxLength: 200, type: "search" }, { maxLength: 200, autoComplete: "new-password" }]) {
+    const { unmount } = open(<Line {...box} />);
+    followed.mockReset(); write(); leave(); expect(followed).toHaveBeenCalledOnce(); unmount();
+  }
+  open(<Line maxLength={300} />);
+  followed.mockReset(); write("Người đang xử lý nghỉ phép"); leave();
+  expect(followed).not.toHaveBeenCalled();
+});
