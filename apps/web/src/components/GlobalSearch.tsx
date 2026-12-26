@@ -5,6 +5,7 @@ import { Bot, CornerDownLeft, FileText, LayoutGrid, Search, Zap, type LucideIcon
 import { useT, type MessageKey } from "@/lib/i18n";
 import { leaveBy } from "@/components/shared/unsaved";
 import { markAsk } from "@/lib/ask-handoff";
+import { usePageOpen } from "@/lib/features";
 import { OPS_ENABLED, staffApi, ticketsApi, type Ticket } from "@/lib/campus-ops-api";
 import { isTyping, shortcutsOn } from "@/lib/shortcuts";
 
@@ -52,6 +53,7 @@ export function GlobalSearch({ pages, inner = NONE, actions = NONE, scope, expan
   const [active, setActive] = useState(-1);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const loading = useRef(false);
+  const chat = usePageOpen()("/chat"); // without the assistant the box finds pages and cases only
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -99,8 +101,8 @@ export function GlobalSearch({ pages, inner = NONE, actions = NONE, scope, expan
           href: scope === "student" ? `/tickets?id=${encodeURIComponent(ticket.id)}` : `/staff?id=${encodeURIComponent(ticket.id)}` });
       }
     }
-    return exact ? [...out, ask] : [ask, ...out];
-  }, [query, typed, pages, inner, actions, tickets, scope, t]);
+    return !chat ? out : exact ? [...out, ask] : [ask, ...out];
+  }, [query, typed, pages, inner, actions, tickets, scope, chat, t]);
   // While something is typed one line always stands out, so Enter never does something the list does not show.
   const chosenAt = active >= 0 ? active : typed ? 0 : -1;
 
@@ -118,10 +120,10 @@ export function GlobalSearch({ pages, inner = NONE, actions = NONE, scope, expan
       onSubmit={(event) => {
         const chosen = showList && chosenAt >= 0 ? results[chosenAt] : undefined;
         if (chosen && chosen.kind !== "ask") { event.preventDefault(); go(chosen); return; }
-        if (query.trim()) markAsk(query); else event.preventDefault(); // an empty question has nothing to open
+        if (query.trim() && chat) markAsk(query); else event.preventDefault(); // an empty question has nothing to open
       }}>
       <Search size={18} aria-hidden="true" />
-      <input ref={inputRef} aria-label={t("shell.searchLabel")} name="q" placeholder={t(askHere ? "shell.searchPlaceholder" : "shell.searchPages")} value={query}
+      <input ref={inputRef} aria-label={t("shell.searchLabel")} name="q" placeholder={t(askHere && chat ? "shell.searchPlaceholder" : "shell.searchPages")} value={query}
         role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={showList && chosenAt >= 0 ? `${listId}-${chosenAt}` : undefined} autoComplete="off"
         onFocus={() => { setOpen(true); loadTickets(); }}

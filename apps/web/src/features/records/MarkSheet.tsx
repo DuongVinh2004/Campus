@@ -4,7 +4,7 @@
 // student code; then hands the sheet in. The head of department or the training office answers, the training office publishes.
 // Scores and letters come from the API: nothing is worked out here, a changed row shows its result after it is saved.
 import React, { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ChevronDown, PencilLine } from "lucide-react";
 import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
 import { gradesApi, type Appeal, type MarkRow, type MarkSheet as Sheet, type RecordProblem, type Standing } from "@/lib/records-api";

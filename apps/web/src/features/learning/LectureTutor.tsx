@@ -2,6 +2,7 @@
 // The lecture assistant beside the PDF reader: a conversation about the whole lecture, answered by the server from the
 // lecture only, with every quote checked against the page it names. The conversation is kept in this browser only
 // (per account and version); the server keeps no question or answer.
+import Link from "@/components/shared/PageLink";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -211,7 +212,7 @@ function TutorReply({ message, t, busy, onAgain, drafts, setDrafts, onSource, on
     <div className={styles.tutorWho}>{t("sta.ai")}<span className="campus-pill" data-tone={STATUS_TONE[a.status]}>{t(`sta.status.${a.status}` as MessageKey)}</span>
       {a.verdict && <span className="campus-pill" data-tone={VERDICT_TONE[a.verdict]}>{t(`sta.verdict.${a.verdict}` as MessageKey)}</span>}</div>
     {a.status === "UNVERIFIED" ? <p>{t("sta.unverified")}</p> : a.answer ? <StudyMarkdown text={a.answer} /> : null}
-    {a.status === "OUT_OF_SCOPE" && <a className={styles.tutorLink} href="/chat">{t("sta.askAssistant")}</a>}
+    {a.status === "OUT_OF_SCOPE" && <Link className={styles.tutorLink} href="/chat">{t("sta.askAssistant")}</Link>}
     {a.covered_pages && a.covered_pages.length > 0 && <p className={styles.tutorWho}>{t("sta.covered", { pages: pageRanges(a.covered_pages) })}</p>}
     {a.illustrative && <p className={styles.tutorNote}>{t("sta.illustrative")}</p>}
     {a.quiz.length > 0 && <ol className={styles.tutorQuiz}>{a.quiz.map(item => {

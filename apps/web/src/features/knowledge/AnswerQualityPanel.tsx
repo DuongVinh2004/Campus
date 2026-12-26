@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import React, { useCallback, useEffect, useState } from "react";
 import { MessageCircleQuestion, ThumbsUp } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";

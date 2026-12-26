@@ -3,7 +3,7 @@
 // /advising (Vietnamese only): the administrative classes a lecturer looks after ("giáo viên chủ nhiệm"), who in them needs attention, and one
 // student's study record. The training office sees every class, assigns the advisors and reads the list of touched conditions.
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";

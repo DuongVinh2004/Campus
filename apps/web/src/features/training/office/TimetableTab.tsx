@@ -7,7 +7,7 @@
 // room or time or cancel, with a reason. Findings show on the blocks: red = BLOCK, amber = WARN. The rows are the periods
 // the API sends with the grid; days off come from GET /terms/{id}/days-off.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ChevronLeft, ChevronRight, MousePointerClick, X } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {

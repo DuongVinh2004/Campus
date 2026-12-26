@@ -13,10 +13,10 @@ const shell = vi.hoisted(() => ({ role: "student", actor: { loaded: true, roles:
 vi.mock("../../components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => (
   <ShellRoleContext.Provider value={shell.role}><ShellActorContext.Provider value={shell.actor}>{children}</ShellActorContext.Provider></ShellRoleContext.Provider>
 ) }));
-const flags = vi.hoisted(() => ({ loaded: true }));
-vi.mock("../../lib/features", () => ({
+const flags = vi.hoisted(() => ({ loaded: true, closed: "" }));
+vi.mock("../../lib/features", async original => ({ ...(await original<object>()),
   FeatureGate: ({ children, fallback }: { children: React.ReactNode; fallback?: React.ReactNode }) => <>{flags.loaded ? children : fallback}</>,
-  useNavEnabled: () => () => true, useFeaturesLoaded: () => flags.loaded,
+  useNavEnabled: () => () => true, useFeaturesLoaded: () => flags.loaded, usePageOpen: () => (href: string) => !flags.closed || !href.startsWith(flags.closed),
 }));
 vi.mock("../proactive/TodayTasks", () => ({ TodayTasks: () => <h2>Việc cần làm</h2> }));
 vi.mock("../announcements/AnnouncementsHomeCard", () => ({ AnnouncementsHomeCard: () => null }));
@@ -171,6 +171,14 @@ it("marks a question asked here so the chat sends it once", () => {
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: "  Học phí bao nhiêu?  " } });
   fireEvent.submit(form);
   expect(window.sessionStorage.getItem("campus247_ask")).toBe("Học phí bao nhiêu?");
+});
+
+it("has no box and no ready questions for the assistant while the assistant is switched off", () => {
+  flags.closed = "/chat";
+  const { container } = render(<TodayHome />);
+  flags.closed = "";
+  expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+  expect(container.querySelector('[action="/chat"], a[href^="/chat"]')).toBeNull();
 });
 
 it("shows nothing a guest or a student would see while the shell still asks who is signed in", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowRight, Award, CalendarClock, CalendarX2, ClipboardCheck, DoorOpen, FileCheck2, MessageSquareWarning, NotebookPen, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type WaitingItem, type WaitingKind } from "@/lib/records-api";
@@ -65,7 +65,7 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
             const what = t(row.text, { n: item.count ?? 0, title: item.title ?? "", room: item.room_code ?? "" });
             return (
               <li key={`${item.kind}${item.assignment_id ?? item.exam_id ?? item.section_id ?? ""}`}>
-                <Link href={href}>
+                <Link plain href={href}>
                   <row.icon size={19} aria-hidden="true" />
                   <span><strong>{item.course_name ?? what}</strong>{item.course_name && <small>{what} · {item.section_code}</small>}</span>
                   {tag && <span className="campus-pill" data-tone={tag.tone}>{tag.text}</span>}

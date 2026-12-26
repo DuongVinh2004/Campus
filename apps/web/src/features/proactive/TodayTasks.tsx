@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { CircleCheck, Clock3, EyeOff } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
 import { nudgesApi, type NudgeItem } from "../../lib/nudges-api";
@@ -107,7 +107,7 @@ export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
             <li key={item.key} data-urgency={item.urgency}>
               <div className="today-task-text">
                 <p className="today-task-kind"><strong>{t(URGENCY_KEY[item.urgency] ?? "tasks.LOW")}</strong><span>{t(KIND_KEY[item.kind] ?? "tasks.kind.other")}</span></p>
-                {item.link ? <Link href={item.link} className="today-task-title">{item.title}</Link> : <span className="today-task-title">{item.title}</span>}
+                {item.link ? <Link plain href={item.link} className="today-task-title">{item.title}</Link> : <span className="today-task-title">{item.title}</span>}
                 <small>{item.reason}</small>
                 {item.due_at && SHOWS_DUE.includes(item.kind) && <small className="today-task-due">{t("tasks.due", { when: whenIn(item.due_at, t) })}</small>}
                 <div className="today-task-actions">

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowRight, MailOpen } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
 import { announcementsApi, type AnnouncementSummary } from "../../lib/announcements-api";

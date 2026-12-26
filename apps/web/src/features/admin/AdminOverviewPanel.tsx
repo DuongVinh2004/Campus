@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { AlertTriangle, Building2, CalendarCheck, CalendarDays, FolderOpen, Lock, RefreshCw } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import { IconButton } from "@/components/shared/IconButton";
@@ -86,13 +86,13 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
       {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>{error} Số liệu dưới đây là của lần tải trước.</span></p>}
 
       <div className="campus-figures">
-        <Link href="/staff" data-testid="admin-stat-tickets" className="campus-figure adm-link">
+        <Link plain href="/staff" data-testid="admin-stat-tickets" className="campus-figure adm-link">
           <span>Hồ sơ đang mở</span><AreaIcon icon={FolderOpen} area="tickets" size={18} />
           <strong>{number(open)}</strong>
           <small>trong tổng số {number(data.tickets.total)} hồ sơ</small>
           {data.tickets.overdue > 0 ? <small data-tone="danger">{number(data.tickets.overdue)} hồ sơ quá hạn</small> : <small>Không có hồ sơ quá hạn</small>}
         </Link>
-        <Link href="/rooms" data-testid="admin-stat-bookings" className="campus-figure adm-link">
+        <Link plain href="/rooms" data-testid="admin-stat-bookings" className="campus-figure adm-link">
           <span>Lượt đặt phòng sắp tới</span><AreaIcon icon={CalendarCheck} area="schedule" size={18} />
           <strong>{number(data.bookings.upcoming)}</strong>
           <small>từ trước đến nay: {number(confirmed)} lượt, {number(cancelled)} lượt đã hủy</small>

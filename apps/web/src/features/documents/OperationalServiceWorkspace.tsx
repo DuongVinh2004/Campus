@@ -4,7 +4,8 @@ import { DoneMark } from "@/components/brand/DoneMark";
 import { PageMark } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
+import { usePageOpen } from "@/lib/features";
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText, Info, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
@@ -61,7 +62,8 @@ function NonStudentNotice({ roles }: { roles: readonly string[] }) {
   const own = roles.includes("SUPPORT_OFFICER") ? { href: "/staff", label: t("osw.5q") }
     : roles.some(role => role === "KNOWLEDGE_ADMIN" || role === "SYSTEM_ADMIN") ? { href: "/knowledge/sources", label: t("osw.5") }
       : roles.includes("KNOWLEDGE_CONTRIBUTOR") ? { href: "/knowledge/documents", label: t("osw.5d") } : null;
-  return <p data-testid="non-student-notice" className="campus-alert" data-tone="info"><Info size={18} aria-hidden="true" /><span>{t("osw.4")} {own && <><Link href={own.href}>{own.label}</Link> {t("osw.6")} </>}
+  const open = usePageOpen();
+  return <p data-testid="non-student-notice" className="campus-alert" data-tone="info"><Info size={18} aria-hidden="true" /><span>{t("osw.4")} {own && open(own.href) && <><Link href={own.href}>{own.label}</Link> {t("osw.6")} </>}
     <Link href="/login">{t(own ? "osw.7" : "osw.7b")}</Link> {t("osw.8")}</span></p>;
 }
 

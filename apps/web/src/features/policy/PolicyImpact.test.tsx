@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("../../lib/api/client", () => ({ ApiClient: class { get = http.get; post = http.post; } }));
 const flags = vi.hoisted(() => ({ draft: false }));
-vi.mock("../../lib/features", () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</>, useFeature: () => flags.draft }));
+vi.mock("../../lib/features", async original => ({ ...(await original<object>()), FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</>, useFeature: () => flags.draft }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 import { PolicyImpact } from "./PolicyImpact";
 

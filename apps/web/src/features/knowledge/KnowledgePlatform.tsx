@@ -2,7 +2,7 @@
 
 import { ApiClient, SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { AlertTriangle, CheckCircle2, FileSearch, MessageSquare } from "lucide-react";
 import { usePolling } from "@/lib/use-polling";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";

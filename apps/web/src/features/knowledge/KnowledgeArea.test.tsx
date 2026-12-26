@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ShellActorContext } from "@/lib/shell-actor";
 
-vi.mock("@/lib/features", () => ({ useFeatureCheck: () => () => true }));
+vi.mock("@/lib/features", async original => ({ ...(await original<object>()), useFeatureCheck: () => () => true }));
 import { KnowledgeArea, type KnowledgePage } from "./KnowledgeArea";
 
 afterEach(cleanup);

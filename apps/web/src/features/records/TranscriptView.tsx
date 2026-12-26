@@ -3,7 +3,7 @@
 import React from "react";
 import { Award, BookCheck } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { say } from "@/lib/api/page-language";
 import { accountApi } from "@/lib/account-api";
@@ -77,7 +77,7 @@ function Line({ row, own }: { row: TranscriptRow; own?: boolean }) {
   const waiting = row.standing === "DEFERRED" || row.standing === "MISSING";
   return (
     <tr data-old={!row.official || undefined}>
-      <th scope="row">{own ? <Link href={`/classes?id=${encodeURIComponent(row.section_id)}&tab=grades`}>{row.course_name}</Link> : row.course_name}
+      <th scope="row">{own ? <Link plain href={`/classes?id=${encodeURIComponent(row.section_id)}&tab=grades`}>{row.course_name}</Link> : row.course_name}
         <small>{row.course_code} · {t("grd.published", { day: fullDate(row.published_at) })}{row.version > 1 && ` · ${t("trs.corrected")}`}</small>{row.note_code && <small>{t(NOTE[row.note_code])}</small>}</th>
       <td data-label={t("trs.creditCol")} data-num>{row.credits}</td>
       <td data-label={t("grd.score")} data-num>{mark(row.score_x10)}</td>

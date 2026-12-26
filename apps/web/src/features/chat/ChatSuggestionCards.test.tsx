@@ -5,7 +5,7 @@ import { ChatSuggestionCards } from "./ChatSuggestionCards";
 import { policyApi, POLICY_PREFILL_KEY } from "../../lib/policy-api";
 import { proceduresApi } from "../../lib/procedures-api";
 
-vi.mock("../../lib/features", () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock("../../lib/features", async original => ({ ...(await original<object>()), FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("next/link", () => ({ default: ({ href, children, onClick }: { href: string; children: React.ReactNode; onClick?: () => void }) => <a href={href} onClick={onClick}>{children}</a> }));
 vi.mock("../../lib/policy-api", () => ({ POLICY_PREFILL_KEY: "policy-simulator-prefill", policyApi: { match: vi.fn() } }));
 vi.mock("../../lib/procedures-api", () => ({ proceduresApi: { fromText: vi.fn(), start: vi.fn() } }));

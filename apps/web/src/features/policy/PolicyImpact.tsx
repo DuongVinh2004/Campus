@@ -6,7 +6,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { ApiClient } from "../../lib/api/client";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { FeatureGate, useFeature } from "../../lib/features";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 
 interface Change { status: string; labels: string[]; severity: "HIGH" | "MEDIUM" | "LOW"; renumbered: boolean; family: string; path: string; similarity: number | null;
   old_unit_id?: string | null; new_unit_id?: string | null;

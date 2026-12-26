@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import {
   ArrowRight, ArrowUp, Award, BookOpen, Building2, CalendarDays, CircleCheck, CalendarCheck2, CalendarPlus, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
   ContactRound, FileCheck2, ListChecks, MapPin, Megaphone, School, Settings2, ShieldCheck, UsersRound, type LucideIcon,
@@ -10,7 +10,7 @@ import { AppShell } from "../../components/AppShell";
 import { MascotHead } from "../../components/brand/Mascot";
 import { toneOf } from "../../components/brand/page-mark";
 import { TopicIcon } from "../../components/brand/topics";
-import { FeatureGate, useNavEnabled } from "../../lib/features";
+import { FeatureGate, useNavEnabled, usePageOpen } from "../../lib/features";
 import { NAV_FEATURE } from "../../lib/feature-registry.generated";
 import { useLanguage, useT, type MessageKey } from "../../lib/i18n";
 import { weekdayName } from "../../lib/vn-date";
@@ -212,6 +212,7 @@ function TodayContent() {
   const desk = signedIn ? DESKS.find(item => item.roles.some(name => actor.roles.includes(name)) && enabled(item.feature)) : undefined;
   const timetable = signedIn && person && enabled("schedule");
   const settled = useFlagsSettled();
+  const chat = usePageOpen()("/chat");
   // Both the account and the switches decide what stands here; nothing is drawn that the second answer would move.
   const unknown = (shellRole === null && asking) || !settled;
   const deskUnknown = signedIn && !person && !settled;
@@ -261,7 +262,7 @@ function TodayContent() {
           <p className="today-now">{date || " "}</p>
           <h1 id="today-title">{name ? t("today.hello", { name: person ? givenName(name) : name }) : t("today.helloAnon")}</h1>
           <p className="today-summary">{summary}</p>
-          <form action="/chat" method="GET" role="search" aria-label={t("today.askLabel")} className="today-ask"
+          {chat && <><form action="/chat" method="GET" role="search" aria-label={t("today.askLabel")} className="today-ask"
             onSubmit={(event) => markAsk(String(new FormData(event.currentTarget).get("q") ?? ""))}>
             <MascotHead size={34} />
             <input name="q" required maxLength={1000} aria-label={t("today.askLabel")} placeholder={t("today.askPlaceholder")} autoComplete="off" />
@@ -269,7 +270,7 @@ function TodayContent() {
           </form>
           <div className="today-questions">
             {QUESTIONS.map(item => <Link key={item.label} href={`/chat?q=${encodeURIComponent(item.prompt)}`} onClick={() => markAsk(item.prompt)}>{t(item.label)}</Link>)}
-          </div>
+          </div></>}
         </div>
         {(asking || deskUnknown) && <div className="today-side" data-kind="wait" aria-hidden="true" />}
         {timetable && <HeroNext schedule={entries} now={now} />}
@@ -286,7 +287,7 @@ function TodayContent() {
         </nav>
       )}
 
-      {guest && (
+      {guest && chat && (
         <section className="today-common" aria-labelledby="today-common-title">
           <h2 id="today-common-title">{t("today.common")}</h2>
           <div>

@@ -7,7 +7,7 @@ import { ApiServiceGateway, SERVICE_DEMO, type ServiceKind } from "../../lib/dat
 import { caseIntent, leaveHandover, type CaseKind } from "../../features/chat/case-intent";
 import { readableLocator } from "../../features/chat/locator";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";

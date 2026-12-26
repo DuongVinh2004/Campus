@@ -1181,7 +1181,7 @@ html [data-campus-ui] .adm .campus-panel > h2, html [data-campus-ui] .adm-kpis >
 .adm .campus-figure > small[data-tone=danger] { font-weight: 600; color: var(--color-danger); }
 .adm .campus-figure[data-empty] > strong { font-size: 20px; font-weight: 600; line-height: 34px; letter-spacing: 0; color: var(--text-muted); }
 .adm-link { text-decoration: none; transition: border-color var(--duration-fast); }
-.adm-link:hover { border-color: var(--color-primary); }
+a.adm-link:hover { border-color: var(--color-primary); }
 .adm-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 20px; align-items: start; }
 .adm-bars { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .adm-bars li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 15px; }

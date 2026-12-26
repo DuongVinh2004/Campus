@@ -2,7 +2,7 @@
 
 // One piece of coursework for the lecturer: what the class handed in, the marks, giving it back, and the way into the mark sheet.
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
 import { gradesApi, type ClassDetail } from "@/lib/records-api";

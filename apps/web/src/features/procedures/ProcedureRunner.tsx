@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/shared/PageLink";
 import { DoneMark } from "@/components/brand/DoneMark";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
@@ -193,7 +194,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
       <DoneMark size={64} />
       <h2>{run.ticket?.code ? t("proc.sentCode", { code: run.ticket.code }) : t("proc.sent")}</h2>
       <p>{t("proc.sentNote")}</p>
-      <a className="fluent-btn-primary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("oswx.8")}</a>
+      <Link className="fluent-btn-primary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("oswx.8")}</Link>
     </section>
   );
   if (!editable) return (
