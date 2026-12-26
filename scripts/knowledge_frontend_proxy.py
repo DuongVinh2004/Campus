@@ -50,7 +50,7 @@ def client() -> httpx.AsyncClient:
     loop = asyncio.get_running_loop()
     if _client is None or _client[0] is not loop:
         _client = (loop, httpx.AsyncClient(trust_env=False, timeout=15,
-            limits=httpx.Limits(max_connections=64, max_keepalive_connections=32)))
+            limits=httpx.Limits(max_connections=64, max_keepalive_connections=32, keepalive_expiry=4)))  # Next closes an idle one after 5 s
     return _client[1]
 
 
@@ -62,9 +62,12 @@ async def proxy_frontend(page_path: str, request: Request, frontend_port: int) -
     static = page_path in STATIC_FILES or page_path.startswith(STATIC_PREFIXES)
     if static and (known := request.headers.get("if-none-match")):
         headers["if-none-match"] = known
+    ask = lambda: client().get(f"http://127.0.0.1:{frontend_port}/" + page_path, params=request.query_params, headers=headers)  # noqa: E731
     try:
-        response = await client().get(f"http://127.0.0.1:{frontend_port}/" + page_path,
-            params=request.query_params, headers=headers)
+        try:
+            response = await ask()
+        except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError):
+            response = await ask()  # a kept connection was closed just as it was used again; a page is only read, so asking twice is safe
     except httpx.TransportError:
         return unavailable_response(request)  # the frontend is restarting: a few seconds during a deploy
     if len(response.content) > 10 * 1024**2:
