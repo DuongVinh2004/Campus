@@ -18,6 +18,8 @@ export interface StreamCitation {
   };
 }
 
+/** The day's shared allowance is spent (DAY_SPENT_HINT of the server): asking again before tomorrow cannot work, so no button offers it. */
+export const TOMORROW = /hỏi lại vào ngày mai\.\s*$/;
 export const FAILED_GUIDANCE = "Chưa nhận được câu trả lời trọn vẹn nên phần dở dang đã được ẩn. Câu hỏi có thể đã lưu trong lịch sử; hệ thống không tự gửi lại.";
 export const DEPENDENCY_GUIDANCE = "Trợ lý đang phản hồi chậm hoặc tạm ngừng nên câu hỏi này chưa có câu trả lời. Bạn thử lại sau ít phút hoặc hỏi cán bộ; hệ thống không tự gửi lại.";
 export const UNKNOWN_GUIDANCE = "Câu trả lời có nội dung ứng dụng chưa đọc được nên đã được ẩn. Hãy tải lại trang rồi thử lại, hoặc hỏi cán bộ.";

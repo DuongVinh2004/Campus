@@ -40,6 +40,14 @@ MON = date(2026, 12, 21)
     (FRI, "thứ 3 tuần sau nữa em học gì", date(2027, 1, 5), date(2027, 1, 5)),
     (FRI, "2 tuần tới em học gì", FRI, date(2027, 1, 8)),
     (FRI, "hôm nay và ngày mai em học gì", FRI, date(2026, 12, 26)),
+    (FRI, "hôm nay, ngày mai và ngày kia em học gì", FRI, date(2026, 12, 27)),
+    (FRI, "ngày mai và ngày kia em học gì", date(2026, 12, 26), date(2026, 12, 27)),
+    (FRI, "Lịch của em tuần này và tuần sau", MON, date(2027, 1, 3)),
+    (FRI, "tuần này, tuần sau em học gì", MON, date(2027, 1, 3)),
+    (FRI, "tuần sau với tuần sau nữa em học gì", date(2026, 12, 28), date(2027, 1, 10)),
+    (FRI, "tháng này và tháng sau em thi gì", date(2026, 12, 1), date(2027, 1, 31)),
+    (FRI, "cuối tuần này em có lịch không", date(2026, 12, 26), date(2026, 12, 27)),
+    (FRI, "cuối tuần sau em có lịch không", date(2027, 1, 2), date(2027, 1, 3)),
 ])
 def test_a_range_covers_every_day_from_its_first_to_its_last(today, text, start, end):
     period, _ = find(plain(text), today)
@@ -143,3 +151,13 @@ def test_a_pointer_is_a_pointer_only_as_typed(world, question, points):
     answers, snapshot = world
     answers._last_named = lambda snapshot, kind, history: (kind, "x")
     assert (answers._pointed(snapshot, question, [object()]) is not None) is points
+
+
+def test_two_days_that_do_not_touch_leave_out_the_one_between():
+    period, rest = find(plain("hôm nay và ngày kia em học gì"), FRI)
+    assert (period.start, period.end, period.weekdays) == (FRI, date(2026, 12, 27), (4, 6)) and "hôm nay và ngày kia" in period.label and rest == "em hoc gi"
+
+
+@pytest.mark.parametrize("text", ["cô Mai và thầy Nam dạy môn gì", "bạn Mai với bạn Kia"])
+def test_a_person_called_mai_is_not_tomorrow(text):
+    assert find(plain(text), FRI)[0] is None

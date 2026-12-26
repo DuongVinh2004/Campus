@@ -66,6 +66,16 @@ def test_chat_sse_conversation_not_found(setup_app):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t ", "\u00a0\u2003"])
+async def test_a_question_of_blanks_only_is_refused_before_it_is_kept(setup_app, blank):
+    client, identity_adapter, conv_service = setup_app
+    student_id = "4b419a1b-6d41-7dfb-8943-2edd9f071385"
+    conv = await conv_service.create_conversation(owner_user_id=student_id)
+    resp = client.post(f"/v1/conversations/{conv.id}/messages:stream", headers={"Authorization": f"Bearer {identity_adapter.mint_token(student_id)}"}, json={"content": blank})
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_chat_sse_conversation_forbidden(setup_app):
     client, identity_adapter, conv_service = setup_app
     student_1 = "4b419a1b-6d41-7dfb-8943-2edd9f071385"

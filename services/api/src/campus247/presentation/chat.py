@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Literal
 from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import Field
+from pydantic import Field, field_validator
 from starlette.responses import JSONResponse, StreamingResponse
 
 from campus247.agent.state import NormalizedTurn
@@ -45,6 +45,13 @@ class CreateConversationPayload(StrictDTO):
 class CreateMessagePayload(StrictDTO):
     content: str = Field(..., min_length=1, max_length=10000)
     client_id: UUID | None = None
+
+    @field_validator("content")
+    @classmethod
+    def says_something(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Câu hỏi đang trống.")
+        return value
 
 
 def create_chat_router(
