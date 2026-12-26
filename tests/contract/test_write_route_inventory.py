@@ -34,7 +34,7 @@ def test_ac_01_direct_write_routes_fail_closed(test_client: TestClient, auth_hea
     # 1. Direct ticket POST must be blocked (405 Method Not Allowed)
     resp_ticket = test_client.post("/v1/tickets", headers=auth_header, json={"subject": "Direct write test"})
     assert resp_ticket.status_code == 405
-    assert "Direct ticket creation is prohibited" in str(resp_ticket.json())
+    assert "Không tạo hồ sơ thẳng" in resp_ticket.json()["detail"] and "/v1/tickets/preview" in resp_ticket.json()["detail"]
 
     # 2. Room booking without authentication must return 401
     test_client.cookies.clear()
