@@ -58,12 +58,13 @@ export function TypedTextGuard() {
   return null;
 }
 
-/** A "yes" lets the page go: every other guard hears of the same click or step back, and none of them asks again. */
-let passing = false;
-function letPass(go: () => void | Promise<void>) {
-  passing = true;
-  // A step back or a new page is heard of a moment later, and may lead nowhere.
-  void Promise.resolve(go()).finally(() => window.setTimeout(() => { passing = false; }, 1000));
+/** A "yes" lets that one click or step back through: every other guard hears of it too, and none of them asks again. */
+let passing: "" | "click" | "back" | "page" = "";
+function letPass(way: "click" | "back" | "page", go: () => void | Promise<void>) {
+  passing = way;
+  const done = go();
+  if (way === "click") passing = "page"; // heard by all by now; a link to a page of its own unloads this one a moment later
+  void Promise.resolve(done).finally(() => window.setTimeout(() => { passing = ""; }, 1000)); // or it led nowhere
 }
 
 const guards = new Set<{ look: () => boolean; ask: () => Promise<boolean> }>();
@@ -72,7 +73,7 @@ const guards = new Set<{ look: () => boolean; ask: () => Promise<boolean> }>();
 export async function leaveBy(go: () => void | Promise<void>): Promise<void> {
   const holds = [...guards].reverse().find(guard => guard.look());
   if (!holds) await go();
-  else if (await holds.ask()) letPass(go);
+  else if (await holds.ask()) letPass("page", go);
 }
 
 /**
@@ -94,7 +95,7 @@ export function useUnsaved(dirty: boolean, still?: () => boolean) {
     const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current()) event.preventDefault(); };
     // Capture on the window: before React (and so Next's Link) hears of the click.
     const click = (event: MouseEvent) => {
-      if (passing) return;
+      if (passing === "click") return;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
       if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
@@ -105,15 +106,16 @@ export function useUnsaved(dirty: boolean, still?: () => boolean) {
       event.stopPropagation();
       void ask.current().then(yes => {
         if (!yes) return;
-        letPass(() => { if (link.isConnected) link.click(); else window.location.assign(to.href); });
+        letPass("click", () => { if (link.isConnected) link.click(); else window.location.assign(to.href); });
       });
     };
     // Back or forward has already moved: keep Next from drawing that page, put this one back, then ask.
     const pop = (event: PopStateEvent) => {
-      if (passing || window.location.pathname + window.location.search === here || !look.current()) return false;
+      if (passing === "back") { window.setTimeout(() => { passing = ""; }); return false; }
+      if (window.location.pathname + window.location.search === here || !look.current()) return false;
       event.stopImmediatePropagation();
       window.history.pushState(state, "", href);
-      void ask.current().then(yes => { if (yes) letPass(() => window.history.back()); });
+      void ask.current().then(yes => { if (yes) letPass("back", () => window.history.back()); });
       return true;
     };
     const letGo = guardHistory(pop);
