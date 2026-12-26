@@ -57,6 +57,13 @@ def owners() -> dict[int, int]:
     return found
 
 
+def alive(pid: int) -> bool:
+    """Whether a program without a port of its own (the worker) is still there."""
+    if os.name != "nt":
+        return Path(f"/proc/{pid}").exists()
+    return f" {pid} " in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False).stdout
+
+
 def recorded() -> dict:
     return json.loads(RECORD.read_text(encoding="utf-8")) if RECORD.exists() else {}
 
@@ -139,7 +146,7 @@ def up(args) -> None:
                       "--frontend-port", str(PORTS["web"]), *(["--workers", str(args.api_workers)] if args.api_workers > 1 else [])], served)
         wait("api", lambda: listening(PORTS["api"]), 120)
         wait("api", lambda: (health().get("rag_v2") or {}).get("warm") in ("ready", "failed"), 120)
-    if "worker" in only and "worker" not in recorded():
+    if "worker" in only and not alive(recorded().get("worker", 0)):
         scope = STATE / f"resume-{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
         scope.mkdir()
         spawn("worker", [sys.executable, "-B", "-u", "scripts/knowledge_platform.py", "worker", "--worker-heartbeat", str(scope / "worker-health.jsonl")], served)
