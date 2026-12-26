@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from campus247.domain.learning.sums import disagrees
+from campus247.domain.learning.sums import disagrees, settled
 
 COUNTS_UP_TO = 12       # "có 3 bước", "bước 2": counting what is on the page is not a claim the page has to hold
 NEAR = 120              # characters around a number in which its sum stands
@@ -201,9 +201,10 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
             token, share = found.group(), bool(_PERCENT.match(line, found.end()))
             worked, after = _worked(signs, found, sums), line[found.end():found.end() + NEAR]
             large = int(re.sub(r"\D", "", token)) >= LARGE or _MONEY.match(after)
-            if worked == "result" and disagrees(line[max(0, found.start() - NEAR):found.start()], token, after):
+            before = line[max(0, found.start() - NEAR):found.start()]
+            if worked == "result" and disagrees(before, token, after):
                 invented.append(token)
-            elif worked and not (large and (worked == "into" or not sums)):   # a result may be said again, also as a percentage
+            elif worked and not (large and (worked == "into" or not (sums or settled(before)))):   # a result may be said again, also as a percentage
                 known |= _values(token)
                 priced |= _values(token)
                 fractions |= _times(token, .01) if share else set()

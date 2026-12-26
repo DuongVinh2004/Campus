@@ -17,6 +17,7 @@ _PART = re.compile(rf"(?P<number>{_NUMBER})|(?P<sign>{_SIGN})|(?P<bracket>[()\[\
 _LETTERS = frozenset("mhsglNAVWJ")   # units of one letter; any other letter is a quantity nobody told the value of
 _FUNCTION = re.compile(r"(?:sin|cos|tan|cot|log|ln|lg|exp|max|min|căn|căn bậc hai|bình phương|logarit)\s*$", re.IGNORECASE)
 _NAMED = re.compile(rf"(?:(?<![^\W\d_])(?P<name>log|lg|ln|√)(?:_?(?P<base>2|10)(?=\s*\())?\s*(?:\(\s*(?P<of>{_NUMBER})\s*\)|(?<=√)(?P<root>{_NUMBER}))|(?<![\w.,])(?P<whole>\d{{1,2}})\s*!)\s*[=≈]\s*$")
+_GOES_ON = re.compile(r"(?:[\d_²³)\]}×·*^+÷/√−-]|(?<=[\d%)\]\s]):|(?<![^\W\d_])(?:[^\W\d_]|của|nhân|chia|cho|cộng|trừ))\s*$", re.IGNORECASE)   # a sum before it, not a word such as "có"
 _LOGS = {"lg": (10.0,), "ln": (math.e,), "log": (2.0, math.e, 10.0)}   # "log" alone is written for all three
 _TIME = re.compile(r"\s*(giờ|phút|giây|ngày|tuần|tháng|năm|quý|h|độ|rad|°|')(?!\w)")
 _TWO_WAYS = re.compile(r"\d{1,3}[.,]\d{3}")
@@ -45,7 +46,7 @@ def _worth(node: ast.expr) -> float:
 def _named(before: str) -> list[float]:
     """The same for one function of one number: "5! =", "log(100) =", "√144 ="."""
     found = _NAMED.search(before)
-    if found is None or re.search(r"[\w²³)\]}×·*^+÷/−-]\s*$", before[:found.start()]):
+    if found is None or _GOES_ON.search(before[:found.start()]) or _FUNCTION.search(before[:found.start()]):
         return []
     if found["whole"]:
         return [float(math.factorial(int(found["whole"])))]
@@ -96,9 +97,14 @@ def _expected(before: str) -> list[float]:
         return []
 
 
+def settled(before: str) -> bool:
+    """Whether the sum that ends `before` can be worked out, so that its result needs no other source however large it is: "10! ="."""
+    return bool(_expected(before))
+
+
 def disagrees(before: str, token: str, after: str) -> bool:
     """Whether the number `token`, written after `before` as its result, is not what the sum there comes to. Thousands beside units are let
-    through, and any power of ten where a measure changes (m2 into dm2)."""
+    through, and any power of ten where a measure changes (m2 into dm2). A percentage of bare numbers has no thousands to leave out."""
     if _MORE.match(re.sub(r"^\s*%", "", after)):
         return False
     unit = _TIME.match(after)
@@ -109,14 +115,15 @@ def disagrees(before: str, token: str, after: str) -> bool:
         said, places = said / 100, places + 2
     chain = _CHAIN.search(before)
     measured = bool(chain and _MEASURE.search(chain.group()) and _MEASURE.match(after.lstrip()))
+    bare = bool(chain and "%" in after[:2] and not re.search(r"[^\W\d_]", chain.group()))
     worths = _expected(before) + ([worth / 100 for worth in _expected(before)] if "%" in after[:2] else [])   # "36 : 45 × 100 = 80 %"
-    return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places, 1 if measured else 3) for worth in worths)
+    return bool(worths) and all(math.isfinite(worth) and _far(abs(worth), said, places, 1 if measured else 0 if bare else 3) for worth in worths)
 
 
 def _far(worth: float, said: float, places: int, steps: int) -> bool:
     if abs(worth - said) < 10.0 ** -places - 1e-9 or abs(worth - said) <= .01 * said:   # rounded, up or down
         return False
-    if not said or not worth:
+    if not said or not worth or not steps:
         return True
     ratio = worth / said
     power = round(math.log10(ratio))
