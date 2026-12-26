@@ -76,6 +76,13 @@ await Promise.all([
       await twice(send, gap); await page.waitForTimeout(500); check(`CG-56 the card stays after a double click, ${gap} ms`, await dialog.isVisible());
       await twice(dialog.getByRole("button", { name: "Quay lại" }), gap); await page.waitForTimeout(700); check(`CG-52 nothing behind the card opens, ${gap} ms`, !(await dialog.isVisible()) && page.url() === where, page.url()); }
     check("CG-56 the words are still there", (await box.inputValue()) === words); await box.fill(""); await ctx.close(); }),
+  part("CG-59", async () => { // another tab, a term or an arrow key asks before it takes the place of a reason half written; an empty one does not
+    const ctx = await person("qldt.demo01"), page = await open(ctx, "/training?tab=year"), dialog = page.getByRole("dialog"), tab = name => page.getByRole("tab", { name, exact: true });
+    await tab("Các đợt").click(); check("CG-59 nothing typed", !(await dialog.count()) && page.url().includes("tab=rounds")); await tab("Năm học").click();
+    await page.getByRole("button", { name: "Điều chỉnh kế hoạch" }).first().click(); const box = page.locator("main textarea").first(); await box.pressSequentially("Thêm đợt rút bớt"); const year = page.locator(".tr-context select").first(), was = await year.inputValue();
+    for (const [name, go] of [["tab", () => tab("Các đợt").click()], ["arrow key", async () => { await tab("Năm học").focus(); await page.keyboard.press("ArrowRight"); }], ["year", () => year.selectOption("__new__")]]) {
+      await go(); await dialog.waitFor({ timeout: 4000 }); await dialog.getByRole("button", { name: "Ở lại" }).click(); await page.waitForTimeout(300); check(`CG-59 ${name}`, (await box.inputValue()) === "Thêm đợt rút bớt" && (await year.inputValue()) === was); }
+    await tab("Các đợt").click(); await dialog.getByRole("button", { name: "Rời trang" }).click(); await page.waitForTimeout(500); check("CG-59 yes goes there, once", !(await dialog.count()) && await tab("Các đợt").getAttribute("aria-selected") === "true"); await ctx.close(); }),
   part("D-20", async () => { // Back asks about, and puts back, the page the words stand on; not the page where something was typed first
     for (const via of [[], ["/schedule"]]) { const ctx = await person("sv.demo09"), page = await open(ctx, "/chat"), name = `D-20 Back to ${via[0] || "/chat"}`, dialog = page.getByRole("dialog");
       await page.locator("#chat-input").pressSequentially("Câu hỏi còn gõ dở"); for (const to of via) { await page.locator(`nav a[href="${to}"]`).first().click(); await page.waitForURL(u => String(u).includes(to)); await page.waitForTimeout(1200); }
