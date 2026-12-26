@@ -65,6 +65,14 @@ await Promise.all([
     const ctx = await person("nv.demo04"), page = await open(ctx, "/announcements/manage"); if (!(await page.locator("#ann-body-input").count())) await page.getByRole("button", { name: /Soạn|Tạo/ }).first().click().catch(() => {});
     await page.locator("#ann-body-input").fill("Thông báo thử, không gửi.\nDòng thứ hai."); await page.locator("#ann-title-input").fill("Bản nháp thử, sẽ xóa"); await page.locator("#ann-classes").fill("66IT1"); await page.getByRole("button", { name: "1 tuần nữa" }).click(); await page.getByRole("button", { name: /Lưu (bản )?nháp/ }).first().click(); await page.getByText(/Đã lưu bản nháp/).first().waitFor({ timeout: 8000 });
     await page.locator('nav a[href="/schedule"], nav a[href="/rooms"], nav a[href="/chat"]').first().click(); await page.waitForTimeout(1500); check("CG-38 a saved draft is not asked about", !(await page.getByRole("dialog").isVisible()) && !page.url().includes("manage"), page.url()); await ctx.close(); }),
+  part("CG-45", async () => { // words on a tab that is not on show are still unsaved
+    const ctx = await person("gv.demo21"), page = await open(ctx, "/announcements/manage"); await page.locator("main textarea").first().fill("Soạn dở rồi xem thẻ khác"); await page.getByRole("tab", { name: /Đã soạn/ }).click();
+    await page.locator('nav a[href="/schedule"]').first().click(); await page.getByRole("dialog").waitFor({ timeout: 4000 }); check("CG-45 a tab that is not on show keeps its words", true); await ctx.close(); }),
+  part("CG-48", async () => { // the reason of a locked account is read whole on a phone
+    const ctx = await person("qt.hoctap.demo", { viewport: { width: 375, height: 800 } }), page = await open(ctx, "/admin?tab=accounts"); await page.locator(".adm-table").waitFor({ timeout: 10000 });
+    await page.getByRole("searchbox").or(page.locator("main input[type=search], main input[type=text]")).first().fill("Chuyên Gia"); await page.waitForTimeout(2500);
+    const seen = await page.evaluate(() => [...document.querySelectorAll(".adm-table tbody th small")].map(e => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().right - e.closest(".adm-table").getBoundingClientRect().right); }));
+    await page.screenshot({ path: path.join(out, "accounts-375.png") }); check("CG-48 the reason wraps", seen.length && seen.every(x => x <= 0), JSON.stringify(seen)); await ctx.close(); }),
   part("CG-43", async () => { // a printed conversation shows that conversation only
     const ctx = await person("sv.demo05"), page = await open(ctx, "/chat"); await page.emulateMedia({ media: "print" }); check("CG-43 no list of other conversations on paper", !(await page.locator(".campus-chat-history").first().isVisible().catch(() => false)));
     const p = await open(ctx, "/exams"), pdf = await p.pdf({ format: "A4" }); fs.writeFileSync(path.join(out, "exams.pdf"), pdf); await ctx.close(); }),
