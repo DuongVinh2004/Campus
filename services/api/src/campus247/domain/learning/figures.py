@@ -5,15 +5,19 @@ import re
 import unicodedata
 
 COUNTS_UP_TO = 12       # "có 3 bước", "bước 2": counting what is on the page is not a claim the page has to hold
+NEAR = 120              # characters around a number in which its sum stands
+LARGE = 1_000_000        # what goes into a sum may be a constant (2, 100, 1024); a sum of money that nobody gave is no constant
 _NUMBER = re.compile(r"\d+(?:[.,\s]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
 _GROUPED = re.compile(r"\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d+)?")
 _PERCENT = re.compile(r"\s*(?:%|phần\s+trăm)")
 _DATE = re.compile(r"(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?!\d)|(?<!\d)(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})", re.IGNORECASE)
-_DAY_AND_MONTH = re.compile(r"(?:ngày|hạn|chót|trước|sau|đến|tới|từ|hết|mùng)\s+(\d{1,2})/(\d{1,2})(?![\d/])|(?<!\d)(\d{1,2})\s+tháng\s+(\d{1,2})(?!\d)", re.IGNORECASE)
+_DAY_AND_MONTH = re.compile(r"(?:ngày|hạn|chót|trước|sau|đến|tới|từ|hết|mùng|(?:hạn|nộp|ngày|thi)\s[^\d\n.;]{0,20})\s+(\d{1,2})/(\d{1,2})(?:/\d{2})?(?![\d/])|(?<!\d)(\d{1,2})\s+tháng\s+(\d{1,2})(?!\d)", re.IGNORECASE)
+_TIME = re.compile(r"(?<!\d)(\d{1,2})\s*(?:h|giờ|:)\s*(\d{2})(?!\d)", re.IGNORECASE)
+_AT = re.compile(rf"(?:lúc|trước|sau|đến|tới|từ|hạn|vào)\s+{_TIME.pattern}", re.IGNORECASE)
 _ADDRESS = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?")   # an address has its own checks (Veil)
 _LINK = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+"
                    r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
-                   r"|(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:com|net|org|vn|info|io|ly|me|co|cc|gl|app|xyz|site|online|top|link|example)(?![\w.-]*\w)(?:/[^\s)\]>\"']*)?"
+                   r"|(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:com|net|org|vn|info|io|ly|me|co|cc|gl|app|xyz|site|online|top|link|example|ru|cn|shop|store|club|biz|vip|icu)(?![\w.-]*\w)(?:/[^\s)\]>\"']*)?"
                    r"|(?<![\w@./-])(?:[a-z0-9-]{2,}\.)+[a-z]{2,}/[a-z0-9][^\s)\]>\"']*", re.IGNORECASE)
 # Working something out: a sign between two numbers, or an equality whose left side is a number, a bracket or a symbol. "/" and ":" also stand
 # in a date, a time and a price for one unit, so they count only where the line works something out. "GPA ≥ 3,65" states a rule: a comparison
@@ -26,8 +30,13 @@ _INDEX = r"(?:\d|_\{?[A-Za-z0-9,]{1,8}\}?)?"
 _RESULT_OF = re.compile(rf"(?:[\d)\]}}%²³]\s*[=≈]|(?<![^\W\d_])(?:[A-Za-zα-ωΑ-Ω]|[A-Z][a-z]){_INDEX}\s*[=≈≠<>≤≥])\s*[(\[{{]*\s*[-−]?$")
 _NAMED_RESULT = re.compile(rf"(?<![^\W\d_])[A-Za-z]{{2,3}}{_INDEX}\s*[=≈]\s*[(\[{{]*\s*[-−]?$")
 _SUM = re.compile(r"\d\s*[)\]}]*\s*[×·*^+÷/−-]\s*[(\[{]*\s*\d")
+# "1.200 triệu / 5 năm = 240 triệu": the units are words, at most two on each side, and the sum ends where the equality stands. "3-5 ngày" is a range.
+_WORDS = r"(?:\s*[^\W\d_]+(?:/[^\W\d_]+[²³\d]?)?[²³\d]?){0,2}"
+_SIGN = r"\s*(?:[×·*+÷/:]|\s[−-]\s|(?<=\s)(?:của|nhân|chia(?:\s+cho)?|cộng|trừ)\s)\s*"
+_SUM_IN_WORDS = re.compile(rf"\d%?{_WORDS}{_SIGN}\d[\d.,]*\s*%?{_WORDS}\s*(?:[=≈]|(?<=\s)(?:được|bằng|là)\s)\s*$")
+_IS_SUM_IN_WORDS = re.compile(rf"\s*%?{_WORDS}\s*[=≈]\s*\d[\d.,]*\s*%?{_WORDS}{_SIGN}\d")
 _LATEX = [(re.compile(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}"), r"(\1) / (\2)"), (re.compile(r"\\(?:times|cdot|ast)\b"), "×"), (re.compile(r"\\approx\b"), "≈"),
-          (re.compile(r"\\leq?\b"), "≤"), (re.compile(r"\\geq?\b"), "≥"), (re.compile(r"\{,\}"), ","), (re.compile(r"\\[,;! ]|\$|\*\*"), " ")]
+          (re.compile(r"\\leq?\b"), "≤"), (re.compile(r"\\geq?\b"), "≥"), (re.compile(r"\{,\}"), ","), (re.compile(r"\\%"), "%"), (re.compile(r"\\[,;! ]|\$|\*\*"), " ")]
 
 
 _DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "lăm": 5, "nhăm": 5, "sáu": 6,
@@ -66,7 +75,7 @@ def spelled_numbers(text: str, *, certain: bool = False) -> set[int]:
                     total += (group or 1) * 1000
                     group = last = 0
                 elif w == "triệu":
-                    total += (group or 1) * 1_000_000
+                    total = (total + group or 1) * 1_000_000   # "một nghìn hai trăm triệu"
                     group = last = 0
             found.add(total + group)
         run.clear()
@@ -85,6 +94,8 @@ def spelled_numbers(text: str, *, certain: bool = False) -> set[int]:
 
 def _values(token: str) -> set[str]:
     """What a written number may mean: "1.200" is 1200 or 1,2; "0,50" is 0,5; "2,5" is never 25."""
+    if len(re.findall(r"[.,\s](?=\d{3})", token)) > 1 and len(set(re.findall(r"[.,\s]", token))) == 1:
+        return {re.sub(r"[.,\s]", "", token).lstrip("0") or "0"}   # the same sign twice only groups: "35.000.000"
     whole, _, rest = re.sub(r"\s", "", token).replace(",", ".").rpartition(".")
     if not whole:
         return {rest.lstrip("0") or "0"}
@@ -100,6 +111,15 @@ def _times(token: str, factor: float) -> set[str]:
         return set()
 
 
+def _rounded(token: str, share: bool, known: set[str]) -> bool:
+    """A known decimal said shorter: 0,6827 as 68,3 % or as 0,68."""
+    if _GROUPED.fullmatch(token) or not re.fullmatch(r"\d+(?:[.,]\d+)?", token):   # "0987 654 321"
+        return False
+    said, places = float(token.replace(",", ".")), len(re.split(r"[.,]", token)[1]) if re.search(r"[.,]", token) else 0
+    return any(abs(float(value) * (100 if share else 1) - said) <= .5000001 * 10 ** -places for value in known
+               if len(value.partition(".")[2]) > places + 2 * share) and (share or places > 0)
+
+
 def _day(found: re.Match) -> tuple[int, int, int]:
     day, _, month, year, d, m, y = found.groups()
     return int(day or d), int(month or m), int(year or y)
@@ -112,11 +132,16 @@ def _plain(text: str) -> str:
     return text
 
 
-def _worked(line: str, found: re.Match) -> bool:
-    if not re.search(r"[=≈]", line):
-        line = re.sub(r"[/:]", ";", line)
-    before, after = line[:found.start()], line[found.end():]
-    return bool(_RESULT_OF.search(before) or (_NAMED_RESULT.search(before) and _SUM.search(line)) or _OPERAND_BEFORE.search(before) or _OPERAND_AFTER.match(after)
+def _address(link: str) -> str:
+    return re.sub(r"^(?:https?://)?(?:www\.)?", "", link.rstrip(".,;:/").casefold())
+
+
+def _worked(line: str, found: re.Match, sums: bool) -> str:
+    """"result" of a sum on the line, a number that goes "into" one, or neither. Only what stands close by is read."""
+    before, after = line[max(0, found.start() - NEAR):found.start()], line[found.end():found.end() + NEAR]
+    if _RESULT_OF.search(before) or _SUM_IN_WORDS.search(before) or _IS_SUM_IN_WORDS.match(after) or (sums and _NAMED_RESULT.search(before)):
+        return "result"
+    return "into" * bool(_OPERAND_BEFORE.search(before) or _OPERAND_AFTER.match(after)
                 or (_TAKEN_AWAY.search(before) and re.match(rf"{_UNIT}[=≈]", after)))
 
 
@@ -126,15 +151,20 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
     found no share, no decimal and no date."""
     whole = _plain("\n".join(given))
     known: set[str] = set()
+    fractions: set[str] = set()   # 12 % of the source, written 0,12; the other way round is asked of each share below
     for found in _NUMBER.finditer(whole):
         token = found.group()
-        known |= _values(token) | {v for part in re.split(r"[.,\s]", token) for v in _values(part)} | (_times(token, .01) if _PERCENT.match(whole, found.end()) else _times(token, 100) if re.search(r"[.,]", token) else set())
+        known |= _values(token)
+        if "," not in token or _GROUPED.fullmatch(token):   # "350" of 350.000, "2" of section 2.3, but no "35" of 1,35
+            known |= {v for part in re.split(r"[.,\s]", token) for v in _values(part)}
+        if _PERCENT.match(whole, found.end()):
+            fractions |= _times(token, .01)
     known |= {str(n) for n in spelled_numbers(whole)}
     named = {v for token in _NUMBER.findall(labels) for v in _values(token)}
-    links = {link.rstrip(".,;:").casefold() for link in _LINK.findall(whole)}
+    links = {_address(link) for link in _LINK.findall(whole)}
     days = {_day(found) for found in _DATE.finditer(whole)}
     text = _plain(text)
-    invented = [link for link in _LINK.findall(text) if link.rstrip(".,;:").casefold() not in links]
+    invented = [link for link in _LINK.findall(text) if _address(link) not in links]
     text = _ADDRESS.sub(" ", _LINK.sub(" ", text))
     for found in _DATE.finditer(text):
         day, month, year = _day(found)
@@ -145,17 +175,27 @@ def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
         day, month = (int(x) for x in found.groups() if x)
         if 1 <= day <= 31 and 1 <= month <= 12 and not re.search(rf"(?<!\d)0?{day}(?:/|\s+tháng\s+)0?{month}(?!\d)", whole):
             invented.append(re.sub(r"^\D+", "", found.group()))
-    lines = _DAY_AND_MONTH.sub(" ", text).splitlines()
+    text = _DAY_AND_MONTH.sub(" ", text)
+    times = {(int(hour), minute) for hour, minute in _TIME.findall(whole)}
+    for found in _AT.finditer(text):
+        hour, minute = found.groups()
+        if (int(hour), minute) not in times:
+            invented.append(re.sub(r"^\D+", "", found.group()))
+    lines = _AT.sub(" ", text).splitlines()
     left: list[tuple[str, bool]] = []
     for line in lines:
+        signs = line if re.search(r"[=≈]", line) else re.sub(r"[/:]", ";", line)
+        sums = bool(_SUM.search(signs))
         for found in _NUMBER.finditer(line):
             token, share = found.group(), bool(_PERCENT.match(line, found.end()))
-            if _worked(line, found):   # a result may be said again, also as a percentage
-                known |= _values(token) | _times(token, 100) | (_times(token, .01) if share else set())
+            worked = _worked(signs, found, sums)
+            if worked == "result" or worked and int(re.sub(r"\D", "", token)) < LARGE:   # a result may be said again, also as a percentage
+                known |= _values(token)
+                fractions |= _times(token, .01) if share else set()
             else:
                 left.append((token, share))
     for token, share in left:
-        sure = known if share or re.search(r"[.,]", token) else known | named
-        if not _values(token) & sure and not (share and _times(token, .01) & known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share):
+        sure = known if share else known | fractions if re.search(r"[.,]", token) else known | named
+        if not _values(token) & sure and not (share and _times(token, .01) & known) and not _rounded(token, share, known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share):
             invented.append(token)
     return invented + [str(n) for n in sorted(spelled_numbers(text, certain=True)) if n > COUNTS_UP_TO and str(n) not in known | named]

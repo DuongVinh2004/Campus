@@ -200,7 +200,7 @@ def test_a_hint_names_no_figure_and_no_address_that_the_page_does_not_hold():
     # numbers in words, other ways to write a date, addresses without http, a share of a page number
     ("Mức phí là chín trăm triệu đồng.", ["900000000"]), ("Cần mười lăm tín chỉ, hàng trăm bạn đã qua.", []), ("Hạn là 31-12-2031.", ["31-12-2031"]), ("Hạn là ngày 5 tháng 9 năm 2031.", ["5 tháng 9 năm 2031"]),
     ("Xem bit.ly/abc hoặc hỏi ai@evil.example.", ["bit.ly/abc", "ai@evil.example"]), ("Xem tệp bai1.pdf, v.v. của TS.Nam.", []),
-    ("Hạn nộp là 31/10.", ["31"]), ("Nộp trước 31/10.", ["31/10"]), ("Nộp trước 23:59.", ["23", "59"]), ("Mức phí 500.000 đ/tín chỉ.", ["500.000"]), ("Mức phí 500.000/tín chỉ.", ["500.000"]), ("Mức phí 500.000đ/tín chỉ.", ["500.000"]),
+    ("Hạn nộp là 31/10.", ["31/10"]), ("Nộp trước 31/10.", ["31/10"]), ("Nộp trước 23:59.", ["23:59"]), ("Mức phí 500.000 đ/tín chỉ.", ["500.000"]), ("Mức phí 500.000/tín chỉ.", ["500.000"]), ("Mức phí 500.000đ/tín chỉ.", ["500.000"]),
     ("Cần GPA ≥ 3,65.", ["3,65"]), ("Cần GPA = 3,65.", ["3,65"]), ("Nộp từ 5 tháng 9.", ["5 tháng 9"]), ("Lớp có 25 > 17 người.", ["17"]),
     ("TB = (8 + 9) / 2 = 8,5.", []), ("Mx = 45,6 kNm, x ≥ 2,5.", []), ("Lấy 25/4 = 6,25.", []), ("Tỉ lệ 3/4 và 1:10.", []),
     ("Trang 40 nói về dầm.", []), ("Khoảng 40% số dầm.", ["40"]), ("Hệ số 4,0 và 2,8.", ["4,0", "2,8"]),
@@ -209,3 +209,29 @@ def test_figures_that_nobody_gave_the_model(answer, found):
     from campus247.domain.learning.figures import unfounded
     page = "Học phí 1.200.000 đồng. Tỉ lệ 0,50 (50 %). Cần mười lăm tín chỉ, 25 người. Lịch: https://huce.edu.vn/lich"
     assert unfounded(answer, page, labels="28 40") == found
+
+
+@pytest.mark.parametrize("answer, found", [
+    ("Đơn giá 35.000.000 đồng/m2, tức 35 triệu.", ["35.000.000", "35"]), ("Hệ số 135, rộng 850 m.", ["135", "850"]), ("Lãi suất 0,12%.", ["0,12"]), ("Lãi suất 0,12, tức 12%.", []),
+    ("1.200 triệu / 5 năm = 240 triệu mỗi năm.", []), ("12% của 1.200 triệu = 144 triệu đồng.", []), ("12 tháng × 5 năm = 60 tháng.", []), ("Lấy 1.200 nhân 12% được 144 triệu.", []),
+    ("144 triệu = 12% × 1.200 triệu.", []), ("Trong 3-5 ngày tới phí = 987.654.321 đồng.", ["987.654.321"]), ("25% × 987.654.321 đồng.", ["987.654.321"]),
+    ("Lúc 9h30, tức 9 giờ 30.", []), ("Nộp lúc 8h30 sáng.", ["8h30"]), ("Hạn là ngày 20/10/26.", []), ("Hạn là ngày 31/12/31.", ["31/12/31"]),
+    ("Xem https://www.huce.edu.vn/daotao/ nhé.", []), ("Xem evil.ru nhé.", ["evil.ru"]), ("Vốn là một nghìn hai trăm triệu.", ["1200000000"]),
+    ("Xác suất khoảng 68,3%, tức 0,68.", []), ("Xác suất khoảng 69%.", ["69"]),
+])
+def test_a_number_is_founded_by_its_value_not_by_its_digits(answer, found):
+    from campus247.domain.learning.figures import unfounded
+    page = ("Vốn 1.200 triệu đồng, lãi suất 12% mỗi năm, trả trong 5 năm. Sàn rộng 8,5 m. Đơn giá 350.000 đồng/m2. Hệ số k = 1,35. "
+            "Kiểm tra 9:30 ngày 20/10/2026. Xác suất 0,6827. Xem huce.edu.vn/daotao")
+    assert unfounded(answer, page) == found
+
+
+def test_no_mixture_of_figures_signs_and_words_breaks_the_reading():
+    import random
+
+    from campus247.domain.learning.figures import unfounded
+    pick, pieces = random.Random(26), ["0987 654 321", "1.200", "1,200.5", "35.000.000", "0{,}5", "½", "１２", "²", "10^6", "31/12/31", "9h30", "23:59", "%", "\\%", "=", "≈", "×", "/", "-", "−", "(", ")", " ",
+                                       "\n", "triệu", "trăm", "năm", "của", "chia cho", "hạn là", "lúc", "www.a.vn/", "a@b.vn", "..", ",", "\\frac{1}{2}", "$", "tháng 13 năm 0000", "9" * 400, "0" * 9]
+    for _ in range(3000):
+        text, page = ("".join(pick.choice(pieces) + pick.choice(["", " "]) for _ in range(pick.randint(1, 14))) for _ in range(2))
+        assert isinstance(unfounded(text, page, labels="1 2 3"), list)
