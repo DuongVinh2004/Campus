@@ -8,6 +8,7 @@ import { usePolling } from "@/lib/use-polling";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import { clock } from "@/lib/vn-date";
 import { AsyncState } from "@/components/AsyncState";
+import { leaveBy } from "@/components/shared/unsaved";
 import { AppShell } from "../../components/AppShell";
 import { PreservedActivity } from "../learning/learning-session";
 import { ChangeCard } from "./ChangeCard";
@@ -219,11 +220,11 @@ export function KnowledgePlatform() {
         </div>
         {/* Every part stays mounted: what was typed or chosen in one is still there after visiting another. */}
         <div className="kb-library" data-open={version ? "" : undefined} hidden={part !== "library"}>
-          <VersionList state={state} selected={selected} busy={busy} onChoose={id => void choose(id)} onAdd={() => setPart("intake")} />
+          <VersionList state={state} selected={selected} busy={busy} onChoose={id => void (id === selected ? choose(id) : leaveBy(() => { void choose(id); }, "switch"))} onAdd={() => setPart("intake")} />
           <section className="campus-panel kb-detail" aria-label="Chi tiết tài liệu" hidden={!version && state.versions.length === 0}>
             {!version && <div className="campus-empty-state"><FileSearch aria-hidden="true" /><h2>Chọn một tài liệu</h2><p>Phần chữ hệ thống đọc được, hiệu lực và bước duyệt tiếp theo sẽ hiện ở đây.</p></div>}
             {version && <VersionDetail version={version} source={source} job={job} mine={actor?.user_id === version.created_by} busy={busy} draft={draft} onDraft={updateDraft}
-              rendition={rendition} missing={renditionMissing} actions={actions} change={card(true)} onClose={close}
+              rendition={rendition} missing={renditionMissing} actions={actions} change={card(true)} onClose={() => void leaveBy(close, "switch")}
               more={state.edition_decisions_available && actor ? <EditionWorkspace key={`edition:${version.version_id}`} versionId={version.version_id} actorId={actor.user_id} /> : undefined} />}
             {state.correction_history_available && actor && state.versions.filter(v => openedCorrections.includes(v.version_id)).map(item =>
               <PreservedActivity key={item.version_id} mode={selected === item.version_id && item.publication_state === "DRAFT" && !item.revoked_at ? "visible" : "hidden"}>

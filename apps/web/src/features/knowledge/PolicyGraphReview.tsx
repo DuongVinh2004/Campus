@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, FileSearch } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { fullDate } from "@/lib/vn-date";
 import { searchKey } from "./platform-model";
 
@@ -92,7 +93,7 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
     try { await fn(); } catch { setError("Chưa thực hiện được. Hãy tải lại trang để lấy phiên bản mới nhất rồi thử lại."); }
     finally { setBusy(false); }
   }
-  const choose = (id: string) => { setSelected(id); setNote(""); setVerdict("approved"); setShown(true); };
+  const choose = (id: string) => id === selected ? setShown(true) : void leaveBy(() => { setSelected(id); setNote(""); setVerdict("approved"); setShown(true); });
   const where = record ? Object.entries(record.source.locator).filter(([, value]) => value !== null && value !== "").map(([key, value]) =>
     key === "page_start" || key === "page" ? `Trang ${String(value)}` : key === "page_end" ? "" : typeof value === "string" ? value : "").filter(Boolean).join(", ") : "";
   const scopeOf = (e: GraphEdge) => [...new Set([...e.scope.audiences, ...e.scope.faculties, ...e.scope.programs].map(value => SCOPE[value] ?? value))].join(", ");

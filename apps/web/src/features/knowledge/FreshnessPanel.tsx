@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarCheck2 } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { CheckedForm, Field } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { fullDate } from "@/lib/vn-date";
 import { ApiClientError } from "../../lib/api/client";
 import { freshnessApi, type FreshnessItem, type FreshnessReport, type FreshnessState } from "../../lib/knowledge-freshness-api";
@@ -109,8 +110,8 @@ export function FreshnessPanel() {
       <p className="campus-note">Nguồn hết hiệu lực không còn xuất hiện trong câu trả lời. Nguồn không ghi ngày hết hạn được nhắc rà soát lại sau 12 tháng.{report.summary.applicability_unknown > 0 && ` Có ${report.summary.applicability_unknown} nguồn chưa rõ phạm vi áp dụng.`}</p>
       {report.items.length > 0 && (
         <div className="campus-quick" role="group" aria-label="Lọc theo trạng thái">
-          <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>Tất cả ({report.items.length})</button>
-          {chips.map(state => <button key={state} type="button" aria-pressed={filter === state} onClick={() => setFilter(state)}>{STATES[state].text} ({report.summary[state]})</button>)}
+          <button type="button" aria-pressed={filter === "ALL"} onClick={() => void leaveBy(() => setFilter("ALL"))}>Tất cả ({report.items.length})</button>
+          {chips.map(state => <button key={state} type="button" aria-pressed={filter === state} onClick={() => void leaveBy(() => setFilter(state))}>{STATES[state].text} ({report.summary[state]})</button>)}
         </div>
       )}
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}

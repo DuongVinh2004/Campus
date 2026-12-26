@@ -10,6 +10,7 @@ import { RecordsPanel } from "../../features/admin/RecordsPanel";
 import { PrivacyDeskPanel } from "../../features/admin/PrivacyDeskPanel";
 import { RoleGate } from "../../components/Forbidden";
 import { AdminOnly, AdminTabs, adminTabOf, type AdminTab } from "../../features/admin/AdminTabs";
+import { leaveBy } from "../../components/shared/unsaved";
 import { OPS_ENABLED } from "../../lib/campus-ops-api";
 
 // Every number on this page comes from the operations API. When that API is not part of the build there is nothing
@@ -33,10 +34,10 @@ export default function AdminDashboardPage() {
       </header>
       {OPS_ENABLED && (
         <AdminOnly>
-          <AdminTabs current={tab} onTab={(next) => { setActor(null); go(next); }} />
+          <AdminTabs current={tab} onTab={(next) => void leaveBy(() => { setActor(null); go(next); })} />
           {tab === "figures" && <AdminOverviewPanel onShowLog={() => go("log")} />}
           {tab === "log" && <AuditLogPanel key={actor?.id} person={actor} />}
-          {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => { setActor({ id, name }); go("log"); }} />}
+          {tab === "accounts" && <AccountsPanel onShowLog={(id, name) => void leaveBy(() => { setActor({ id, name }); go("log"); })} />}
           {tab === "records" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><RecordsPanel /></RoleGate>}
           {tab === "privacy" && <RoleGate roles={["SYSTEM_ADMIN"]} who="quản trị hệ thống"><PrivacyDeskPanel /></RoleGate>}
           {tab === "system" && <OperationsPanel />}

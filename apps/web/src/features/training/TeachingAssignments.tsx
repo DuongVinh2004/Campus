@@ -16,6 +16,7 @@ import {
 import { Seats, unitOf } from "./office/SectionsTab";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, sectionName, shortTerm, SimulatedNote, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "./shared";
 import { Field } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 
 const span = (b: { period_from: number; period_to: number }) => (b.period_from === b.period_to ? `${b.period_from}` : `${b.period_from}–${b.period_to}`);
 const slot = (b: LecturerBusy, unit: string) => `${WEEKDAY_LABEL[b.weekday]} ${unit} ${span(b)}, tuần ${weekRanges(b.weeks)}`;
@@ -49,7 +50,7 @@ export function TeachingAssignments({ termId }: { termId?: string }) {
   return (
     <div className="tr-office">
       <SimulatedNote />
-      <TermPicker terms={terms.data ?? []} value={chosen || data.data?.term_id || ""} onChange={setChosen} />
+      <TermPicker terms={terms.data ?? []} value={chosen || data.data?.term_id || ""} onChange={id => void leaveBy(() => setChosen(id))} />
       {noDefault ? <Empty>Chưa có học kỳ nào thuộc kế hoạch năm học đã duyệt.</Empty> : data.error ? <LoadError message={data.error} onRetry={data.reload} /> :
         !data.data ? <Loading label="Đang tải lớp cần phân công…" /> : <Board key={data.data.term_id} data={data.data} unit={terms.data?.find(t => t.id === data.data!.term_id)?.unit ?? "tiết"} onDone={data.reload} />}
     </div>
@@ -92,8 +93,8 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
         {running && <p className="campus-note">Học kỳ đã chốt. Đổi giảng viên từ buổi chưa dạy trở đi; buổi đã dạy giữ nguyên.</p>}
         {data.sections.length > 0 && (
           <div className="campus-quick" role="group" aria-label="Lọc lớp">
-            <button type="button" aria-pressed={onlyOpen} onClick={() => { setOnlyOpen(true); setChoosing(null); }}>Chưa phân công <small>{unassigned.length}</small></button>
-            <button type="button" aria-pressed={!onlyOpen} onClick={() => { setOnlyOpen(false); setChoosing(null); }}>Tất cả <small>{data.sections.length}</small></button>
+            <button type="button" aria-pressed={onlyOpen} onClick={() => void leaveBy(() => { setOnlyOpen(true); setChoosing(null); })}>Chưa phân công <small>{unassigned.length}</small></button>
+            <button type="button" aria-pressed={!onlyOpen} onClick={() => void leaveBy(() => { setOnlyOpen(false); setChoosing(null); })}>Tất cả <small>{data.sections.length}</small></button>
           </div>
         )}
         {rows.length === 0 ? <Empty>{data.sections.length ? "Không còn lớp nào chờ phân công." : "Bộ môn chưa có lớp học phần nào trong học kỳ."}</Empty> : (
@@ -106,7 +107,7 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
               </div>
               <Seats section={s} />
               <p className="tr-who">{s.lecturer_name || <span className="campus-warn">Chưa phân công</span>}</p>
-              {choosing !== s.id && !over(s) && <button type="button" className={s.lecturer_subject_id ? "campus-text-button" : "fluent-btn-secondary"} onClick={() => setChoosing(s.id)}>
+              {choosing !== s.id && !over(s) && <button type="button" className={s.lecturer_subject_id ? "campus-text-button" : "fluent-btn-secondary"} onClick={() => void leaveBy(() => setChoosing(s.id))}>
                 {s.lecturer_subject_id ? "Đổi giảng viên" : "Phân công"}<span className="sr-only"> cho lớp {sectionName(s)}</span></button>}
               {choosing === s.id && <Chooser section={s} unit={unit} lecturers={data.lecturers} running={running} fromWeek={fromWeek} onClose={() => setChoosing(null)} onDone={() => { setChoosing(null); onDone(); }} />}
             </li>

@@ -4,6 +4,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { gradesApi, type Component, type CourseScheme, type Schemes } from "@/lib/records-api";
 import { Empty, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, TermSelect, useLoad, useRecordWrite } from "./shared";
 
@@ -27,7 +28,7 @@ export function SchemePanel({ course, office }: { course?: string | null; office
       <h2>{data.items.length === 0 ? "Chưa có học phần nào trong học kỳ này" : without ? `${without} học phần chưa có cơ cấu điểm` : "Mọi học phần đã có cơ cấu điểm"}</h2>
       <p className="campus-note">Tổng trọng số là 100%, bài thi kết thúc học phần từ 50% trở lên ({data.basis}). Cơ cấu áp dụng cho mọi lớp của học phần trong học kỳ.</p>
       <div className="tr-filters">
-        <TermSelect terms={data.terms} value={data.term_id ?? ""} autoFocus={step.current.term} onChange={id => { step.current = { term: true }; setTermId(id); setOpen(""); }} />
+        <TermSelect terms={data.terms} value={data.term_id ?? ""} autoFocus={step.current.term} onChange={id => void leaveBy(() => { step.current = { term: true }; setTermId(id); setOpen(""); })} />
         {data.items.length >= SEARCH_FROM && <SearchField label="Tìm học phần" value={words} placeholder="Mã hoặc tên học phần" onChange={value => { step.current = {}; setWords(value); }} />}
       </div>
       {data.items.length > 0 && rows.length === 0 ? <Empty>Không có học phần nào khớp.</Empty> : (
@@ -37,7 +38,7 @@ export function SchemePanel({ course, office }: { course?: string | null; office
               {item.scheme ? <span>{item.scheme.components.map(c => `${c.label} ${c.weight_pct}%`).join(", ")}{item.scheme.grading === "PASS" && " (đạt hoặc không đạt)"}</span> : <span className="campus-pill" data-tone="warning">Chưa có cơ cấu điểm</span>}</div>
             {open !== item.course_code && (item.has_marks && !office
               ? <small>Đã có điểm nên chỉ Phòng Đào tạo mở lại được.</small>
-              : <button type="button" className="fluent-btn-secondary" autoFocus={step.current.closed === item.course_code} onClick={() => { step.current = { opened: item.course_code }; setOpen(item.course_code); }}>{item.scheme ? "Sửa" : "Đặt cơ cấu"}<span className="sr-only"> điểm của {item.course_name}</span></button>)}
+              : <button type="button" className="fluent-btn-secondary" autoFocus={step.current.closed === item.course_code} onClick={() => void leaveBy(() => { step.current = { opened: item.course_code }; setOpen(item.course_code); })}>{item.scheme ? "Sửa" : "Đặt cơ cấu"}<span className="sr-only"> điểm của {item.course_name}</span></button>)}
             {open === item.course_code && !(item.has_marks && !office) && <div className="campus-entry-form"><SchemeForm key={data.term_id} item={item} data={data} focus={step.current.opened === item.course_code} onClose={shut} onDone={() => { shut(); list.reload(); }} /></div>}
           </li>
         ))}</ul>

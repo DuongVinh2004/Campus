@@ -171,7 +171,7 @@ it("asks at a reload, and at a sign-out, about a draft that waits on a page that
   expect(followed).toHaveBeenCalledOnce(); // within the site it is kept
   expect(reload()).toBe(true);
   const go = vi.fn();
-  void leaveBy(go, true);
+  void leaveBy(go, "unload");
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(go).not.toHaveBeenCalled();
@@ -195,4 +195,27 @@ it.each([["Buổi này kiểm tra giữa kỳ"], ["kiểm tra giữa kỳ"]])("s
   leave();
   expect(followed).toHaveBeenCalledOnce();
   stop(); window.fetch = original;
+});
+
+it("asks before another item of the same page takes the place of a box that page keeps only for this one", async () => {
+  here = "/knowledge/sources";
+  open(<div data-ask="switch"><Form /></div>);
+  write(); leave();
+  expect(followed).toHaveBeenCalledOnce(); // it is still there on return
+  const go = vi.fn();
+  void leaveBy(go, "switch");
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
+  await waitFor(() => expect(go).toHaveBeenCalledOnce());
+});
+
+it("asks on the way back to the tab where words were typed that have been let go of", async () => {
+  const { rerender } = open(<Form key="leave" />);
+  const page = (form: React.ReactNode) => rerender(<ConfirmProvider><TypedTextGuard /><Menu />{form}</ConfirmProvider>);
+  write();
+  window.history.pushState(null, "", "/privacy?tab=marks"); // "Rời trang" to another tab of the page
+  page(<Form key="marks" />);
+  write("Đề nghị sửa điểm");
+  moveTo("/privacy"); window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(window.location.search).toBe("?tab=marks");
 });

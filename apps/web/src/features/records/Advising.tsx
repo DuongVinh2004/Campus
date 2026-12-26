@@ -7,6 +7,7 @@ import Link from "@/components/shared/PageLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { progressApi, type AdvisedClass, type AdvisedStudent, type Lecturer } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";
@@ -59,8 +60,8 @@ function Classes({ tab }: { tab: string | null }) {
       <section className="campus-panel rec-panel" aria-label="Lớp hành chính">
         <h2>{can_assign ? `${items.length} lớp hành chính` : `Bạn là cố vấn của ${items.length} lớp`}</h2>
         {can_assign && waiting.length > 0 && <div className="campus-quick" role="group" aria-label="Lọc lớp">
-          <button type="button" aria-pressed={!bare} onClick={() => setBare(false)}>Tất cả <small>{items.length}</small></button>
-          <button type="button" aria-pressed={bare} onClick={() => setBare(true)}>Cần phân công <small>{waiting.length}</small></button>
+          <button type="button" aria-pressed={!bare} onClick={() => void leaveBy(() => setBare(false))}>Tất cả <small>{items.length}</small></button>
+          <button type="button" aria-pressed={bare} onClick={() => void leaveBy(() => setBare(true))}>Cần phân công <small>{waiting.length}</small></button>
         </div>}
         {items.length >= 8 && <SearchField label="Tìm lớp" value={words} placeholder="Mã lớp hoặc tên cố vấn" onChange={setWords} />}
         {items.length === 0 ? <Empty>Bạn chưa được phân công làm cố vấn của lớp nào. Phòng Đào tạo phân công việc này.</Empty> : shown.length === 0 ? <Empty>Không có lớp nào khớp.</Empty> : (

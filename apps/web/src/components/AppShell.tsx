@@ -307,7 +307,7 @@ export function AppShell({
     forgetPerson();
     announceSessionChange(); // the other tabs hide what they show of this account at once
     window.location.assign("/login");
-  }, true), []);
+  }, "unload"), []);
 
   const operational = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true";
   const unreadCount = useUnreadNotifications(operational && !!localActor);

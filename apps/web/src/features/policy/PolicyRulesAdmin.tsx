@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { FileCheck2, Scale } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { CheckedForm, Field } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { Forbidden } from "@/components/Forbidden";
@@ -187,7 +188,7 @@ export function PolicyRulesAdmin() {
   useEffect(() => { if (gate === "call") void load(); }, [gate, load]);
   if (gate === "deny") return <Forbidden who="quản trị tri thức" />;
   if (!list) return <div className="campus-panel"><AsyncState status={error ? "error" : "loading"} errorMessage={error ?? undefined} loadingMessage="Đang tải danh sách luật…" onRetry={() => void load()} /></div>;
-  const toggle = (kind: "draft" | "rule", id: string) => setOpen(old => old?.kind === kind && old.id === id ? null : { kind, id });
+  const toggle = (kind: "draft" | "rule", id: string) => open?.kind === kind && open.id === id ? setOpen(null) : void leaveBy(() => setOpen({ kind, id }));
   const nameOf = (d: RuleList["drafts"][number]) => d.label || (list.rules.find(r => r.rule_id === d.rule_id)?.label ?? d.rule_id);
   const openDraft = (id: string) => { setOpen({ kind: "draft", id }); void load(); };
   return (

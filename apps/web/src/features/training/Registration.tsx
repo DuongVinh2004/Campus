@@ -7,6 +7,7 @@
 // full section, clash...) refuses the save and is shown with its clause.
 import React, { useEffect, useMemo, useState } from "react";
 import { CalendarCheck, Info, Search } from "lucide-react";
+import { leaveBy } from "@/components/shared/unsaved";
 import {
   ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, termName, viDate,
   type Meeting, type TrainingSection,
@@ -75,7 +76,7 @@ export function Registration() {
         <p>{data.program ? `${data.program.name || `${data.program.program_code} ${data.program.cohort}`}` : "Chưa xác định chương trình đào tạo"}{data.class_code ? `, lớp ${data.class_code}` : ""}</p>
         {terms.length > 1 && (
           <label className="campus-field"><span className="sr-only">Học kỳ</span>
-            <select value={termId} onChange={e => setTermId(e.target.value)}>
+            <select value={termId} onChange={e => { const id = e.target.value; void leaveBy(() => setTermId(id)); }}>
               {terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></label>
         )}
       </div>
@@ -219,7 +220,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                         && <button type="button" className="campus-text-button" disabled={write.busy} onClick={() => retract(e)}>Rút lại yêu cầu<span className="sr-only"> {e.course_name}</span></button>}
                       {enrolOpen && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký<span className="sr-only"> {e.course_name}</span></button>}
                       {withdrawOpen && e.withdrawal_status !== "PENDING" && withdrawing?.id !== e.id
-                        && <button type="button" className="fluent-btn-secondary" onClick={() => setWithdrawing({ id: e.id, reason: "" })}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
+                        && <button type="button" className="fluent-btn-secondary" onClick={() => void leaveBy(() => setWithdrawing({ id: e.id, reason: "" }))}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
                     </div>
                     {withdrawing?.id === e.id && (
                       <form className="campus-entry-form" onSubmit={event => void withdraw(event, e)}>

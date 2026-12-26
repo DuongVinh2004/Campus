@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { TypedTextGuard } from "@/components/shared/unsaved";
 import { TrainingOffice, type OfficeTab } from "./TrainingOffice";
 import { fakeApi, gridWeek24, preview, section, term, year, type Routes } from "./test-api";
 import { buildSteps } from "./overview";
@@ -516,6 +517,25 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(api.writes()[0].body).toEqual({ reason: "Thêm đợt rút bớt" });
     expect(screen.getByRole("button", { name: "Trình Ban Giám hiệu" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Bỏ kế hoạch" })).toBeNull();  // it was approved once
+  });
+
+  it("asks before another tab, term or year takes the place of a reason half written", async () => {
+    fakeApi(base({ "GET /v1/training/years": () => [year({ status: "APPROVED" }), year({ id: "y0", code: "2025-2026", status: "APPROVED" })],
+      "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "PUBLISHED" })] }));
+    render(<ConfirmProvider><TypedTextGuard /><TrainingOffice initialTab="year" /></ConfirmProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Điều chỉnh kế hoạch" }));
+    const box = screen.getByRole("textbox", { name: /Lý do/ });
+    fireEvent.input(box, { target: { value: "Thêm đợt rút bớt" } });
+    const answer = async (name: string) => { fireEvent.click(within(await dialog()).getByRole("button", { name })); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); };
+    const rounds = () => screen.getByRole("tab", { name: "Các đợt" });
+    fireEvent.click(rounds()); await answer("Ở lại");
+    fireEvent.keyDown(rounds(), { key: "ArrowRight" }); await answer("Ở lại");
+    fireEvent.change(screen.getByRole("combobox", { name: "Năm học" }), { target: { value: "y0" } }); await answer("Ở lại");
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveValue("Thêm đợt rút bớt");
+    expect(screen.getByRole("combobox", { name: "Năm học" })).toHaveValue("y1");
+    fireEvent.click(rounds()); await answer("Rời trang");
+    await waitFor(() => expect(rounds()).toHaveAttribute("aria-selected", "true"));
   });
 
   it("corrects a term by sending only what changed, and drops one entered by mistake", async () => {

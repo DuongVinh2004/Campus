@@ -9,6 +9,7 @@ import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
 import { Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { Field, CheckedForm } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 
 export function QueuesTab({ term, year, onOpenTab }: OfficeContext) {
   if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
@@ -55,7 +56,7 @@ function Withdrawals({ termId }: { termId: string }) {
                 </div>
                 {!open && (
                   <div className="campus-entry-actions">
-                    <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => { write.clear(); setTouched(w.id); setActing({ id: w.id, note: "" }); }}>Từ chối</button>
+                    <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void leaveBy(() => { write.clear(); setTouched(w.id); setActing({ id: w.id, note: "" }); })}>Từ chối</button>
                     <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => decide(w, "APPROVED", "")}>Chấp nhận</button>
                   </div>
                 )}
@@ -115,9 +116,9 @@ function Wishes({ termId, editable }: { termId: string; editable: boolean }) {
                 {w.status !== "OPEN" && <span className="campus-pill" data-tone={w.status === "FULFILLED" ? "success" : "neutral"}>{WISH_STATUS_LABEL[w.status]}</span>}
                 {w.status === "OPEN" && !form && !refusal && <div className="campus-entry-actions">
                   <button type="button" className="campus-text-button" disabled={write.busy}
-                    onClick={() => { write.clear(); setOpening(null); setDeclining({ course: w.course_code, reason: "" }); }}>Không mở lớp<span className="sr-only"> {w.course_name || w.course_code}</span></button>
+                    onClick={() => void leaveBy(() => { write.clear(); setOpening(null); setDeclining({ course: w.course_code, reason: "" }); })}>Không mở lớp<span className="sr-only"> {w.course_name || w.course_code}</span></button>
                   {editable && <button type="button" className="fluent-btn-secondary" disabled={write.busy}
-                    onClick={() => { write.clear(); setDeclining(null); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); }}>Mở lớp</button>}
+                    onClick={() => void leaveBy(() => { write.clear(); setDeclining(null); setOpening({ course: w.course_code, section_code: `${w.course_code}-NV1`, capacity: Math.max(w.n, 20) }); })}>Mở lớp</button>}
                 </div>}
                 {refusal && (
                   <div className="campus-entry-form">

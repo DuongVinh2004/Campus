@@ -7,6 +7,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { DateInput } from "@/components/shared/DateInput";
 import { IconButton } from "@/components/shared/IconButton";
 import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { AgentReview } from "./AgentReview";
 import { BulkApproval } from "./BulkApproval";
 import { DocumentChanges, DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
@@ -185,7 +186,7 @@ export function KnowledgeDocuments() {
     const at = steps.indexOf(item.state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : item.state);
     const problem = item.state === "NEEDS_ATTENTION";
     const open = asking?.id === item.version_id ? asking.action : null;
-    const ask = (action: Action) => setAsking(open === action ? null : { id: item.version_id, action });
+    const ask = (action: Action) => open === action ? setAsking(null) : void leaveBy(() => setAsking({ id: item.version_id, action }));
     return (
       <li key={item.version_id} className="campus-entry kb-doc" data-state={item.state} data-muted={ENDED.includes(item.state) || undefined}>
         <div className="campus-entry-what">

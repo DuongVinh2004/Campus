@@ -29,21 +29,24 @@ const KEPT_BY_THE_PAGE = /^\/(chat|learning|knowledge\/sources)(\/|$)/;
 
 /**
  * Every other box a person writes a paragraph in, wherever it stands: a new form is covered without having to remember this.
- * `data-keeps-text` marks a box whose text comes back by itself, `data-ask` one on the pages above whose text does not. Both live in the
- * memory of the tab: reloading or closing it asks as well, but for `data-keeps-text="reload"`, a box the browser stores.
+ * `data-keeps-text` marks a box whose text comes back by itself, `data-ask` one on the pages above whose text does not (`="switch"`: it does
+ * after another page, but not after another item of the same one). All live in the memory of the tab: reloading or closing it asks as well,
+ * but for `data-keeps-text="reload"`, a box the browser stores.
  */
 export function TypedTextGuard() {
   const pathname = usePathname();
   const typed = useRef(new Map<HTMLTextAreaElement, string>());
   const kept = useContext(DraftContext)?.unsent; // drafts of pages that may not be on show any more
-  const [any, setAny] = useState(false);
+  const [any, setAny] = useState(0); // which bout of typing this is; 0: none
   useEffect(() => {
     const before = new WeakMap<HTMLTextAreaElement, string>();
     const focus = (event: Event) => { if (event.target instanceof HTMLTextAreaElement && !before.has(event.target)) before.set(event.target, event.target.value); };
     const input = (event: Event) => {
       if (!(event.target instanceof HTMLTextAreaElement)) return;
-      if (!typed.current.has(event.target)) typed.current.set(event.target, before.get(event.target) ?? "");
-      setAny(true);
+      if (typed.current.has(event.target)) return;
+      const others = [...typed.current.keys()].filter(box => box.isConnected);
+      if (!others.length) { typed.current.clear(); setAny(bout => bout + 1); } // it begins here, not where words that were let go of stood
+      typed.current.set(event.target, before.get(event.target) ?? "");
     };
     // Only the boxes whose words went out: approving one request says nothing about the reason being typed for another.
     // The same words in two of them, sent with one button: the box nearest to that button went out, the other is still being written.
@@ -55,7 +58,7 @@ export function TypedTextGuard() {
       const gone = [...typed.current.keys()].filter(box => !box.isConnected || went(box.value));
       const twins = gone.filter(box => gone.some(other => other !== box && box.isConnected && other.isConnected && words(other).includes(words(box)) && near(other) < near(box)));
       for (const box of gone) if (!twins.includes(box)) { before.set(box, box.value); typed.current.delete(box); }
-      if (!typed.current.size && !kept?.size) setAny(false);
+      if (!typed.current.size && !kept?.size) setAny(0);
     };
     document.addEventListener("focusin", focus);
     document.addEventListener("input", input, true);
@@ -63,11 +66,15 @@ export function TypedTextGuard() {
     const letGo = onSaved(saved);
     return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); document.removeEventListener("click", press, true); letGo(); };
   }, [kept]);
-  const unsent = (unloading = false) => (unloading && !!kept?.size) || [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
-    && (unloading ? !box.closest("[data-keeps-text=reload]") : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]"))));
+  const unsent = (way: Way = "leave") => (way === "unload" && !!kept?.size) || [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
+    && (way === "unload" ? !box.closest("[data-keeps-text=reload]")
+      : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest(way === "switch" ? "[data-ask]" : "[data-ask]:not([data-ask=switch])"))));
   useUnsaved(any, unsent);
   return null;
 }
+
+/** Another page, another part of this one, or the tab itself, and its memory with it. */
+type Way = "leave" | "switch" | "unload";
 
 /** A "yes" lets that one click or step back through: every other guard hears of it too, and none of them asks again. */
 let passing: "" | "click" | "back" | "page" = "";
@@ -78,11 +85,14 @@ function letPass(way: "click" | "back" | "page", go: () => void | Promise<void>)
   void Promise.resolve(done).finally(() => window.setTimeout(() => { passing = ""; }, 1000)); // or it led nowhere
 }
 
-const guards = new Set<{ look: (unloading?: boolean) => boolean; ask: () => Promise<boolean> }>();
+const guards = new Set<{ look: (way?: Way) => boolean; ask: () => Promise<boolean> }>();
 
-/** For a screen that leaves by itself (a search result, signing out): asks when something typed would be lost, then goes. `unloading`: the tab's memory goes too. */
-export async function leaveBy(go: () => void | Promise<void>, unloading = false): Promise<void> {
-  const holds = [...guards].reverse().find(guard => guard.look(unloading));
+/**
+ * For a screen that leaves by itself (a search result, signing out) or puts another part of itself in the place of a form (a tab that is a
+ * button, a term, the same form for another row): asks when something typed would be lost, then goes.
+ */
+export async function leaveBy(go: () => void | Promise<void>, way: Way = "leave"): Promise<void> {
+  const holds = [...guards].reverse().find(guard => guard.look(way));
   if (!holds) await go();
   else if (await holds.ask()) letPass("page", go);
 }
@@ -91,19 +101,19 @@ export async function leaveBy(go: () => void | Promise<void>, unloading = false)
  * Asks before the page is left while `dirty`; `still` looks again at that moment.
  * A `router.push` of the screen itself (after a save) is not asked about.
  */
-export function useUnsaved(dirty: boolean, still?: (unloading?: boolean) => boolean) {
+export function useUnsaved(dirty: boolean | number, still?: (way?: Way) => boolean) {
   const confirm = useConfirm();
   const t = useT();
   const ask = useRef<() => Promise<boolean>>(async () => true);
-  const look = useRef<(unloading?: boolean) => boolean>(() => true);
+  const look = useRef<(way?: Way) => boolean>(() => true);
   ask.current = () => confirm({ title: t("rec.leaveTitle"), description: t("rec.leaveText"), confirmLabel: t("rec.leaveYes"), cancelLabel: t("rec.leaveStay"), destructive: true });
   look.current = still ?? (() => true);
   useEffect(() => {
     if (!dirty) return;
     const first = window.location.pathname + window.location.search;
-    const guard = { look: (unloading?: boolean) => look.current(unloading), ask: () => ask.current() };
+    const guard = { look: (way?: Way) => look.current(way), ask: () => ask.current() };
     guards.add(guard);
-    const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current(true)) event.preventDefault(); };
+    const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current("unload")) event.preventDefault(); };
     // Capture on the window: before React (and so Next's Link) hears of the click.
     const click = (event: MouseEvent) => {
       if (passing === "click") return;

@@ -10,6 +10,7 @@ import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
 import { changedOnly, codes, Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { Field, CheckedForm, SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 
 export interface SectionFilters { course: string; department: string; assigned: "" | "yes" | "no"; seats: "" | "full" | "free" }
 export const seatsLeft = (s: TrainingSection) => s.seats_left ?? s.capacity - (s.active ?? 0);
@@ -86,7 +87,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
     });
     if (done) { setActing(null); list.reload(); }
   };
-  const act = (id: string, kind: "edit" | "enrol" | "cancel") => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); };
+  const act = (id: string, kind: "edit" | "enrol" | "cancel") => void leaveBy(() => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); });
 
   const all = list.data ?? [];
   const rows = filterSections(all, filters);
@@ -95,7 +96,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
     <section className="campus-panel" aria-label="Lớp học phần">
       <div className="campus-panel-head">
         <h2>{list.data ? `${all.length} lớp học phần` : "Lớp học phần"}</h2>
-        {editable && !adding && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setActing(null); setAdding(true); }}><Plus size={18} aria-hidden="true" />Mở lớp</button>}
+        {editable && !adding && <button type="button" className="campus-text-button" onClick={() => void leaveBy(() => { write.clear(); setActing(null); setAdding(true); })}><Plus size={18} aria-hidden="true" />Mở lớp</button>}
       </div>
       {!editable && <p className="campus-note">Học kỳ đã chốt nên không mở, sửa, hủy hay ghi danh thêm lớp.</p>}
       {!acting && <WriteOutcome error={write.error} findings={write.findings} />}
