@@ -154,10 +154,11 @@ def test_private_lookup_refusal_explains_privacy_without_handover(question):
     assert not any(term in result.draft.text for term in ("consumer", "receipt", "xem trước", "chuyển yêu cầu"))
 
 
-def test_unavailable_channel_message_is_clear_and_does_not_offer_submission():
+def test_who_asks_for_staff_is_shown_the_way_and_nothing_is_said_to_be_sent():
+    # Written when there was no channel at all; "Hồ sơ của tôi" has been one since, so saying there is none sent students away.
     result = prepare_unavailable_handover(state("Tôi muốn gặp cán bộ"))
-    assert "chưa có kênh gửi yêu cầu trong Campus 24/7" in result.draft.text
-    assert "kênh chính thức" in result.draft.text
+    assert "không tự gửi yêu cầu thay bạn" in result.draft.text and "chưa có kênh" not in result.draft.text
+    assert "Gửi câu hỏi cho cán bộ" in result.draft.text and "Hồ sơ của tôi" in result.draft.text and "kênh chính thức" in result.draft.text
     assert not any(term in result.draft.text for term in ("consumer", "receipt", "xem trước"))
 
 
