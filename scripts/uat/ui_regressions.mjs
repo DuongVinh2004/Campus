@@ -40,7 +40,7 @@ await Promise.all([
     check("CG-22 an unanswered question says so", answered >= 1, told ? "told, with a way to ask again" : "answer was already saved"); if (told) { await page.getByRole("button", { name: /^Hỏi lại/ }).click(); await page.waitForTimeout(500); check("CG-22 asks again", await page.locator('.chat-turn[data-from="user"], .campus-user-message').count() >= 2); } await ctx.close(); }),
   part("CG-23", async () => { // the name of a holiday does not cover what is planned that day
     const ctx = await person("sv.demo37"), page = await open(ctx, "/schedule");
-    for (let i = 0; i < 3 && !(await page.locator(".week-holiday").count()); i++) { await page.getByRole("button", { name: "Tuần trước" }).first().click(); await page.waitForTimeout(900); }
+    for (let i = 0; i < 3 && !(await page.locator(".week-holiday").count()); i++) { await page.getByRole("button", { name: "Tuần trước" }).first().click(); await page.waitForTimeout(300); await page.waitForLoadState("networkidle").catch(() => {}); await page.waitForTimeout(300); }
     const seen = await page.evaluate(() => { const h = document.querySelector(".week-holiday"); if (!h) return null; const a = h.getBoundingClientRect(); return [...h.closest(".week-day").querySelectorAll(".week-event")].map(e => { const b = e.getBoundingClientRect(); return b.top >= a.bottom - 1; }).concat(a.bottom <= h.closest("h2").getBoundingClientRect().bottom + 1); });
     await page.screenshot({ path: path.join(out, "holiday.png") }); check("CG-23 holiday above the hours", seen && seen.every(Boolean), JSON.stringify(seen)); await ctx.close(); }),
   part("CG-24", async () => { // what was typed is asked about before it is lost, or is still there
@@ -68,6 +68,18 @@ await Promise.all([
   part("CG-45", async () => { // words on a tab that is not on show are still unsaved
     const ctx = await person("gv.demo21"), page = await open(ctx, "/announcements/manage"); await page.locator("main textarea").first().fill("Soạn dở rồi xem thẻ khác"); await page.getByRole("tab", { name: /Đã soạn/ }).click();
     await page.locator('nav a[href="/schedule"]').first().click(); await page.getByRole("dialog").waitFor({ timeout: 4000 }); check("CG-45 a tab that is not on show keeps its words", true); await ctx.close(); }),
+  part("CG-56", async () => { // a double click opens the question and leaves it open; a double tap on its answer opens nothing behind it
+    const ctx = await person("nv.demo04", { viewport: { width: 375, height: 812 } }), page = await open(ctx, "/staff"), box = page.locator("#staff-reply-input"), dialog = page.getByRole("dialog"), words = "Phòng đã nhận câu hỏi của bạn, đang tra lại.";
+    const twice = async (button, gap) => { await button.scrollIntoViewIfNeeded(); const b = await button.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.click(x, y); await page.waitForTimeout(gap); await page.mouse.click(x, y); };
+    await page.locator("main").getByText("Của tôi", { exact: true }).first().click(); await page.waitForTimeout(1500); await page.locator(".case-row", { hasText: "Đang xử lý" }).first().click(); await box.waitFor({ timeout: 15000 }); await box.fill(words); const send = page.getByRole("button", { name: "Gửi trả lời" }), where = page.url();
+    for (const gap of [60, 150, 300]) {
+      await twice(send, gap); await page.waitForTimeout(500); check(`CG-56 the card stays after a double click, ${gap} ms`, await dialog.isVisible());
+      await twice(dialog.getByRole("button", { name: "Quay lại" }), gap); await page.waitForTimeout(700); check(`CG-52 nothing behind the card opens, ${gap} ms`, !(await dialog.isVisible()) && page.url() === where, page.url()); }
+    check("CG-56 the words are still there", (await box.inputValue()) === words); await box.fill(""); await ctx.close(); }),
+  part("CG-55", async () => { // a reload asks about words that only the tab remembers, and says nothing about an empty box
+    const ctx = await person("sv.demo08"), page = await open(ctx, "/services?kind=GENERAL_SUPPORT"), asked = []; page.on("dialog", d => { asked.push(d.type()); void d.accept(); });
+    const box = page.locator("#osw-reason"); await box.waitFor({ timeout: 15000 }); await box.click(); await page.reload(); await box.waitFor(); check("CG-55 an empty box is not asked about", !asked.length);
+    await box.click(); await page.keyboard.type("Em xin hỏi về học bổng"); await page.reload(); check("CG-55 a reload asks", asked.join() === "beforeunload", asked.join()); await ctx.close(); }),
   part("CG-48", async () => { // the reason of a locked account is read whole on a phone
     const ctx = await person("qt.hoctap.demo", { viewport: { width: 375, height: 800 } }), page = await open(ctx, "/admin?tab=accounts"); await page.locator(".adm-table").waitFor({ timeout: 10000 });
     await page.getByRole("searchbox").or(page.locator("main input[type=search], main input[type=text]")).first().fill("Chuyên Gia"); await page.waitForTimeout(2500);
