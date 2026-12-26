@@ -76,10 +76,17 @@ await Promise.all([
       await twice(send, gap); await page.waitForTimeout(500); check(`CG-56 the card stays after a double click, ${gap} ms`, await dialog.isVisible());
       await twice(dialog.getByRole("button", { name: "Quay lại" }), gap); await page.waitForTimeout(700); check(`CG-52 nothing behind the card opens, ${gap} ms`, !(await dialog.isVisible()) && page.url() === where, page.url()); }
     check("CG-56 the words are still there", (await box.inputValue()) === words); await box.fill(""); await ctx.close(); }),
+  part("D-20", async () => { // Back asks about, and puts back, the page the words stand on; not the page where something was typed first
+    for (const via of [[], ["/schedule"]]) { const ctx = await person("sv.demo09"), page = await open(ctx, "/chat"), name = `D-20 Back to ${via[0] || "/chat"}`, dialog = page.getByRole("dialog");
+      await page.locator("#chat-input").pressSequentially("Câu hỏi còn gõ dở"); for (const to of via) { await page.locator(`nav a[href="${to}"]`).first().click(); await page.waitForURL(u => String(u).includes(to)); await page.waitForTimeout(1200); }
+      await page.locator(".campus-account").first().click(); await page.locator('a[href="/privacy"]').last().click(); await page.waitForURL(/privacy/); await page.waitForTimeout(1500);
+      const box = page.locator("main textarea").first(); await box.pressSequentially("Em xin bản sao dữ liệu"); await page.goBack(); await dialog.waitFor({ timeout: 4000 }); await dialog.getByRole("button", { name: "Ở lại" }).click(); await page.waitForTimeout(400);
+      check(name, page.url().endsWith("/privacy") && (await box.inputValue()) === "Em xin bản sao dữ liệu", page.url()); await ctx.close(); } }),
   part("CG-55", async () => { // a reload asks about words that only the tab remembers, and says nothing about an empty box
     const ctx = await person("sv.demo08"), page = await open(ctx, "/services?kind=GENERAL_SUPPORT"), asked = []; page.on("dialog", d => { asked.push(d.type()); void d.accept(); });
     const box = page.locator("#osw-reason"); await box.waitFor({ timeout: 15000 }); await box.click(); await page.reload(); await box.waitFor(); check("CG-55 an empty box is not asked about", !asked.length);
-    await box.click(); await page.keyboard.type("Em xin hỏi về học bổng"); await page.reload(); check("CG-55 a reload asks", asked.join() === "beforeunload", asked.join()); await ctx.close(); }),
+    await box.click(); await page.keyboard.type("Em xin hỏi về học bổng"); await page.reload(); check("CG-55 a reload asks", asked.join() === "beforeunload", asked.join());
+    await box.click(); await page.keyboard.type("Em xin hỏi về học bổng"); await page.locator('nav a[href="/schedule"]').first().click(); await page.waitForURL(/schedule/); await page.waitForTimeout(800); await page.reload(); check("CG-55 also from another page", asked.length === 2, asked.join()); await ctx.close(); }),
   part("CG-48", async () => { // the reason of a locked account is read whole on a phone
     const ctx = await person("qt.hoctap.demo", { viewport: { width: 375, height: 800 } }), page = await open(ctx, "/admin?tab=accounts"); await page.locator(".adm-table").waitFor({ timeout: 10000 });
     await page.getByRole("searchbox").or(page.locator("main input[type=search], main input[type=text]")).first().fill("Chuyên Gia"); await page.waitForTimeout(2500);
