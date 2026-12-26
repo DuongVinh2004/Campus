@@ -109,7 +109,7 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
         })}</ul>
       )}
       <div className="reg-bar rec-bar" role="group" aria-label="Lưu điểm và trả bài">
-        <p>{changed.length > 0 ? `${changed.length} điểm hoặc nhận xét chưa lưu.` : unreturned > 0 ? `${unreturned} sinh viên đã có điểm, chưa trả bài.` : t("asg.nothingLeft")}</p>
+        <p>{changed.length > 0 ? `${changed.length} điểm hoặc nhận xét chưa lưu.` : unreturned > 0 ? `${unreturned} sinh viên đã có điểm, chưa trả bài.` : waiting > 0 ? `${waiting} bài đang chờ chấm.` : counts.returned > 0 ? t("asg.nothingLeft") : "Chưa có bài nào để chấm."}</p>
         {changed.length > 0 ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>Lưu điểm</button>
           : unreturned > 0 && <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void giveBack()}>Trả bài cho {unreturned} sinh viên</button>}
       </div>

@@ -122,6 +122,7 @@ it("saves marks with the attempt that was read, and keeps what was typed when th
   show(<AssignmentsPanel section={teacher} open="a1" />);
   const mark = await screen.findByLabelText("Điểm của Sinh viên 1");
   expect(screen.queryByLabelText("Điểm của Sinh viên 2")).toBeNull(); // the ones to mark come first
+  expect(screen.getByRole("group", { name: "Lưu điểm và trả bài" }).textContent).toBe("1 bài đang chờ chấm."); // not that all is marked and returned
   fireEvent.change(mark, { target: { value: "8.5" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
   await waitFor(() => expect(last(api.calls, "/v1/assignments/previews")).toEqual({ action: "assignment.mark", payload: { id: "a1", revision: 3, marks: [{ student_code: "SIM-1", value: "8.5", feedback: "", attempt: 2 }] } }));
