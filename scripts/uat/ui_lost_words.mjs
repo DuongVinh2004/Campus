@@ -20,7 +20,7 @@ async function walk(user) {
   const signed = await ctx.request.post(base + "/v1/knowledge/platform/session", { headers: { Origin: base }, data: { username: user, password: found.get(user) } });
   if (signed.status() !== 200) { results.push({ ok: false, what: `${user} sign in ${signed.status()}` }); return; }
   await ctx.route("**/v1/**", route => ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort());
-  const page = await ctx.newPage(); page.on("dialog", dialog => void dialog.accept().catch(() => {}));
+  const page = await ctx.newPage(); let native = 0; page.on("dialog", dialog => { native++; void dialog.accept().catch(() => {}); }); // the browser's own question, at a link that loads a page anew
   const quiet = async (ms = 250) => { await page.waitForTimeout(ms); await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {}); };
   const open = async where => { await page.goto(base + where, { waitUntil: "domcontentloaded" }).catch(() => {}); await page.locator("main").first().waitFor({ timeout: 15000 }).catch(() => {}); await quiet(300); };
   const boxes = () => page.locator("main textarea:visible:enabled");
@@ -63,7 +63,7 @@ async function walk(user) {
       let fresh = true;
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
-        const url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
+        const said = native, url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
         tries++; const target = turn.tag === "select" ? page.locator("main select:visible").filter({ has: page.locator("option") }) : page.locator("main input[type=search]:visible");
         const exact = fresh ? page.locator(`main [data-at="${turn.at}"]`) : null, el = exact && await exact.count() ? exact.first() : null;
         if (turn.tag === "select") { const box = el ?? target.first(); const other = await box.evaluate(s => [...s.options].find(o => !o.disabled && o.value !== s.value)?.value).catch(() => undefined); if (other === undefined) continue; await box.selectOption(other, { timeout: 2500 }).catch(() => {}); }
@@ -71,6 +71,7 @@ async function walk(user) {
         else await (el ?? page.locator("main").getByRole(turn.tag === "A" ? "link" : "button", { name: turn.text, exact: true }).or(page.locator("main").getByRole("tab", { name: turn.text, exact: true })).first()).click({ timeout: 2500 }).catch(() => {});
         await quiet(350);
         const what = `${user} ${where} | ${way ?? "ô có sẵn"} → ${turn.tag === "select" ? "ô chọn " : turn.tag === "search" ? "ô tìm " : ""}${flat(turn.text)}`;
+        if (native > said) { results.push({ ok: true, how: "asked", what }); fresh = false; continue; }
         if (await asked().count()) { results.push({ ok: true, how: "asked", what }); await asked().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); if (!(await there())) { results.push({ ok: false, what: what + " | Ở lại mà chữ mất" }); } fresh = await there(); continue; }
         if (await there()) { results.push({ ok: true, how: "still there", what }); fresh = page.url() === base + where && fresh; if (await page.getByRole("dialog").count()) fresh = false; continue; }
         // Gone from view: does it come back with the part it was on?
