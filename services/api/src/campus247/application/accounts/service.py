@@ -69,10 +69,12 @@ class Accounts(TwoStep):
 
     def __init__(self, store: CampusOpsStorePort, *, people: Callable[[], Iterable[Mapping[str, Any]]], authenticate: Authenticate,
                  can_create: Callable[[], bool] = lambda: True, departments: Callable[[], Mapping[str, str]] | None = None,
-                 network_of: Callable[[str], str] = lambda address: "", clock: Callable[[], datetime] | None = None):
+                 programmes: Callable[[], set[str]] = set, network_of: Callable[[str], str] = lambda address: "", clock: Callable[[], datetime] | None = None):
         """`people` as LocalCampusIdentityAdapter.people(); `authenticate(username, password, address)` checks a password with the
-        shared count of wrong guesses and returns a session token; `departments()` names the departments, when they are known."""
+        shared count of wrong guesses and returns a session token; `departments()` names the departments, when they are known;
+        `programmes()` gives the codes of the study programmes the training office keeps."""
         super().__init__(store, clock)
+        self._programmes = programmes
         self._people, self._authenticate, self._can_create, self._departments, self._network = people, authenticate, can_create, departments, network_of
         self.steps["account.create"] = Step(("account.manage",), "Đã tạo tài khoản", self._plan_create, self._create, self._hashes)
         self.steps["account.import"] = Step(("account.manage",), "Đã tạo các tài khoản", self._plan_import, self._import, self._hashes)
@@ -105,6 +107,10 @@ class Accounts(TwoStep):
 
     def department_names(self) -> Mapping[str, str]:
         return self._departments() if self._departments else {}
+
+    def faculty_names(self) -> Mapping[str, str]:
+        """code -> name, as the accounts of its lecturers carry it: the only list of faculties there is."""
+        return {str(p["faculty_code"]): str(p["unit"]) for p in self._people() if p.get("faculty_code") and p.get("unit") and p.get("department_code")}
 
     def _managed(self, subject_id: Any, *, password: bool = False) -> Mapping[str, Any]:
         person = self.person(subject_id)
@@ -198,6 +204,12 @@ class Accounts(TwoStep):
                 problems.append(str(exc))
         return values, problems
 
+    def _doubts(self, rows: Iterable[Mapping[str, Any]]) -> list[str]:
+        """A programme nobody has entered yet may still come, so it is said and not refused; its students would find no programme."""
+        known = self._programmes()
+        unknown = sorted({str(v["program_code"]) for v in rows if v["program_code"]} - known) if known else []
+        return [f"Chưa có chương trình đào tạo nào mang mã ngành {', '.join(unknown)}. Kiểm tra lại mã: sinh viên sẽ không xem được chương trình của mình."] if unknown else []
+
     def _taken(self) -> dict[str, set[str]]:
         people = list(self._people())
         return {"username": {str(p["username"]).casefold() for p in people},
@@ -218,7 +230,7 @@ class Accounts(TwoStep):
         return Plan(effects=[f"Tạo tài khoản {values['username']} cho {self._describe(values)}.",
                              f"Máy sinh một mật khẩu tạm, hiện đúng một lần, dùng được {int(rules.TEMPORARY_FOR.total_seconds() // 3600)} giờ. "
                              "Người dùng phải đổi mật khẩu ở lần đăng nhập đầu."],
-                    problems=[{"code": "BAD_ACCOUNT", "message": m} for m in problems], data={"values": values})
+                    problems=[{"code": "BAD_ACCOUNT", "message": m} for m in problems], warnings=self._doubts([values]) if not problems else [], data={"values": values})
 
     def _add(self, c: Any, values: Mapping[str, Any], prepared: tuple[str, tuple[str, str]], actor: str) -> tuple[str, Row]:
         person = {k: values[k] or None for k in FIELDS if k not in ("birth_date", "heads_department")}
@@ -303,6 +315,7 @@ class Accounts(TwoStep):
         plan.effects = [f"Tạo {len(checked)} tài khoản: {', '.join(f'{n} {label.lower()}' for label, n in counts.items())}.",
                         "Mỗi tài khoản có một mật khẩu tạm, hiện đúng một lần ngay sau khi xác nhận. Lưu lại danh sách trước khi rời trang."]
         plan.view = {"rows": [{k: v[k] for k in ("username", "display_name", "role")} | {"code": v["student_code"] or v["staff_code"]} for v in checked]}
+        plan.warnings += self._doubts(checked) if not plan.problems else []
         plan.data = {"rows": checked}
         return plan
 
@@ -323,7 +336,7 @@ class Accounts(TwoStep):
             raise conflict("OTHER_KIND", "Không đổi qua lại giữa sinh viên và cán bộ. Tạo tài khoản mới rồi khóa tài khoản cũ.")
         values, problems = self._checked({**now, **{k: v for k, v in payload.items() if k != "subject_id"}}, self._taken(), old=person)
         changed = [key for key in CHANGEABLE if values[key] != now[key]]
-        plan = Plan(problems=[{"code": "BAD_ACCOUNT", "message": m} for m in problems], data={"person": person, "values": values, "changed": changed})
+        plan = Plan(problems=[{"code": "BAD_ACCOUNT", "message": m} for m in problems], data={"person": person, "values": values, "changed": changed, "before": now})
         if not changed and not problems:
             raise conflict("NOTHING_CHANGED", "Không có gì thay đổi để lưu.")
         row = r.one("SELECT revision FROM acc_people WHERE id = ?", (person["subject_id"],))
@@ -331,6 +344,8 @@ class Accounts(TwoStep):
         plan.effects = [f"Sửa {', '.join(FIELDS[key] for key in changed)} của {person['display_name']} ({person['code']})."]
         if {"role", "heads_department", "department_code"} & set(changed):
             plan.effects.append("Quyền thay đổi nên mọi phiên đang đăng nhập của người này sẽ kết thúc.")
+        if "program_code" in changed and not problems:
+            plan.warnings += self._doubts([values])
         if "heads_department" in changed and values["heads_department"]:
             other = [p["display_name"] for p in self._people() if p.get("heads_department") and p.get("department_code") == values["department_code"]]
             if other:
@@ -351,7 +366,10 @@ class Accounts(TwoStep):
         if {"role", "heads_department", "department_code"} & set(changed):
             self.end_sessions(c, subject)
         self._bump(c)
-        return {"subject_id": subject, "_audit": {"resource": subject, "fields": changed}}
+        # What decides somebody's rights is written down as it was and as it is; a name or a birthday is not copied into the log.
+        rights = {f"{key}_{when}": state[key] for key in ("role", "department_code", "heads_department") if key in changed
+                  for when, state in (("before", plan.data["before"]), ("after", values))}
+        return {"subject_id": subject, "_audit": {"resource": subject, "fields": changed, **rights}}
 
     def _plan_clear(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         """For a request to delete personal data: what the person wrote goes, what the school keeps stays (QĐ 1486 Điều 21.2)."""

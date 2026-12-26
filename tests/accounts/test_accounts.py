@@ -334,6 +334,12 @@ def test_the_personal_page_shows_who_the_school_says_one_is(aw):
     lecturer = aw.a.profiles.mine(aw.enter("gv.hoc").identity)
     assert lecturer["emergency"] is None and lecturer["heads_department"] is True and lecturer["code_label"] == "Mã cán bộ"
     assert {"key": "department_code", "label": "Bộ môn", "value": "Khoa học máy tính"} in lecturer["place"], "the name of the department, not its code"
+    people = list(aw.a.accounts.people())
+    of = {p["username"]: p for p in people}
+    of["sv.an"]["faculty_code"] = of["gv.hoc"]["faculty_code"] = "CNTT"
+    of["gv.hoc"]["unit"] = "Khoa Công nghệ thông tin"
+    aw.b.accounts._people = lambda: people
+    assert {"key": "faculty_code", "label": "Khoa", "value": "Khoa Công nghệ thông tin"} in aw.b.profiles.mine(aw.enter("sv.an").identity)["place"]
     for name in ("owner", "admin", "student"):
         page = aw.a.profiles.mine(aw.enter(name).identity)
         assert not page["password"]["changeable"] and page["password"]["why"]
@@ -384,3 +390,22 @@ def test_the_accounts_to_lock_before_older_code_runs_again(aw):
         aw.a.accounts.insert(c, "acc_people", {"id": aw.ids["qldt"], "origin": "FILE", "role": "SUPPORT_OFFICER"})
     said = dict(line.split(": ", 1) for line in script.comes_back(aw.a.store))
     assert said == {aw.ids["sv.an"]: "mật khẩu cũ, phiên đã đóng", aw.ids["sv.binh"]: "phiên đã đóng", aw.ids["qldt"]: "vai trò như trong tệp tài khoản"}
+
+
+def test_a_programme_nobody_has_entered_is_doubted_and_not_refused(aw):
+    admin = aw.enter("admin")
+    fields = {"username": "sv.nganh", "role": "STUDENT", "display_name": "Phạm Ngành", "student_code": "22710077", "class_code": "71CS1"}
+    asked = lambda **more: aw.a.accounts.preview(admin.identity, "account.create", {**fields, **more})  # noqa: E731
+    wrong = asked(program_code="KHONGCO")
+    assert wrong["can_confirm"] and "KHONGCO" in wrong["warnings"][0] and asked(program_code="CNTT")["warnings"] == [] and asked()["warnings"] == []
+    rows = aw.a.accounts.preview(admin.identity, "account.import", {"rows": [{**fields, "program_code": "KHONGCO", "row": 2}, {**fields, "username": "sv.nganh2", "student_code": "22710078", "program_code": "CNTT", "row": 3}]})
+    assert rows["can_confirm"] and "KHONGCO" in rows["warnings"][0] and "CNTT" not in rows["warnings"][0]
+
+
+def test_a_change_of_rights_is_written_down_as_it_was_and_as_it_is(aw):
+    admin = aw.enter("admin")
+    subject = aw.ids["gv.lan"]
+    preview = aw.a.accounts.preview(admin.identity, "account.update", {"subject_id": subject, "role": "TRAINING_OFFICER", "department_code": "", "display_name": "Tên Mới Đổi"})
+    aw.a.accounts.confirm(admin.identity, preview["preview_id"], "doi-vai-tro-1")
+    row = aw.a.store.one("SELECT detail FROM ops_audit WHERE action = 'account.update'")["detail"]
+    assert '"role_before": "LECTURER"' in row and '"role_after": "TRAINING_OFFICER"' in row and "Tên Mới Đổi" not in row and '"department_code_before": "CNPM"' in row

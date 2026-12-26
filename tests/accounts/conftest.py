@@ -75,7 +75,8 @@ class Process:
         self.overlay = AccountOverlay(self.store)
         self.adapter.use_accounts(self.overlay)
         self.accounts = Accounts(self.store, people=self.adapter.people, authenticate=self.adapter.authenticate, network_of=network_of, clock=clock,
-                                 can_create=lambda: self.adapter.directory is not None, departments=lambda: {"CNPM": "Công nghệ phần mềm", "KHMT": "Khoa học máy tính"})
+                                 can_create=lambda: self.adapter.directory is not None, departments=lambda: {"CNPM": "Công nghệ phần mềm", "KHMT": "Khoa học máy tính"},
+                                 programmes=lambda: {"CNTT", "KTPM"})
         self.profiles = Profiles(self.accounts)
         self.ops = CampusOpsService(self.store)
         self.ops.on_unlock = self.accounts.end_sessions

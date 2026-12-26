@@ -210,7 +210,7 @@ function Sessions() {
       {list.error || list.forbidden ? <LoadError message={list.error ?? t("me.noAccess")} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
         <ul className="campus-entries">{items.map(item => (
           <li key={item.id} className="campus-entry"><MonitorSmartphone size={22} aria-hidden="true" />
-            <div className="campus-entry-what"><strong>{item.device || t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${t("ses.network", { network: item.network })}`}</span></div>
+            <div className="campus-entry-what"><strong>{item.device || t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${item.network === "loopback" ? t("ses.sameMachine") : t("ses.network", { network: item.network })}`}</span></div>
             {item.current ? <span className="campus-pill" data-tone="success">{t("ses.here")}</span> : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void act(() => accountApi.close(item.id))}>{t("ses.close")}<span className="sr-only"> {item.device}</span></button>}</li>
         ))}</ul>
       )}

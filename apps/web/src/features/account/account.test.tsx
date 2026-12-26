@@ -17,8 +17,8 @@ const profile = (over: Record<string, unknown> = {}) => ({
   heads_department: false, contact: { personal_email: "a@example.invalid", phone: "", address: "" }, emergency: { emergency_name: "", emergency_phone: "", emergency_relation: "" },
   relations: ["Bố", "Mẹ"], revision: 3, updated_at: null, username: "student", password: { changeable: true, why: "", rules: ["Ít nhất 8 ký tự"], changed_at: null, must_change: false }, ...over,
 });
-const SESSIONS = { items: [{ id: "s1", device: "Chrome trên Windows", network: "", created_at: "2026-12-24T01:00:00+00:00", expires_at: "", current: true },
-  { id: "s2", device: "Safari trên iPhone", network: "", created_at: "2026-12-20T01:00:00+00:00", expires_at: "", current: false }] };
+const SESSIONS = { items: [{ id: "s1", device: "Chrome trên Windows", network: "loopback", created_at: "2026-12-24T01:00:00+00:00", expires_at: "", current: true },
+  { id: "s2", device: "Safari trên iPhone", network: "10.1.2.0/24", created_at: "2026-12-20T01:00:00+00:00", expires_at: "", current: false }] };
 const open = (routes: Routes = {}) => {
   const api = fakeApi({ "GET /v1/account/profile": () => profile(), "GET /v1/account/sessions": () => SESSIONS, ...routes });
   render(<ConfirmProvider><AccountPageBody /></ConfirmProvider>);
@@ -57,6 +57,9 @@ it("signs the other devices out after asking, never the one in hand", async () =
   const api = open({ "POST /v1/account/sessions:sign-out-others": () => ({ closed: 1 }) });
   const here = (await screen.findByText("Chrome trên Windows")).closest("li")!;
   expect(within(here).queryByRole("button")).toBeNull();
+  expect(here.textContent).toContain("từ chính máy chủ");
+  expect(document.body.textContent).not.toContain("loopback");
+  expect(screen.getAllByText("Safari trên iPhone")[0].closest("li")!.textContent).toContain("mạng 10.1.2.0/24");
   const others = screen.getAllByRole("button").find(b => b.getAttribute("data-tone") === "danger" && !b.closest("li"))!;
   fireEvent.click(others);
   expect(api.writes()).toHaveLength(0);
