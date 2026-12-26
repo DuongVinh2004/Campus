@@ -123,7 +123,7 @@ export interface ExamList extends ExamHead {
   sort: string; prefix: string; rooms: ExamRoom[]; stale: string[]; students: number; sorts: Record<string, string>; duties: Record<string, string>; proctors_wanted: number; limit_pct: number;
   lecturers: Lecturer[]; can: { arrange: boolean; record: boolean }; why_not: string | null;
 }
-export interface OwnExam extends Omit<ExamHead, "status" | "status_label" | "revision"> { published: boolean; candidate_no: string | null; room_code: string | null; /** The rooms changed after the list was made. */ moved?: boolean; rooms: string[]; past: boolean }
+export interface OwnExam extends Omit<ExamHead, "status" | "status_label" | "revision"> { published: boolean; candidate_no: string | null; room_code: string | null; /** The rooms changed after the list was made. */ moved?: boolean; /** The student may sit it on another day. */ deferred?: boolean; rooms: string[]; past: boolean }
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export interface ExamRequest {
   id: string; exam_id: string; section_code: string; course_name: string; kind_label: string | null; starts_at: string | null; student_code: string; display_name: string | null; class_code: string | null;

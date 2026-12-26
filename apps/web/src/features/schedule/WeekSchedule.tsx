@@ -423,8 +423,8 @@ export function WeekSchedule() {
   }, [answered, forbidden]);
 
   const examItems = upcomingItems.filter((i) => i.kind === "EXAM");
-  // Exams have their own list, so the other one never repeats them.
-  const nextItems = upcomingItems.filter((i) => i.kind !== "EXAM").slice(0, 4);
+  // A student's exams have their own list, so the other one never repeats them. A lecturer has one list, with the exams they watch.
+  const nextItems = upcomingItems.filter((i) => teaching || i.kind !== "EXAM").slice(0, 4);
   const nearest = upcomingItems.find((item) => new Date(item.starts_at).getTime() >= nextMondayEpoch);
   const isCurrentWeek = weekDays.some((day) => day.isToday);
   const simulated = sources.includes("LOCAL_SYNTHETIC");
@@ -435,7 +435,7 @@ export function WeekSchedule() {
   const hours = Array.from({ length: lastHour - firstHour }, (_, index) => firstHour + index);
   const nowHour = nowParts.hours + nowParts.minutes / 60;
 
-  const kindLabel = (kind: ScheduleItem["kind"]) => t(kind === "EXAM" ? "week.17" : kind === "PERSONAL" ? "week.18" : teaching ? "week.teachingSession" : "week.16");
+  const kindLabel = (kind: ScheduleItem["kind"]) => t(kind === "EXAM" ? (teaching ? "week.duty" : "week.17") : kind === "PERSONAL" ? "week.18" : teaching ? "week.teachingSession" : "week.16");
   const courseCode = (item: ScheduleItem) => (item.kind !== "PERSONAL" && item.course_code !== "CÁ NHÂN" ? item.course_code : "");
   const clashesOf = (item: ScheduleItem, among: ScheduleItem[]) => among.filter((other) => other.id !== item.id && overlaps(item, other));
   const openWeekOf = (item: ScheduleItem) => { leaveExamJump(); setRefDate(new Date(item.starts_at)); };
@@ -505,7 +505,7 @@ export function WeekSchedule() {
               </label>
               <ul className="week-legend" aria-hidden="true">
                 <li data-kind="CLASS">{kindLabel("CLASS")}</li>
-                {!teaching && <li data-kind="EXAM">{t("week.17")}</li>}
+                {(!teaching || examItems.length > 0) && <li data-kind="EXAM">{kindLabel("EXAM")}</li>}
                 <li data-kind="PERSONAL">{t("week.18")}</li>
               </ul>
             </div>
@@ -513,7 +513,7 @@ export function WeekSchedule() {
             {examJumpFrom !== null && (
               <p data-testid="exam-season-note" role="status" className="week-note" data-kind="EXAM">
                 <GraduationCap size={18} aria-hidden="true" />
-                <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
+                <span>{t(teaching ? "week.dutyWeek" : "week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
               </p>
             )}
 

@@ -9,7 +9,7 @@ Nothing is sent for a deadline that has passed.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
@@ -129,17 +129,18 @@ def exit_ticket_candidates(rows: list[dict[str, Any]]) -> list[Candidate]:
 
 
 def exam_candidates(store, resolve_recipient: Callable[[str], str | None], *, now: datetime,
-                    horizon: timedelta = timedelta(hours=26)) -> list[Candidate]:
-    """Upcoming exams in the schedule table. `resolve_recipient` maps a schedule owner key (a student code) to a subject id."""
+                    horizon: timedelta = timedelta(hours=26), put_off: Container[tuple[str, str, str]] = frozenset()) -> list[Candidate]:
+    """Upcoming exams in the schedule table. `resolve_recipient` maps a schedule owner key (a student code) to a subject id.
+    `put_off` names the exams (owner, class, start) their student was allowed to sit later."""
     window_end = (now + horizon).astimezone(UTC).isoformat().replace("+00:00", "Z")
     window_start = now.astimezone(UTC).isoformat().replace("+00:00", "Z")
-    rows = store.query("""SELECT id, owner_key, course_code, course_name, starts_at, location FROM ops_schedule
+    rows = store.query("""SELECT * FROM ops_schedule
                           WHERE kind = 'EXAM' AND deleted_at IS NULL AND starts_at > ? AND starts_at <= ? ORDER BY starts_at""",
                        (window_start, window_end))
     candidates = []
     for row in rows:
         recipient = resolve_recipient(row["owner_key"])
-        if not recipient:
+        if not recipient or (row["owner_key"], row.get("section_id"), row["starts_at"]) in put_off:
             continue
         start = datetime.fromisoformat(row["starts_at"].replace("Z", "+00:00"))
         if start.tzinfo is None:

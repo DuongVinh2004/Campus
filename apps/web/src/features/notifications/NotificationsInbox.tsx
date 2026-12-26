@@ -18,6 +18,8 @@ import {
 import { NotificationContent } from "./NotificationContent";
 
 const PAGE = 15;
+// How many are asked for: more only when somebody reads on. The last is the most the server gives; what is older is said, not hidden.
+const STEPS = [50, 200, 500];
 
 /** Everything sent to this person, today first. `settings` is what the reminder button opens (switches for reminders and push). */
 export function NotificationsInbox({ settings }: { settings?: React.ReactNode }) {
@@ -25,6 +27,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
   const [settingsOpen, setSettingsOpen] = useState(false);
   const wide = useWide(1400); // room for the settings beside the list
   const [shown, setShown] = useState(PAGE);
+  const [step, setStep] = useState(0);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -42,7 +45,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
       setError(null);
       try {
         const res = await notificationsApi.list({
-          unreadOnly: filter === "unread",
+          unreadOnly: filter === "unread", limit: STEPS[step],
         });
         if (request !== latest.current) return;
         setItems(res.items);
@@ -53,12 +56,18 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
         if (request === latest.current) setLoading(false);
       }
     },
-    [filter]
+    [filter, step]
   );
 
   useEffect(() => {
     loadNotifications(true);
   }, [loadNotifications]);
+
+  // Everything asked for so far is about to be on screen, and there may be more.
+  const cut = items.length === STEPS[step];
+  useEffect(() => {
+    if (cut && shown + PAGE > items.length && step < STEPS.length - 1) setStep(step + 1);
+  }, [cut, shown, items.length, step]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -198,7 +207,8 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
                   left -= visible.length;
                   return visible.length > 0 && <section key={group.label} aria-label={group.label}><h2>{group.label}</h2><ul className="inbox-list">{visible.map(row)}</ul></section>;
                 })}
-                {items.length > shown && <button type="button" className="campus-text-button inbox-more" onClick={() => setShown((n) => n + PAGE)}>{t("inbox.more", { n: items.length - shown })}</button>}
+                {items.length > shown && <button type="button" className="campus-text-button inbox-more" onClick={() => setShown((n) => n + PAGE)}>{t(cut ? "inbox.moreAtLeast" : "inbox.more", { n: items.length - shown })}</button>}
+                {cut && step === STEPS.length - 1 && items.length <= shown && <p className="inbox-more">{t("inbox.cut", { n: items.length })}</p>}
               </>
             )}
           </div>

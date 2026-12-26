@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect } from "react";
 import Link from "next/link";
-import { ArrowRight, Award, CalendarX2, ClipboardCheck, DoorOpen, FileCheck2, NotebookPen, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
+import { ArrowRight, Award, CalendarClock, CalendarX2, ClipboardCheck, DoorOpen, FileCheck2, MessageSquareWarning, NotebookPen, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type WaitingItem, type WaitingKind } from "@/lib/records-api";
 import { vnDayMonth } from "@/lib/schedule-time";
@@ -11,7 +11,7 @@ import { LoadProblem, useLoaded } from "../home/loaded";
 import { useNumbers } from "./shared";
 
 const SHOWN = 5;
-const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: string }> = {
+const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: string; href?: string }> = {
   GRADES_RETURNED: { icon: FileCheck2, text: "wait.returned", tab: "grades" },
   GRADES_DUE: { icon: FileCheck2, text: "wait.due", tab: "grades" },
   LEAVE: { icon: CalendarX2, text: "wait.leave", tab: "leave" },
@@ -26,6 +26,10 @@ const ROWS: Record<WaitingKind, { icon: LucideIcon; text: MessageKey; tab?: stri
   EXAM_WATCH: { icon: DoorOpen, text: "wait.watch" },
   EXAM_WATCH_MOVED: { icon: DoorOpen, text: "wait.watchMoved" },
   EXAM_RECORD: { icon: DoorOpen, text: "wait.record" },
+  APPEALS: { icon: MessageSquareWarning, text: "wait.appeals", tab: "grades" },
+  APPEALS_OFFICE: { icon: MessageSquareWarning, text: "wait.appealsOffice" },
+  DEFERRALS: { icon: CalendarX2, text: "wait.deferrals", href: "/exams?tab=requests" },
+  TEACHING_REQUESTS: { icon: CalendarClock, text: "wait.teachingRequests", href: "/teaching" },
 };
 
 const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string): { text: string; tone?: string } | null => {
@@ -57,7 +61,7 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
         <ul className="today-rows">
           {items.slice(0, SHOWN).map(item => {
             const row = ROWS[item.kind], tag = pill(item, t, share);
-            const href = item.exam_id ? `/exams?id=${encodeURIComponent(item.exam_id)}` : item.section_id ? `/classes?id=${encodeURIComponent(item.section_id)}&tab=${row.tab}${item.assignment_id ? `&assignment=${encodeURIComponent(item.assignment_id)}` : ""}` : "/grades/approvals";
+            const href = item.exam_id ? `/exams?id=${encodeURIComponent(item.exam_id)}` : item.section_id ? `/classes?id=${encodeURIComponent(item.section_id)}&tab=${row.tab}${item.assignment_id ? `&assignment=${encodeURIComponent(item.assignment_id)}` : ""}` : row.href ?? "/grades/approvals";
             const what = t(row.text, { n: item.count ?? 0, title: item.title ?? "", room: item.room_code ?? "" });
             return (
               <li key={`${item.kind}${item.assignment_id ?? item.exam_id ?? item.section_id ?? ""}`}>

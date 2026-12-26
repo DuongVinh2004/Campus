@@ -217,6 +217,7 @@ def test_only_the_right_head_approves(rw, who):
 def test_a_head_does_not_approve_the_class_they_teach_and_two_officers_share_the_work(rw):
     rw.scheme(rw.ml)
     rw.marks("head_khmt", rw.ml, {"sv001": ("7", "8"), "sv002": ("8", "8")})
+    rw.begun(rw.ml)
     sent = rw.ask("head_khmt", "grades.submit", section_id=rw.ml)
     assert "Phòng Đào tạo" in sent["effects"][0]
     rw.agree("head_khmt", sent)

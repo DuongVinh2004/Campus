@@ -181,7 +181,7 @@ function DeskWork({ desk, load, onRetry }: { desk: Desk; load: Loaded<DeskLoad>;
       <header><h2 id="today-queue-title">{t(desk.work)}</h2><Link href={desk.href} className="today-link">{t(desk.open)}<ArrowRight size={16} aria-hidden="true" /></Link></header>
       {load.state === "loading" && <Rows n={3} />}
       {load.state === "error" && <LoadProblem text={t(desk.error)} onRetry={onRetry} />}
-      {load.state === "ready" && load.value.items.length === 0 && <p className="today-empty"><CircleCheck size={19} aria-hidden="true" />{t("today.workNone")}</p>}
+      {load.state === "ready" && load.value.items.length === 0 && <p className="today-empty"><CircleCheck size={19} aria-hidden="true" />{t(desk.none ?? "today.workNone")}</p>}
       {load.state === "ready" && load.value.items.length > 0 && (
         <ul className="today-rows">
           {load.value.items.map(item => (
@@ -244,7 +244,7 @@ function TodayContent() {
           : t("today.countNoRoom", { n: today.length, time: clock(first.starts_at) });
       }
       const exam = schedule.value.find(item => item.kind === "EXAM");
-      return exam ? t("today.noneNextExam", { n: vnDaysUntil(exam.starts_at, now) }) : t("today.none");
+      return exam ? t(role === "lecturer" ? "today.noneNextDuty" : "today.noneNextExam", { n: vnDaysUntil(exam.starts_at, now) }) : t("today.none");
     }
     if (desk && work.state === "ready") return desk.sentence(work.value.figures, t);
     return t("today.other");

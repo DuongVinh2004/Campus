@@ -44,6 +44,19 @@ def test_the_case_reaches_the_lecturer_of_the_class_and_the_office(ap):
         assert refused(listed, ap, who) == (403, "FORBIDDEN")
 
 
+def test_whose_turn_it_is_is_said_on_the_page_of_today_and_once_as_a_message(ap):
+    from campus247.application.records.reminders import remind
+    todo = lambda who: [(x["kind"], x.get("section_code"), x["count"]) for x in ap.records.waiting.of(ap[who])["items"] if x["kind"].startswith("APPEALS")]  # noqa: E731
+    sent = lambda who: [n["link"] for n in ap.notices(who) if n["title"].startswith("Có đơn phúc khảo")]  # noqa: E731
+    # The store of every simulated campus starts with one case that names no class of these: the one-stop desk asks the student about it.
+    assert todo("gv_khmt") == [("APPEALS", "AI-01", 1)] and todo("gv_cnpm") == [] and todo("qldt") == []
+    remind(ap.records)
+    remind(ap.records)
+    assert len(sent("gv_khmt")) == 1 and "tab=grades" in sent("gv_khmt")[0] and sent("gv_cnpm") == []
+    ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, điểm từng câu không đổi")
+    assert todo("gv_khmt") == [] and todo("qldt") == [("APPEALS_OFFICE", None, 1)]
+
+
 def test_keeping_the_mark_takes_two_people_and_answers_the_case(ap):
     answer = ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, điểm từng câu không đổi")["id"]
     assert refused(ap.ask, "gv_khmt", "grades.appeal_confirm", id=answer, approve=True) == (403, "FORBIDDEN")
@@ -160,6 +173,8 @@ def applied(rw, change, head):
 
 def test_a_correction_in_another_class_leaves_the_case_open(ap):
     ap.published(ap.web, lecturer="gv_cnpm", head="head_cnpm")
+    with ap.store.tx() as c:  # sent once both classes had their marks
+        c.execute("UPDATE ops_tickets SET created_at = ? WHERE code = ?", (ap.records.k.stamp(), CODE))
     change = ap.agree("gv_cnpm", propose(ap, "gv_cnpm", ap.web, origin="APPEAL", ticket_code=CODE))["id"]
     assert applied(ap, change, "head_cnpm") == [True, True]
     assert ticket(ap)["status"] == "SUBMITTED" and listed(ap, "gv_khmt")[0]["can_answer"]

@@ -5,10 +5,12 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from campus247.application.records.appeals import Appeals
 from campus247.application.records.assignments import Assignments
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.classes import Classes
 from campus247.application.records.exam_lists import ExamLists
+from campus247.application.records.exam_requests import ExamRequests
 from campus247.application.records.gradebook import SHEETS
 from campus247.application.records.kernel import HEADS, OFFICE, STUDIES, TEACHES, Records
 from campus247.application.records.leave import STILL_IN
@@ -22,8 +24,10 @@ DUE_SOON_DAYS = 7
 
 
 class Waiting:
-    def __init__(self, k: Records, classes: Classes, attendance: Attendance, publishing: Publishing, assignments: Assignments, exam_lists: ExamLists):
+    def __init__(self, k: Records, classes: Classes, attendance: Attendance, publishing: Publishing, assignments: Assignments, exam_lists: ExamLists,
+                 exam_requests: ExamRequests, appeals: Appeals):
         self.k, self.classes, self.attendance, self.publishing, self.assignments, self.exam_lists = k, classes, attendance, publishing, assignments, exam_lists
+        self.exam_requests, self.appeals = exam_requests, appeals
 
     def of(self, identity: IdentityContext) -> Row:
         """{items}: the kind, the class and a count or a day. No mark and no name of a student is in it."""
@@ -49,7 +53,20 @@ class Waiting:
             self.exam_lists.waiting(r, identity, say)
         if k.enabled("grades.book"):
             self._sheets(r, identity, {key: i for key, i in infos.items() if HEADS in ties[key] or OFFICE in ties[key]}, say)
+        if k.enabled("grades.appeals") and k.allows(identity, "grades.enter", "grades.publish"):
+            self.appeals.waiting(identity, infos, say)
+        self._office(r, identity, say)
         return {"items": found}
+
+    def _office(self, r: Any, identity: IdentityContext, say: Any) -> None:
+        """What students and lecturers asked the training office and nobody answered yet."""
+        k = self.k
+        if k.enabled("exams.deferrals") and k.allows(identity, "exams.defer_decide") and (n := self.exam_requests.unanswered(r)):
+            say("DEFERRALS", count=n)
+        if k.enabled("training.teaching_changes") and k.allows(identity, "training.schedule"):
+            n = r.one("SELECT count(*) AS n FROM trn_teaching_requests WHERE status = 'PENDING' AND deleted_at IS NULL")["n"]
+            if n:
+                say("TEACHING_REQUESTS", count=n)
 
     def _teaching(self, r: Any, infos: list[Row], say: Any) -> None:
         k, now, snapshot = self.k, self.k.now(), self.k.snapshot(r)

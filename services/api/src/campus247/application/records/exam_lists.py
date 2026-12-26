@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from campus247.application.records.attendance import Attendance
@@ -22,6 +22,7 @@ from campus247.domain.training.timetable import EXAM_LABELS, iso
 from campus247.ports.identity import IdentityContext
 
 NOTIFY = "EXAMS"
+SOURCE = "LOCAL_SYNTHETIC"  # what a timetable calls the rows of the records, which are all SIMULATED_LABEL so far
 ARRANGE, WATCH, OWN = "exams.arrange", "exams.invigilate", "exams.view_own"
 DRAFT, PUBLISHED = "DRAFT", "PUBLISHED"
 STATUS = {None: "Chưa lập", DRAFT: "Bản nháp", PUBLISHED: "Đã công bố"}
@@ -122,6 +123,22 @@ class ExamLists:
             "SELECT p.* FROM rec_exam_proctors p JOIN rec_exam_lists l ON l.id = p.list_id WHERE p.subject_id = ? AND l.status = 'PUBLISHED'", (identity.subject_id,))}
 
     # ---------------------------------------------------------------------------------------------------------- reads
+    def watched(self, identity: IdentityContext, start: datetime, end: datetime) -> list[Row]:
+        """The exams this lecturer watches in a range, as rows of their timetable (CampusOpsService.list_schedule)."""
+        if not self.k.enabled("exams.lists") or not (mine := self._my_rooms(self.k.store, identity)):
+            return []
+        exams, lists, rows = self._exams(self.k.store), {h["id"]: h for h in self.k.store.query("SELECT * FROM rec_exam_lists")}, []
+        for held_id, (room, duty) in mine.items():
+            exam, info = exams.get(lists[held_id]["exam_id"], (None, None))
+            if exam is None or info is None or not (exam.starts_at < end and exam.ends_at > start):
+                continue
+            moved = self._moved(exam, lists[held_id], room)
+            rows.append({"id": f"watch:{exam.id}", "kind": "EXAM", "course_code": info["course_code"], "course_name": f"Coi thi — {info['course_name']}",
+                         "starts_at": iso(exam.starts_at), "ends_at": iso(exam.ends_at), "location_label": "" if moved else room, "instructor_display_name": None,
+                         "note": f"{x.DUTIES[duty]}, lớp {info['section_code']}" + (". Phòng thi đang được xếp lại." if moved else "."),
+                         "source_system": SOURCE, "editable": False})
+        return rows
+
     def listed(self, identity: IdentityContext, term_id: str | None = None) -> Row:
         """The training office: every exam of a term. A lecturer: the rooms they watch."""
         k, r = self.k, self.k.store
@@ -201,13 +218,15 @@ class ExamLists:
         k.require(identity, OWN)
         exams, rows = self.own(r, identity), []
         lists = {h["exam_id"]: h for h in r.query(f"SELECT * FROM rec_exam_lists WHERE status = 'PUBLISHED' AND exam_id IN ({','.join('?' * len(exams)) or 'NULL'})", tuple(e.id for e, _, _ in exams))}
+        deferred = {x["exam_id"] for x in r.query(f"SELECT exam_id FROM rec_exam_requests WHERE status = 'APPROVED' AND student_code IN ({','.join('?' * len(codes)) or 'NULL'})", tuple(codes))} \
+            if (codes := k.codes_of(identity)) and k.enabled("exams.deferrals") else set()
         for e, info, enrolment in exams:
             h = lists.get(e.id)
             seat = r.one("SELECT * FROM rec_exam_seats WHERE list_id = ? AND student_code = ?", (h["id"], enrolment["student_code"])) if h else None
             moved = h is not None and seat is not None and self._moved(e, h, seat["room_code"])
             rows.append({**{key: v for key, v in self._head(e, info, None).items() if key not in ("status", "status_label", "revision")}, "published": h is not None,
                          "candidate_no": seat["candidate_no"] if seat else None, "room_code": seat["room_code"] if seat and not moved else None, "moved": moved, "rooms": [c for c, _ in e.rooms],
-                         "past": e.ends_at <= k.now()})
+                         "past": e.ends_at <= k.now(), "deferred": e.id in deferred})
         return {"items": sorted(rows, key=lambda y: (y["past"], y["starts_at"])), "label": SIMULATED_LABEL}
 
     def export(self, identity: IdentityContext, exam_id: str) -> Row:

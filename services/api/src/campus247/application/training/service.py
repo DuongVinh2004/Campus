@@ -2042,6 +2042,12 @@ class TrainingService:
         return {"id": term_id, "term": self._term_view(r, term_id), "_audit": {"notifications": len(plan.extra["items"])}}
 
     # ==================================================================== changes after finalization (phase 5)
+    def _still_on_leave(self, r, section_id: str, keys: Iterable[str]) -> dict[str, str]:
+        """subject -> what to add to the message about a session that is held at another time: an approved leave goes with the session."""
+        moved = set(keys)
+        return {who: " Đơn xin nghỉ buổi này của bạn đã được duyệt và vẫn tính cho giờ mới; học được thì bạn cứ đến lớp."
+                for key, who in self.class_records(r, section_id).get("leaves", ()) if key in moved}
+
     @staticmethod
     def _occurrence(s) -> str:
         return f"{s.day:%d/%m} {s.starts_at:%H:%M}–{s.ends_at:%H:%M} phòng {s.room_code}"
@@ -2131,7 +2137,8 @@ class TrainingService:
                             | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
         title = f"Điều chỉnh lịch {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
         body = "; ".join(lines) + f". Lý do: {reason.strip()}"
-        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body, "link": "/schedule"} for who in recipients]
+        leaves = self._still_on_leave(r, section["id"], (meeting.key(w) for w in weeks if w in after))
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body + leaves.get(who, ""), "link": "/schedule"} for who in recipients]
         effects = [*lines, f"Lý do: {reason.strip()}",
                    f"Cập nhật lịch học, lịch dạy, phòng và buổi học liệu của các buổi này; báo cho {len(recipients)} người."]
         stored = {str(c.week): c.as_dict() for c in changed.changes}

@@ -225,3 +225,15 @@ def test_switches_without_an_implementation_say_so_on_the_admin_page(tmp_path):
     assert items["rooms.booking"]["limitation"] is None
     preview = svc.preview_change(person(), "policy.graph_v2", value=False, reason="Kiểm tra ghi chú hạn chế", expected_version=svc.version())
     assert "chưa làm" in preview["impact"]["limitation"]
+
+
+def test_a_switch_over_nothing_says_so():
+    """An administrator who turns on a feature whose addresses the deployed server does not have is told that it does nothing yet."""
+    import json
+    from pathlib import Path
+
+    from campus247.features.registry import FEATURES
+    paths = json.loads((Path(__file__).resolve().parents[2] / "contracts/openapi/v1/runtime.json").read_text(encoding="utf-8"))["paths"]
+    silent = [f.key for f in FEATURES if f.api_prefixes and not f.startup_wired and not f.limitation
+              and not any(path.startswith(prefix) for prefix in f.api_prefixes for path in paths)]
+    assert silent == []

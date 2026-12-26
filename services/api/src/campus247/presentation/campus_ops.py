@@ -10,7 +10,7 @@ from fastapi import APIRouter, FastAPI, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.responses import JSONResponse, Response
 
-from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, CampusOpsService
+from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, NOTICES_SHOWN, CampusOpsService
 from campus247.ports.campus_ops import OpsError
 from campus247.presentation.errors import refusal
 from campus247.presentation.fields import MAX_STORED_INT
@@ -214,7 +214,7 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
 
     # ---------------------------------------------------------- notifications
     @r.get("/v1/notifications")
-    def notifications(request: Request, unread_only: bool = Query(False), limit: int = Query(50, ge=1, le=100)):
+    def notifications(request: Request, unread_only: bool = Query(False), limit: int = Query(50, ge=1, le=NOTICES_SHOWN)):
         identity = get_current_identity(request)
         result = service.list_notifications(identity, unread_only, limit)
         # A notice keeps its record when its feature is switched off, but its link would open a 404 page (audit 2026-12-17).

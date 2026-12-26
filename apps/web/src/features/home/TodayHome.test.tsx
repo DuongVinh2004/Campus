@@ -68,6 +68,14 @@ it("puts the next exam in the first sentence, above today's tasks, once lessons 
   expect(summary.compareDocumentPosition(screen.getByRole("heading", { name: "Việc cần làm" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+it("speaks of teaching and of watching to a lecturer whose next entry is an exam they watch", async () => {
+  shell.role = "lecturer"; shell.actor = { loaded: true, roles: ["LECTURER"], displayName: "Nguyễn Văn Bình" };
+  schedule({ ...EXAM, course_name: "Coi thi — Cơ sở dữ liệu" });
+  render(<TodayHome />);
+  expect(await screen.findByText("Hôm nay bạn không có buổi dạy. Buổi coi thi gần nhất còn 15 ngày.")).toBeVisible();
+  expect(screen.queryByText(/Môn thi gần nhất/)).toBeNull();
+});
+
 it("lists the cases still open, the one waiting for the student first", async () => {
   render(<TodayHome />);
   const cases = await screen.findByRole("region", { name: "Hồ sơ đang xử lý" });
@@ -121,7 +129,7 @@ it("tells the board how many year plans wait for them, and the training office w
   board.unmount(); vi.mocked(trainingApi.approvals).mockClear();
   shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
   render(<TodayHome />);
-  expect(await screen.findByText("Không có yêu cầu nào của sinh viên đang chờ xử lý.")).toBeVisible();
+  expect(await screen.findByText("Không có yêu cầu rút bớt học phần nào đang chờ xử lý.")).toBeVisible();
   expect(trainingApi.approvals).not.toHaveBeenCalled();
 });
 

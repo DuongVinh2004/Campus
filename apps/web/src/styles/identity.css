@@ -110,6 +110,8 @@ html [data-campus-ui] .campus-search-trigger { display: none; }
 .campus-tabbar { display: none; }
 @media (max-width: 959px) {
   html:root { --tabbar-height: calc(62px + env(safe-area-inset-bottom)); }
+  /* What gets focus by the keyboard is scrolled clear of the bar at the bottom, not under it (WCAG 2.4.11). */
+  html:has(.campus-tabbar) { scroll-padding-bottom: calc(var(--tabbar-height) + 20px); }
   html [data-campus-ui] .campus-content { padding: 18px 18px 36px; }
   html [data-campus-ui] .campus-toolbar { height: 60px; padding: 0 16px 0 18px; gap: 8px; }
   html [data-campus-ui]:has(.campus-tabbar) .campus-toolbar > .campus-menu-trigger { display: none; }

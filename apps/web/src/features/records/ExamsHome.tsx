@@ -57,12 +57,13 @@ function MyExams() {
 function Mine({ exam }: { exam: OwnExam }) {
   const t = useT();
   return (
-    <li className="campus-entry rec-exam" data-muted={exam.past || undefined}>
+    <li className="campus-entry rec-exam" data-muted={exam.past || exam.deferred || undefined}>
       <span className="campus-date-chip" aria-hidden="true"><small>{weekdayName(exam.starts_at, t)}</small><strong>{vnDayMonth(exam.starts_at)}</strong></span>
       <div className="campus-entry-what"><strong>{exam.course_name}</strong><span>{t(exam.kind === "FINAL" ? "cls.examFinal" : "cls.examMid")} · {slotText(exam.starts_at, exam.ends_at, t)}</span>{exam.note && <span>{exam.note}</span>}</div>
+      {exam.deferred ? <span className="rec-share"><span className="campus-pill" data-tone="info">{t("exm.deferred")}</span> {!exam.past && t("exm.deferredNote")}</span> : <>
       {exam.moved && <span className="campus-warn">{t("exm.moved", { rooms: exam.rooms.join(", ") || "–" })}</span>}
       {exam.candidate_no ? <dl className="rec-seat"><div><dt>{t("exm.number")}</dt><dd>{exam.candidate_no}</dd></div>{!exam.moved && <div><dt>{t("exm.room")}</dt><dd>{exam.room_code}</dd></div>}</dl>
-        : <span className="rec-share">{exam.published ? t("exm.notListed") : t("exm.notYet", { rooms: exam.rooms.join(", ") || "–" })}</span>}
+        : <span className="rec-share">{exam.published ? t("exm.notListed") : t("exm.notYet", { rooms: exam.rooms.join(", ") || "–" })}</span>}</>}
     </li>
   );
 }

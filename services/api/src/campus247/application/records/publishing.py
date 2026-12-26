@@ -92,7 +92,7 @@ class Publishing:
         alone = self._refuse_decider(identity, info, sheet)
         self._move(sheet, "approve")
         plan = Plan(effects=[f"Duyệt bảng điểm lớp {self.k.class_name(info)}. Phòng Đào tạo sẽ công bố cho sinh viên."],
-                    expect={"sheet": sheet["revision"]}, data={"info": info, "sheet": sheet, "alone": alone}, warnings=[ALONE] if alone else [],
+                    expect={"sheet": sheet["revision"]}, data={"info": info, "sheet": sheet, "alone": alone}, warnings=([ALONE] if alone else []) + self.book.before_the_exam(r, info),
                     problems=self.book.absence_problems(r, info, self.k.class_list(r, info["id"]), self.book.marks_of(r, sheet)[1], self.k.students(), SEND_BACK))
         plan.notices = self._office(identity, f"Bảng điểm chờ công bố: {info['section_code']}",
                                     f"Bảng điểm lớp {info['section_code']} ({info['course_name']}) đã được duyệt, chờ công bố.")
@@ -143,11 +143,12 @@ class Publishing:
         if not enrolled:
             raise conflict("NOBODY_IN_CLASS", "Lớp không còn sinh viên nào.")
         plan.problems += self.book.absence_problems(r, info, enrolled, standings, people, SEND_BACK)
-        until = working_days_after(self.k.calendar, self.k.today(), APPEAL_DAYS)
+        until = working_days_after(self.k.calendar, max(self.k.today(), self._exam_day(r, info["id"]) or self.k.today()), APPEAL_DAYS)
         plan.effects = [f"Công bố điểm lớp {self.k.class_name(info)} cho {len(enrolled)} sinh viên.",
                         "Điểm đã công bố không xóa được; sửa điểm phải qua đề nghị, duyệt và áp dụng, bản cũ được giữ."]
         if g.can_be_remarked(components):
             plan.effects.append(f"Sinh viên được xin phúc khảo đến hết ngày {until:%d/%m/%Y} ({APPEAL_DAYS} ngày làm việc).")
+        plan.warnings += self.book.before_the_exam(r, info)
         if later := sum(standing == g.DEFERRED for _, _, standing, _ in results):
             plan.warnings.append(f"Lớp {info['section_code']}: {later} sinh viên đang ghi hoãn thi có lý do. Chỉ công bố khi Phòng Đào tạo "
                                  "đã chấp thuận đơn của họ (QĐ 1486 Điều 9.2).")
@@ -581,8 +582,15 @@ class Publishing:
                 "can_publish": office, "due_on": setting["grades_due_on"] if setting else None, "due_days": GRADES_DUE_DAYS}
 
     # ------------------------------------------------------------------------------------------------------- appeals
+    @staticmethod
+    def _exam_day(r: Any, section_id: str) -> date | None:
+        """The day of the final exam of a class in the timetable."""
+        last = r.one("SELECT max(starts_at) AS at FROM trn_exams WHERE section_id = ? AND kind = 'FINAL' AND deleted_at IS NULL", (section_id,))["at"]
+        return datetime.fromisoformat(last).astimezone(ICT).date() if last else None
+
     def _appeal_window(self, r: Any, components: list[g.Component], result: Mapping[str, Any]) -> tuple[datetime, date]:
-        """(from, last day). The days count from the publication of the exam mark: correcting another mark later does not open them again."""
+        """(from, last day). The days count from the publication of the exam mark: correcting another mark later does not open them again.
+        Marks that went out before the exam of the timetable: from the exam, or the time to appeal would be over before anybody sat it."""
         exams = [c.key for c in components if c.kind == g.EXAM]
 
         def paper(row: Mapping[str, Any]) -> list[Any]:
@@ -595,7 +603,8 @@ class Publishing:
                 break
             since = older["published_at"]
         start = datetime.fromisoformat(since)
-        return start, working_days_after(self.k.calendar, start.astimezone(ICT).date(), APPEAL_DAYS)
+        day, sheet = start.astimezone(ICT).date(), r.one("SELECT section_id FROM rec_grade_sheets WHERE id = ?", (result["sheet_id"],))
+        return start, working_days_after(self.k.calendar, max(day, self._exam_day(r, sheet["section_id"]) or day), APPEAL_DAYS)
 
     def appeal(self, r: Any, components: list[g.Component], result: Mapping[str, Any]) -> Row:
         """Whether the student may ask for a new marking of the exam now, and until when (Sổ tay sinh viên trang 61)."""

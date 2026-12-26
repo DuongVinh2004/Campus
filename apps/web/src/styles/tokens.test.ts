@@ -36,6 +36,9 @@ describe("Design Tokens & Global Styles (TASK-WEB-DESIGN-001)", () => {
     expect(globalsContent).toContain(":focus-visible");
     expect(globalsContent).toContain(".skip-link");
     expect(globalsContent).toContain("prefers-reduced-motion");
+    // Not "very short": that starts a transition on every element, and a page measured right after a change is measured at its old size.
+    expect(globalsContent + fs.readFileSync(tokensPath, "utf-8")).not.toMatch(/transition-duration:\s*0?\.\d/);
+    expect(globalsContent).toMatch(/transition-duration:\s*0s !important/);
   });
 
   it("negative path: validates rejection of missing essential token", () => {

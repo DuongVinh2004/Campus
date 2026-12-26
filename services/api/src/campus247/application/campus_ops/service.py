@@ -44,6 +44,7 @@ LEGACY_SERVICE_LABELS = {"GRADE_REVIEW": "Phúc khảo kết quả học tập"}
 def service_label(kind: str) -> str:
     return SERVICE_KINDS.get(kind) or LEGACY_SERVICE_LABELS.get(kind) or "Yêu cầu khác"
 TICKET_OPEN = ("SUBMITTED", "IN_REVIEW", "NEED_INFO")
+NOTICES_SHOWN = 500  # the most notifications one answer holds
 TICKET_STATUSES = TICKET_OPEN + ("RESOLVED", "REJECTED", "CANCELLED")
 STAFF_TARGETS = {"IN_REVIEW", "NEED_INFO", "RESOLVED", "REJECTED"}
 # What the student reads first: an answer that asks for something or closes the case says so in its title.
@@ -153,6 +154,8 @@ class CampusOpsService:
         # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
         # None: no directory, so self-approval stays forbidden.
         self.accounts = accounts
+        self.exam_duties: Callable[[IdentityContext, datetime, datetime], list[dict[str, Any]]] | None = None  # the records know who watches which exam room
+        self.exams_put_off: Callable[[], set[tuple[str, str, str]]] | None = None  # and who may sit an exam later: (student code, class, start)
         # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
         # Not at the lock: until then its open pages are told that the account is locked, not only that nobody is signed in.
         self.on_unlock: Callable[[Any, str], None] | None = None
@@ -644,6 +647,9 @@ class CampusOpsService:
         return {"room": self._room_view(room), "changed": True, "bookings": len(bookings), "lessons": len(lessons)}
 
     # --------------------------------------------------------------- schedule
+    def put_off_exams(self) -> set[tuple[str, str, str]]:
+        return self.exams_put_off() if self.exams_put_off is not None else set()
+
     def list_schedule(self, identity: IdentityContext, frm: str, to: str) -> dict[str, Any]:
         code = schedule_owner(identity)
         start, end = _parse(frm, "from"), _parse(to, "to")
@@ -651,8 +657,13 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_RANGE", "Khoảng thời gian không hợp lệ (tối đa 370 ngày).")
         rows = self.store.query("""SELECT * FROM ops_schedule WHERE owner_key=? AND deleted_at IS NULL AND starts_at<? AND ends_at>?
                                    ORDER BY starts_at LIMIT 2000""", (code, _iso(end), _iso(start)))
-        return {"items": [self._event_view(r) for r in rows], "page": {"next_cursor": None, "has_more": False, "limit": 2000},
-                "sources": sorted({r["source"] for r in rows}), "holidays": self._holidays_between(start, end),
+        if any(r["kind"] == "EXAM" for r in rows) and (away := self.put_off_exams()):
+            rows = [r for r in rows if not (r["kind"] == "EXAM" and (r["owner_key"], r["section_id"], r["starts_at"]) in away)]
+        items = [self._event_view(r) for r in rows]
+        if self.exam_duties is not None and code.startswith("GV:"):  # the exam rooms a lecturer watches are not rows of the timetable
+            items = sorted([*items, *self.exam_duties(identity, start, end)], key=lambda item: item["starts_at"])
+        return {"items": items, "page": {"next_cursor": None, "has_more": False, "limit": 2000},
+                "sources": sorted({item["source_system"] for item in items}), "holidays": self._holidays_between(start, end),
                 "view": "TEACHING" if code.startswith("GV:") else "STUDY"}
 
     def _holidays_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
@@ -774,7 +785,7 @@ class CampusOpsService:
     def list_notifications(self, identity: IdentityContext, unread_only: bool, limit: int) -> dict[str, Any]:
         where = "recipient_subject_id=?" + (" AND read_at IS NULL" if unread_only else "")
         rows = self.store.query(f"SELECT * FROM ops_notifications WHERE {where} ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                                (identity.subject_id, max(1, min(limit, 100))))
+                                (identity.subject_id, max(1, min(limit, NOTICES_SHOWN))))
         unread = self.store.one("SELECT COUNT(*) n FROM ops_notifications WHERE recipient_subject_id=? AND read_at IS NULL",
                                 (identity.subject_id,))["n"]
         return {"items": [{"id": r["id"], "kind": r["kind"], "title": r["title"], "body": r["body"], "link": r["link"],
@@ -920,6 +931,7 @@ class CampusOpsService:
         return {**self._ticket_view(row), "replayed": False}
 
     def my_tickets(self, identity: IdentityContext) -> dict[str, Any]:
+        require_student(identity)  # only a student files a request (UAM service.submit)
         rows = self.store.query("SELECT * FROM ops_tickets_live WHERE owner_subject_id=? ORDER BY created_at DESC LIMIT 200", (identity.subject_id,))
         return {"items": [self._ticket_view(r) for r in rows]}
 

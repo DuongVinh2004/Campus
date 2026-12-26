@@ -55,6 +55,15 @@ it("sends no student to a room the exam has left", async () => {
   expect(screen.queryByText("Phòng thi")).toBeNull();
 });
 
+it("tells a student that an exam was put off for them instead of a room and a number", async () => {
+  fakeApi({ "GET /v1/exam-lists/me": () => ({ items: [{ exam_id: "e1", section_id: "s1", section_code: "A-01", course_code: "A", course_name: "Giải tích", term_id: "t", term_name: "Học kỳ 1", year_code: "2026-2027", kind: "FINAL", kind_label: "Thi cuối kỳ",
+    starts_at: "2099-01-08T06:30:00+00:00", ends_at: "2099-01-08T08:00:00+00:00", note: "", published: true, candidate_no: "007", room_code: "H3-202", moved: false, deferred: true, rooms: ["H3-202"], past: false }] }) });
+  show(<ExamsHome />);
+  expect(await screen.findByText("Đã được hoãn thi")).toBeTruthy();
+  expect(screen.getByText(/sẽ báo lịch thi khác/)).toBeTruthy();
+  expect(screen.queryByText("007")).toBeNull();
+});
+
 it("puts what the office can answer first and folds requests without a course", async () => {
   here.roles = ["TRAINING_OFFICER"];
   const item = (code: string, over: object) => ({ ticket_code: code, created_at: "2026-12-20T00:00:00+00:00", student_code: code, display_name: `Tên ${code}`, written: "môn gì đó", section_id: null, section_code: null, course_name: null, lecturer_name: null, enrolment_id: null, score_x10: null,

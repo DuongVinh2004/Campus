@@ -1320,7 +1320,7 @@ html [data-campus-ui] .campus-panel-head > .campus-text-button { margin-left: au
 .campus-panel-head > h3 { margin: 0; font-size: 17px; font-weight: 700; }
 .campus-panel-head > .campus-icon-btn { margin-left: auto; }
 .campus-note { margin: 0; text-wrap: pretty; font-size: 15px; line-height: 1.55; color: var(--text-secondary); max-width: 78ch; }
-:is(.campus-note, .tr-stages p) .campus-text-button { min-height: 0; padding: 0 2px; margin: 0 -2px; font-weight: 600; vertical-align: baseline; }
+:is(.campus-note, .tr-stages p) .campus-text-button { min-height: 24px; padding: 0 2px; margin: 0 -2px; font-weight: 600; vertical-align: baseline; }
 .campus-warn, .campus-entry-what > .campus-warn { font-weight: 600; color: var(--color-warning); }
 .campus-quote { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--surface-subtle); font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
 .campus-quote strong { color: var(--text-primary); }

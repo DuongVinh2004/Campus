@@ -55,7 +55,7 @@ class AcademicRecords:
         self.exam_requests = ExamRequests(k, self.exam_lists)
         self.appeals = Appeals(k, self.publishing, close_case)
         self.overview = Overview(k, self.publishing, self.programme, self.exam_lists)
-        self.waiting = Waiting(k, self.classes, self.attendance, self.publishing, self.assignments, self.exam_lists)
+        self.waiting = Waiting(k, self.classes, self.attendance, self.publishing, self.assignments, self.exam_lists, self.exam_requests, self.appeals)
         self.student_records = StudentRecords(k, self.attendance, self.transcript, contact)
         assert set(k.steps) == CLASS_ACTIONS | GRADE_ACTIONS | ADVISING_ACTIONS | ASSIGNMENT_ACTIONS | EXAM_LIST_ACTIONS | EXAM_REQUEST_ACTIONS
 
