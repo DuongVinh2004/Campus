@@ -68,7 +68,7 @@ def hint_issues(hint: str, quote: str, page_text: str, *, level: int, correct_an
         issues.append("HINT_LINK")
     if _MARKDOWN.search(hint):
         issues.append("HINT_MARKDOWN")
-    if unfounded(hint, page_text, context, f"trang {page_no}"):
+    if unfounded(hint, page_text, context, labels=str(page_no)):
         issues.append("HINT_FIGURE")
     if level in (1, 2):
         if leaks(hint + " " + quote, correct_answers, page_no=page_no):

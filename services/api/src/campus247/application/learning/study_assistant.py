@@ -673,8 +673,8 @@ class LearningStudyAssistant:
         if not (isinstance(answer, str) and 0 < len(answer.strip()) <= 6000):
             return _unverified(), "FORMAT"
         pages = " ".join(str(item["page_no"]) for item in sources)
-        invented = unfounded(answer, *(item["text"] for item in sources), pages, p["question"], p["quote"], p["student_answer"], *(t["text"] for t in p["history"]))
-        if invented and not (value.get("illustrative") is True and p["mode"] == "example" and not any(":" in x or "www" in x for x in invented)):
+        invented = unfounded(answer, *(item["text"] for item in sources), p["question"], p["quote"], p["student_answer"], *(t["text"] for t in p["history"]), labels=pages)
+        if invented and not (value.get("illustrative") is True and p["mode"] == "example" and all(x[0].isdigit() for x in invented)):
             return _unverified(), "FIGURE"
         if p.get("veil"):  # an address the model wrote itself is refused on its way to the checker like any other
             answer = p["veil"].mask(answer)

@@ -6,10 +6,21 @@ import unicodedata
 
 COUNTS_UP_TO = 12       # "có 3 bước", "bước 2": counting what is on the page is not a claim the page has to hold
 _NUMBER = re.compile(r"\d+(?:[.,\s]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?")
-_WORKED = re.compile(r"[=≈≠<>≤≥×·^→⇒]|\\(?:frac|times|cdot|approx|le|ge)\b|\d\s*[-+−*]\s*\d")
-_DATE = re.compile(r"\d{1,2}/\d{1,2}/\d{4}")
+_GROUPED = re.compile(r"\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d+)?")
+_PERCENT = re.compile(r"\s*(?:%|phần\s+trăm)")
+_DATE = re.compile(r"(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?!\d)|(?<!\d)(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})", re.IGNORECASE)
 _ADDRESS = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?")   # an address has its own checks (Veil)
-_LINK = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+", re.IGNORECASE)
+_LINK = re.compile(r"(?:https?://|www\.)[^\s)\]>\"']+"
+                   r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+                   r"|(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:com|net|org|vn|info|io|ly|me|co|cc|gl|app|xyz|site|online|top|link|example)(?![\w.-]*\w)(?:/[^\s)\]>\"']*)?", re.IGNORECASE)
+# Working something out: a sign between two numbers, or an equality whose left side is a number, a bracket or a one-to-three-letter symbol.
+_UNIT = r"\s*[%°A-Za-z²³]{0,4}\s*[)\]}]*\s*"
+_OPERAND_BEFORE = re.compile(rf"\d{_UNIT}[×·*^+/÷:]\s*[(\[{{]*\s*[-−]?$")
+_OPERAND_AFTER = re.compile(rf"{_UNIT}(?:[×·*^+/÷]\s*[(\[{{]*\s*[-−]?[\dA-Za-z]|[-−]\s*[(\[{{]*\s*\d[\d.,]*{_UNIT}[=≈])")
+_TAKEN_AWAY = re.compile(rf"\d{_UNIT}[-−]\s*[(\[{{]*\s*$")
+_RESULT_OF = re.compile(r"(?:[\d)\]}%²³]|(?<![^\W\d_])[A-Za-zα-ωΑ-Ω]{1,3}(?:\d|_\{?[A-Za-z0-9,]{1,8}\}?)?)\s*[=≈≠<>≤≥]\s*[(\[{]*\s*[-−]?$")
+_LATEX = [(re.compile(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}"), r"(\1) / (\2)"), (re.compile(r"\\(?:times|cdot|ast)\b"), "×"), (re.compile(r"\\approx\b"), "≈"),
+          (re.compile(r"\\leq?\b"), "≤"), (re.compile(r"\\geq?\b"), "≥"), (re.compile(r"\{,\}"), ","), (re.compile(r"\\[,;! ]|\$|\*\*"), " ")]
 
 
 _DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "lăm": 5, "nhăm": 5, "sáu": 6,
@@ -17,18 +28,19 @@ _DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "
 _SCALE_WORDS = {"mười", "mươi", "trăm", "nghìn", "ngàn", "triệu", "linh", "lẻ"}
 
 
-def spelled_numbers(text: str) -> set[int]:
+def spelled_numbers(text: str, *, certain: bool = False) -> set[int]:
     """Numbers written in Vietnamese words ("một trăm tám mươi" -> 180, "hai mươi lăm" -> 25).
 
     Only runs of two or more number words, or with mười/mươi/trăm/nghìn/triệu, are read: a lone "một" ("một số") or
     "năm" (a year) is an ordinary word. A run that is not really a number ("hai năm") may give a stray value; that can only
-    block a hint, the safe side."""
+    block a hint, the safe side. `certain` leaves those out: a run then holds a digit and a scale, in that order or after "mười"."""
     words = re.findall(r"\w+|[^\w\s]", unicodedata.normalize("NFC", text.casefold()))  # punctuation ends a run
     found: set[int] = set()
     run: list[str] = []
 
     def flush():
-        if run and (len(run) >= 2 or any(w in _SCALE_WORDS for w in run)) and any(w not in {"linh", "lẻ"} for w in run):
+        sure = len(run) >= 2 and any(w in _SCALE_WORDS for w in run) and (run[0] in _DIGITS and run[1] in _SCALE_WORDS or run[0] == "mười")
+        if run and (sure if certain else len(run) >= 2 or any(w in _SCALE_WORDS for w in run)) and any(w not in {"linh", "lẻ"} for w in run):
             total = group = last = 0
             for w in run:
                 if w in _DIGITS:
@@ -65,36 +77,71 @@ def spelled_numbers(text: str) -> set[int]:
 
 
 def _values(token: str) -> set[str]:
-    """What a written number may mean: "1.200" is 1200 or 1,2; "0,50" is 0,5."""
-    joined = re.sub(r"[.,\s]", "", token).lstrip("0") or "0"
+    """What a written number may mean: "1.200" is 1200 or 1,2; "0,50" is 0,5; "2,5" is never 25."""
     whole, _, rest = re.sub(r"\s", "", token).replace(",", ".").rpartition(".")
-    return {joined, f"{re.sub(r'[.]', '', whole).lstrip('0') or '0'}.{rest}".rstrip("0").rstrip(".")} if whole else {joined}
+    if not whole:
+        return {rest.lstrip("0") or "0"}
+    read = {f"{re.sub(r'[.]', '', whole).lstrip('0') or '0'}.{rest}".rstrip("0").rstrip(".")}
+    return read | {re.sub(r"[.,\s]", "", token).lstrip("0") or "0"} if _GROUPED.fullmatch(token) else read
 
 
-def _percent(token: str) -> set[str]:
+def _times(token: str, factor: float) -> set[str]:
+    """The same share written the other way: 0,5 and 50 %."""
     try:
-        return _values(f"{float(token.replace(',', '.')) * 100:.6f}".rstrip("0").rstrip("."))
+        return _values(f"{float(re.sub(r'[ ]', '', token).replace(',', '.')) * factor:.8f}".rstrip("0").rstrip("."))
     except ValueError:
         return set()
 
 
-def unfounded(text: str, *given: str) -> list[str]:
-    """Figures and links of `text` that stand in none of the given texts. A line that works something out (a sign of arithmetic) may hold
-    new numbers: its result is new by nature and only a reader can check it."""
+def _day(found: re.Match) -> tuple[int, int, int]:
+    day, _, month, year, d, m, y = found.groups()
+    return int(day or d), int(month or m), int(year or y)
+
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFC", text)
+    for pattern, instead in _LATEX:
+        text = pattern.sub(instead, text)
+    return text
+
+
+def _worked(line: str, found: re.Match) -> bool:
+    before, after = line[:found.start()], line[found.end():]
+    return bool(_RESULT_OF.search(before) or _OPERAND_BEFORE.search(before) or _OPERAND_AFTER.match(after)
+                or (_TAKEN_AWAY.search(before) and re.match(rf"{_UNIT}[=≈]", after)))
+
+
+def unfounded(text: str, *given: str, labels: str = "") -> list[str]:
+    """Figures, dates and links of `text` that stand in none of the given texts. A number that is being worked out ("25 × 4 = 100") may be
+    new: a result is new by nature and only a reader can check it. `labels`: numbers that only name something (the pages of a lecture); they
+    found no share, no decimal and no date."""
+    whole = _plain("\n".join(given))
     known: set[str] = set()
-    whole = "\n".join(given)
-    for token in _NUMBER.findall(whole):
-        known |= _values(token) | {v for part in re.split(r"[.,\s]", token) for v in _values(part)}
+    for found in _NUMBER.finditer(whole):
+        token = found.group()
+        known |= _values(token) | {v for part in re.split(r"[.,\s]", token) for v in _values(part)} | (_times(token, .01) if _PERCENT.match(whole, found.end()) else _times(token, 100))
     known |= {str(n) for n in spelled_numbers(whole)}
+    named = {v for token in _NUMBER.findall(labels) for v in _values(token)}
     links = {link.rstrip(".,;:").casefold() for link in _LINK.findall(whole)}
-    found = [link for link in _LINK.findall(text) if link.rstrip(".,;:").casefold() not in links]
-    worked: list[str] = []
-    plain: list[str] = []
-    for line in _ADDRESS.sub(" ", _LINK.sub(" ", text)).splitlines():
-        (worked if _WORKED.search(_DATE.sub(" ", line)) else plain).append(line)
-    for token in _NUMBER.findall("\n".join(worked).replace("{,}", ",")):   # a result may be said again, also as a percentage
-        known |= _values(token) | _percent(token)
-    for line in plain:
-        found += [token for token in _NUMBER.findall(line)
-                  if not _values(token) & known and not (token.isdigit() and int(token) <= COUNTS_UP_TO)]
-    return found
+    days = {_day(found) for found in _DATE.finditer(whole)}
+    text = _plain(text)
+    invented = [link for link in _LINK.findall(text) if link.rstrip(".,;:").casefold() not in links]
+    text = _ADDRESS.sub(" ", _LINK.sub(" ", text))
+    for found in _DATE.finditer(text):
+        day, month, year = _day(found)
+        if (day, month, year) not in days and not (str(year) in known and re.search(rf"(?<!\d)0?{day}(?:[/.-]|\s+tháng\s+)0?{month}(?!\d)", whole)):
+            invented.append(found.group())
+    lines = _DATE.sub(" ", text).splitlines()
+    left: list[tuple[str, bool]] = []
+    for line in lines:
+        for found in _NUMBER.finditer(line):
+            token, share = found.group(), bool(_PERCENT.match(line, found.end()))
+            if _worked(line, found):   # a result may be said again, also as a percentage
+                known |= _values(token) | _times(token, 100) | (_times(token, .01) if share else set())
+            else:
+                left.append((token, share))
+    for token, share in left:
+        sure = known if share or re.search(r"[.,]", token) else known | named
+        if not _values(token) & sure and not (share and _times(token, .01) & known) and not (token.isdigit() and int(token) <= COUNTS_UP_TO and not share):
+            invented.append(token)
+    return invented + [str(n) for n in sorted(spelled_numbers(text, certain=True)) if n > COUNTS_UP_TO and str(n) not in known | named]

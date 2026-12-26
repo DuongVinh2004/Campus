@@ -190,11 +190,19 @@ def test_a_hint_names_no_figure_and_no_address_that_the_page_does_not_hold():
 
 
 @pytest.mark.parametrize("answer, found", [
-    ("Mức phí là 987.654.321 đồng.", ["987.654.321"]), ("Hạn nộp là ngày 31/02/2031.", ["31", "2031"]), ("Xem https://evil.example/login nhé.", ["https://evil.example/login"]),
+    ("Mức phí là 987.654.321 đồng.", ["987.654.321"]), ("Hạn nộp là ngày 31/02/2031.", ["31/02/2031"]), ("Xem https://evil.example/login nhé.", ["https://evil.example/login"]),
     ("Xem https://huce.edu.vn/lich.", []), ("Học phí là 1200000 đồng, tức 1,2 triệu.", ["1,2"]), ("Khoảng 0.5 hay 50%.", []), ("Có mười lăm tín chỉ, tức 15.", []),
     ("Ta có 25 × 4 = 100.\nVậy kết quả là 100.", []), ("P = 0{,}6065\nTức khoảng 60,65%.", []), ("Có 3 bước, bước 2 khó nhất.", []), ("Mặt nạ là 255.255.255.0.", []),
+    # a sign somewhere on the line excuses only the numbers it works with
+    ("Mức phí = 987.654.321 đồng.", ["987.654.321"]), ("Trong 3-5 ngày phải nộp 987.654.321 đồng.", ["987.654.321"]), ("| Mức phí → 987.654.321 đồng |", ["987.654.321"]),
+    ("Phí (3 + 2 = 5) là 987.654.321 đồng.", ["987.654.321"]), ("Tổng 1.200.000 - 200.000 = 1.000.000 đồng, tức 1.000.000.", []),
+    ("M = 10 kN × 25 m = 250 kNm. Vậy M là 250.", []), (r"$\frac{180 + 20}{25} \approx 8$ nên lấy 180.", []), ("Đổi 35 % thành 0,35.", ["35", "0,35"]),
+    # numbers in words, other ways to write a date, addresses without http, a share of a page number
+    ("Mức phí là chín trăm triệu đồng.", ["900000000"]), ("Cần mười lăm tín chỉ, hàng trăm bạn đã qua.", []), ("Hạn là 31-12-2031.", ["31-12-2031"]), ("Hạn là ngày 5 tháng 9 năm 2031.", ["5 tháng 9 năm 2031"]),
+    ("Xem bit.ly/abc hoặc hỏi ai@evil.example.", ["bit.ly/abc", "ai@evil.example"]), ("Xem tệp bai1.pdf, v.v. của TS.Nam.", []),
+    ("Trang 40 nói về dầm.", []), ("Khoảng 40% số dầm.", ["40"]), ("Hệ số 4,0 và 2,8.", ["4,0", "2,8"]),
 ])
 def test_figures_that_nobody_gave_the_model(answer, found):
     from campus247.domain.learning.figures import unfounded
     page = "Học phí 1.200.000 đồng. Tỉ lệ 0,50 (50 %). Cần mười lăm tín chỉ, 25 người. Lịch: https://huce.edu.vn/lich"
-    assert unfounded(answer, page) == found
+    assert unfounded(answer, page, labels="28 40") == found
