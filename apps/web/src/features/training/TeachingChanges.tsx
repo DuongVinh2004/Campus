@@ -80,7 +80,7 @@ function Ask({ data, onDone }: { data: Data; onDone: () => void }) {
   const [chosen, setChosen] = useState("");
   const [makeup, setMakeup] = useState(true);
   const [place, setPlace] = useState<MakeupPlace | null>(null);
-  if (!open) return data.mine.length ? <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setOpen(true)}>Xin nghỉ dạy một buổi</button> : <p className="campus-note">Bạn không có buổi dạy nào trong 8 tuần tới.</p>;
+  if (!open) return data.mine.length ? <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setOpen(true)}>Xin nghỉ dạy một buổi</button> : <p className="campus-note">{data.items.some(x => x.mine && x.status === "PENDING") ? "Mọi buổi dạy của bạn trong 8 tuần tới đều đã có đơn chờ trả lời." : "Bạn không có buổi dạy nào trong 8 tuần tới."}</p>;
   const item = data.mine.find(x => `${x.meeting_id}|${x.week}` === chosen);
   const term = item && termOf(data, item.term_id);
   const pick = (key: string) => { setChosen(key); write.clear(); const next = data.mine.find(x => `${x.meeting_id}|${x.week}` === key); const its = next && termOf(data, next.term_id); setPlace(next && its ? sameLength(next, its) : null); };

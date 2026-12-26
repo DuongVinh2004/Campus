@@ -226,6 +226,19 @@ it("asks for a session off with a make-up session of the same length", async () 
   await waitFor(() => expect(api.calls.find(c => c.method === "POST" && c.path.endsWith("/teaching-requests"))!.body).toEqual({ meeting_id: "m1", week: 5, reason: "Đi hội thảo khoa học", makeup: { day: "2030-01-12", period_from: 1, period_to: 3 } }));
 });
 
+it("does not say there is nothing to teach when every session has a request waiting", async () => {
+  here.roles = ["LECTURER"];
+  const waiting = { ...taught, id: "r1", ask_reason: "Đi hội thảo khoa học", status: "PENDING", status_label: "Chờ trả lời", note: "", created_at: "2030-01-02T00:00:00+00:00", decided_at: null, mine: true, lecturer_changed: false, proposed: null };
+  const answer = (items: unknown[]) => fakeApi({ "GET /v1/training/teaching-requests": () => ({ items, to_make_up: [], made_up: [], mine: [], can_decide: false, can_ask: true, terms }) });
+  answer([waiting]);
+  show(<TeachingChanges />);
+  expect(await screen.findByText("Mọi buổi dạy của bạn trong 8 tuần tới đều đã có đơn chờ trả lời.")).toBeTruthy();
+  cleanup();
+  answer([]);
+  show(<TeachingChanges />);
+  expect(await screen.findByText("Bạn không có buổi dạy nào trong 8 tuần tới.")).toBeTruthy();
+});
+
 it("tells the board numbers and hides a small number of students", async () => {
   here.roles = ["ACADEMIC_BOARD"];
   fakeApi({ "GET /v1/overview/week": () => ({ from: "2026-12-21", to: "2026-12-27", term: { id: "t1", name: "Học kỳ 1", year_code: "2026-2027" }, departments: [{ department_code: "BM", department_name: "Bộ môn A", classes: 3, planned: 4, held: 2, cancelled: 1, not_taken: 1, sheets: { DRAFT: 2, PUBLISHED: 1 }, overdue: 1 }],
