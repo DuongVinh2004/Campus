@@ -81,7 +81,7 @@ async function walk(user) {
         fresh = false; if (new URL(page.url()).pathname !== new URL(url).pathname) { await page.goBack({ timeout: 3000 }).catch(() => {}); await quiet(300); }
         if (turn.tag === "search") { await page.locator("main input[type=search]:visible").first().fill("", { timeout: 2500 }).catch(() => {}); await quiet(700); }
         if (chose) { await page.locator("main select:visible").nth(chose.at).selectOption(chose.value, { timeout: 2500 }).catch(() => {}); await quiet(700); } // chosen back
-        let back = await there(); for (const n of back ? [] : was) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
+        let back = await there(); for (const n of back ? [] : [...was].reverse()) { /* the nearest part first */ await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
         if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
         if (!back && new URL(url).searchParams.has("version_id")) { await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); } // the lecture that was open
         for (let i = 0; i < 8 && !back; i++) { await unfold(); await page.waitForTimeout(500); back = await there(); } // folded again, or still being fetched
@@ -100,7 +100,7 @@ async function walk(user) {
           if (native > said) { results.push({ ok: true, how: "asked", what }); ready = false; continue; }
           const question = await asked().count() > 0; if (question) { await asked().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); }
           else if (await page.getByRole("dialog").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
-          let back = await there(); for (const n of back ? [] : second) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(300); if ((back = await there())) break; }
+          let back = await there(); for (const n of back ? [] : [...second].reverse()) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(300); if ((back = await there())) break; }
           if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
           results.push({ ok: back, how: !back ? "LOST" : question ? "asked" : "comes back", what }); ready = back; if (back) { await tab().click({ timeout: 2500 }).catch(() => {}); await quiet(300); ready = !(await there()); }
         }
