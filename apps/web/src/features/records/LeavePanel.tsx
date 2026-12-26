@@ -40,11 +40,13 @@ export function LeavePanel({ section }: { section: ClassDetail }) {
 export function LeaveInbox() {
   const list = useLoad("leaves:pending", () => classesApi.leaves({ status: "PENDING" }));
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
-  if (!list.data?.items.length || !list.data.can_decide) return null;
+  // A request about sessions that are all off waits for nobody, until one of them is made up.
+  const items = list.data?.items.filter(item => item.sessions.some(s => !s.cancelled)) ?? [];
+  if (!items.length || !list.data?.can_decide) return null;
   return (
     <section className="campus-panel rec-panel" aria-label="Đơn xin nghỉ chờ trả lời">
-      <h2>{list.data.items.length} đơn xin nghỉ chờ trả lời</h2>
-      <ul className="campus-entries">{list.data.items.map(item => <Request key={item.id} item={item} staff named onDone={list.reload} />)}</ul>
+      <h2>{items.length} đơn xin nghỉ chờ trả lời</h2>
+      <ul className="campus-entries">{items.map(item => <Request key={item.id} item={item} staff named onDone={list.reload} />)}</ul>
     </section>
   );
 }

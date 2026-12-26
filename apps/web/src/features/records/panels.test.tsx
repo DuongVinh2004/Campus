@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { fakeApi } from "../training/test-api";
-import { LeavePanel } from "./LeavePanel";
+import { LeaveInbox, LeavePanel } from "./LeavePanel";
 import { WaitingPanel } from "./WaitingPanel";
 import { away, classDetail, leave, recordPreview, session } from "./test-data";
 
@@ -70,4 +70,10 @@ it("the home page leads to what waits in one's classes, and is quiet when nothin
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(quiet.container.innerHTML).toBe(""));
   expect(found).not.toHaveBeenCalled();
+});
+
+it("counts only the requests about a session that is still on", async () => {
+  fakeApi({ "GET /v1/classes/leave-requests\\?status=PENDING": () => ({ items: [leave({ id: "off", sessions: [session({ cancelled: true })] }), leave({ id: "on" })], can_decide: true }) });
+  render(<ConfirmProvider><LeaveInbox /></ConfirmProvider>);
+  expect(await screen.findByRole("heading", { name: "1 đơn xin nghỉ chờ trả lời" })).toBeTruthy();
 });

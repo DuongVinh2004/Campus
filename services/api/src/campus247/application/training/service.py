@@ -2042,12 +2042,16 @@ class TrainingService:
         return {"id": term_id, "term": self._term_view(r, term_id), "_audit": {"notifications": len(plan.extra["items"])}}
 
     # ==================================================================== changes after finalization (phase 5)
-    def _still_on_leave(self, r, section_id: str, keys: Iterable[str]) -> dict[str, str]:
-        """subject -> what to add to the message about a session that is held at another time: a leave goes with the session, answered or not."""
-        moved = set(keys)
-        return {who: " Đơn xin nghỉ buổi này của bạn đã được duyệt và vẫn tính cho giờ mới; học được thì bạn cứ đến lớp." if granted
-                else " Đơn xin nghỉ buổi này của bạn đang chờ trả lời và nay tính cho giờ mới; học được thì bạn hủy đơn."
-                for key, who, granted in self.class_records(r, section_id).get("leaves", ()) if key in moved}
+    def _still_on_leave(self, r, section, keys: Iterable[str], reason: str) -> Callable[[str], str]:
+        """subject -> the reason, and what a leave of a session held at another time means for them: it goes with the session, answered or not."""
+        moved, reason = set(keys), f"Lý do: {reason.strip()}"
+        asked = [(who, granted) for key, who, granted in self.class_records(r, section["id"]).get("leaves", ()) if key in moved]
+        waiting, more = len({who for who, granted in asked if not granted}), {
+            who: "Đơn xin nghỉ buổi này của bạn đã được duyệt và vẫn tính cho giờ mới; học được thì bạn cứ đến lớp." if granted
+            else "Đơn xin nghỉ buổi này của bạn đang chờ trả lời và nay tính cho giờ mới; học được thì bạn hủy đơn." for who, granted in asked}
+        if waiting and section["lecturer_subject_id"]:
+            more[section["lecturer_subject_id"]] = f"{waiting} sinh viên có đơn xin nghỉ buổi này đang chờ bạn trả lời; đơn nay tính cho giờ mới."
+        return lambda who: f"{reason}{'' if reason[-1] in '.!?…' else '.'} {more[who]}" if who in more else reason
 
     @staticmethod
     def _occurrence(s) -> str:
@@ -2137,9 +2141,9 @@ class TrainingService:
         recipients = sorted({x["subject_id"] for x in people if x["subject_id"]}
                             | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
         title = f"Điều chỉnh lịch {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
-        body = "; ".join(lines) + f". Lý do: {reason.strip()}"
-        leaves = self._still_on_leave(r, section["id"], (meeting.key(w) for w in weeks if w in after))
-        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body + leaves.get(who, ""), "link": "/schedule"} for who in recipients]
+        body = "; ".join(lines)
+        why = self._still_on_leave(r, section, (meeting.key(w) for w in weeks if w in after), reason)
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{body}. {why(who)}", "link": "/schedule"} for who in recipients]
         effects = [*lines, f"Lý do: {reason.strip()}",
                    f"Cập nhật lịch học, lịch dạy, phòng và buổi học liệu của các buổi này; báo cho {len(recipients)} người."]
         stored = {str(c.week): c.as_dict() for c in changed.changes}

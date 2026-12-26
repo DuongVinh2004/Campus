@@ -1,6 +1,7 @@
 """What waits for a person in their classes: the short list on the page "Hôm nay". Read from the records each time, nothing is stored."""
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
@@ -83,14 +84,15 @@ class Waiting:
                 if due and (due - k.today()).days <= DUE_SOON_DAYS:
                     say("GRADES_DUE", info, due_on=due.isoformat(), days_left=(due - k.today()).days)
         if k.enabled("classes.attendance"):
-            asked = {x["section_id"]: x["n"] for x in r.query(
-                f"SELECT x.section_id, count(*) AS n FROM rec_leave_requests x WHERE x.status = 'PENDING' AND {STILL_IN} GROUP BY 1")}
-            for info in infos:
-                if asked.get(info["id"]):
-                    say("LEAVE", info, count=asked[info["id"]])
+            lessons = k.lessons_of(snapshot, infos)
+            asked = r.query(f"SELECT x.section_id, x.meeting_keys FROM rec_leave_requests x WHERE x.status = 'PENDING' AND {STILL_IN}")
+            for info in infos:  # nobody can be away from sessions that are all off; one that is made up asks again
+                kept = {x.key for x in lessons[info["id"]] if not x.cancelled}
+                count = sum(x["section_id"] == info["id"] and not kept.isdisjoint(json.loads(x["meeting_keys"])) for x in asked)
+                if count:
+                    say("LEAVE", info, count=count)
             closed = self.attendance.closed(r)
             open_ones = [i for i in infos if i["id"] not in closed]
-            lessons = k.lessons_of(snapshot, open_ones)
             for info in open_ones:
                 held = [x for x in lessons[info["id"]] if not x.cancelled and x.session.ends_at <= now]
                 taken = Attendance.sheets_of(r, info["id"]) if held else {}

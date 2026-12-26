@@ -224,8 +224,12 @@ def test_who_is_on_leave_is_told_that_the_leave_goes_with_a_moved_session(rw):
     rw.do("qldt", "meeting.change", id=meeting, weeks=[int(week)], weekday=4, period_from=7, period_to=9, reason="Phòng học đang sửa")
     assert "vẫn tính cho giờ mới" in said("sv001")[-1] and "vẫn tính" not in said("sv002")[-1]
     assert "đang chờ trả lời và nay tính cho giờ mới" in said("sv003")[-1], "a request nobody answered yet goes along too"
+    assert said("gv_khmt")[-1].endswith("Lý do: Phòng học đang sửa. 1 sinh viên có đơn xin nghỉ buổi này đang chờ bạn trả lời; đơn nay tính cho giờ mới.")
+    waiting = lambda: [x["count"] for x in rw.records.waiting.of(rw["gv_khmt"])["items"] if x["kind"] == "LEAVE"]
+    assert waiting() == [1]
     rw.do("qldt", "meeting.change", id=meeting, weeks=[int(week)], cancel=True, reason="Giảng viên đi công tác")
-    assert "vẫn tính" not in said("sv001")[-1], "a session that is off needs no leave"
+    assert "vẫn tính" not in said("sv001")[-1] and "đơn" not in said("gv_khmt")[-1], "a session that is off needs no leave"
+    assert waiting() == [], "and no answer"
 
 
 def test_nobody_is_asked_to_record_a_session_nobody_was_in(rw):

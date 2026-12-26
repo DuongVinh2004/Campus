@@ -117,10 +117,10 @@ class TrainingOffice(TrainingService):
         to = sorted({x["subject_id"] for x in people if x["subject_id"]} | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
         line = f"{self._occurrence(before) if before else 'Buổi đang nghỉ'} → {self._occurrence(after) if after else 'nghỉ, chưa có buổi bù'}"
         title = f"{'Dạy bù' if after else 'Nghỉ học'}: {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
-        leaves = self._still_on_leave(r, section["id"], (meeting.key(week),)) if after else {}
+        why = self._still_on_leave(r, section, (meeting.key(week),) if after else (), reason)
         return {"changes": {str(c.week): c.as_dict() for c in changed.changes}, "place": dict(place) if place else None, "week": week, "meeting_id": meeting.id,
                 "term_id": term_row["id"], "section_id": section["id"], "line": line,
-                "items": [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{line}. Lý do: {reason}" + leaves.get(who, ""), "link": "/schedule"} for who in to]}
+                "items": [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{line}. {why(who)}", "link": "/schedule"} for who in to]}
 
     def _write_shift(self, c: Any, r: Any, w: Mapping[str, Any]) -> None:
         now = self._now()
