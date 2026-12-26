@@ -335,6 +335,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
       const job = await write<LearningOcrJob>(listPath, { pages }, "POST", signal);
       if (!signal.aborted) {
         setSelection({ id: job.release_id, page: pages.includes(sourcePage) ? sourcePage : pages[0] });
+        setRange(String(sourcePage)); // sent: nothing is left here to be asked about
         setNotice("Đã gửi yêu cầu. Các trang xử lý xong sẽ hiện ở đây để bạn duyệt."); setRefresh(value => value + 1);
       }
     });

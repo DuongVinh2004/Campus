@@ -9,6 +9,7 @@ vi.mock("../../lib/data/api/learning-gateway", () => ({
 
 import { SessionPracticeSets } from "./PracticeSets";
 import { ClassMastery, MyMastery, TutorBox } from "./TutorPanels";
+import { ChatDraftActor, ChatDraftSessionProvider } from "../chat/draft-store";
 
 const materials = [{ id: "m1", title: "Bài 1", visibility: "VISIBLE", current_published_version_id: "v1", versions: [] }] as never;
 
@@ -117,6 +118,17 @@ describe("mastery views", () => {
 });
 
 describe("concept proposals", () => {
+  it("keeps a concept being written for its class while a lecture is open, and shows it for no other class", async () => {
+    calls.request.mockImplementation((path: string) => path.endsWith("/map") ? Promise.resolve({ suppressed: true, students: "<5", concepts: [], items: [] })
+      : path.endsWith("/concepts") ? Promise.resolve({ concepts: [] }) : Promise.reject(new Error("404")));
+    const page = (offering: string | null) => <ChatDraftSessionProvider><ChatDraftActor value="a">{offering && <ClassMastery offeringId={offering} />}</ChatDraftActor></ChatDraftSessionProvider>;
+    const { rerender } = render(page("o1"));
+    const words = async () => (await screen.findByLabelText<HTMLInputElement>("Mô tả")).value;
+    fireEvent.change(await screen.findByLabelText("Mô tả"), { target: { value: "Phụ thuộc hàm và khóa" } });
+    rerender(page(null)); expect(screen.queryByLabelText("Mô tả")).toBeNull();
+    rerender(page("o2")); expect(await words()).toBe("");
+    rerender(page("o1")); expect(await words()).toBe("Phụ thuộc hàm và khóa");
+  });
   it("asks the model for proposals and lists them for approval", async () => {
     let proposed = false;
     calls.request.mockImplementation((path: string) => {

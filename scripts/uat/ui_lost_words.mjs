@@ -22,8 +22,9 @@ async function walk(user) {
   await ctx.route("**/v1/**", route => ["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort());
   const page = await ctx.newPage(); let native = 0; page.on("dialog", dialog => { native++; void dialog.accept().catch(() => {}); }); // the browser's own question, at a link that loads a page anew
   const quiet = async (ms = 250) => { await page.waitForTimeout(ms); await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {}); };
+  const unfold = () => page.locator("main details:not([open])").evaluateAll(list => list.forEach(d => { d.open = true; })).catch(() => {});
   const open = async where => { await page.goto(base + where, { waitUntil: "domcontentloaded" }).catch(() => {}); await page.locator("main").first().waitFor({ timeout: 15000 }).catch(() => {}); await quiet(300);
-    await page.locator("main details:not([open])").evaluateAll(list => list.forEach(d => { d.open = true; })).catch(() => {}); };
+    await unfold(); };
   const BOX = "main :is(textarea, " + [200, 300, 500, 1000, 2000].map(n => `input[maxlength="${n}"]`).join(", ") + "):not([name=q])"; // a line for a sentence counts as well
   const boxes = () => page.locator(BOX).and(page.locator(":visible:enabled"));
   const buttons = () => page.locator("main button:visible:enabled").evaluateAll(list => list.map((b, at) => ({ at, name: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(), submit: b.type === "submit" })));
@@ -65,7 +66,7 @@ async function walk(user) {
       let fresh = true;
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
-        const said = native, url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
+        const said = native, url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true], main [aria-current]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
         let chose = null; tries++; const target = turn.tag === "select" ? page.locator("main select:visible").filter({ has: page.locator("option") }) : page.locator("main input[type=search]:visible");
         const exact = fresh ? page.locator(`main [data-at="${turn.at}"]`) : null, el = exact && await exact.count() ? exact.first() : null;
         if (turn.tag === "select") { const box = el ?? target.first(); const other = await box.evaluate(s => [...s.options].find(o => !o.disabled && o.value !== s.value)?.value).catch(() => undefined); if (other === undefined) continue; chose = await box.evaluate(s => ({ at: [...document.querySelectorAll("main select")].filter(x => x.offsetParent).indexOf(s), value: s.value })); await box.selectOption(other, { timeout: 2500 }).catch(() => {}); }
@@ -77,11 +78,13 @@ async function walk(user) {
         if (await asked().count()) { results.push({ ok: true, how: "asked", what }); await asked().click({ timeout: 2500 }).catch(() => {}); await page.waitForTimeout(250); if (!(await there())) { results.push({ ok: false, what: what + " | Ở lại mà chữ mất" }); } fresh = await there(); continue; }
         if (await there()) { results.push({ ok: true, how: "still there", what }); fresh = page.url() === base + where && fresh; if (await page.getByRole("dialog").count()) fresh = false; continue; }
         // Gone from view: does it come back with the part it was on?
-        fresh = false; if (page.url() !== url) { await page.goBack({ timeout: 3000 }).catch(() => {}); await quiet(300); }
+        fresh = false; if (new URL(page.url()).pathname !== new URL(url).pathname) { await page.goBack({ timeout: 3000 }).catch(() => {}); await quiet(300); }
         if (turn.tag === "search") { await page.locator("main input[type=search]:visible").first().fill("", { timeout: 2500 }).catch(() => {}); await quiet(700); }
         if (chose) { await page.locator("main select:visible").nth(chose.at).selectOption(chose.value, { timeout: 2500 }).catch(() => {}); await quiet(700); } // chosen back
         let back = await there(); for (const n of back ? [] : was) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
         if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
+        if (!back && new URL(url).searchParams.has("version_id")) { await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); } // the lecture that was open
+        for (let i = 0; i < 8 && !back; i++) { await unfold(); await page.waitForTimeout(500); back = await there(); } // folded again, or still being fetched
         results.push({ ok: back, how: back ? "comes back" : "LOST", what });
       }
     }

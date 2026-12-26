@@ -4,6 +4,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import { useFeatureSwitch } from "@/lib/features";
+import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import styles from "./learning.module.css";
 
 const gateway = new LearningGateway();
@@ -154,13 +155,14 @@ function TutorSettingsForm({ offeringId }: { offeringId: string }) {
 /** A published document of the session a concept can point into. */
 export interface TutorDocument { id: string; title: string }
 
+const NO_CONCEPT = { label: "", description: "", documentId: "", pages: "" };
+
 function ConceptManager({ offeringId, documents, onChanged }: { offeringId: string; documents: TutorDocument[]; onChanged: () => void }) {
   const t = useT();
   const [concepts, setConcepts] = useState<Concept[] | null>(null);
-  const [label, setLabel] = useState("");
-  const [description, setDescription] = useState("");
-  const [documentId, setDocumentId] = useState("");
-  const [pages, setPages] = useState("");
+  // Kept in this tab for its class: opening a lecture takes this form away.
+  const [draft, setDraft] = useActorRouteState(useTabDraftOwner().scope, `new-concept:${offeringId}`, NO_CONCEPT);
+  const { label, description, pages } = draft, documentId = documents.find((d) => d.id === draft.documentId)?.id ?? documents[0]?.id ?? "", edit = (change: Partial<typeof NO_CONCEPT>) => setDraft((old) => ({ ...old, ...change }));
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -172,10 +174,10 @@ function ConceptManager({ offeringId, documents, onChanged }: { offeringId: stri
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    const links = pages.split(",").map((part) => part.trim()).filter(Boolean).map((page) => ({ kind: "PAGE", target: `${documentId || documents[0]?.id}:${page}` }));
+    const links = pages.split(",").map((part) => part.trim()).filter(Boolean).map((page) => ({ kind: "PAGE", target: `${documentId}:${page}` }));
     try {
       await gateway.write(`/mastery/offerings/${offeringId}/concepts`, { label, description, links });
-      setLabel(""); setDescription(""); setPages("");
+      setDraft({ ...NO_CONCEPT, documentId });
       await load(); onChanged();
     } catch (caught) { setError(problem(caught, t)); }
   }
@@ -211,11 +213,11 @@ function ConceptManager({ offeringId, documents, onChanged }: { offeringId: stri
       )}
       <details><summary>{t("tut.35")}</summary>
       <form className={styles.stack} onSubmit={(event) => void create(event)} aria-label={t("tut.35")}>
-        <label>{t("tut.32")}<input value={label} minLength={2} maxLength={120} onChange={(e) => setLabel(e.target.value)} required /></label>
-        <label>{t("tut.33")}<input value={description} maxLength={600} onChange={(e) => setDescription(e.target.value)} /></label>
+        <label>{t("tut.32")}<input value={label} minLength={2} maxLength={120} onChange={(e) => edit({ label: e.target.value })} required /></label>
+        <label>{t("tut.33")}<input value={description} maxLength={600} onChange={(e) => edit({ description: e.target.value })} /></label>
         {documents.length > 0 && <div className={styles.form}>
-          <label>{t("tut.34")}<select value={documentId} onChange={(e) => setDocumentId(e.target.value)}>{documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
-          <label>{t("tut.pages")}<input value={pages} inputMode="numeric" pattern="\s*[0-9]+(\s*,\s*[0-9]+)*\s*" title={t("tut.pagesHint")} placeholder={t("tut.pagesHint")} onChange={(e) => setPages(e.target.value)} /></label>
+          <label>{t("tut.34")}<select value={documentId} onChange={(e) => edit({ documentId: e.target.value })}>{documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
+          <label>{t("tut.pages")}<input value={pages} inputMode="numeric" pattern="\s*[0-9]+(\s*,\s*[0-9]+)*\s*" title={t("tut.pagesHint")} placeholder={t("tut.pagesHint")} onChange={(e) => edit({ pages: e.target.value })} /></label>
         </div>}
         <div className={styles.row}><button type="submit">{t("tut.35")}</button></div>
       </form></details>
