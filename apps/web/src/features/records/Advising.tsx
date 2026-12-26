@@ -2,7 +2,7 @@
 
 // /advising (Vietnamese only): the administrative classes a lecturer looks after ("giáo viên chủ nhiệm"), who in them needs attention, and one
 // student's study record. The training office sees every class, assigns the advisors and reads the list of touched conditions.
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "@/components/shared/PageLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
@@ -75,8 +75,9 @@ function Classes({ tab }: { tab: string | null }) {
 
 function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: AdvisedClass; lecturers: Lecturer[]; canAssign: boolean; onDone: () => void; onForm: (open: boolean) => void }) {
   const write = useRecordWrite();
-  const [form, open] = useState<"assign" | "end" | null>(null);
-  const setForm = (next: typeof form) => { open(next); onForm(!!next); };
+  const [form, setForm] = useState<"assign" | "end" | null>(null);
+  const told = useRef(onForm); told.current = onForm;
+  useEffect(() => { if (!form) return; told.current(true); return () => told.current(false); }, [form]); // also when another tab takes the list away
   const { advisor, class_code } = item;
   const assign = async (data: FormData) => {
     const who = lecturers.find(x => x.subject_id === data.get("who"));

@@ -160,8 +160,8 @@ export function KnowledgeDocuments() {
     revoke: { title: "Thu hồi tài liệu?", description: "Trợ lý thôi dùng tài liệu này ngay khi thu hồi xong. Muốn dùng lại, bạn phải gửi và duyệt một bản mới.", confirmLabel: "Thu hồi", destructive: true },
   } as const;
 
-  async function act(item: PipelineItem, action: Action) {
-    const note = (notes[item.version_id] || "").trim();
+  /** `note`: only from a form for this very action. What was written to refuse a document must not go out with "Duyệt". */
+  async function act(item: PipelineItem, action: Action, note = "") {
     if (action !== "retry") {
       const ok = await confirm({ ...ASK[action], details: [{ label: "Tài liệu", value: item.title }, ...(note ? [{ label: "Ghi chú", value: note }] : [])] });
       if (!ok) return;
@@ -186,7 +186,7 @@ export function KnowledgeDocuments() {
     const steps = stepsOf(item);
     const at = steps.indexOf(item.state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : item.state);
     const problem = item.state === "NEEDS_ATTENTION";
-    const open = asking?.id === item.version_id ? asking.action : null;
+    const open = asking?.id === item.version_id ? asking.action : null, note = (notes[item.version_id] || "").trim();
     const ask = (action: Action) => setAsking(open === action ? null : { id: item.version_id, action });
     return (
       <li key={item.version_id} className="campus-entry kb-doc" data-state={item.state} data-muted={ENDED.includes(item.state) || undefined}>
@@ -212,7 +212,7 @@ export function KnowledgeDocuments() {
         )}
         {problem && <p role="alert" className="campus-alert" data-tone="danger">{knowledgeErrorText(item.error_detail, item.error_code)}</p>}
         <div className="campus-entry-actions">
-          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Duyệt</button>}
+          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
           {item.can_reject && <button type="button" className="fluent-btn-secondary" aria-expanded={open === "reject"} onClick={() => ask("reject")}>Từ chối</button>}
           {item.can_approve && <button type="button" className="campus-text-button" aria-expanded={open === "approve"} onClick={() => ask("approve")}>Duyệt kèm ghi chú</button>}
@@ -221,7 +221,7 @@ export function KnowledgeDocuments() {
         {open && (
           <div className="campus-entry-form">
             <CheckedForm label={`Ghi chú cho ${item.title}`} submit={open === "approve" ? "Duyệt kèm ghi chú" : open === "reject" ? "Từ chối tài liệu" : "Thu hồi tài liệu"} danger={open !== "approve"} busy={busy}
-              onClose={() => { setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" })); }} onSubmit={() => void act(item, open)}>
+              onClose={() => { setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" })); }} onSubmit={() => void act(item, open, note)}>
               <Field wide label={open === "revoke" ? "Lý do thu hồi" : open === "reject" ? "Lý do từ chối" : "Ghi chú khi duyệt"} hint={open === "reject" ? "Người gửi sẽ thấy lý do này." : undefined}>
                 <textarea rows={2} maxLength={1000} required data-min={open === "approve" ? undefined : 5} data-need={open === "revoke" ? "Lý do thu hồi (ít nhất 5 ký tự)" : open === "reject" ? "Lý do từ chối (ít nhất 5 ký tự)" : undefined}
                   value={notes[item.version_id] || ""} onChange={event => setNotes(old => ({ ...old, [item.version_id]: event.target.value }))} />
