@@ -10,7 +10,6 @@ type Along = Record<string, string | null | undefined>;
  * all that was typed in it, when it closes. `along`: what else the address says about the item.
  *
  * What comes back writes the address: `over` false where the list stays beside the item, there a step back leaves the page as it always did.
- * An entry marked "spare" is a list with the same list right below it: what is opened then takes that entry.
  */
 export function useOpened(name: string, show: (id: string | null, address: URLSearchParams) => void, { keeps = false, along = [] as readonly string[] } = {}) {
   const latest = useRef(show); latest.current = show;
@@ -28,7 +27,7 @@ export function useOpened(name: string, show: (id: string | null, address: URLSe
     if (id === null && mark === name) return stepBack();
     for (const key of [name, ...others.current]) { const value = key === name ? id : id && more[key]; if (value) url.searchParams.set(key, value); else url.searchParams.delete(key); }
     const address = url.pathname + url.search;
-    if (id !== null && now === null && over && mark !== "spare") window.history.pushState({ opened: name }, "", address);
-    else window.history.replaceState({ opened: id !== null && now === null && over ? name : mark }, "", address);
+    if (id !== null && now === null && over) window.history.pushState({ opened: name }, "", address);
+    else window.history.replaceState({ opened: mark }, "", address);
   }, [name]);
 }

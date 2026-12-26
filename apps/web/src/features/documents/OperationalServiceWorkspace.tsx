@@ -233,23 +233,25 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     setSelected(next.selected); setForm(next.form); setEditing(true); setPreview(null); setPending(null); setReviewed(false); setError(""); setNotice("");
     setFocusRequest(value => value + 1);
     // The form takes the place of the lists: a step back returns to them.
-    const address = `${window.location.pathname}?${row ? `request=${row.id}` : `kind=${kind}`}`, mark = window.history.state?.opened;
-    if (editing || mark === "spare") window.history.replaceState({ opened: mark && "form" }, "", address); else window.history.pushState({ opened: "form" }, "", address);
+    const address = `${window.location.pathname}?${row ? `request=${row.id}` : `kind=${kind}`}`;
+    if (editing) window.history.replaceState(window.history.state, "", address); else window.history.pushState({ opened: "form" }, "", address);
   }
   const closeForm = () => { setEditing(false); setPreview(null); setPending(null); };
   const goBack = () => {
     closeForm();
     if (window.history.state?.opened === "form") stepBack(); else window.history.replaceState(null, "", window.location.pathname);
   };
-  // Sent: the lists stand where the form stood, and the case just sent opens over them without another step ("spare": the lists are below too).
-  const formSent = () => { closeForm(); window.history.replaceState({ opened: window.history.state?.opened === "form" ? "spare" : undefined }, "", window.location.pathname); };
+  // Sent: the browser returns to the lists first, and closes the form there. The case just sent then opens over them like any other, and no step is left over.
+  const returning = useRef(false);
+  const formSent = () => { if (window.history.state?.opened === "form") { returning.current = true; stepBack(); } else goBack(); };
   const moved = useRef<() => void>(() => {}), formAddress = useRef("");
   useEffect(() => { if (editing) formAddress.current = window.location.href; });
   moved.current = () => {
     const address = new URLSearchParams(window.location.search);
     if (address.has("request") || address.has("kind")) { if (!editing) { setEditing(true); setAttempt(value => value + 1); } }
-    else if (editing && (busy || uncertain)) window.history.pushState({ opened: "form" }, "", formAddress.current); // it is being saved: the button is locked as well
+    else if (editing && (busy || uncertain) && !returning.current) window.history.pushState({ opened: "form" }, "", formAddress.current); // it is being saved: the button is locked as well
     else if (editing) closeForm();
+    returning.current = false;
   };
   useEffect(() => {
     const path = window.location.pathname, pop = () => { if (window.location.pathname === path) moved.current(); };
@@ -370,7 +372,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const field = (id: string, label: MessageKey, key: "purpose" | "recipient" | "course", max: number, hint?: MessageKey, required = false) => (
     <div className="campus-field">
       <label htmlFor={id}>{t(label)}</label>
-      <input id={id} required={required} maxLength={max} value={form[key]} aria-describedby={hint && `${id}-hint`} onChange={e => edit({ [key]: e.target.value })} />
+      <input id={id} data-keeps-text required={required} maxLength={max} value={form[key]} aria-describedby={hint && `${id}-hint`} onChange={e => edit({ [key]: e.target.value })} />
       {hint && <small id={`${id}-hint`}>{t(hint)}</small>}
     </div>
   );

@@ -61,7 +61,7 @@ describe("a case opened from the chat", () => {
   it("sends after one preview and one confirmation, then shows the case code and its deadline", async () => {
     const fetcher = mockApi();
     leaveHandover({ question: "Em cần giấy xác nhận sinh viên để vay vốn", answered: true });
-    window.history.replaceState(null, "", "/tickets?kind=STUDENT_CERTIFICATE");
+    window.history.pushState(null, "", "/"); window.history.pushState(null, "", "/tickets"); window.history.pushState({ opened: "form" }, "", "/tickets?kind=STUDENT_CERTIFICATE");
     render(<OperationalServiceWorkspace history />);
     await waitFor(() => expect(reason().value).toContain("vay vốn"));
     fireEvent.change(screen.getByRole("textbox", { name: "Mục đích sử dụng" }), { target: { value: "Vay vốn sinh viên" } });
@@ -80,7 +80,10 @@ describe("a case opened from the chat", () => {
     expect(key).toBe("draft-new-draft-v1");
     const order = fetcher.mock.calls.map(([url]) => String(url)).filter(url => /preview|save/.test(url));
     expect(order.map(url => url.split("/").pop())).toEqual(["preview", "save"]);
-    expect(screen.queryByRole("textbox", { name: "Nội dung / lý do" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Nội dung / lý do" })).toBeNull());
+    // The lists are on show again, and one step back from them leaves the page.
+    expect(window.location.pathname + window.location.search).toBe("/tickets");
+    window.history.back(); await waitFor(() => expect(window.location.pathname).toBe("/"));
   });
 
   it("keeps a draft without sending when the student chooses to", async () => {
