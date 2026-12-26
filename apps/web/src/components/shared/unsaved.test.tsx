@@ -120,3 +120,19 @@ it("asks the older guard when the newest has nothing to say about a step back", 
   expect(older).toHaveBeenCalledTimes(2);
   letGo[0]();
 });
+
+it("asks at a reload about every typed paragraph but one the browser stores: the tab's own memory ends there", () => {
+  const reload = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+  open(<Form data-keeps-text />);
+  expect(reload()).toBe(false);
+  write();
+  expect(reload()).toBe(true);
+  cleanup();
+  open(<Form data-keeps-text="reload" />);
+  write();
+  expect(reload()).toBe(false);
+  cleanup(); here = "/chat";
+  open(<Form />);
+  write();
+  expect(reload()).toBe(true);
+});

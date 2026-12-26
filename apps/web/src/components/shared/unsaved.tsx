@@ -28,7 +28,8 @@ const KEPT_BY_THE_PAGE = /^\/(chat|learning|knowledge\/sources)(\/|$)/;
 
 /**
  * Every other box a person writes a paragraph in, wherever it stands: a new form is covered without having to remember this.
- * `data-keeps-text` marks a box whose text comes back by itself, `data-ask` one on the pages above whose text does not.
+ * `data-keeps-text` marks a box whose text comes back by itself, `data-ask` one on the pages above whose text does not. Both live in the
+ * memory of the tab: reloading or closing it asks as well, but for `data-keeps-text="reload"`, a box the browser stores.
  */
 export function TypedTextGuard() {
   const pathname = usePathname();
@@ -52,8 +53,8 @@ export function TypedTextGuard() {
     const letGo = onSaved(saved);
     return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); letGo(); };
   }, []);
-  const unsent = () => [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
-    && !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]")));
+  const unsent = (unloading = false) => [...typed.current].some(([box, was]) => box.isConnected && !!box.value.trim() && box.value.trim() !== was.trim()
+    && (unloading ? !box.closest("[data-keeps-text=reload]") : !box.closest("[data-keeps-text]") && (!KEPT_BY_THE_PAGE.test(pathname ?? "") || !!box.closest("[data-ask]"))));
   useUnsaved(any, unsent);
   return null;
 }
@@ -80,11 +81,11 @@ export async function leaveBy(go: () => void | Promise<void>): Promise<void> {
  * Asks before the page is left while `dirty`; `still` looks again at that moment.
  * A `router.push` of the screen itself (after a save) is not asked about.
  */
-export function useUnsaved(dirty: boolean, still?: () => boolean) {
+export function useUnsaved(dirty: boolean, still?: (unloading?: boolean) => boolean) {
   const confirm = useConfirm();
   const t = useT();
   const ask = useRef<() => Promise<boolean>>(async () => true);
-  const look = useRef<() => boolean>(() => true);
+  const look = useRef<(unloading?: boolean) => boolean>(() => true);
   ask.current = () => confirm({ title: t("rec.leaveTitle"), description: t("rec.leaveText"), confirmLabel: t("rec.leaveYes"), cancelLabel: t("rec.leaveStay"), destructive: true });
   look.current = still ?? (() => true);
   useEffect(() => {
@@ -92,7 +93,7 @@ export function useUnsaved(dirty: boolean, still?: () => boolean) {
     const here = window.location.pathname + window.location.search, href = window.location.href, state = window.history.state;
     const guard = { look: () => look.current(), ask: () => ask.current() };
     guards.add(guard);
-    const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current()) event.preventDefault(); };
+    const unload = (event: BeforeUnloadEvent) => { if (!passing && look.current(true)) event.preventDefault(); };
     // Capture on the window: before React (and so Next's Link) hears of the click.
     const click = (event: MouseEvent) => {
       if (passing === "click") return;

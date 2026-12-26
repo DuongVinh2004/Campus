@@ -167,7 +167,7 @@ function ReplyForm({ detail, onChange }: FormProps) {
     <form className="campus-form case-reply" onSubmit={(event) => void submit(event)}>
       <div className="campus-field">
         <label htmlFor="ticket-reply-input">{t("stx.24")}</label>
-        <textarea id="ticket-reply-input" data-keeps-text data-testid="ticket-reply-input" value={text} onChange={(event) => setText(event.target.value)} maxLength={MAX_TEXT} rows={3} placeholder={t("stx.26")} />
+        <textarea id="ticket-reply-input" data-keeps-text="reload" data-testid="ticket-reply-input" value={text} onChange={(event) => setText(event.target.value)} maxLength={MAX_TEXT} rows={3} placeholder={t("stx.26")} />
       </div>
       {error && <p role="alert" className="campus-field-error">{error}</p>}
       <div className="case-send">
