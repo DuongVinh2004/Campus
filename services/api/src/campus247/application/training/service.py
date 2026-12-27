@@ -1763,9 +1763,10 @@ class TrainingService:
         self._not_past(exam, "Giờ thi mới đã qua; hãy chọn một thời điểm sắp tới.")
         findings = self._diff(r, term.id, lambda s: replace(s, exams=tuple(exam if e.id == row["id"] else e for e in s.exams)))
         name = EXAM_LABELS[row["kind"]].lower()
-        plan = Plan(findings, [f"Sửa {name} lớp {section['section_code']}: " + _changed(fields)], _rev("trn_exams", row), fields)
         if exam == old:
-            return plan
+            raise _conflict("NOTHING_CHANGED", "Chưa có gì thay đổi: lịch thi đã đúng như vậy.")
+        differs = [key for key in fields if getattr(exam, key) != getattr(old, key)]  # the form sends every box
+        plan = Plan(findings, [f"Sửa {name} lớp {section['section_code']}: " + _changed(differs)], _rev("trn_exams", row), fields)
         body = f"Ghi chú: {exam.note or 'đã bỏ ghi chú cũ'}." if replace(exam, note=old.note) == old else f"Trước: {_sitting(old)}. Nay: {_sitting(exam)}."
         self._tell_watch(r, plan, section, row["id"], f"Đổi lịch {name} bạn coi: {section['section_code']}", body, old, exam)
         return self._announce(r, plan, section, term_row, f"Đổi lịch {name} lớp {self._named(r, section)}", body)
