@@ -136,8 +136,7 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
   const [query, setQuery] = useState(""), [matches, setMatches] = useState("");
   const [sidebar, setSidebar] = useState<"pages" | "outline" | "bookmarks" | null>(() => labelDraft?.current ? "bookmarks" : null), [outline, setOutline] = useState<OutlineEntry[]>([]);
   const [bookmarkLabel, showLabel] = useState(labelDraft?.current ?? "");
-  const typedLabel = useRef(bookmarkLabel);
-  const setBookmarkLabel = (text: string) => { typedLabel.current = text; showLabel(text); if (labelDraft) labelDraft.current = text; };
+  const setBookmarkLabel = (text: string) => { showLabel(text); if (labelDraft) labelDraft.current = text; };
   const labelTyped = !!bookmarkLabel.trim(); // then its box stays on the page, also under another part of the side panel: leaving asks about it
   const [bookmarkSaving, setBookmarkSaving] = useState(false);
   const [focused, setFocused] = useState(false), [retry, setRetry] = useState(0);
@@ -397,7 +396,7 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
     try {
       await callbacks.current.onBookmark?.(current, label);
       setStatus("");
-      if (label === typedLabel.current) setBookmarkLabel(""); // what was typed on while it was being saved stays
+      if (label !== undefined) setBookmarkLabel("");
     } catch {
       setStatus(t("pdfx.9"));
     } finally {
