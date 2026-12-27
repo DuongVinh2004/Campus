@@ -39,7 +39,7 @@ function Ask({ exams, onDone }: { exams: ExamToDefer[]; onDone: () => void }) {
     <section className="campus-panel rec-panel" aria-label={t("exm.ask")}>
       <CheckedForm label={t("exm.ask")} title={t("exm.ask")} note={t("exm.askNote")} submit={t("lv.send")} busy={write.busy} closeLabel={t("lv.close")} onEdit={write.clear} onClose={() => setOpen(false)} onSubmit={form => void send(form)}>
         <Field wide label={t("exm.which")}><select name="exam" required>{exams.map(x => <option key={x.exam_id} value={x.exam_id}>{x.course_name}, {slotText(x.starts_at, x.starts_at, t).replace(/ – .*$/, "")}</option>)}</select></Field>
-        <Field wide label={t("lv.why", { n: NOTE_MIN })} hint={t("lv.whyHint")}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need={t("lv.reason")} /></Field><KeepTyped />
+        <Field wide label={t("lv.why", { n: NOTE_MIN })} hint={t("exm.whyHint")}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need={t("lv.reason")} /></Field><KeepTyped />
       </CheckedForm>
       <RecordOutcome write={write} />
     </section>

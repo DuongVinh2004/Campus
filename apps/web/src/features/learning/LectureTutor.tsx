@@ -11,10 +11,11 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { Eraser, Send, Sparkles } from "lucide-react";
 import {
-  LearningApiError, LearningGateway,
+  LearningApiError, LearningGateway, wholeAnswer,
   type StudyAnswer, type StudyCapability, type StudyMode, type StudyQuestion, type StudyTurn,
 } from "../../lib/data/api/learning-gateway";
 import { useT, type MessageKey } from "../../lib/i18n";
+import { useConfirm } from "../../components/shared/ConfirmProvider";
 import type { ReaderSelection } from "./reader/LearningPdfReader";
 import styles from "./learning.module.css";
 
@@ -41,7 +42,8 @@ export function loadTutorHistory(actorId: string | undefined, versionId: string)
   try {
     const value = JSON.parse(window.localStorage.getItem(storageKey(actorId, versionId)) || "[]");
     return Array.isArray(value) ? value.filter(m => m && typeof m.id === "string" && (m.role === "student" || m.role === "assistant")
-      && typeof m.text === "string" && Number.isInteger(m.page)).slice(-KEEP) : [];
+      && typeof m.text === "string" && Number.isInteger(m.page)).slice(-KEEP)
+      .map(m => m.answer ? { ...m, answer: wholeAnswer(m.answer) } : m) : [];
   } catch { return []; }
 }
 function saveTutorHistory(actorId: string | undefined, versionId: string, messages: TutorMessage[]) {
@@ -68,6 +70,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
   onSource: (page: number, quote?: string) => void;
 }) {
   const t = useT();
+  const confirm = useConfirm();
   const api = useMemo(() => new LearningGateway(undefined, actorId), [actorId]);
   const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorHistory(actorId, versionId));
   const [mode, setMode] = useState<StudyMode>("ask");
@@ -158,7 +161,12 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     setDrafts(value => ({ ...value, [key]: "" }));
   }
 
-  function clear() { generation.current++; running.current?.abort(); setMessages([]); setBusy(false); setSelected(null); }
+  async function clear() {
+    const at = generation.current;
+    if (!await confirm({ title: t("sta.clearTitle"), description: t("sta.clearText"), confirmLabel: t("sta.newChat"), cancelLabel: t("sta.clearKeep"), destructive: true })
+      || generation.current !== at) return; // another lecture was opened meanwhile
+    generation.current++; running.current?.abort(); setMessages([]); setBusy(false); setSelected(null);
+  }
 
   const starters: { mode: StudyMode; label: MessageKey; scope?: "document" }[] = [
     { mode: "explain", label: "sta.starter.explain" }, { mode: "summary", label: "sta.starter.summary", scope: "document" }, { mode: "quiz", label: "sta.starter.quiz" },
@@ -167,7 +175,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
   return <section className={styles.tutor} data-ask id="lecture-tutor" aria-label={t("sta.title")}>
     <header className={styles.tutorHead}>
       <div><h3><Sparkles size={18} aria-hidden="true" /> {t("sta.title")}</h3><p>{t("sta.subtitle")}</p></div>
-      <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={clear} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={18} aria-hidden="true" /></button>
+      <button type="button" className={styles.tutorIcon} disabled={!messages.length} onClick={() => void clear()} aria-label={t("sta.newChat")} title={t("sta.newChat")}><Eraser size={18} aria-hidden="true" /></button>
     </header>
     <div ref={thread} className={styles.tutorThread} aria-busy={busy}>
       {!messages.length && <div className={styles.tutorEmpty}><p>{t("sta.empty")}</p><div className={styles.tutorChips}>

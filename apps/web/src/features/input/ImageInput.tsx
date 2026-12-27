@@ -92,7 +92,8 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage,
             <textarea value={text} maxLength={MAX_TEXT} rows={5} onChange={e => setText(e.target.value)} />
           </label>
           <label className="campus-field"><span>{t("inp.yourQuestion")}</span>
-            <input type="text" value={question} placeholder={t("inp.questionHint")} onChange={e => setQuestion(e.target.value)} />
+            <input type="text" value={question} placeholder={t("inp.questionHint")} onChange={e => setQuestion(e.target.value)} aria-describedby={question.trim() ? undefined : "photo-question-need"} />
+            {!question.trim() && <small id="photo-question-need">{t("inp.needQuestion")}</small>}
           </label>
           <div className="ask-tool-foot">
             <button type="button" className="fluent-btn-secondary" onClick={close}>{t("inp.dropImage")}</button>

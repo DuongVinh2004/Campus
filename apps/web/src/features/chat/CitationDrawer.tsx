@@ -50,6 +50,9 @@ export interface CitationDrawerProps {
   onReportIssue?: (citationId: string) => void;
 }
 
+/** A card of checked figures writes its dates the way a computer does; a person reads 06/11/2023. */
+const plainDates = (text: string) => text.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$3/$2/$1");
+
 export function CitationDrawer({ isOpen, citations, activeId, onClose, onReportIssue }: CitationDrawerProps) {
   const t = useT();
   const evidenceUi = useFeature("chat.evidence_ui");
@@ -60,7 +63,7 @@ export function CitationDrawer({ isOpen, citations, activeId, onClose, onReportI
     const chosen = [...(list.current?.children ?? [])].find(item => (item as HTMLElement).dataset.source === activeId);
     chosen?.scrollIntoView?.({ block: "nearest" });
   }, [isOpen, activeId]);
-  const quoteOf = (cite: CitationItem) => evidenceUi && cite.answerText ? markNumbers(cite.quote, cite.answerText) : { nodes: [cite.quote], marked: 0 };
+  const quoteOf = (cite: CitationItem) => evidenceUi && cite.answerText ? markNumbers(plainDates(cite.quote), cite.answerText) : { nodes: [plainDates(cite.quote)], marked: 0 };
   const anyMarked = citations.some(cite => quoteOf(cite).marked > 0);
 
   return (
@@ -86,7 +89,7 @@ export function CitationDrawer({ isOpen, citations, activeId, onClose, onReportI
             {cite.quote && <blockquote>{quoteOf(cite).nodes}</blockquote>}
             {(cite.authority || cite.effectiveDate) && <dl className="campus-facts">
               {cite.authority && <div><dt>{t("cite.1")}</dt><dd>{cite.authority}</dd></div>}
-              {cite.effectiveDate && <div><dt>{t("cite.3")}</dt><dd>{cite.effectiveDate}</dd></div>}
+              {cite.effectiveDate && <div><dt>{t("cite.3")}</dt><dd>{plainDates(cite.effectiveDate)}</dd></div>}
             </dl>}
             <FeatureGate feature="chat.source_pages"><SourcePages citations={[cite]} /></FeatureGate>
             <footer>

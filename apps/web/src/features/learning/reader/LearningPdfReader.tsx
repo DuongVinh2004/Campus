@@ -233,7 +233,8 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
       bus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => { if (!disposed) { setCurrent(pageNumber);presentationCallbacks.current.onPageChange?.(pageNumber); schedule(); } });
       bus.on("scalechanging", ({ scale: next }: { scale: number }) => { if (!disposed) { setScale(next); schedule(); } });
       bus.on("pagerendered", () => { if (!disposed) setPaint(v=>v+1); });
-      bus.on("rotationchanging", () => { schedule(); if (!disposed) setPaint(v=>v+1); }); bus.on("scrollmodechanged", schedule); bus.on("updateviewarea", schedule);
+      // As pdf.js does in its own viewer: turned pages have other heights, and without this the reader was left on the next page.
+      bus.on("rotationchanging", ({ pageNumber }: { pageNumber: number }) => { if (!disposed) viewer.currentPageNumber = pageNumber; schedule(); if (!disposed) setPaint(v=>v+1); }); bus.on("scrollmodechanged", schedule); bus.on("updateviewarea", schedule);
       bus.on("updatefindmatchescount", ({ matchesCount }: { matchesCount: { current: number; total: number } }) => { if (!disposed) setMatches(t("pdfx.63", { a: matchesCount.current, b: matchesCount.total })); });
       bus.on("updatefindcontrolstate", ({ state }: { state: number }) => { if (!disposed && state === 1) setMatches(t("pdfx.6")); });
       viewer.setDocument(pdf); links.setDocument(pdf);

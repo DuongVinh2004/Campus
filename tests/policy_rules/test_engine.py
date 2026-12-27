@@ -73,6 +73,27 @@ def test_decision_with_proof_and_thresholds():
     assert r["disclaimer_code"] == "SIMULATION_NOT_DECISION"
 
 
+def test_the_total_under_a_ratio_has_its_own_threshold():
+    """1 period missed of 1: the total has to be 5 (1/5 = 20 %), not 300, the end of the range that was tried."""
+    def needed(absent, total):
+        r = run([rule()], {"attendance.absent_periods": absent, "course.total_periods": total, "grade.process_score": 5.0})
+        return [(t["flip_at"], t["direction"]) for t in r["thresholds"] if t["var"] == "course.total_periods"]
+    assert needed(1, 1) == [(5, ">=")]
+    assert needed(9, 36) == [(45, ">=")]
+    assert needed(0, 36) == []          # nothing missed: any total will do
+
+
+def test_every_threshold_is_where_the_outcome_changes():
+    rng = random.Random(27)
+    for _ in range(60):
+        inputs = {"attendance.absent_periods": rng.randint(0, 40), "course.total_periods": rng.randint(1, 90), "grade.process_score": rng.randint(0, 100) / 10}
+        for t in run([rule()], inputs)["thresholds"]:
+            step = VOCAB.get(t["var"]).grid_step
+            beyond = t["flip_at"] + (step if t["direction"] == "<=" else -step)
+            value = lambda x: run([rule()], inputs | {t["var"]: int(x) if VOCAB.get(t["var"]).type == "integer" else round(x, 6)}, with_thresholds=False)["outcome"]  # noqa: B023,E731
+            assert value(t["flip_at"]) != value(beyond), (inputs, t)
+
+
 def test_missing_variables_never_guessed():
     r = run([rule()], {"grade.process_score": 5.0})
     assert r["outcome"] == "UNDETERMINED" and r["reason"] == "MISSING_INPUT"

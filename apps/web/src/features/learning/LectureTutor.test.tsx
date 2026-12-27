@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudyAnswer, StudyCapability } from "../../lib/data/api/learning-gateway";
+import { ConfirmProvider } from "../../components/shared/ConfirmProvider";
 import { LectureTutor, loadTutorHistory, pageRanges } from "./LectureTutor";
 import { LectureTutorSettings } from "./LectureTutorSettings";
 
@@ -56,7 +57,7 @@ describe("LectureTutor", () => {
     expect(loadTutorHistory(actorId, versionId)).toHaveLength(4);
     expect(loadTutorHistory("another-actor", versionId)).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Cuộc hỏi mới" }));
-    expect(loadTutorHistory(actorId, versionId)).toHaveLength(0);
+    await waitFor(() => expect(loadTutorHistory(actorId, versionId)).toHaveLength(0));
   });
 
   it("does not show an unverified answer and offers the pages that may help", async () => {
@@ -67,6 +68,32 @@ describe("LectureTutor", () => {
     expect(await screen.findByText(/không hiển thị, để tránh sai/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Trang 2: Chương 2" }));
     expect(onSource).toHaveBeenCalledWith(2);
+  });
+
+  it.each(["OUT_OF_SCOPE", "NOT_IN_MATERIAL", "UNVERIFIED", "HOMEWORK", "CLARIFY"] as const)("stays on the page when a %s reply leaves its empty lists out", async status => {
+    const { quiz: _quiz, citations: _citations, follow_ups: _follow, ...bare } = answer({ status, answer: "Câu trả lời từ chối." });
+    fetchMock.mockResolvedValueOnce(json(bare));
+    const { unmount } = setup();
+    fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: "Thủ đô nước Pháp là gì?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" }));
+    await waitFor(() => expect(document.querySelector(`[data-status=${status}]`)).not.toBeNull());
+    // A conversation kept by an earlier version opens as well.
+    const key = Object.keys(window.localStorage).find(k => k.startsWith("campus247.lecture-tutor"))!;
+    window.localStorage.setItem(key, JSON.stringify([{ id: "a", role: "assistant", text: "", mode: "ask", page: 1, answer: bare }]));
+    unmount(); setup();
+    expect(document.querySelector(`[data-status=${status}]`)).not.toBeNull();
+  });
+
+  it("asks before the conversation is cleared", async () => {
+    fetchMock.mockResolvedValueOnce(json(answer()));
+    render(<ConfirmProvider><LectureTutor actorId={actorId} versionId={versionId} pageNo={1} capability={capability} onSource={vi.fn()} /></ConfirmProvider>);
+    fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: "Câu 1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" }));
+    await screen.findByText("Có trong bài giảng");
+    fireEvent.click(screen.getByRole("button", { name: "Cuộc hỏi mới" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Giữ lại" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(loadTutorHistory(actorId, versionId)).toHaveLength(2);
   });
 
   it("asks about a passage selected in the reader", async () => {
