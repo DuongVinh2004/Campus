@@ -373,7 +373,17 @@ export function LearningWorkspace() {
     try { await work(); } catch (caught) { setError(errorText(caught)); } finally { setBusy(false); }
   }
   /** Another class, session or document takes the place of the open one: a question half written to the lecture assistant goes with it. */
-  const turnTo = (work: () => Promise<void>) => void leaveBy(() => { void run(work); }, "switch");
+  const turnTo = (work: () => Promise<void>, within?: Element | null) => void leaveBy(() => { void run(work); }, "switch", within);
+  /** Opened from beside the reader: only another document takes the place of the open one, not another page of the same. */
+  const openDocument = (versionId: string, work: () => Promise<void>) =>
+    !readerId || readerId === versionId ? void run(work) : turnTo(work, document.getElementById("learning-reader"));
+  function followUpdate(update: LearningUpdate) {
+    const work = () => openUpdate(update);
+    if ((update.offering_id && update.offering_id !== offeringId)
+      || (update.session_id && update.session_id !== sessionId && sessions.some(item => item.id === update.session_id))) turnTo(work);
+    else if (update.event_type === "EXIT_TICKET_UPDATED") void run(work); // it opens over the session
+    else openDocument(update.version_id, work);
+  }
   async function openUpdate(update:LearningUpdate){
     await flushReaderState();
     if (update.event_type === "EXIT_TICKET_UPDATED" && update.exit_ticket_id && update.session_id) {
@@ -406,7 +416,7 @@ export function LearningWorkspace() {
     else document.getElementById("learning-exit-tickets-heading")?.focus();
   }
   function openExitSource(versionId: string, page: number) {
-    void run(async () => {
+    openDocument(versionId, async () => {
       await openVersion(versionId, page, undefined, sessionId);
       requestAnimationFrame(() => document.getElementById("learning-reader")?.focus());
     });
@@ -765,7 +775,7 @@ export function LearningWorkspace() {
       {!offerings.length && role !== "guest" && <div className="campus-panel campus-empty-state">
         <BookOpen aria-hidden="true" /><h2>{t("lwx.31")}</h2><p>{t("lwx.32")}</p>
       </div>}
-      {actorId && <LearningNotifications actorId={actorId} classNames={Object.fromEntries(offerings.map(item=>[item.id,item.title||item.section_code]))} onOpen={update=>void run(()=>openUpdate(update))}/>}
+      {actorId && <LearningNotifications actorId={actorId} classNames={Object.fromEntries(offerings.map(item=>[item.id,item.title||item.section_code]))} onOpen={followUpdate}/>}
       {admin && <details className={styles.panel} onToggle={event => { if (event.currentTarget.open) void run(refreshCatalogs); }}><summary>Quản trị học kỳ, học phần và thành viên</summary><div className={styles.adminTools}>
         <section><h2>Học kỳ mới</h2>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-term" className={styles.form} disabled={busy}
@@ -930,7 +940,7 @@ export function LearningWorkspace() {
         {sessionId&&has("learning.accessible_text")&&<ReadingInstructions key={`instruction:${actorId}:${sessionId}`} sessionId={sessionId} materials={materials} canManage={manageable}
           actorId={actorId || undefined} onRows={exitEnabled ? acceptInstructionRows : undefined}
           exitTickets={exitEnabled ? exitTickets : undefined} onExitTicket={exitEnabled ? selectExitTicket : undefined}
-          onOpen={(id,page)=>void run(()=>openVersion(id,page,undefined,sessionId))}/>}
+          onOpen={(id,page)=>openDocument(id,()=>openVersion(id,page,undefined,sessionId))}/>}
         {activeSession && actorId && exitEnabled && <SessionExitTickets key={`exit:${actorId}:${sessionId}`} actorId={actorId}
           sessionId={sessionId} materials={materials} instructions={instructions} zoneId={offering?.timezone || CAMPUS_TIMEZONE}
           canManage={manageable} source={exitReaderSource} refresh={exitRevision} onRows={acceptExitRows} onSelect={selectExitTicket} />}
@@ -942,14 +952,14 @@ export function LearningWorkspace() {
           onConfigure={closesAt => reviewedWrite(`/sessions/${activeSession.id}/page-feedback-window`,
             { closes_at: closesAt }, "feedback-window-open",
             `Mở báo vướng cho ${activeSession.title} đến ${classDateTimeText(closesAt, timeZone)}${zoneNote(timeZone)}`, "PUT")}
-          onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, activeSession.id))}
+          onOpen={(versionId, page) => openDocument(versionId, () => openVersion(versionId, page, undefined, activeSession.id))}
         />}
         {activeSession && offering?.capabilities.page_explanations && has("learning.ai_explanations") && actorId && <PageExplanations
           key={`explanations:${actorId}:${activeSession.id}`} actorId={actorId} sessionId={activeSession.id} materials={materials} canManage={manageable}
           readerSource={readerId && readerSessionId === activeSession.id ? { versionId: readerId, page: readerPage } : undefined}
           onPublish={draft => reviewedWrite(`/page-explanations/${draft.id}`, { revision: draft.revision, publish: true },
             "page-explanation-update", "Công bố lời giải chung", "PATCH")}
-          onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, activeSession.id))}
+          onOpen={(versionId, page) => openDocument(versionId, () => openVersion(versionId, page, undefined, activeSession.id))}
         />}
       </section></div>}
       </div>
@@ -971,7 +981,7 @@ export function LearningWorkspace() {
         <div className={styles.readerMain} id="learning-reader-page">
         {readerId && reader.capabilities.version_changes && reader.publication_state === "PUBLISHED" && actorId && <VersionChangeBanner
           key={`${actorId}:${readerId}:${readerGeneration}`} actorId={actorId} versionId={readerId}
-          onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, readerSessionId))}
+          onOpen={(versionId, page) => openDocument(versionId, () => openVersion(versionId, page, undefined, readerSessionId))}
         />}
         {exitEnabled && exitReaderSource && exitTickets.map(ticket => ticket.state !== "SOURCE_UNAVAILABLE"
           && ticket.state !== "DRAFT" && ticket.version_id === readerId && ticket.page_no === readerPage
@@ -1004,7 +1014,7 @@ export function LearningWorkspace() {
         {readerId && reader.capabilities.idea_cards && has("learning.idea_cards") && <button type="button"
           onClick={() => beginIdea({ version_id: readerId, page_no: readerPage, anchor: { kind: "PAGE" } })}>{t("lwx.54")}</button>}
         <LearningDiscussion key={reader.version_id||reader.id} versionId={reader.version_id||reader.id} renditionId={reader.rendition_id} selection={selection} pageNo={readerPage} onClearSelection={()=>setSelection(null)} canManage={reader.capabilities.manage} closed={offering?.status==="ARCHIVED"} canShareNotes={reader.publication_state === "PUBLISHED"} actorId={actorId} onSource={page=>void run(async()=>{await openVersion(reader.version_id||reader.id,page,undefined,readerSessionId);document.getElementById("learning-reader")?.focus();})} onAnnotationsChange={setAnnotations}/>
-        {!reader.capabilities.study_assistant?.available && reader.capabilities.explain===true && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available onSource={(id,page)=>void run(()=>openVersion(id,page))}/>}
+        {!reader.capabilities.study_assistant?.available && reader.capabilities.explain===true && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available onSource={(id,page)=>openDocument(id,()=>openVersion(id,page))}/>}
         </aside>
         </div>
       </section>}
@@ -1016,7 +1026,7 @@ export function LearningWorkspace() {
       </div>}
       {actorId && capabilities?.idea_cards === true && has("learning.idea_cards") && <div hidden={!!exitTicketId && !reader}><IdeaCards
         key={`ideas:${actorId}`} actorId={actorId} canCreate={role === "student" || offering?.member_role === "STUDENT"} sourceRequest={ideaDraftRequest}
-        onOpen={source => void run(() => openIdeaSource(source))}
+        onOpen={source => source.offering_id === offeringId ? openDocument(source.version_id, () => openIdeaSource(source)) : turnTo(() => openIdeaSource(source))}
         onShare={(cardId, revision, recipientIds) => reviewedWrite(`/me/idea-cards/${cardId}/shares`,
           { revision, recipient_ids: recipientIds }, "idea-share-create", t("lwx.shareIdea"))}
       /></div>}

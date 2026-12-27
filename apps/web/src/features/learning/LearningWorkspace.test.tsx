@@ -3,6 +3,8 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
 import { LearningWorkspace, currentSession } from "./LearningWorkspace";
 import { ChangeDetails } from "./VersionChanges";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { TypedTextGuard } from "@/components/shared/unsaved";
 import { LearningApiError } from "../../lib/data/api/learning-gateway";
 import type { ReaderState } from "./reader/LearningPdfReader";
 const api=vi.hoisted(()=>({capabilities:vi.fn(),offerings:vi.fn(),sessions:vi.fn(),sessionContexts:vi.fn(),materials:vi.fn(),reader:vi.fn(),list:vi.fn(),write:vi.fn(),request:vi.fn(),preview:vi.fn()}));
@@ -174,6 +176,25 @@ describe("learning workspace authorization and publication",()=>{
     fireEvent.click(screen.getByRole("button", { name: "Mở trang 3 của bài" }));
     await screen.findByLabelText("Reader stub");
     expect(api.reader).toHaveBeenCalledWith(versionId);
+  });
+  it("asks before a notice opens another document over a question half written, not for a page of the same one", async () => {
+    const other = "019a0000-0000-7000-8000-000000000013", study_assistant = { available: true, modes: ["ask"] };
+    const notice = (id: string, title: string, version_id: string) => ({ id, event_type: "REPLY_CREATED", question_id: id, title, version_id, page_no: 2,
+      offering_id: offeringId, session_id: sessionId, created_at: "2026-12-26T04:00:00Z", read_at: "2026-12-26T05:00:00Z", revision: 1 });
+    api.offerings.mockResolvedValue([{ ...offering, capabilities: { read: true, manage: true } }]); // a lecturer keeps the class beside the document
+    api.list.mockImplementation(async (path: string) => path === "/me/notifications" ? [notice("n1", "Trang khác", versionId), notice("n2", "Bài khác", other)] : []);
+    api.reader.mockImplementation(async (id: string) => ({ id, version_id: id, offering_id: offeringId, title: id === other ? "Bài khác" : "Bài giảng SQL", page_count: 4, publication_state: "PUBLISHED", capabilities: { study_assistant } }));
+    render(<ConfirmProvider><TypedTextGuard /><LearningWorkspace /></ConfirmProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Đọc bài giảng" }));
+    const box = await screen.findByLabelText("Câu hỏi cho trợ giảng"), press = (at: number) => fireEvent.click(screen.getAllByRole("button", { name: "Mở trang câu hỏi", hidden: true })[at]);
+    fireEvent.focusIn(box); fireEvent.input(box, { target: { value: "Vì sao cần khóa ngoại" } });
+    press(0); await waitFor(() => expect(api.reader).toHaveBeenCalledTimes(2)); expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Mở trang câu hỏi", hidden: true })[1]).toBeEnabled());
+    press(1); fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.reader).toHaveBeenCalledTimes(2); expect(screen.getByLabelText("Câu hỏi cho trợ giảng")).toHaveValue("Vì sao cần khóa ngoại");
+    press(1); fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
+    await waitFor(() => expect(api.reader).toHaveBeenLastCalledWith(other)); expect(await screen.findByLabelText("Câu hỏi cho trợ giảng")).toHaveValue("");
   });
   it.each([true,false])("opens a deep link and trusts only a linked session (linked hint: %s)", async linked => {
     const secondSession = {id:"019a0000-0000-7000-8000-000000000005",offering_id:offeringId,title:"Buổi hai",sequence_no:2};

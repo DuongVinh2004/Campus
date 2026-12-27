@@ -16,9 +16,9 @@ export function KeepTyped() {
   useEffect(() => {
     const form = mark.current?.closest("form");
     if (!form) return;
-    const look = () => setTyped([...form.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input[name]:not([type=radio], [type=checkbox])")].some(x => x.value.trim() !== x.defaultValue.trim()));
-    form.addEventListener("input", look);
-    return () => form.removeEventListener("input", look);
+    const look = (event: Event) => form.contains(event.target as Node) && setTyped([...form.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input[name]:not([type=radio], [type=checkbox])")].some(x => x.value.trim() !== x.defaultValue.trim()));
+    window.addEventListener("input", look); // after the box itself, see `begin` below
+    return () => window.removeEventListener("input", look);
   }, []);
   useUnsaved(typed);
   return <span ref={mark} hidden />;
@@ -41,13 +41,16 @@ export function TypedTextGuard() {
   useEffect(() => {
     const before = new WeakMap<Box, string>();
     const focus = (event: Event) => { if (isBox(event.target) && !before.has(event.target)) before.set(event.target, event.target.value); };
+    let begins = false;
     const input = (event: Event) => {
       if (!isBox(event.target)) return;
       if (typed.current.has(event.target)) return;
-      const others = [...typed.current.keys()].filter(box => box.isConnected);
-      if (!others.length) setAny(bout => bout + 1); // it begins here, not where words that were let go of stood
+      begins = ![...typed.current.keys()].some(box => box.isConnected); // it begins here, not where words that were let go of stood
       typed.current.set(event.target, before.get(event.target) ?? "");
     };
+    // Only when the box itself has heard of the letter. A state set any earlier draws the page between two listeners, with whatever else was
+    // waiting to be drawn, and React puts the old value back into a box it draws: on a busy page the first letter typed was gone.
+    const begin = () => { if (begins) setAny(bout => bout + 1); begins = false; };
     // Only the boxes whose words went out: approving one request says nothing about the reason being typed for another.
     // The same words in two of them, sent with one button: the box nearest to that button went out, the other is still being written.
     let pressed: EventTarget[] = [];
@@ -61,9 +64,10 @@ export function TypedTextGuard() {
     };
     document.addEventListener("focusin", focus);
     document.addEventListener("input", input, true);
+    window.addEventListener("input", begin);
     document.addEventListener("click", press, true);
     const letGo = onSaved(saved);
-    return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); document.removeEventListener("click", press, true); letGo(); };
+    return () => { document.removeEventListener("focusin", focus); document.removeEventListener("input", input, true); window.removeEventListener("input", begin); document.removeEventListener("click", press, true); letGo(); };
   }, [kept]);
   const unsent = (way: Way = "leave", within?: Element | null) => (way === "unload" && !!kept?.size) || [...typed.current].some(([old, was]) => {
     if (!words(old) || words(old) === flat(was)) return false;

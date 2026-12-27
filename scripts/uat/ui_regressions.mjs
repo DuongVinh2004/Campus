@@ -13,7 +13,10 @@ const person = async (user, options = {}) => { const ctx = await browser.newCont
 const open = async (ctx, where) => { const page = await ctx.newPage(); await page.goto(base + where, { waitUntil: "domcontentloaded" }); await page.locator("h1").first().waitFor({ timeout: 20000 }); await page.waitForLoadState("networkidle").catch(() => {}); return page; };
 const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail });
 const only = process.argv[3] && new RegExp(process.argv[3]); // node … <outdir> "CG-3[89]"
-const part = async (name, run) => { if (!only || only.test(name)) await run().catch(error => check(name, false, String(error).split("\n").slice(0, 4).join(" "))); };
+// Eight people at a time: all of them at once is a load test of this computer, and a slow page then reads as a fault.
+let free = Number(process.env.UAT_TOGETHER || 8); const line = [];
+const part = async (name, run) => { if (only && !only.test(name)) return; if (free > 0) free--; else await new Promise(go => line.push(go));
+  await run().catch(error => check(name, false, String(error).split("\n").slice(0, 4).join(" "))); if (line.length) line.shift()(); else free++; };
 
 await Promise.all([
   part("CG-14", async () => { // on a screen 450 px high every stop of the Tab key is seen above the bottom bar
@@ -61,10 +64,22 @@ await Promise.all([
     const ctx = await person("sv.demo01"), page = await open(ctx, "/learning"); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();
     const box = page.locator("#lecture-tutor-question"); await box.waitFor({ timeout: 15000 }); await box.fill("Vì sao trang này quan trọng"); await page.locator('nav a[href="/schedule"]').first().click();
     await page.getByRole("dialog").waitFor({ timeout: 4000 }); check("CG-41 a question to the lecture assistant is asked about", true); await ctx.close(); }),
+  part("D-31", async () => { // a notice opens another document: the question half written beside the open one is asked about
+    const ctx = await person("gv.demo01"), page = await open(ctx, "/learning"), dialog = page.getByRole("dialog"); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();
+    const box = page.locator("#lecture-tutor-question"), words = "Vì sao trang này quan trọng"; await box.waitFor({ timeout: 15000 }); const where = new URL(page.url()).searchParams.get("version_id");
+    await page.locator("main details").evaluateAll(list => list.forEach(d => { d.open = true; })); await box.fill(words);
+    const notices = page.getByRole("button", { name: /^Mở (trang câu hỏi|bài giảng|lời giải chung)$/ }); let asked = false; // the first notice about another document
+    for (let i = 0; i < Math.min(await notices.count(), 8) && !asked; i++) { await notices.nth(i).click(); await page.waitForTimeout(2500); asked = await dialog.count() > 0; if (!asked && !(await box.inputValue().catch(() => ""))) break; }
+    check("D-31 a notice asks", asked); if (asked) await dialog.getByRole("button", { name: "Ở lại" }).click(); await page.waitForTimeout(400);
+    check("D-31 staying keeps the words", (await box.inputValue()) === words && new URL(page.url()).searchParams.get("version_id") === where); await ctx.close(); }),
+  part("D-32", async () => { // the first words typed while the page is still busy (a slow computer) stay in the box
+    const ctx = await person("sv.demo01"), page = await open(ctx, "/learning"), box = page.locator("#lecture-tutor-question"), words = "Vì sao trang này quan trọng";
+    await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 12 }); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();
+    await box.waitFor({ timeout: 60000 }); await box.fill(words); await page.waitForTimeout(3000); check("D-32 the first words stay", (await box.inputValue()) === words); await ctx.close(); }),
   part("CG-38", async () => { // a draft that was saved is not unsaved
     const ctx = await person("nv.demo04"), page = await open(ctx, "/announcements/manage"); if (!(await page.locator("#ann-body-input").count())) await page.getByRole("button", { name: /Soạn|Tạo/ }).first().click().catch(() => {});
     await page.locator("#ann-body-input").fill("Thông báo thử, không gửi.\nDòng thứ hai."); await page.locator("#ann-title-input").fill("Bản nháp thử, sẽ xóa"); await page.locator("#ann-classes").fill("66IT1"); await page.getByRole("button", { name: "1 tuần nữa" }).click(); await page.getByRole("button", { name: /Lưu (bản )?nháp/ }).first().click(); await page.getByText(/Đã lưu bản nháp/).first().waitFor({ timeout: 8000 });
-    await page.locator('nav a[href="/schedule"], nav a[href="/rooms"], nav a[href="/chat"]').first().click(); await page.waitForTimeout(1500); check("CG-38 a saved draft is not asked about", !(await page.getByRole("dialog").isVisible()) && !page.url().includes("manage"), page.url()); await ctx.close(); }),
+    await page.locator('nav a[href="/schedule"], nav a[href="/rooms"], nav a[href="/chat"]').first().click(); await page.waitForURL(url => !url.pathname.includes("manage"), { timeout: 15000, waitUntil: "commit" }).catch(() => {}); check("CG-38 a saved draft is not asked about", !(await page.getByRole("dialog").isVisible()) && !page.url().includes("manage"), page.url()); await ctx.close(); }),
   part("CG-45", async () => { // words on a tab that is not on show are still unsaved
     const ctx = await person("gv.demo21"), page = await open(ctx, "/announcements/manage"); await page.locator("main textarea").first().fill("Soạn dở rồi xem thẻ khác"); await page.getByRole("tab", { name: /Đã soạn/ }).click();
     await page.locator('nav a[href="/schedule"]').first().click(); await page.getByRole("dialog").waitFor({ timeout: 4000 }); check("CG-45 a tab that is not on show keeps its words", true); await ctx.close(); }),
