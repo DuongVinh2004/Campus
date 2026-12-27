@@ -317,7 +317,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
                     <li data-type="BOOKING">{t("rooms2.14")}</li>
                   </ul>
                 </header>
-                {free.length > 0 ? <><RoomDayScale /><ul className="room-rows">{free.map((room) => row(room, true))}</ul></> : <p className="rooms-none">{t(closedText ? "rooms5.closedDay" : unread ? "rooms5.dayUnknown" : "rooms5.noneFree")}</p>}
+                {free.length > 0 ? <><RoomDayScale /><ul className="room-rows">{free.map((room) => row(room, true))}</ul></> : <p className="rooms-none">{t(closedText ? "rooms5.closedDay" : unread ? "rooms5.dayUnknown" : allowed.length ? "rooms5.noneFree" : "rooms5.noneYours")}</p>}
               </section>
             )}
             {taken.length > 0 && (

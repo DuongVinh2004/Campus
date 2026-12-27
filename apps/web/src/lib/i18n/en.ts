@@ -1745,6 +1745,7 @@ export const en: Record<MessageKey, string> = {
   "rooms5.takenTitle": "Taken or under maintenance",
   "rooms5.othersTitle": "Rooms you cannot book yourself",
   "rooms5.noneFree": "No rooms are free at this time. Change the time or remove a filter.",
+  "rooms5.noneYours": "Your account cannot book any room here. The timetables of the rooms are below.",
   "rooms5.closedDay": "No bookings on this day. Choose another day.",
   "rooms5.busyAt": "Taken {time}",
   "rooms5.empty": "Free",

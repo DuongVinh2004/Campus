@@ -267,6 +267,13 @@ describe("RoomFinder", () => {
     expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
   });
 
+  it("does not tell somebody who can book no room at all to try another time", async () => {
+    vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: [{ ...mockRoomList.items[0], booking_mode: null }] });
+    render(<RoomFinder />);
+    expect(await screen.findByText(/không tự đặt phòng nào ở đây/)).toBeInTheDocument();
+    expect(screen.queryByText(/Hãy đổi giờ/)).toBeNull();
+  });
+
   it("keeps rooms the person cannot book apart, with who can book them said once", async () => {
     vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: [{ ...mockRoomList.items[0], booking_mode: "BOOK" }, { ...mockRoomList.items[1], status: "ACTIVE", booking_mode: null }] });
     render(<RoomFinder />);

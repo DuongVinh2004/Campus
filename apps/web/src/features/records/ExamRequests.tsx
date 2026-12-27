@@ -66,8 +66,8 @@ function Request({ item, staff, onDone }: { item: ExamRequest; staff: boolean; o
       </div>
       <span className="campus-pill" data-tone={STATUS[item.status].tone}>{t(STATUS[item.status].label)}</span>
       {staff && !refusing && (item.status === "PENDING" || item.status === "APPROVED") && <span className="rec-actions">
-        {item.status === "PENDING" && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void decide(true)}>Cho hoãn<span className="sr-only"> thi, {item.display_name}</span></button>}
-        <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => setRefusing(true)}>{item.status === "PENDING" ? "Không cho" : "Rút lại"}<span className="sr-only"> hoãn thi, {item.display_name}</span></button></span>}
+        {item.status === "PENDING" && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void decide(true)}>Cho hoãn<span className="sr-only"> thi {item.course_name}, {item.display_name}</span></button>}
+        <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => setRefusing(true)}>{item.status === "PENDING" ? "Không cho" : "Rút lại"}<span className="sr-only"> hoãn thi {item.course_name}, {item.display_name}</span></button></span>}
       {!staff && item.status === "PENDING" && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => void cancel()}>{t("lv.cancel")}</button>}
       {refusing && <div className="campus-entry-form"><CheckedForm label="Không cho hoãn thi" submit="Không cho hoãn" danger busy={write.busy} onClose={() => setRefusing(false)} onSubmit={form => void decide(false, String(form.get("note")).trim())}>
         <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Sinh viên đọc được lý do này."><textarea name="note" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field><KeepTyped /></CheckedForm></div>}

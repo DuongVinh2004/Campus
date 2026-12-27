@@ -1744,6 +1744,7 @@ export const vi = {
   "rooms5.takenTitle": "Đang bận hoặc bảo trì",
   "rooms5.othersTitle": "Phòng bạn không tự đặt được",
   "rooms5.noneFree": "Không còn phòng trống trong khung giờ này. Hãy đổi giờ hoặc bỏ bớt bộ lọc.",
+  "rooms5.noneYours": "Tài khoản của bạn không tự đặt phòng nào ở đây. Lịch của các phòng ở bên dưới.",
   "rooms5.closedDay": "Ngày này không nhận đặt phòng. Hãy chọn ngày khác.",
   "rooms5.busyAt": "Bận {time}",
   "rooms5.empty": "Đang trống",
