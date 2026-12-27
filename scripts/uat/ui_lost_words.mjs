@@ -12,7 +12,7 @@ const users = (process.argv[3] || "sv.demo10,gv.demo05,gv.demo01,nv.demo02,qldt.
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
 const WORDS = "Chữ đang gõ dở ở đây", results = { all: [], push(r) { this.all.push(r); if (!r.ok) console.log(`LOI ${r.how ?? ""} ${r.what}`); } }, SKIP = /Đăng xuất|Tải lại|^In |Tải tệp|Tải xuống|giọng nói|Chụp|Giao diện|Đính kèm/i;
 // UAT_EVERY: not only what shows another part, but every button outside the form; previews and checks are let through, nothing is saved by them.
-const EVERY = !!process.env.UAT_EVERY, HARMLESS = /(\/validate|[:/-]preview|\/previews|:check|:from-text)$/, LEAVE = /Đăng xuất|^In |Tải tệp|Tải xuống|giọng nói|Chụp|Giao diện|Đính kèm/i;
+const EVERY = !!process.env.UAT_EVERY, HARMLESS = /(\/validate|[:/-]preview|\/previews|:check|:from-text)$/, LEAVE = /^(Đóng|Hủy|Thôi)$|Đăng xuất|^In |Tải tệp|Tải xuống|giọng nói|Chụp|Giao diện|Đính kèm/i;
 // Parts that no link leads to.
 const TABS = { qldt: ["year", "catalog", "sections", "timetable", "exams", "rounds", "queues", "publish"].map(tab => `/training?tab=${tab}`), "learning-admin": ["log", "accounts", "records", "privacy", "system"].map(tab => `/admin?tab=${tab}`) };
 const flat = text => text.replace(/\s+/g, " ").trim().slice(0, 70);
@@ -30,6 +30,7 @@ async function walk(user) {
   const BOX = "main :is(textarea, " + [200, 300, 500, 1000, 2000].map(n => `input[maxlength="${n}"]`).join(", ") + "):not([name=q])"; // a line for a sentence counts as well
   const boxes = () => page.locator(BOX).and(page.locator(":visible:enabled"));
   const buttons = () => page.locator("main button:visible:enabled").evaluateAll(list => list.map((b, at) => ({ at, name: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(), submit: b.type === "submit" })));
+  const lecture = async was => { if (!new URL(was).searchParams.has("version_id")) return false; await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); await unfold(); return true; }; // the lecture that was open
   const asked = () => page.getByRole("dialog").getByRole("button", { name: "Ở lại" });
 
   const seen = new Set(), queue = PAGES ? [...PAGES] : ["/", ...(TABS[user.split(".")[0]] ?? [])]; let forms = 0, tries = 0;
@@ -86,7 +87,7 @@ async function walk(user) {
         if (chose) { await page.locator("main select:visible").nth(chose.at).selectOption(chose.value, { timeout: 2500 }).catch(() => {}); await quiet(700); } // chosen back
         let back = await there(); for (const n of back ? [] : [...was].reverse()) { /* the nearest part first */ await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(250); if ((back = await there())) break; }
         if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
-        if (!back && new URL(url).searchParams.has("version_id")) { await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); } // the lecture that was open
+        if (!back) await lecture(url);
         for (let i = 0; i < 8 && !back; i++) { await unfold(); await page.waitForTimeout(500); back = await there(); } // folded again, or still being fetched
         results.push({ ok: back, how: back ? "comes back" : "LOST", what }); if (back && turn.tag === "BUTTON" && new URL(page.url()).pathname === new URL(url).pathname) hides.push(turn);
       }
@@ -105,6 +106,7 @@ async function walk(user) {
           else if (await page.getByRole("dialog").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
           let back = await there(); for (const n of back ? [] : [...second].reverse()) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(300); if ((back = await there())) break; }
           if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
+          if (!back && await lecture(base + where)) back = await there();
           results.push({ ok: back, how: !back ? "LOST" : question ? "asked" : "comes back", what }); ready = back; if (back) { await tab().click({ timeout: 2500 }).catch(() => {}); await quiet(300); ready = !(await there()); }
         }
       }
