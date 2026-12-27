@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { onSending } from "@/lib/mutation-feedback";
 
 type Box = HTMLInputElement | HTMLTextAreaElement;
-interface Sending { area: Element | null; boxes: Set<Box>; lists: Map<HTMLSelectElement, string> }
+interface Sending { parts: Element[]; boxes: Set<Box>; lists: Map<HTMLSelectElement, string>; answered: boolean }
 const SETTLES_MS = 150; // the page empties its box right after the answer
 const TEXT = "textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])";
 /** The keys that change a list, and those that change a tick; the others (Tab, Escape, F5, Ctrl+F) do what they always do. */
@@ -19,17 +19,27 @@ const CHOICE = "select, input[type=checkbox], input[type=radio], input[type=file
  */
 export function HeldWhileSending() {
   useEffect(() => {
-    let area: Element | null = null, pressed = false; // the part that was sent, and whether the last thing done was to press a button
+    let parts: Element[] = [], pressed = false; // the part of the page that is about to go out, and whether the last thing done was to press a button
+    const asking = new Set<Element>(); // the parts sent off since the page last stood still: the question before they are saved may still come
+    const going = new Set<Sending>();
+    const asksFor = (at: Element | null) => { const card = at?.closest("[role=dialog], [role=alertdialog]"); return card ? [...asking].filter(part => !card.contains(part)) : []; };
     const press = (event: Event) => {
-      const at = event.target instanceof Element ? event.target : null, asked = at?.closest("[role=dialog], [role=alertdialog]");
-      if (asked && area && !asked.contains(area)) return; // the question before it goes out: still the same sending
-      const button = at?.closest("button, [role=button]");
-      area = button?.closest("[data-one-save]") ?? null; pressed = !!button;
+      const at = event.target instanceof Element ? event.target : null, before = asksFor(at), button = at?.closest("button, [role=button]");
+      if (before.length) { parts = before; pressed = true; return; } // still the same sending, whatever was pressed or typed since
+      if (button && !going.size) asking.clear();
+      const part = button?.closest("[data-one-save]");
+      parts = part ? [part] : []; pressed = !!button;
+      if (part) asking.add(part);
     };
-    const submit = (event: Event) => { area = event.target instanceof Element ? event.target : null; pressed = true; };
-    const typing = () => { area = null; pressed = false; };
+    const submit = (event: Event) => {
+      const form = event.target instanceof Element ? event.target : null, before = asksFor(form);
+      if (!before.length && !going.size) asking.clear();
+      parts = form ? [form, ...before] : before; pressed = true;
+      if (form) asking.add(form);
+    };
+    const typing = () => { parts = []; pressed = false; };
 
-    const going = new Set<Sending>(), held = new Map<Box, number>(); // by how many sendings
+    const held = new Map<Box, number>(); // by how many sendings
     // A page can shut a box itself meanwhile, until it knows what became of the sending: that one is not opened here.
     const shut = new Set<Box>();
     const seen = (changes: MutationRecord[]) => changes.forEach(({ target }) => {
@@ -56,15 +66,17 @@ export function HeldWhileSending() {
       if (!held.size) watch.disconnect();
     };
     const letGo = onSending(went => {
-      if (!pressed) return () => {};
-      const part = area, sending: Sending = { area: part, boxes: new Set(), lists: new Map() };
+      // The next step of something that was just answered is part of it, also when the person clicked elsewhere meanwhile.
+      const step = [...going].filter(one => one.answered);
+      if (!pressed && !step.length) return () => {};
+      const sent = [...new Set([...(pressed ? parts : []), ...step.flatMap(one => one.parts)])], sending: Sending = { parts: sent, boxes: new Set(), lists: new Map(), answered: false };
       going.add(sending);
-      for (const box of document.querySelectorAll<Box>(TEXT)) if (part?.contains(box) || (!!box.value.trim() && went(box.value))) hold(box, sending);
-      for (const list of part?.querySelectorAll("select") ?? []) sending.lists.set(list, list.value);
-      return () => { window.setTimeout(() => { going.delete(sending); sending.boxes.forEach(release); }, SETTLES_MS); };
+      for (const box of document.querySelectorAll<Box>(TEXT)) if (sent.some(part => part.contains(box)) || (!!box.value.trim() && went(box.value))) hold(box, sending);
+      for (const list of sent.flatMap(part => [...part.querySelectorAll("select")])) sending.lists.set(list, list.value);
+      return () => { sending.answered = true; window.setTimeout(() => { going.delete(sending); sending.boxes.forEach(release); }, SETTLES_MS); };
     });
 
-    const holding = (at: Element) => [...going].filter(one => one.area?.contains(at));
+    const holding = (at: Element) => [...going].filter(one => one.parts.some(part => part.contains(at)));
     /** A choice takes no click and no key; a list that the phone opens by itself gets its old choice back. */
     const choose = (event: Event) => {
       const at = event.target instanceof Element ? event.target.closest(CHOICE) : null, by = at ? holding(at) : [];

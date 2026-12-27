@@ -1,7 +1,7 @@
 // What a person does while the page is saving. An answer takes three seconds; meanwhile every kind of control on the page is used as a person
 // would: typed in, ticked, chosen. Whatever the page took must still stand there after the answer; a control that takes nothing meanwhile is
-// fine, but it takes something again once the answer is there. Each screen is tried four ways: the confirmation goes through, is refused, never
-// comes, and the check before the question is the slow one. Where the page only looks something up (`must`) nothing may be shut at all.
+// fine, but it takes something again once the answer is there. Each screen is tried five ways: the confirmation goes through, is refused, never
+// comes, the check before the question is the slow one, and the person clicks beside the form while that check is on its way. Where the page only looks something up (`must`) nothing may be shut at all.
 // Writes on the sheets and forms here never reach the server: this script answers them. UAT_PHONE=1: on a screen as wide as a phone.
 // Usage: node scripts/uat/ui_while_sending.mjs <outdir> [regexp of "name (way)"]
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
@@ -27,7 +27,7 @@ const controls = page => page.evaluate(() => {
   });
 });
 
-const jobs = [], WAYS = ["goes through", "refused", "no answer", "slow check"];
+const jobs = [], WAYS = ["goes through", "refused", "no answer", "slow check", "a click in between"];
 const during = (name, user, where, options) => { for (const way of options.must ? ["only looks up"] : WAYS) if (!only || only.test(`${name} (${way})`)) jobs.push(() => attempt(`${name} (${way})`, way, user, where, options)); };
 async function attempt(name, way, user, where, { prepare, press, edit = null, must = null }) {
   const ctx = await browser.newContext({ viewport: process.env.UAT_PHONE ? { width: 375, height: 800 } : { width: 1366, height: 900 }, locale: "vi-VN", timezoneId: "Asia/Ho_Chi_Minh" }), page = await ctx.newPage(); let sent = 0, answered = 0, armed = false;
@@ -41,11 +41,12 @@ async function attempt(name, way, user, where, { prepare, press, edit = null, mu
       if (must?.test(to)) { if (armed) await slow(); return route.fallback(); }
       if (/audience|:count|\/read$/.test(to)) return route.fallback();
       if (/confirm$/.test(to)) { if (!sent) await slow(); if (way === "no answer") return route.abort("connectionreset").catch(() => {}); if (way === "refused") return route.fulfill({ status: 500, json: { title: "Kiểm thử", status: 500, detail: "Kiểm thử: máy chủ không nhận." } }).catch(() => {}); return reply({ action: "x", message: "", status: "PUBLISHED", ok: true }); }
+      if (way === "a click in between" && armed) await new Promise(done => setTimeout(done, 1200));
       if (way === "slow check" && armed && !sent && !/\/drafts?$/.test(to)) await slow();
       return reply(/\/drafts?(\/|$)/.test(to) && !/publish/.test(to) ? { id: "01a2b4f0-0000-7000-8000-000000000003", row_version: 1, code: "TB-GIA" } : preview); });
     await page.goto(base + (typeof where === "function" ? await where(send) : where), { waitUntil: "domcontentloaded" }); await page.locator("h1").first().waitFor({ timeout: 20000 }); await page.waitForLoadState("networkidle").catch(() => {}); await page.waitForTimeout(1500);
     const cannot = await prepare(page, send); if (cannot) { results.push({ name, ok: null, detail: cannot }); return; }
-    const stood = await controls(page), mine = new Set(stood.map(one => one.key)); armed = true; await press(page); if (!must && way !== "slow check") { const card = page.getByRole("dialog"); await card.waitFor({ timeout: 10000 }); await card.getByRole("button").last().click(); }
+    const stood = await controls(page), mine = new Set(stood.map(one => one.key)); armed = true; await press(page); if (way === "a click in between") { await page.waitForTimeout(300); await page.locator("main h1").first().dispatchEvent("click"); } if (!must && way !== "slow check") { const card = page.getByRole("dialog"); await card.waitFor({ timeout: 10000 }); await card.getByRole("button").last().click(); }
     for (let i = 0; i < 40 && !sent; i++) await page.waitForTimeout(50); if (!sent) throw new Error("nothing was sent");
     const tried = [], took = [], idle = []; await page.waitForTimeout(250);
     for (const kind of ["text", "radio", "checkbox", "select", "pressed"]) for (const one of (await controls(page)).filter(one => one.kind === kind && one.free && mine.has(one.key) && !(kind === "radio" && one.value === "true")).slice(-EACH)) {
@@ -59,7 +60,7 @@ async function attempt(name, way, user, where, { prepare, press, edit = null, mu
     await page.screenshot({ path: path.join(out, name.replace(/\W+/g, "-") + "-1.png") }); while (!answered) await page.waitForTimeout(100); await page.waitForTimeout(3000);
     if (way === "slow check") { await page.keyboard.press("Escape"); await page.waitForTimeout(600); } // the question, answered with no
     const after = await controls(page), then = key => after.find(other => other.key === key), shut = stood.filter(one => one.open && then(one.key) && !then(one.key).open).map(one => one.key), gone = ["refused", "slow check"].includes(way) ? stood.filter(one => one.kind !== "pressed" && !took.some(other => other.key === one.key) && then(one.key)?.value !== one.value).map(one => one.key) : [];
-    const lost = took.filter(one => then(one.key)?.value !== one.value && !(way === "goes through" && /^pressed/.test(one.key)));
+    const lost = took.filter(one => then(one.key)?.value !== one.value && !(["goes through", "a click in between"].includes(way) && /^pressed/.test(one.key)));
     results.push({ name, ok: tried.length > 0 && early && !lost.length && !shut.length && !gone.length && !idle.length, detail: `${tried.length} tried, ${took.length} taken${lost.length ? `, LOST ${lost.map(one => `${one.key} = ${one.value}`).join("; ")}` : ""}${shut.length ? `, STAYS SHUT ${shut.slice(0, 3).join("; ")}` : ""}${gone.length ? `, GONE ${gone.slice(0, 3).join("; ")}` : ""}${idle.length ? `, SHUT FOR NOTHING ${idle.join("; ")}` : ""}${early ? "" : ", the answer came before the last try"}` });
   } catch (error) { results.push({ name, ok: false, detail: String(error).split("\n").slice(0, 3).join(" ") }); }
   finally { await page.screenshot({ path: path.join(out, name.replace(/\W+/g, "-") + "-2.png") }).catch(() => {}); await ctx.close(); }

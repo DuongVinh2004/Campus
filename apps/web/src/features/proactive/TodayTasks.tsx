@@ -27,6 +27,9 @@ export function nudgeKindsFor(roles: readonly string[] | undefined): string[] {
   return !roles?.length || roles.includes("STUDENT") ? Object.keys(KIND_KEY) : SHARED_KINDS;
 }
 
+/** The switches still being saved, also those of a panel that was closed meanwhile: one opened again waits for them. */
+const saving = new Set<Promise<void>>();
+
 /** Which kinds of reminders reach this person, and the morning summary when that feature is on. Saved per switch. */
 export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?: boolean; roles?: readonly string[] }) {
   const t = useT();
@@ -34,21 +37,24 @@ export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?:
   const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const server = useRef<Record<string, boolean>>({}), turns = useRef<Record<string, number>>({}), line = useRef<Promise<void>>(Promise.resolve());
+  const server = useRef<Record<string, boolean>>({}), turns = useRef<Record<string, number>>({}), line = useRef<Record<string, Promise<void>>>({});
   useEffect(() => {
-    nudgesApi.preferences().then(r => { server.current = r.preferences; setPrefs(r.preferences); }).catch(e => setError(problemMessage(e, t("remind.loadFailed"))));
+    Promise.all(saving).then(() => nudgesApi.preferences()).then(r => { server.current = r.preferences; setPrefs(r.preferences); }).catch(e => setError(problemMessage(e, t("remind.loadFailed"))));
   }, [t]);
-  // Saved one at a time, in the order they were turned; an answer speaks for its own switch only, as another may have been turned meanwhile.
+  // An answer speaks for its own switch only: another may have been turned meanwhile. The same one turned twice is saved in that order.
   const change = (kind: string, enabled: boolean) => {
     const turn = turns.current[kind] = (turns.current[kind] ?? 0) + 1;
     setPrefs(now => now && { ...now, [kind]: enabled }); setSaved(false); setError(null);
-    line.current = line.current.then(async () => {
+    const sent = line.current[kind] = (line.current[kind] ?? Promise.resolve()).then(async () => {
       try {
         const r = await nudgesApi.setPreferences({ [kind]: enabled });
-        server.current = { ...server.current, [kind]: r.preferences[kind] ?? enabled }; setSaved(true);
+        server.current = { ...server.current, [kind]: r.preferences[kind] ?? enabled };
       } catch (e) { setError(problemMessage(e, t("remind.saveFailed"))); }
       if (turns.current[kind] === turn) setPrefs(now => now && { ...now, [kind]: server.current[kind] });
+      saving.delete(sent);
+      setSaved(!saving.size); // "saved" speaks for all of them
     });
+    saving.add(sent);
   };
   const kinds = [...nudgeKindsFor(roles), ...(digestOn ? ["DIGEST"] : [])];
   const body = <>

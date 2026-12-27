@@ -112,3 +112,35 @@ it("holds nothing while the page only looks something up, and leaves the keys th
   await answer();
   expect(passes("danh sách", { key: "ArrowDown" })).toBe(true);
 });
+
+it("holds every step of one save, also when the person clicks or types elsewhere between two of them", async () => {
+  const ask = () => send("/v1/training/terms/t1/sections", { note: "Đã gọi" }), yes = () => send("/v1/exam-lists/previews/p1:confirm", {});
+  render(<><HeldWhileSending /><h1>Trang</h1><textarea aria-label="nơi khác" />
+    <form onSubmit={event => { event.preventDefault(); ask(); }}><textarea aria-label="trong" /><input type="checkbox" aria-label="dấu" /><button type="submit">Lưu</button></form>
+    <div role="dialog"><button type="button" onClick={yes}>Đồng ý</button></div></>);
+  const shut = () => [box("trong").readOnly, !fireEvent.click(screen.getByLabelText("dấu"))];
+  for (const between of [() => fireEvent.click(screen.getByText("Trang")), () => type("nơi khác", "Chuyện khác"), () => fireEvent.click(screen.getByLabelText("trong"))]) {
+    fireEvent.click(screen.getByText("Lưu"));
+    expect(shut()).toEqual([true, true]);
+    between();
+    await answer();
+    expect(shut()).toEqual([false, false]);
+    fireEvent.click(screen.getByText("Đồng ý"));
+    expect(shut()).toEqual([true, true]);
+    expect(box("nơi khác").readOnly).toBe(false);
+    await answer();
+  }
+});
+
+it("goes on holding the form for a second step that follows by itself, and not for something else done later", async () => {
+  render(<><HeldWhileSending /><h1>Trang</h1><button type="button" onClick={() => send("/v1/staff/tickets/t1/note", { body: "Khác" })}>Việc khác</button>
+    <form onSubmit={event => { event.preventDefault(); void window.fetch("/v1/announcements/drafts", { method: "POST", body: "{}" }).then(() => send("/v1/announcements/a1:publish-preview", {})); }}><textarea aria-label="trong" /><button type="submit">Gửi đi</button></form></>);
+  fireEvent.click(screen.getByText("Gửi đi")); fireEvent.click(screen.getByText("Trang"));
+  await answer();
+  expect(box("trong").readOnly).toBe(true);
+  await answer();
+  expect(box("trong").readOnly).toBe(false);
+  fireEvent.click(screen.getByText("Việc khác"));
+  expect(box("trong").readOnly).toBe(false);
+  await answer();
+});

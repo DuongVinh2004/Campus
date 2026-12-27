@@ -296,8 +296,8 @@ export function onSending(listener: (went: Went) => () => void): () => void {
   sendingListeners.add(listener);
   return () => { sendingListeners.delete(listener); };
 }
-/** The first of two steps sends what is on the form as well; counting the people reached and trying a search only look something up. */
-const FIRST_STEP = /^(?!.*(:audience-preview|\/search-preview)$).*preview/;
+/** The first of two steps sends what is on the form as well (in the training office every write is one); counting the people reached and trying a search only look something up. */
+const FIRST_STEP = /^(?!.*(:audience-preview|\/search-preview)$).*preview|\/v1\/(training|registration)\//;
 const keeps = (url: string, silent: boolean) => !silent || KEEPS_QUIETLY.test(pathOf(url)) || FIRST_STEP.test(pathOf(url));
 
 /** For a page that found out by itself that something went through although no answer came. */
