@@ -8,7 +8,7 @@ import { defaultBookingSlot } from "./slots";
 import {
   roomsApi,
   problemMessage,
-  type Availability,
+  type BusyInterval,
   type Booking,
   type Room,
   type RoomKind,
@@ -34,6 +34,22 @@ const KINDS = Object.keys(KIND_KEYS) as RoomKind[];
 
 type Tab = "find" | "mine" | "approve";
 export interface Approvals { count: number | null; view: React.ReactNode }
+
+/** What takes each room on one day. A room that is not in `busy` could not be read; `closed`: why nothing can be booked that day
+ *  (a holiday or a closed weekday of the working calendar). */
+interface Day { date: string; busy: Record<string, BusyInterval[]>; closed: string | null; failed: boolean }
+
+async function readDay(rooms: Room[], date: string): Promise<Day> {
+  const day: Day = { date, busy: {}, closed: null, failed: false };
+  // One request per MAX_AVAILABILITY_BATCH rooms (a page load used to send one per room).
+  for (let i = 0; i < rooms.length; i += MAX_AVAILABILITY_BATCH) {
+    const res = await roomsApi.availabilityMany(rooms.slice(i, i + MAX_AVAILABILITY_BATCH).map((r) => r.id), date).catch(() => null);
+    if (!res) day.failed = true;
+    if (res?.closed) day.closed = res.closed;
+    res?.items.forEach((item) => { day.busy[item.room.id] = item.busy; });
+  }
+  return day;
+}
 
 const never = () => () => {};
 
@@ -75,33 +91,12 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [slot, setSlot] = useState<Slot>(() => defaultBookingSlot());
 
-  const [availability, setAvailability] = useState<Record<string, Availability> | null>(null);
-  // Why the chosen day cannot be booked (a holiday or a closed weekday from the working calendar), or null.
-  const [dayClosed, setDayClosed] = useState<string | null>(null);
-  const availabilityRequest = useRef(0);
+  const [day, setDay] = useState<Day | null>(null);
 
   const [booking, setBooking] = useState<Room | null>(null);
   const [mine, setMine] = useState<Booking[]>([]);
   const [mineLoading, setMineLoading] = useState(false);
   const [mineError, setMineError] = useState<string | null>(null);
-
-  const loadAvailability = useCallback(async (rooms: Room[], date: string) => {
-    const request = ++availabilityRequest.current;
-    const next: Record<string, Availability> = {};
-    let closed: string | null = null;
-    // One request per MAX_AVAILABILITY_BATCH rooms (a page load used to send one per room).
-    for (let i = 0; i < rooms.length; i += MAX_AVAILABILITY_BATCH) {
-      const res = await roomsApi.availabilityMany(rooms.slice(i, i + MAX_AVAILABILITY_BATCH).map((r) => r.id), date).catch(() => null);
-      if (availabilityRequest.current !== request) return;
-      if (res?.closed) closed = res.closed;
-      res?.items.forEach((item) => {
-        next[item.room.id] = { room: item.room, date: res.date, open: res.open, close: res.close, busy: item.busy, limits: res.limits };
-      });
-    }
-    if (availabilityRequest.current !== request) return;
-    setAvailability(next);
-    setDayClosed(closed);
-  }, []);
 
   // The server takes 1 to MAX_SEATS; a number outside that is brought to the nearest one instead of failing the whole list.
   const seats = minCapacity && Number(minCapacity) ? Math.min(MAX_SEATS, Math.max(1, Math.trunc(Number(minCapacity)))) : undefined;
@@ -111,17 +106,18 @@ function Finder({ approvals }: { approvals?: Approvals }) {
     setRoomsError(null);
     try {
       const res = await roomsApi.list({ building: building || undefined, kind: kind || undefined, min_capacity: seats, q: query.trim() || undefined });
+      const next = await readDay(res.items, slot.date);
       if (request !== roomsRequest.current) return;
       setRoomList(res);
+      setDay(next); // the list and what takes its rooms change together: a room without its day would pass for a free one
       // The choice of buildings is the campus, not what the current filters happen to leave.
       setBuildings((known) => (known.length >= res.buildings.length ? known : res.buildings));
-      void loadAvailability(res.items, slot.date);
     } catch (err) {
       if (request === roomsRequest.current) setRoomsError(problemMessage(err));
     } finally {
       if (request === roomsRequest.current) setRoomsLoading(false);
     }
-  }, [building, kind, seats, query, slot.date, loadAvailability]);
+  }, [building, kind, seats, query, slot.date]);
 
   const fetchMine = useCallback(async () => {
     setMineLoading(true);
@@ -160,14 +156,17 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   const rooms = roomList?.items ?? [];
   const reasonFor = (room: Room): string | null => {
     if (room.status === "MAINTENANCE") return t("rooms2.11");
-    const taken = busyDuring(availability?.[room.id]?.busy, slot.start, slot.end);
+    if (!day?.busy[room.id] && !closedText) return t("rooms5.dayUnknown"); // not known is not free
+    const taken = busyDuring(day?.busy[room.id], slot.start, slot.end);
     return taken.length > 0 ? t("rooms5.busyAt", { time: taken.map((b) => `${hhmm(minutesOf(b.starts_at))} – ${hhmm(minutesOf(b.ends_at))}`).join(", ") }) : null;
   };
   // A room the person may not take at all (a student and a lecture hall) is shown apart, with who can take it said once.
   const allowed = rooms.filter((room) => room.booking_mode !== null);
   // A date can be typed past the limits of the calendar.
   const outside = slot.date < today || (!!limits && slot.date > addDays(today, limits.horizon_days));
-  const closedText = outside ? t("rooms6.outside", { n: limits?.horizon_days ?? 14 }) : dayClosed;
+  const waiting = !outside && day?.date !== slot.date; // what is on show is still the day chosen before
+  const closedText = outside ? t("rooms6.outside", { n: limits?.horizon_days ?? 14 }) : day?.closed ?? null;
+  const unread = !closedText && !!day?.failed;
   const free = closedText ? [] : allowed.filter((room) => reasonFor(room) === null);
   const taken = allowed.filter((room) => !free.includes(room));
   const others = rooms.filter((room) => room.booking_mode === null);
@@ -177,7 +176,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   const row = (room: Room, canBook: boolean) => {
     const reason = reasonFor(room);
     return (
-      <li key={room.id} data-testid={`room-card-${room.room_code}`} data-state={room.status === "MAINTENANCE" ? "maintenance" : reason ? "busy" : "free"} className="room-row">
+      <li key={room.id} data-testid={`room-card-${room.room_code}`} data-state={room.status === "MAINTENANCE" ? "maintenance" : closedText ? "closed" : !day?.busy[room.id] ? "unknown" : reason ? "busy" : "free"} className="room-row">
         <div className="room-what">
           <h3>{room.display_name}</h3>
           <p className="room-meta">
@@ -188,16 +187,16 @@ function Finder({ approvals }: { approvals?: Approvals }) {
           </p>
           {room.features.length > 0 && <p className="room-meta">{room.features.map((f) => <span key={f}>{featureText(f, t)}</span>)}</p>}
         </div>
-        <RoomDay busy={availability?.[room.id]?.busy} slot={slot} onPick={(start) => { if (startTimes.includes(start)) changeStart(start); }} />
+        <RoomDay busy={day?.busy[room.id]} slot={slot} onPick={(start) => { if (startTimes.includes(start)) changeStart(start); }} />
         <div className="room-action">
           {canBook ? (
-            <button type="button" data-testid={`room-book-${room.room_code}`} className="fluent-btn-secondary room-book" onClick={() => setBooking(room)}>
+            <button type="button" data-testid={`room-book-${room.room_code}`} className="fluent-btn-secondary room-book" disabled={waiting} onClick={() => setBooking(room)}>
               {room.booking_mode === "REQUEST" ? t("rooms4.2") : t("rooms2.17")}
               {/* One name per room: a screen reader listed 50 identical "Gửi yêu cầu" (audit 2026-12-17). */}
               <span className="sr-only"> {room.room_code}</span>
             </button>
           ) : (
-            <span className="room-reason" data-free={reason === null || undefined}>{reason ?? t("rooms5.empty")}</span>
+            <span className="room-reason" data-free={(reason === null && !closedText) || undefined}>{reason ?? t(closedText ? "rooms6.notToday" : "rooms5.empty")}</span>
           )}
           {mayApprove && <RoomStatusAction room={room} onChanged={() => void fetchRooms()} />}
         </div>
@@ -229,7 +228,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
 
       {tab === "mine" && (
         <MyBookings items={mine} loading={mineLoading} error={mineError} onReload={fetchMine} onFind={() => setPicked("find")}
-          onCancelled={() => { void fetchMine(); if (roomList) void loadAvailability(roomList.items, slot.date); }} />
+          onCancelled={() => { void fetchMine(); void fetchRooms(); }} />
       )}
 
       {tab === "find" && <div className="rooms-find">
@@ -283,7 +282,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
             <p>{roomsError}</p>
             <button type="button" className="fluent-btn-secondary" onClick={() => void fetchRooms()}>{t("rooms2.9")}</button>
           </div>
-        ) : roomList === null || availability === null ? (
+        ) : roomList === null || day === null ? (
           <div role="status" className="campus-panel rooms-loading">
             <span className="sr-only">{t("rooms.12")}</span>
             {Array.from({ length: 6 }, (_, i) => <span key={i} className="campus-skeleton" aria-hidden="true" />)}
@@ -300,12 +299,16 @@ function Finder({ approvals }: { approvals?: Approvals }) {
             {closedText && (
               <div role="status" data-testid="rooms-day-closed" className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{closedText}</span></div>
             )}
+            {unread && !waiting && (
+              <div role="alert" data-testid="rooms-day-unread" className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{t("rooms5.dayUnknown")}</span>
+                <button type="button" className="fluent-btn-secondary" onClick={() => void fetchRooms()}>{t("rooms2.9")}</button></div>
+            )}
             {(allowed.length > 0 || extraFilters === 0) && (
               <section className="campus-panel rooms-group">
                 <header>
                   <div>
-                    <h2>{t(free.some((room) => room.booking_mode === "REQUEST") ? "rooms5.freeAny" : "rooms5.freeTitle")} <small>{free.length}</small></h2>
-                    <p>{when}</p>
+                    <h2>{t(free.some((room) => room.booking_mode === "REQUEST") ? "rooms5.freeAny" : "rooms5.freeTitle")} {!waiting && <small>{free.length}</small>}</h2>
+                    <p>{waiting ? t("rooms.12") : when}</p>
                   </div>
                   <ul className="room-legend" aria-hidden="true">
                     <li data-slot>{t("rooms5.yourSlot")}</li>
@@ -314,12 +317,12 @@ function Finder({ approvals }: { approvals?: Approvals }) {
                     <li data-type="BOOKING">{t("rooms2.14")}</li>
                   </ul>
                 </header>
-                {free.length > 0 ? <><RoomDayScale /><ul className="room-rows">{free.map((room) => row(room, true))}</ul></> : <p className="rooms-none">{closedText ? t("rooms5.closedDay") : t("rooms5.noneFree")}</p>}
+                {free.length > 0 ? <><RoomDayScale /><ul className="room-rows">{free.map((room) => row(room, true))}</ul></> : <p className="rooms-none">{t(closedText ? "rooms5.closedDay" : unread ? "rooms5.dayUnknown" : "rooms5.noneFree")}</p>}
               </section>
             )}
             {taken.length > 0 && (
               <section className="campus-panel rooms-group">
-                <header><div><h2>{t("rooms5.takenTitle")} <small>{taken.length}</small></h2></div></header>
+                <header><div><h2>{t(closedText || unread ? "rooms6.all" : "rooms5.takenTitle")} <small>{taken.length}</small></h2></div></header>
                 <ul className="room-rows">{taken.map((room) => row(room, false))}</ul>
               </section>
             )}

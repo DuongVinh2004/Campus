@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowRight, BadgeCheck, FolderOpen, GraduationCap, LifeBuoy, ListChecks, MessageCircleQuestion } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import { useFeature } from "@/lib/features";

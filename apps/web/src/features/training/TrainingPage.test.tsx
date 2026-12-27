@@ -5,7 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
-vi.mock("../../lib/features", () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock("../../lib/features", async original => ({ ...(await original<object>()), FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 import { TrainingPage } from "./TrainingPage";
 import { Empty } from "./shared";
 

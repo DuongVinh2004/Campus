@@ -2,10 +2,11 @@
 //
 // Screens call the API through several clients (ApiClient, the learning gateway, the knowledge pages' own fetch), so the
 // one place every write passes is window.fetch. `installMutationObserver` watches same-origin /v1/ requests whose method
-// is not GET and reports what happened; it never changes the request or the response. `classifyMutation` decides what a
+// is not GET and reports what happened; all it adds to the request is whose page it comes from (lib/acting-as), and the response is untouched. `classifyMutation` decides what a
 // person is told: requests that only read or preview (search, preview, evaluate, chat streams...) stay silent, the rest
 // get a success message, specific for the actions people care about and generic otherwise.
 
+import { asThisActor } from "./acting-as";
 import { limitMessage, rateLimited } from "./api/client";
 import { say } from "./api/page-language";
 import { isTimeout, noConnection, unanswered } from "./api/timeout";
@@ -44,6 +45,7 @@ const RULES: Rule[] = [
   { test: /\/staff\/tickets\/[^/]+\/note$/, message: "Đã lưu ghi chú nội bộ." },
   { test: /\/staff\/tickets\/[^/]+\/status$/, message: "Đã cập nhật trạng thái hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/transfer$/, message: "Đã chuyển hồ sơ sang đơn vị khác." },
+  { method: "DELETE", test: /\/staff\/reply-templates/, message: "Đã lưu trữ mẫu trả lời." },
   { test: /\/staff\/reply-templates/, message: "Đã lưu mẫu trả lời." },
   { test: /\/tickets\/[^/]+\/cancel$/, message: "Đã hủy hồ sơ." },
   { test: /\/tickets\/[^/]+\/reopen$/, message: "Đã mở lại hồ sơ." },
@@ -190,7 +192,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
 };
 
-const CONFIRMATION = /\/v1\/((training|registration|classes|grades|admin\/accounts)\/previews\/[^/]+:confirm|training\/curricula:import)$/;
+const CONFIRMATION = /\/previews\/[^/]+:confirm$|\/training\/curricula:import$/;
 
 /** The toast of a successful write, from the action a training confirmation reports when there is one. */
 async function outcomeMessage(method: string, url: string, response: Response): Promise<string> {
@@ -236,6 +238,105 @@ export async function errorMessage(response: Response): Promise<string> {
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 let installed: ((outcome: MutationOutcome) => void) | null = null;
 
+type Went = (text: string) => boolean;
+const savedListeners = new Set<(went: Went) => void>();
+/** What each preview sent, with the numbers it was answered with: the confirmation carries only such a number. */
+interface Sent { sent: string; values: Set<string>; json: string }
+interface Preview extends Sent { ids: string[]; by: object }
+let previewed: Preview[] = [];
+
+/** Told of every write that went through, with a way to ask whether a text was part of it. */
+export function onSaved(listener: (went: Went) => void): () => void {
+  savedListeners.add(listener);
+  return () => { savedListeners.delete(listener); };
+}
+
+const flat = (text: string) => text.normalize("NFC").replace(/[|\s]+/g, " ").trim(); // a table is typed with bars between its cells
+function strings(value: unknown): string[] {
+  if (typeof value === "string") {
+    if (/^\s*[[{]/.test(value)) try { return strings(JSON.parse(value)); } catch { /* words that begin with a bracket */ }
+    return [value];
+  }
+  if (value instanceof FormData || value instanceof URLSearchParams) return [...value.values()].flatMap(strings);
+  return value && typeof value === "object" && !(value instanceof Blob) ? Object.values(value).flatMap(strings) : [];
+}
+/** A rule is typed as JSON and goes out as what it says: compared without its line breaks. */
+function asJson(text: unknown): string {
+  if (typeof text === "string" && /^\s*[[{]/.test(text)) try { return JSON.stringify(JSON.parse(text)); } catch { /* words that begin with a bracket */ }
+  return "";
+}
+const sentBy = (body: unknown): Sent => { const all = strings(body); return { sent: flat(all.join("\n")), values: new Set(all.flatMap(value => value.split("\n")).map(flat)), json: asJson(body) }; };
+const LETTER = /[\p{L}\p{N}]/u;
+/** Whether a line went out, whole and not as a part of other words; one as short as "1" only when it was a value of its own. */
+function holds(one: Sent, line: string): boolean {
+  if (line.length < 4) return one.values.has(line) || line.split(" ").every(word => one.values.has(word));
+  for (let at = one.sent.indexOf(line); at >= 0; at = one.sent.indexOf(line, at + 1))
+    if (!LETTER.test(one.sent[at - 1] ?? "") && !LETTER.test(one.sent[at + line.length] ?? "")) return true;
+  return false;
+}
+/** Silent writes that keep what was typed all the same: a draft, an answer; the other silent ones only look at it. */
+const KEEPS_QUIETLY = /\/drafts?$|:publish-confirm$|\/student-preparations\/save$|\/rooms\/book$|\/exit-tickets\/|\/attempts$|\/replies\/[^/]+$|\/snooze$/;
+
+/** The numbers a preview is confirmed by, wherever they stand in its answer. */
+function numbers(answer: unknown): string[] {
+  if (!answer || typeof answer !== "object") return [];
+  return Object.entries(answer).flatMap(([key, value]) => typeof value === "string" ? (/^preview_id$|(^|_)token$/.test(key) ? [value] : []) : numbers(value));
+}
+
+function tellSaved(url: string, body: unknown, silent: boolean, response: Response, by: object) {
+  if (silent && !KEEPS_QUIETLY.test(pathOf(url))) {
+    const seen: Preview = { ...sentBy(body), ids: [], by };
+    previewed = [...previewed.slice(-19), seen];
+    if (response.headers.get("content-type")?.includes("json"))
+      void response.clone().json().then(answer => { seen.ids = numbers(answer); }, () => {});
+    return;
+  }
+  const { went, mine } = carries(url, body);
+  previewed = previewed.filter(one => !mine.includes(one));
+  savedListeners.forEach(listener => listener(went));
+}
+
+/** What this write carries of what stands on the page: its own words, and those of the preview it confirms. */
+function carries(url: string, body: unknown): { went: Went; mine: typeof previewed } {
+  const own = sentBy(body);
+  // Only the preview this confirmation is for: one that was closed again wrote nothing.
+  const said = `${url}\n${own.sent}`, mine = previewed.filter(one => one.ids.some(id => said.includes(id)));
+  const all = [...mine, own], whole = (json: string) => !!json && all.some(one => one.json.includes(json));
+  // A box of several lines may go out as a list, one entry a line.
+  return { mine, went: text => whole(asJson(text)) || text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => holds(one, line))) };
+}
+
+type OnSending = (went: Went, sending: object, confirms: object[]) => () => void;
+const sendingListeners = new Set<OnSending>();
+/**
+ * Told when something that keeps what was typed is on its way, with the same way to ask, a mark of its own and the marks of the previews it
+ * confirms; what the listener gives back is called once the answer is there.
+ */
+export function onSending(listener: OnSending): () => void {
+  sendingListeners.add(listener);
+  return () => { sendingListeners.delete(listener); };
+}
+/** The first of two steps sends what is on the form as well (in the training office every write is one); counting the people reached and trying a search only look something up. */
+const FIRST_STEP = /^(?!.*(:audience-preview|\/search-preview)$).*preview|\/v1\/(training|registration)\//;
+const keeps = (url: string, silent: boolean) => !silent || KEEPS_QUIETLY.test(pathOf(url)) || FIRST_STEP.test(pathOf(url));
+
+/** For a page that found out by itself that something went through although no answer came. */
+export const tellDone = (message: string) => installed?.({ kind: "success", message });
+
+const words = new Set<{ id: string; done: string; outcome?: Promise<MutationOutcome> }>();
+/**
+ * Keeps the toast for one thing back until its caller knows what the answer means. The function it gives is called with that: `true` tells of
+ * the thing as done, `false` tells what the server said.
+ */
+export function wordOn(id: string): (done: boolean) => void {
+  const word: { id: string; done: string; outcome?: Promise<MutationOutcome> } = { id: encodeURIComponent(id), done: "" };
+  words.add(word);
+  return done => {
+    words.delete(word);
+    if (done) { if (word.done) installed?.({ kind: "success", message: word.done }); } else void word.outcome?.then(outcome => installed?.(outcome));
+  };
+}
+
 /** Watches writes to the campus API and reports each outcome. Returns a function that stops watching. */
 export function installMutationObserver(report: (outcome: MutationOutcome) => void): () => void {
   if (typeof window === "undefined") return () => {};
@@ -245,21 +346,39 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
   const observed: typeof fetch = async (input, init) => {
     const method = (init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const watch = WRITE.has(method) && sameOriginApi(url) && !isSilent(method, url);
-    if (!watch) return original(input, init);
+    const write = WRITE.has(method) && sameOriginApi(url);
+    if (write) init = { ...init, headers: asThisActor(init?.headers ?? (input instanceof Request ? input.headers : undefined)) };
+    if (!write) return original(input, init);
+    const silent = isSilent(method, url), mark = {}, sending = keeps(url, silent) && sendingListeners.size ? carries(url, init?.body) : null;
+    const letGo = sending ? [...sendingListeners].map(listener => listener(sending.went, mark, sending.mine.map(one => one.by))) : [];
+    const answered = () => letGo.forEach(go => go());
+    if (silent) {
+      try {
+        const response = await original(input, init);
+        if (response.ok) tellSaved(url, init?.body, true, response, mark);
+        return response;
+      } finally { answered(); }
+    }
+    const word = [...words].find(one => pathOf(url).includes(one.id));
+    if (word) word.done = successMessage(method, url) ?? "";
     try {
       const response = await original(input, init);
+      if (response.ok) tellSaved(url, init?.body, false, response, mark);
       const report = installed;
-      if (report) {
+      if (word) { if (!response.ok) word.outcome = errorMessage(response).then(message => ({ kind: "error", message })); }
+      else if (report) {
         if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));
         else if (response.ok) report({ kind: "success", message: successMessage(method, url) as string });
         else void errorMessage(response).then(message => report({ kind: "error", message }));
       }
       return response;
     } catch (error) {
-      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: isTimeout(error) ? unanswered(method) : noConnection() });
+      if ((error as { name?: string })?.name !== "AbortError") {
+        const outcome: MutationOutcome = { kind: "error", message: isTimeout(error) ? unanswered(method) : noConnection() };
+        if (word) word.outcome = Promise.resolve(outcome); else installed?.(outcome);
+      }
       throw error;
-    }
+    } finally { answered(); }
   };
   (observed as { __campusObserved?: boolean }).__campusObserved = true;
   window.fetch = observed;

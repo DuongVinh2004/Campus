@@ -2,6 +2,7 @@
 // All calls use the same-origin entry point and the session cookie; state-changing calls that must not be
 // repeated carry an Idempotency-Key.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
+import { takeAway, underOneKey } from "./one-key";
 import { ApiClient, ApiClientError, SESSION_EXPIRED_MESSAGE } from "./api/client";
 
 export { ApiClientError };
@@ -89,9 +90,9 @@ export const scheduleIcsHref = (fromIso: string, toIso: string) =>
 export const scheduleApi = {
   list: (fromIso: string, toIso: string) =>
     client().get<ScheduleResponse>(`/v1/students/me/schedule?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`),
-  create: (body: PersonalEventInput) => client().post<ScheduleItem>("/v1/students/me/schedule/events", body),
+  create: (body: PersonalEventInput) => underOneKey(["event", body], key => client().post<ScheduleItem>("/v1/students/me/schedule/events", body, { "Idempotency-Key": key })),
   update: (id: string, body: PersonalEventInput) => client().put<ScheduleItem>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`, body),
-  remove: (id: string) => client().delete<{ id: string; deleted: boolean }>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`),
+  remove: (id: string) => takeAway("event", id, () => client().delete<{ id: string; deleted: boolean }>(`/v1/students/me/schedule/events/${encodeURIComponent(id)}`)),
 };
 
 // -------------------------------------------------------- notifications
@@ -147,10 +148,12 @@ export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, numb
 export interface ReplyTemplate { id: string; title: string; body: string; created_by_display: string; updated_at: string }
 
 /** Upload one file to a case as the raw request body (the server sniffs the real type and scans it). */
-export async function uploadTicketAttachment(ticketId: string, file: File): Promise<TicketAttachment> {
+export const uploadTicketAttachment = (ticketId: string, file: File) =>
+  underOneKey(["file", ticketId, file.name, file.size, file.lastModified], key => sendTicketFile(ticketId, file, key));
+async function sendTicketFile(ticketId: string, file: File, key: string): Promise<TicketAttachment> {
   const response = await fetch(`${CAMPUS_API_BASE_URL}/v1/tickets/${encodeURIComponent(ticketId)}/attachments`, {
     method: "POST", credentials: "include", cache: "no-store", body: file,
-    headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+    headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name), "Idempotency-Key": key },
   });
   const value = await response.json().catch(() => null);
   if (!response.ok) {
@@ -171,8 +174,10 @@ export const ticketsApi = {
   detail: (id: string) => client().get<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}`),
   submit: (body: SubmitTicketInput, idempotencyKey: string = newKey()) => client().post<Ticket>("/v1/tickets", body, { "Idempotency-Key": idempotencyKey }),
   /** `key` stays the same while the same text is sent again, so a reply whose answer was lost is not kept twice. */
-  reply: (id: string, text: string, key: string = newKey()) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }, { "Idempotency-Key": key }),
-  cancel: (id: string, reason = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
+  reply: (id: string, text: string) => underOneKey(["reply", id, text], key =>
+    client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reply`, { body: text }, { "Idempotency-Key": key })),
+  cancel: (id: string, reason = ""): Promise<TicketDetail> => takeAway("ticket", id, () => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/cancel`, { reason }),
+    async refused => { const now = await ticketsApi.detail(id); if (now.status !== "CANCELLED") throw refused; return now; }),
   reopen: (id: string, text: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/reopen`, { body: text }),
   nudge: (id: string) => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/nudge`, {}),
   rate: (id: string, score: number, comment = "") => client().post<TicketDetail>(`/v1/tickets/${encodeURIComponent(id)}/rating`, { score, comment }),
@@ -192,17 +197,19 @@ export const staffApi = {
   claim: (id: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/claim`, {}),
   takeover: (id: string, reason: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/takeover`, { reason }),
   /** `lastEvent` is the newest line the officer had read: the server does not decide a case over something newer from the student. */
-  reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", sent: { key?: string; lastEvent?: string } = {}) =>
-    client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`,
-      { body: text, ...(setStatus ? { set_status: setStatus } : {}), ...(sent.lastEvent ? { last_event: sent.lastEvent } : {}) }, { "Idempotency-Key": sent.key ?? newKey() }),
+  reply: (id: string, text: string, setStatus?: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", lastEvent?: string) =>
+    underOneKey(["staff-reply", id, text, setStatus], key => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/reply`,
+      { body: text, ...(setStatus ? { set_status: setStatus } : {}), ...(lastEvent ? { last_event: lastEvent } : {}) }, { "Idempotency-Key": key })),
   setStatus: (id: string, status: "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED", reason: string) =>
     client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/status`, { status, reason }),
-  note: (id: string, text: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/note`, { body: text }),
+  note: (id: string, text: string) => underOneKey(["note", id, text], key =>
+    client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/note`, { body: text }, { "Idempotency-Key": key })),
   transfer: (id: string, unit: string, reason: string) => client().post<TicketDetail>(`/v1/staff/tickets/${encodeURIComponent(id)}/transfer`, { unit, reason }),
   templates: () => client().get<{ items: ReplyTemplate[]; placeholders: Record<string, string> }>("/v1/staff/reply-templates"),
-  createTemplate: (title: string, body: string) => client().post<ReplyTemplate>("/v1/staff/reply-templates", { title, body }),
+  createTemplate: (title: string, body: string) => underOneKey(["template", title, body], key =>
+    client().post<ReplyTemplate>("/v1/staff/reply-templates", { title, body }, { "Idempotency-Key": key })),
   updateTemplate: (id: string, title: string, body: string) => client().put<ReplyTemplate>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`, { title, body }),
-  archiveTemplate: (id: string) => client().delete<{ id: string; archived: boolean }>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`),
+  archiveTemplate: (id: string) => takeAway("template", id, () => client().delete<{ id: string; archived: boolean }>(`/v1/staff/reply-templates/${encodeURIComponent(id)}`)),
   agentBrief: (id: string) => client().post<AgentBrief>(`/v1/staff/tickets/${encodeURIComponent(id)}/agent-brief`, {}),
 };
 

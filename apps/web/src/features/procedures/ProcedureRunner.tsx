@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/shared/PageLink";
 import { DoneMark } from "@/components/brand/DoneMark";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
@@ -10,6 +11,7 @@ import { ArrowRight } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 
 export const EXTRACTED_KEY = (runId: string) => `procedure-extracted:${runId}`;
 /** Values read from a chat question, kept until the student opens that procedure from the assistant's own link. */
@@ -110,6 +112,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   const [assisted, setAssisted] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<ProcedurePreview | null>(null);
   const ask = useConfirm();
+  const saveOver = useSaveOver<ProcedureRun>();
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -158,7 +161,8 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
     const clean: Record<string, unknown> = {};
     for (const f of info.fields) if (values[f.key] === undefined) { if (f.key in run.fields) clean[f.key] = null; }  // cleared: say so, or the old value would stay
       else clean[f.key] = f.type === "integer" || f.type === "number" ? Number(values[f.key]) : values[f.key];
-    const saved = await proceduresApi.putFields(run.id, clean, run.row_version, [...assisted].filter(k => k in clean));
+    const read = [...assisted].filter(k => k in clean);
+    const saved = await saveOver(run.id, [clean, read], before => proceduresApi.putFields(run.id, clean, (before ?? run).row_version, read));
     setRun(saved); setAssisted(new Set()); setPreview(null);
     try { window.sessionStorage.removeItem(EXTRACTED_KEY(run.id)); } catch { /* storage is optional */ }
     if (saved.state === "READY_FOR_PREVIEW" || saved.state === "PREVIEWED") setPreview(await proceduresApi.preview(saved.id));
@@ -179,7 +183,10 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
     if (!run) return;
     if (!(await ask({ title: t("proc.stopAsk"), description: t("proc.stopNote"),
       details: [{ label: t("proc.procedure"), value: info?.title ?? "" }], confirmLabel: t("proc.stop"), cancelLabel: t("proc.keep"), destructive: true }))) return;
-    await act(async () => { setRun(await proceduresApi.cancel(run.id)); });
+    await act(async () => {
+      try { setRun(await proceduresApi.cancel(run.id)); }
+      catch (refused) { if (refused instanceof ApiClientError && refused.status === 409) await proceduresApi.get(run.id).then(setRun, () => {}); throw refused; }
+    });
   };
 
   if (error && !run) return <div role="alert" className="campus-panel campus-empty-state"><p>{error}</p><a className="fluent-btn-secondary" href="/services/procedures">{t("proc.other")}</a></div>;
@@ -193,7 +200,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
       <DoneMark size={64} />
       <h2>{run.ticket?.code ? t("proc.sentCode", { code: run.ticket.code }) : t("proc.sent")}</h2>
       <p>{t("proc.sentNote")}</p>
-      <a className="fluent-btn-primary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("oswx.8")}</a>
+      <Link className="fluent-btn-primary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("oswx.8")}</Link>
     </section>
   );
   if (!editable) return (

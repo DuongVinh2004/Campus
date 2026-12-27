@@ -153,3 +153,13 @@ it("asks to correct only the marks that were changed, with the case number for a
   expect(api.writes()[0].body).toEqual({ action: "grades.change_propose", payload: { section_id: "s1", enrolment_id: "e1", marks: [{ component_key: "thi", value: "8,5" }],
     reason: "Chấm lại câu ba", origin: "APPEAL", ticket_code: "HS-12" } });
 });
+
+it("keeps the course whose scheme is being written while another one is searched for", async () => {
+  schemes(Array.from({ length: 9 }, (_, n) => course({ course_code: `PM100${n}`, course_name: `Học phần số ${n}` })));
+  render(<ConfirmProvider><SchemePanel office={false} /></ConfirmProvider>);
+  fireEvent.click((await screen.findAllByRole("button", { name: /Đặt cơ cấu/ }))[2]);
+  fireEvent.change(within(screen.getByRole("form")).getAllByLabelText("Trọng số (%)")[0], { target: { value: "35" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Tìm học phần" }), { target: { value: "PM1007" } });
+  expect((within(screen.getByRole("form")).getAllByLabelText("Trọng số (%)")[0] as HTMLInputElement).value).toBe("35");
+  expect(screen.getAllByText(/^Học phần số/).map(name => name.textContent)).toEqual(["Học phần số 2", "Học phần số 7"]);
+});

@@ -52,6 +52,8 @@ def test_the_sample_adds_up_and_a_second_run_writes_nothing(sw):
     statuses = {r["section_id"]: r["status"] for r in before["rec_grade_sheets"]}
     assert statuses == {sw.ai: "DRAFT", sw.web: "DRAFT", sw.ml: "PUBLISHED"}, "only the class of two credits is shown to the end"
     assert sw.store.one("SELECT max(version) AS v FROM rec_results")["v"] == 2, "one mark was corrected after publication"
+    teaching = {r["lecturer_subject_id"] for r in sw.store.query("SELECT lecturer_subject_id FROM trn_sections")}
+    assert {r["advisor_subject_id"] for r in before["rec_advisors"]} <= teaching, "nobody without a class of their own"
 
 
 def test_later_runs_add_what_has_happened_since_and_leave_a_persons_work_alone(sw):

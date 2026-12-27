@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useSyncExternalStore } from "react";
-import { FEATURE_DEFAULTS, type FeatureKey } from "./feature-registry.generated";
+import { FEATURE_DEFAULTS, PAGE_FEATURE, type FeatureKey } from "./feature-registry.generated";
 import { featuresApi } from "./features-api";
 
 /**
@@ -85,6 +85,20 @@ export function useFeatureCheck(): (key: FeatureKey) => boolean {
 export function useFeatureSwitch(): (key: FeatureKey) => boolean {
   const { values, loaded } = useSnapshot();
   return key => !loaded || (typeof values[key] === "string" ? values[key] !== "off" : Boolean(values[key]));
+}
+
+/** Whether an address of ours leads to a page: false only once the server said the switch of that page is off. */
+export function usePageOpen(): (href: string) => boolean {
+  const on = useFeatureSwitch();
+  return href => {
+    if (!href.startsWith("/")) return true;
+    const parts = href.slice(1).split(/[?#]/)[0].split("/");
+    for (let n = parts.length; n > 0; n--) {
+      const feature = PAGE_FEATURE[parts.slice(0, n).join("/")];
+      if (feature) return on(feature);
+    }
+    return true;
+  };
 }
 
 export function useFeatureValue(key: FeatureKey): boolean | string {

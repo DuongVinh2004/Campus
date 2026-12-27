@@ -42,6 +42,7 @@ from campus247.application.learning.study_text import (
 )
 from campus247.application.learning.telemetry import record
 from campus247.domain.learning import LearningError, require
+from campus247.domain.learning.figures import unfounded
 from campus247.domain.shared.values import generate_uuid7
 from campus247.observability.logs import note_failure
 from campus247.observability.ops_metrics import OPS
@@ -114,6 +115,7 @@ RETRY_NOTES = {
     "FORMAT": "Lần trước trả về không đúng định dạng JSON. Chỉ trả một đối tượng JSON hợp lệ, ngắn hơn.",
     "QUOTE": "Lần trước không trích dẫn nào có nguyên văn trên trang đã nêu. Hãy chép đúng từng chữ một câu có trong text của source và ghi đúng page_no của source đó.",
     "UNSUPPORTED": "Bản nháp trước có nhận định không được nguồn hỗ trợ hoặc chưa trả lời đúng câu hỏi. Chỉ viết điều nguồn nói; nguồn không đủ thì trả NOT_IN_MATERIAL.",
+    "FIGURE": "Bản nháp trước có con số, ngày hoặc đường dẫn không có trong nguồn và cũng không phải phép tính viết ra. Chỉ dùng con số nguồn nêu; phải tính thì viết rõ phép tính.",
     "CLARIFY": "Chế độ này không hỏi lại sinh viên: hãy dựa vào trang đang mở (current_page) mà trả lời.",
 }
 
@@ -670,6 +672,10 @@ class LearningStudyAssistant:
         answer = value.get("answer")
         if not (isinstance(answer, str) and 0 < len(answer.strip()) <= 6000):
             return _unverified(), "FORMAT"
+        pages = " ".join(str(item["page_no"]) for item in sources)
+        invented = unfounded(answer, *(item["text"] for item in sources), p["question"], p["quote"], p["student_answer"], *(t["text"] for t in p["history"]), labels=pages)
+        if invented and not (value.get("illustrative") is True and p["mode"] == "example" and all(x[0].isdigit() for x in invented)):
+            return _unverified(), "FIGURE"
         if p.get("veil"):  # an address the model wrote itself is refused on its way to the checker like any other
             answer = p["veil"].mask(answer)
         by_page: dict[int, list[dict]] = {}

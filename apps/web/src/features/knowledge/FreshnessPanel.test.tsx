@@ -129,4 +129,15 @@ describe("FreshnessPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
     await screen.findByTestId("freshness-panel");
   });
+
+  it("keeps the source whose review is being written, whatever is chosen above the list", async () => {
+    api.report.mockResolvedValue(report(ITEMS));
+    render(<FreshnessPanel />);
+    fireEvent.click(within(await screen.findByTestId("freshness-a")).getByRole("button", { name: /Đã rà soát/ }));
+    fireEvent.change(screen.getByLabelText(/Ghi chú rà soát/), { target: { value: "Đã so với bản gốc" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Còn hạn/ }));
+    expect(screen.getByLabelText(/Ghi chú rà soát/)).toHaveValue("Đã so với bản gốc");
+    fireEvent.click(within(screen.getByTestId("freshness-a")).getByRole("button", { name: /Bỏ|Đóng|Hủy|Thôi/ }));
+    expect(screen.queryByTestId("freshness-a")).toBeNull();
+  });
 });

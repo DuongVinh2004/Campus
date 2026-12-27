@@ -4,7 +4,8 @@ import { DoneMark } from "@/components/brand/DoneMark";
 import { PageMark } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
+import { usePageOpen } from "@/lib/features";
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText, Info, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
@@ -13,7 +14,8 @@ import { ServiceCatalog } from "./ServiceCatalog";
 import { OPS_ENABLED, problemMessage, ticketsApi, type ServiceKind, type Ticket } from "@/lib/campus-ops-api";
 import { OpenRequestNotice } from "../tickets/OpenRequestNotice";
 import { SubmittedTickets } from "../tickets/SubmittedTickets";
-import { chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
+import { stepBack } from "@/lib/history-guard";
+import { chatDraftActorScope, useActorRouteState, useTabDraftOwner, useUnsentDraft } from "../chat/draft-store";
 import { handoverReason, takeHandover } from "../chat/case-intent";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { useShellActor } from "@/lib/shell-actor";
@@ -47,6 +49,10 @@ const REASON_MIN = 10;
 /** Room left for the reason once the other parts of the form are written down. */
 const reasonMax = (form: Form) => Math.max(REASON_MIN, SUMMARY_MAX - summaryLines({ ...form, reason: "x" }).join("\n").length + 1);
 const SENT_KEY = "campus:sent-drafts";
+/** The case a draft became. It carries whole seconds, the draft fractions of one: sent right after saving, it would look older than its draft. */
+const caseOf = (row: Draft, cases: Ticket[]) => cases.find(ticket => ticket.service_kind === row.form.kind
+  && Date.parse(ticket.created_at) + 1000 > Date.parse(row.updated_at) && ticket.summary === summaryLines(row.form).join("\n"));
+const same = (a: Form, b: Form) => (Object.keys(b) as (keyof Form)[]).every(key => (a[key] ?? "").trim() === (b[key] ?? "").trim());
 function readSentDrafts(): Record<string, string> {
   try { const value = JSON.parse(window.localStorage.getItem(SENT_KEY) || "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
 }
@@ -61,7 +67,8 @@ function NonStudentNotice({ roles }: { roles: readonly string[] }) {
   const own = roles.includes("SUPPORT_OFFICER") ? { href: "/staff", label: t("osw.5q") }
     : roles.some(role => role === "KNOWLEDGE_ADMIN" || role === "SYSTEM_ADMIN") ? { href: "/knowledge/sources", label: t("osw.5") }
       : roles.includes("KNOWLEDGE_CONTRIBUTOR") ? { href: "/knowledge/documents", label: t("osw.5d") } : null;
-  return <p data-testid="non-student-notice" className="campus-alert" data-tone="info"><Info size={18} aria-hidden="true" /><span>{t("osw.4")} {own && <><Link href={own.href}>{own.label}</Link> {t("osw.6")} </>}
+  const open = usePageOpen();
+  return <p data-testid="non-student-notice" className="campus-alert" data-tone="info"><Info size={18} aria-hidden="true" /><span>{t("osw.4")} {own && open(own.href) && <><Link href={own.href}>{own.label}</Link> {t("osw.6")} </>}
     <Link href="/login">{t(own ? "osw.7" : "osw.7b")}</Link> {t("osw.8")}</span></p>;
 }
 
@@ -123,6 +130,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   const [notice, setNotice] = useActorRouteState(ownerScope, prefix + "notice", "");
   const [working, setWorking] = useActorRouteState(ownerScope, prefix + "working", false);
   const [hasDraft, setHasDraft] = useActorRouteState(ownerScope, prefix + "has-draft", false);
+  const unsent = (draft: { selected: Draft | null; form: Form }) => !!draft.form.reason.trim() && draft.form.reason.trim() !== (draft.selected?.form.reason ?? "").trim();
+  useUnsentDraft(ownerScope, prefix + "form", unsent({ selected, form }) || Object.entries(entries).some(([key, draft]) => key !== (selected?.id || "new:" + form.kind) && unsent(draft)));
   const [initializing, setInitializing] = useState(true);
   const busy = initializing || working;
   const [focusRequest, setFocusRequest] = useState(0);
@@ -138,6 +147,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   useEffect(() => { setSent(readSentDrafts()); }, []);
   // On another device that memory is empty: a case with the same words, sent after the draft was last saved, is that draft.
   const [cases, setCases] = useState<Ticket[] | null>(null);
+  // A send whose answer never came may have arrived all the same: the draft as it went out, until that is known.
+  const [unsure, setUnsure] = useActorRouteState<Record<string, Draft>>(ownerScope, "student-preparation:unsure", () => ({}));
   const formPanel = useRef<HTMLElement>(null);
   const sendIntent = useRef(false);
   const mounted = useRef(true);
@@ -192,8 +203,18 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         setActor(user);
         setRows(result.items);
         setCases(mine?.items ?? null);
+        // A send that was never answered turns out to have arrived: what is sent from here on is meant to be another case.
+        if (mine) for (const row of Object.values(unsure)) {
+          const arrived = caseOf(row, mine.items);
+          if (arrived) { rememberSent(row, arrived.code); setUnsure(({ [row.id]: _known, ...others }) => others); }
+        }
         if (blocked) { setError(t("oswe.pending")); return; }
-        if (hasDraft && !requested && !switchKind) return;
+        if (hasDraft && !requested && !switchKind) {
+          // Saved again elsewhere since, on this site or on another device, and nothing typed here: the newer one is on show.
+          const newer = result.items.find(row => row.id === selected?.id && row.version > selected.version);
+          if (newer && same(form, selected!.form)) { setSelected(newer); setForm(newer.form); setPreview(null); setPending(null); setReviewed(false); setNotice(""); }
+          return;
+        }
         const retained = { ...entries, [selected?.id || "new:" + form.kind]: { selected, form } };
         if (requested) {
           const restored = retained[requested.id] || { selected: requested, form: requested.form };
@@ -227,8 +248,32 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     setHasDraft(true);
     setSelected(next.selected); setForm(next.form); setEditing(true); setPreview(null); setPending(null); setReviewed(false); setError(""); setNotice("");
     setFocusRequest(value => value + 1);
-    window.history.replaceState(window.history.state, "", row ? `${window.location.pathname}?request=${row.id}` : `${window.location.pathname}?kind=${kind}`);
+    // The form takes the place of the lists: a step back returns to them.
+    const address = `${window.location.pathname}?${row ? `request=${row.id}` : `kind=${kind}`}`;
+    if (editing) window.history.replaceState(window.history.state, "", address); else window.history.pushState({ opened: "form" }, "", address);
   }
+  const closeForm = () => { setEditing(false); setPreview(null); setPending(null); };
+  const goBack = () => {
+    closeForm();
+    if (window.history.state?.opened === "form") stepBack(); else window.history.replaceState(null, "", window.location.pathname);
+  };
+  // Sent: the browser returns to the lists first, and closes the form there. The case just sent then opens over them like any other, and no step is left over.
+  const returning = useRef(false);
+  const formSent = () => { if (window.history.state?.opened === "form") { returning.current = true; stepBack(); } else goBack(); };
+  const moved = useRef<() => void>(() => {}), formAddress = useRef("");
+  useEffect(() => { if (editing) formAddress.current = window.location.href; });
+  moved.current = () => {
+    const address = new URLSearchParams(window.location.search);
+    if (address.has("request") || address.has("kind")) { if (!editing) { setEditing(true); setAttempt(value => value + 1); } }
+    else if (editing && (busy || uncertain) && !returning.current) window.history.pushState({ opened: "form" }, "", formAddress.current); // it is being saved: the button is locked as well
+    else if (editing) closeForm();
+    returning.current = false;
+  };
+  useEffect(() => {
+    const path = window.location.pathname, pop = () => { if (window.location.pathname === path) moved.current(); };
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
   function choose(kind: Kind) { activate(kind); }
   // Sends a saved draft to the internal one-stop workflow. The key is derived from the draft id and version, so a
   // retry (or a second click) of the same version replays the same ticket instead of creating a duplicate.
@@ -244,20 +289,43 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       details: [{ label: t("oswx.21"), value: t(titleKeys[row.form.kind]) }, ...lines.map(line => { const [label, ...rest] = line.split(": "); return { label, value: rest.join(": ") }; })],
       confirmLabel: t("osw.29"), cancelLabel: t("osw.13") }))) return false;
     setSubmittingId(row.id); setSubmitResult(null);
+    let before: Draft | undefined = unsure[row.id];
     try {
+      if (before && before.version !== row.version) { // the draft was saved since, so it would go out as another case
+        const arrived = caseOf(before, (await ticketsApi.mine()).items);
+        setUnsure(({ [row.id]: _known, ...others }) => others);
+        const old = before; before = undefined;
+        if (arrived) rememberSent(old, arrived.code);
+        if (arrived && arrived.status !== "CANCELLED") {
+          if (summaryLines(old.form).join("\n") !== summary) { setSubmitResult({ ok: false, message: t("oswe.arrived", { code: arrived.code }) }); return false; }
+          return wasSent(row, arrived);
+        }
+      }
       const fields = Object.fromEntries(Object.entries({ purpose: row.form.purpose, recipient: row.form.recipient, course: row.form.course, reason: row.form.reason })
         .filter(([, value]) => value.trim()).map(([key, value]) => [key, value.trim()]));
       const ticket = await ticketsApi.submit({ service_kind: row.form.kind as ServiceKind, title: titles[row.form.kind], summary, fields }, `draft-${row.id}-v${row.version}`);
-      setSubmitResult({ ok: true, message: t("oswe.sent", { code: ticket.code }), ticketId: ticket.id, code: ticket.code,
-        dueAt: ticket.due_at, provisional: !!ticket.sla_basis && ticket.sla_basis !== "WORKING_DAYS_APPROVED" });
-      setSent(current => { const next = { ...current, [`${row.id}-v${row.version}`]: ticket.code }; writeSentDrafts(next); return next; });
-      setTicketsRefresh(value => value + 1);
-      window.dispatchEvent(new Event("campus:notifications-changed"));
-      return true;
+      setUnsure(({ [row.id]: _known, ...others }) => others);
+      if (ticket.status === "CANCELLED") { // the case of the first send, cancelled since: nothing went out now
+        rememberSent(row, ticket.code);
+        setSubmitResult({ ok: false, message: t("oswe.cancelled", { code: ticket.code }) });
+        return false;
+      }
+      return wasSent(row, ticket);
     } catch (e) {
-      setSubmitResult({ ok: false, message: problemMessage(e, t("oswe.send")) });
+      const refused = e instanceof ApiClientError && e.status >= 400 && e.status < 500, first = before ?? row;
+      if (!refused) setUnsure(current => ({ ...current, [row.id]: first }));
+      setSubmitResult({ ok: false, message: problemMessage(e, t("oswe.send")) + (refused ? "" : ` ${t("oswe.again")}`) });
       return false;
     } finally { setSubmittingId(null); }
+  }
+  const rememberSent = (row: Draft, code: string) => setSent(current => { const next = { ...current, [`${row.id}-v${row.version}`]: code }; writeSentDrafts(next); return next; });
+  function wasSent(row: Draft, ticket: Ticket) {
+    setSubmitResult({ ok: true, message: t("oswe.sent", { code: ticket.code }), ticketId: ticket.id, code: ticket.code,
+      dueAt: ticket.due_at, provisional: !!ticket.sla_basis && ticket.sla_basis !== "WORKING_DAYS_APPROVED" });
+    rememberSent(row, ticket.code);
+    setTicketsRefresh(value => value + 1);
+    window.dispatchEvent(new Event("campus:notifications-changed"));
+    return true;
   }
   async function discard(row: Draft) {
     const code = sentCode(row);
@@ -271,7 +339,8 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       setEntries(({ [row.id]: _gone, ...others }) => others);
       if (selected?.id === row.id) {
         setSelected(null); setForm(blank("GENERAL_SUPPORT")); setHasDraft(false);
-        window.history.replaceState(window.history.state, "", window.location.pathname);
+        const url = new URL(window.location.href); url.searchParams.delete("request"); url.searchParams.delete("kind");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search);
       }
       setNotice(t("oswx.26"));
     } catch (e) { setError(e instanceof Error ? e.message : t("oswx.27")); }
@@ -294,6 +363,13 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
   // as the "Gửi hồ sơ" button of the drafts list). Without send it stays a draft in the student's account.
   async function save(send = false) {
     if (!pending || !reviewed || busy) return;
+    // The very words whose sending was never answered: under the same number they can only become the same case.
+    if (send && selected && unsure[selected.id]?.version === selected.version && same(form, selected.form)) {
+      setWorking(true); setError(""); setPreview(null); setPending(null);
+      const done = await submitDraft(selected, true); setWorking(false);
+      if (done && mounted.current) formSent();
+      return;
+    }
     setWorking(true); setUncertain(true); setError("");
     try {
       const result = await api().post<{ effect: string; document: Draft; receipt_id: string }>(`${endpoint}/save`, pending);
@@ -305,17 +381,16 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
       setPreview(null); setPending(null); setUncertain(false); setShowHistory(true);
       setNotice(send ? "" : t("oswe.saved", { id: result.receipt_id }));
       if (mounted.current) window.history.replaceState(window.history.state, "", `${window.location.pathname}?request=${result.document.id}`);
-      if (send && await submitDraft(result.document, true) && mounted.current) setEditing(false);
+      if (send && await submitDraft(result.document, true) && mounted.current) formSent();
     } catch (e) {
       setUncertain(!(e instanceof ApiClientError && e.problem.status >= 400 && e.problem.status < 500));
       setError(e instanceof Error ? e.message : t("oswe.unsure"));
     } finally { setWorking(false); }
   }
 
-  // The case carries whole seconds, the draft fractions of one: sent right after saving, it would look older than its draft.
-  const sentCode = (row: Draft) => sent[`${row.id}-v${row.version}`]
-    ?? cases?.find(ticket => ticket.service_kind === row.form.kind && Date.parse(ticket.created_at) + 1000 > Date.parse(row.updated_at) && ticket.summary === summaryLines(row.form).join("\n"))?.code;
+  const sentCode = (row: Draft) => sent[`${row.id}-v${row.version}`] ?? (cases ? caseOf(row, cases)?.code : undefined);
   const isSent = (row: Draft) => Boolean(sentCode(row));
+  const already = selected ? sentCode(selected) : undefined;
   const visibleRows = selected && !rows.some(row => row.id === selected.id) ? [selected, ...rows] : rows;
   const waiting = visibleRows.filter(row => !isSent(row));
   const excerpt = (row: Draft) => (row.form.reason.trim() || row.form.purpose).replace(/\s+/g, " ").trim().slice(0, 80);
@@ -339,18 +414,18 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
     {waiting.length > 3 && <details className="campus-more"><summary>{t("oswx.19", { n: waiting.length - 3 })}</summary><ul className="campus-entries">{waiting.slice(3).map(draftRow)}</ul></details>}
     {visibleRows.length > waiting.length && <details className="campus-more"><summary>{t("oswx.20", { n: visibleRows.length - waiting.length })}</summary><ul className="campus-entries">{visibleRows.filter(isSent).map(draftRow)}</ul></details>}
   </>;
-  const goBack = () => { setEditing(false); setPreview(null); setPending(null); };
   const field = (id: string, label: MessageKey, key: "purpose" | "recipient" | "course", max: number, hint?: MessageKey, required = false) => (
     <div className="campus-field">
       <label htmlFor={id}>{t(label)}</label>
-      <input id={id} required={required} maxLength={max} value={form[key]} aria-describedby={hint && `${id}-hint`} onChange={e => edit({ [key]: e.target.value })} />
+      <input id={id} data-keeps-text required={required} maxLength={max} value={form[key]} aria-describedby={hint && `${id}-hint`} onChange={e => edit({ [key]: e.target.value })} />
       {hint && <small id={`${id}-hint`}>{t(hint)}</small>}
     </div>
   );
   const messages = <>
     {error && <p role="alert" className="campus-alert" data-tone="danger"><span>{error} {editing && t("oswx.3")}</span></p>}
     {busy && <p role="status" className="sr-only">{t("osw.2")}</p>}
-    {notice && <p role="status" className="campus-alert" data-tone="success"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></p>}
+    {editing && already && !submitResult?.ok && <p role="status" className="campus-alert" data-tone="info"><Info size={18} aria-hidden="true" /><span>{t("oswe.already", { code: already })}</span></p>}
+    {notice && !(editing && already) && <p role="status" className="campus-alert" data-tone="success"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></p>}
     {submitResult && <div role={submitResult.ok ? "status" : "alert"} data-testid="draft-submit-result" className={submitResult.ok ? "sent-card" : "campus-alert"} data-tone={submitResult.ok ? "success" : "danger"}>
       {submitResult.ok && <DoneMark />}
       <div>
@@ -359,7 +434,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         {submitResult.ok && <p>{t("oswx.28")}</p>}
         {submitResult.ok && submitResult.ticketId && !history && <Link className="fluent-btn-primary" href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}<ArrowRight size={17} aria-hidden="true" /></Link>}
         {!submitResult.ok && editing && selected && !isSent(selected) && <button type="button" className="fluent-btn-secondary" data-testid={`draft-submit-${selected.id}`} disabled={busy || !!submittingId}
-          onClick={() => void submitDraft(selected).then(done => { if (done && mounted.current) setEditing(false); })}>{submittingId ? t("osw.28") : t("oswx.22")}</button>}
+          onClick={() => void submitDraft(selected).then(done => { if (done && mounted.current) formSent(); })}>{submittingId ? t("osw.28") : t("oswx.22")}</button>}
       </div>
     </div>}
   </>;
@@ -387,7 +462,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
               {form.kind === "GRADE_APPEAL" && field("osw-course", "osw.19", "course", 500, "oswx.16", true)}
               <div className="campus-field">
                 <label htmlFor="osw-reason">{t("osw.20")}</label>
-                <textarea id="osw-reason" rows={6} maxLength={reasonMax(form)} required aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} />
+                <textarea id="osw-reason" data-keeps-text rows={6} maxLength={reasonMax(form)} required aria-describedby="osw-reason-hint" value={form.reason} onChange={e => edit({ reason: e.target.value })} />
                 <small id="osw-reason-hint">{t(form.kind === "GRADE_APPEAL" ? "osw.15" : form.kind === "STUDENT_CERTIFICATE" ? "osw.16" : "osw.36")}</small>
               </div>
               <div className="draft-foot">

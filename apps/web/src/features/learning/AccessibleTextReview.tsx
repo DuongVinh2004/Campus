@@ -161,7 +161,7 @@ function PageReview({ value, pageNo, nextPage, busy, onSource, onSave }: {
         candidate_sha256: value.candidate.sha256, review_confirmed: true, blocks: reviewed }, advance ? nextPage : undefined);
     } catch (error) { setError(errorMessage(error)); }
   }
-  return <form className="campus-form" onSubmit={submit}>
+  return <form className="campus-form" data-ask onSubmit={submit}>
     <p className="campus-note">{value.review ? "Đang sửa bản duyệt đã lưu." : "Đây là bản nháp chỉ giảng viên thấy. Hãy đối chiếu với ảnh gốc trước khi lưu."}
       {multiColumn && " Trang có thể có nhiều cột. Đối chiếu chữ theo từng cột và chỉnh thứ tự các khối theo ảnh gốc."}
       {blocks.length > 0 && " Nếu chưa đối chiếu được đầy đủ một khối, chọn loại “Chỉ dẫn đến ảnh gốc” cho khối đó."}</p>
@@ -335,6 +335,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
       const job = await write<LearningOcrJob>(listPath, { pages }, "POST", signal);
       if (!signal.aborted) {
         setSelection({ id: job.release_id, page: pages.includes(sourcePage) ? sourcePage : pages[0] });
+        setRange(String(sourcePage)); // sent: nothing is left here to be asked about
         setNotice("Đã gửi yêu cầu. Các trang xử lý xong sẽ hiện ở đây để bạn duyệt."); setRefresh(value => value + 1);
       }
     });

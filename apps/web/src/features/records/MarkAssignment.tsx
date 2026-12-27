@@ -2,7 +2,7 @@
 
 // One piece of coursework for the lecturer: what the class handed in, the marks, giving it back, and the way into the mark sheet.
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
 import { gradesApi, type ClassDetail } from "@/lib/records-api";
@@ -77,7 +77,10 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
   const set = (row: SubmissionRow, part: Partial<Typed>) => { write.clear(); setTyped(now => ({ ...now, [row.student_code]: { ...now[row.student_code], ...part, attempt: row.submission?.attempt ?? 0 } })); };
   const save = async () => {
     const marks = changed.map(row => { const now = mine(row); return { student_code: row.student_code, value: now.value.trim(), feedback: now.feedback, attempt: now.attempt }; });
-    if (await write.run(assignmentsApi.mark(data.id, data.revision, marks), { title: `Lưu điểm của ${marks.length} sinh viên?`, confirmLabel: "Lưu điểm" })) { setTyped({}); onDone(); }
+    if (await write.run(assignmentsApi.mark(data.id, data.revision, marks), { title: `Lưu điểm của ${marks.length} sinh viên?`, confirmLabel: "Lưu điểm" })) {
+      setTyped(now => Object.fromEntries(Object.entries(now).filter(([code, one]) => one !== typed[code]))); // what was typed for others meanwhile stays
+      onDone();
+    }
   };
   const giveBack = async () => { if (await write.run(assignmentsApi.giveBack(data.id, data.revision), { title: `Trả bài cho ${unreturned} sinh viên?`, confirmLabel: "Trả bài" })) onDone(); };
   const count = { mark: waiting, all: data.items.length, none: data.items.filter(row => !row.submission).length };
@@ -109,7 +112,7 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
         })}</ul>
       )}
       <div className="reg-bar rec-bar" role="group" aria-label="Lưu điểm và trả bài">
-        <p>{changed.length > 0 ? `${changed.length} điểm hoặc nhận xét chưa lưu.` : unreturned > 0 ? `${unreturned} sinh viên đã có điểm, chưa trả bài.` : t("asg.nothingLeft")}</p>
+        <p>{changed.length > 0 ? `${changed.length} điểm hoặc nhận xét chưa lưu.` : unreturned > 0 ? `${unreturned} sinh viên đã có điểm, chưa trả bài.` : waiting > 0 ? `${waiting} bài đang chờ chấm.` : counts.returned > 0 ? t("asg.nothingLeft") : "Chưa có bài nào để chấm."}</p>
         {changed.length > 0 ? <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>Lưu điểm</button>
           : unreturned > 0 && <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void giveBack()}>Trả bài cho {unreturned} sinh viên</button>}
       </div>
@@ -130,7 +133,7 @@ function ToSheet({ data, section }: { data: Submissions; section: ClassDetail })
     if (await write.run(assignmentsApi.toMarkSheet(section.id, part.key, sheet.data!.revision, zero), { title: `Đưa điểm vào cột ${part.label}?`, confirmLabel: "Đưa vào bảng điểm" })) { setDone(true); sheet.reload(); }
   };
   return (
-    <section className="campus-panel rec-panel" aria-label="Đưa vào bảng điểm">
+    <section className="campus-panel rec-panel" data-one-save aria-label="Đưa vào bảng điểm">
       <h2>Đưa vào bảng điểm</h2>
       <p>Cột “{part.label}” nhận trung bình có hệ số của mọi bài đã trả gắn với cột này. Điểm sửa sau đó không tự chuyển sang, bạn đưa lại lần nữa.</p>
       <div className="rec-checks"><label><input type="checkbox" checked={zero} onChange={event => { setZero(event.target.checked); write.clear(); }} /> Tính 0 điểm cho người không nộp bài đã hết hạn</label></div>

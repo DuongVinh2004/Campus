@@ -3,7 +3,7 @@
 import React from "react";
 import { Award, SpellCheck2 } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { gradesApi, type Standing } from "@/lib/records-api";
 import { fullDate } from "@/lib/vn-date";

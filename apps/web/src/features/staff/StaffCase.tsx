@@ -9,7 +9,6 @@ import { CaseThread } from "@/features/tickets/CaseThread";
 import { caseFacts } from "@/features/tickets/TicketDetailView";
 import { ApiClientError, ATTACHMENT_MAX_BYTES, problemMessage, staffApi, TICKET_STATUS_LABEL, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
-import { useSameKey } from "@/lib/same-key";
 import { whenIn } from "@/lib/vn-date";
 import { AgentBriefPanel } from "./AgentBriefPanel";
 import { ReplyTemplatePicker } from "./ReplyTemplates";
@@ -222,7 +221,6 @@ function Composer({ detail, draft, onDraft, onReload, canReply, canNote }: FormP
 
 function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: string; onDraft: (text: string) => void }) {
   const confirm = useConfirm();
-  const keyOf = useSameKey();
   const [outcome, setOutcome] = useState<Outcome>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -258,7 +256,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     try {
       setBusy(true);
       setError(null);
-      await staffApi.reply(detail.id, text, outcome || undefined, { key: keyOf(`${detail.id} ${outcome} ${text}`), lastEvent });
+      await staffApi.reply(detail.id, text, outcome || undefined, lastEvent);
       changed();
       onDraft("");
       setOutcome("");
@@ -280,7 +278,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
           <label htmlFor="staff-reply-input">Nội dung trả lời</label>
           <ReplyTemplatePicker ticket={detail} onPick={add} disabled={busy} />
         </div>
-        <textarea id="staff-reply-input" data-testid="staff-reply-input" value={draft} onChange={(event) => { onDraft(event.target.value); setError(null); }} maxLength={MAX_TEXT} rows={5} placeholder="Viết rõ việc đã làm và việc sinh viên cần làm tiếp" />
+        <textarea id="staff-reply-input" data-keeps-text="reload" data-testid="staff-reply-input" value={draft} onChange={(event) => { onDraft(event.target.value); setError(null); }} maxLength={MAX_TEXT} rows={5} placeholder="Viết rõ việc đã làm và việc sinh viên cần làm tiếp" />
         {draft.length > MAX_TEXT * 0.8 && <small>{draft.length}/{MAX_TEXT} ký tự</small>}
       </div>
       <fieldset className="desk-outcome">

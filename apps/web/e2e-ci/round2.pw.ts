@@ -122,9 +122,21 @@ test("an exam list: made, proctors named, published, and the student reads numbe
 test("a request to sit the exam later goes to the training office", async ({ browser }) => {
   const student = await as(browser, "student-two", "/exams?tab=requests");
   await expect(student.getByText("Chưa có đơn nào")).toBeVisible();
-  await expect(student.getByRole("button", { name: "Xin hoãn thi" })).toBeHidden(); // the marks are out: nothing to postpone any more
   const office = await as(browser, "training", "/exams?tab=requests");
   await expect(office.getByText("Không có đơn nào đang chờ")).toBeVisible();
+  await student.getByRole("button", { name: "Xin hoãn thi" }).click(); // the marks are out, but the exam is still to come: the right to ask stays
+  await student.getByLabel(/^Lý do/).fill("Em nằm viện đúng ngày thi");
+  await student.getByRole("button", { name: "Gửi đơn", exact: true }).click();
+  await agree(student, "Gửi đơn");
+  await expect(student.getByText("Chờ trả lời")).toBeVisible();
+  await office.reload();
+  await expect(office.getByText("1 đơn hoãn thi chờ trả lời")).toBeVisible();
+  await office.getByRole("button", { name: /^Không cho/ }).click();
+  await office.getByLabel(/^Lý do/).fill("Thiếu giấy xác nhận của bệnh viện");
+  await office.getByRole("form", { name: "Không cho hoãn thi" }).getByRole("button", { name: "Không cho hoãn" }).click();
+  await agree(office, "Không cho hoãn");
+  await student.reload();
+  await expect(student.getByText(/Thiếu giấy xác nhận của bệnh viện/)).toBeVisible();
 });
 
 test("a session is called off and made up, and the class sees the new day", async ({ browser }) => {

@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
+from fastapi.exceptions import HTTPException
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 import jsonschema
@@ -17,6 +19,7 @@ if str(API_SRC) not in sys.path:
     sys.path.insert(0, str(API_SRC))
 
 from campus247.presentation.errors import (
+    PLAIN,
     http_exception_handler,
     validation_exception_handler,
 )
@@ -40,6 +43,7 @@ def error_test_app():
     app = FastAPI()
     app.add_middleware(RequestIdMiddleware)
     app.add_exception_handler(HTTPException, http_exception_handler)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
 
     @app.get("/test/404")
@@ -130,3 +134,15 @@ def test_problem_details_422_conforms_to_schema(error_test_app):
     assert len(data["errors"]) >= 1
 
     jsonschema.validate(instance=data, schema=schema)
+
+
+def test_a_note_for_programmers_is_not_what_a_person_reads(error_test_app):
+    @error_test_app.get("/test/note/{status}")
+    def note(status: int):
+        raise HTTPException(status_code=status, detail="Conversation not found")
+
+    client = TestClient(error_test_app)
+    for status in PLAIN:
+        assert client.get(f"/test/note/{status}").json()["detail"] == PLAIN[status]
+    assert client.get("/test/nowhere").json()["detail"] == PLAIN[404] and client.post("/test/404").json()["detail"] == PLAIN[405]
+    assert client.get("/test/404").json()["detail"] == "Không tìm thấy mục yêu cầu"

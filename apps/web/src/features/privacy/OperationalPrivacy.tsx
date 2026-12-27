@@ -1,7 +1,7 @@
 "use client";
 import { PageMark } from "@/components/brand/page-mark";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { AppShell } from "@/components/AppShell";
 import { AsyncState } from "@/components/AsyncState";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";

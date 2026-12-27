@@ -1,3 +1,8 @@
+import { tookAway, underOneKey } from "../../one-key";
+
+/** `/questions/ID` and `/practice-items/ID/removal`: the thing at that address. */
+const idAt = (path: string) => path.split("?")[0].replace(/\/(retirement|removal|delete)$/, "").split("/").at(-1)!;
+
 /** Authenticated learning API. All calls stay on the Campus entry origin. */
 export interface LearningPage<T> { items: T[]; page?: { next_cursor: string | null; has_more?: boolean; limit?: number } }
 export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; download_allowed?: boolean; term_name?: string | null; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean } }
@@ -180,8 +185,11 @@ export class LearningGateway {
     }
     throw new Error("Danh sách quá dài. Hãy thu hẹp phạm vi.");
   }
-  write<T>(path: string, value: unknown, method = "POST", key = crypto.randomUUID(), extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
-    return this.request(path, { method, headers: { ...extraHeaders, "Content-Type": "application/json", "Idempotency-Key": key, "X-Campus-Request": "learning" }, body: JSON.stringify(value), signal });
+  write<T>(path: string, value: unknown, method = "POST", givenKey?: string, extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
+    const send = (key: string) => this.request<T>(path, { method, headers: { ...extraHeaders, "Content-Type": "application/json", "Idempotency-Key": key, "X-Campus-Request": "learning" }, body: JSON.stringify(value), signal });
+    const answer = givenKey ? send(givenKey) : underOneKey([`learning ${method}`, this.actorId, path, value], send);
+    const away = /\/(retirement|removal|delete)$/.test(path) || ["ARCHIVED", "RETIRED"].includes(String((value as { status?: unknown } | null)?.status));
+    return away ? answer.then(done => { tookAway("learning POST", idAt(path)); return done; }) : answer;
   }
   studyAsk(versionId: string, body: StudyQuestion, signal?: AbortSignal) {
     return this.write<StudyAnswer>(`/versions/${learningId(versionId)}/study-questions`, body, "POST", undefined, {}, signal);

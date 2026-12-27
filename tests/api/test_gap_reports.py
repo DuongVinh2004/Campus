@@ -32,6 +32,18 @@ def store(tmp_path):
     return GapReportStore(tmp_path / "gap-reports.sqlite3")
 
 
+def test_a_report_sent_again_after_a_lost_answer_is_one_report_the_person_can_still_delete(store):
+    key = generate_uuid7()
+    lost = store.submit("Khi nào nhận bằng tốt nghiệp?", subject_id="s1", at=NOW, key=key)
+    again = store.submit("Khi nào nhận bằng tốt nghiệp?", subject_id="s1", at=NOW + H, key=key)
+    assert again == lost and store.total(now=NOW + H) == 1
+    assert store.submit("Khi nào nhận bằng tốt nghiệp?", subject_id="s1", at=NOW, key=generate_uuid7()).delete_code != lost.delete_code
+    assert store.submit("Câu hỏi khác thì sao?", subject_id="s1", at=NOW, key=key).delete_code != lost.delete_code
+    # A key anybody could guess does not decide the code that deletes the report.
+    assert store.submit("Học phí?", at=NOW, key="1").delete_code != store.submit("Học phí?", at=NOW, key="1").delete_code
+    assert store.delete(again.delete_code) and not store.delete(lost.delete_code)
+
+
 class TestRedact:
     def test_hides_phone_email_identity_number_and_student_ids(self):
         text = "Em có mã số 20211234, gọi 0912 345 678, mail an@gmail.com, căn cước 012345678901 hỏi về học phí"

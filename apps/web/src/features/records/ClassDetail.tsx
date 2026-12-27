@@ -3,7 +3,7 @@
 // One class: who is in it, its days, attendance, leave requests and marks. The open part is in the address (`?id=…&tab=…`), so a
 // notification can lead straight to it. What a person may do here comes from the API (`can`).
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import { SearchField } from "@/components/shared/fields";
 import { useNavEnabled } from "@/lib/features";

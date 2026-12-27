@@ -19,6 +19,7 @@ import flows  # noqa: E402
 import flows_campus  # noqa: E402,F401
 import flows_chat  # noqa: E402,F401
 import flows_learning  # noqa: E402,F401
+import flows_records  # noqa: E402,F401
 import flows_training  # noqa: E402,F401
 
 

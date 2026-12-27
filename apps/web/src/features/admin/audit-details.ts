@@ -13,7 +13,8 @@ const LABELS: Record<string, string> = {
   trn_years: "Năm học", trn_terms: "Học kỳ", trn_departments: "Bộ môn", trn_courses: "Học phần", trn_curricula: "Chương trình", trn_curriculum_items: "Học phần trong chương trình",
   students: "Số sinh viên", session: "Buổi học", sessions: "Số buổi hoặc phiên", changed: "Có thay đổi", first: "Lần ghi đầu", late: "Ghi sau hạn", marks: "Số điểm", standings: "Số tình trạng điểm",
   weights: "Trọng số (%)", course: "Học phần", approved: "Đồng ý", recognised: "Công nhận", sole_approver: "Một người vừa duyệt vừa công bố", route: "Người duyệt", origin: "Vì sao sửa", due_on: "Hạn", grades: "Có xem điểm",
-  accounts: "Số tài khoản", role: "Vai trò",
+  accounts: "Số tài khoản", role: "Vai trò", role_before: "Vai trò trước", role_after: "Vai trò sau", department_code_before: "Bộ môn trước", department_code_after: "Bộ môn sau",
+  heads_department_before: "Trưởng bộ môn trước", heads_department_after: "Trưởng bộ môn sau",
   trn_sections: "Lớp học phần", trn_meetings: "Buổi trong tuần", trn_exams: "Lịch thi", trn_enrolments: "Lượt đăng ký",
 };
 /** Keys whose value is a number the server made for itself. */

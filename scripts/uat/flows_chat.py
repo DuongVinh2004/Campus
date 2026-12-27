@@ -82,7 +82,7 @@ TIMES = [("Lịch thi của em từ 05/01 đến 10/01", "exams", date(2027, 1, 
          ("Lịch thi của em trong tháng 1/2027", "exams", date(2027, 1, 1), date(2027, 1, 31)), ("Lịch thi của em ngày 06/01/2027", "exams", date(2027, 1, 6), date(2027, 1, 6)),
          ("Học kỳ 2 từ thứ 2 đến thứ 6 em học những môn gì?", "courses", None, None), ("Thứ 2 đến thứ 6 học kỳ 2 em học những môn gì?", "courses", None, None),
          ("Học kỳ 2 em học những môn gì?", "courses", None, None), ("Lịch của em tuần sau", "week", 1, 1), ("Lịch học của em tuần sau nữa", "week", 2, 2),
-         ("2 tuần tới em học những gì?", "week", 1, 2), ("Lịch của em tuần này và tuần sau", "week", 0, 1), ("Lịch của em hôm nay và ngày mai", "day", 0, 1),
+         ("2 tuần tới em học những gì?", "day", 0, 14), ("Lịch của em tuần này và tuần sau", "week", 0, 1), ("Lịch của em hôm nay và ngày mai", "day", 0, 1),
          ("Lịch của em ngày kia", "day", 2, 2), ("Lịch của em hôm nay", "day", 0, 0)]
 for index, (words, *_rest) in enumerate(TIMES, 201):
     put("TROLY", str(index), "P0" if _rest[0] in ("exams", "courses") else "P1", "Cách nói thời gian", f"Hỏi “{words}”",

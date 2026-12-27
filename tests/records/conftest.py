@@ -129,12 +129,20 @@ class RecordsWorld(training_world.World):
                 for s, x in (standings or {}).items()]
         return self.act(who, "grades.save", section_id=section, revision=self.revision(section), marks=cells, standings=held)
 
+    def begun(self, section):
+        """Marks are handed in once the class has begun: the clock stands at least after its first session."""
+        from campus247.domain.training.model import ICT
+        first = self.records.k.lessons(self.store, self.records.k.class_info(self.store, section))[0].session.ends_at
+        if self.clock() < first:
+            self.clock.moment = first.astimezone(ICT)
+
     def published(self, section=None, marks=None, lecturer="gv_khmt", head="head_khmt", standings=None):
         """A class with its marks published: sv001 7,0/8,0 and everyone else 8/8 unless `marks` says otherwise."""
         section = section or self.ai
         self.scheme(section, head)
         everyone = [s for s, sec in self.enrolment if sec == section]
         self.marks(lecturer, section, {**{s: ("8", "8") for s in everyone if s not in (standings or {})}, "sv001": ("7,0", "8,0"), **(marks or {})}, standings)
+        self.begun(section)
         self.act(lecturer, "grades.submit", section_id=section)
         self.act(head, "grades.approve", section_id=section)
         self.act("qldt", "grades.publish", section_id=section)

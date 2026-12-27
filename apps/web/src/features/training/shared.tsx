@@ -5,11 +5,11 @@
 import React, { useCallback, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
-import { say } from "@/lib/api/page-language";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import { keepFocus, placeOf } from "@/components/shared/focus";
+import { confirmOnce } from "@/lib/one-key";
 import {
-  TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, newIdempotencyKey, trainingErrorMessage,
+  TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, trainingErrorMessage,
   type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
 
@@ -97,26 +97,6 @@ export function FindingList({ findings, title = "Kết quả kiểm theo quy ch�
       </ul>
     </section>
   );
-}
-
-/**
- * Sends a confirmation. The answer can be lost after the server has saved: asking once more with the same key brings that same
- * answer back (or does the work now), while starting again from a new preview would do it a second time. Null when it is still
- * not known whether anything was saved; `tell` then has said so.
- */
-export async function confirmOnce<T>(send: (idempotencyKey: string) => Promise<T>, tell: (text: string) => void): Promise<T | null> {
-  const key = newIdempotencyKey();
-  const unknown = (caught: unknown) => caught instanceof TrainingApiError && caught.status === 0;
-  try { return await send(key); } catch (caught) {
-    if (!unknown(caught)) throw caught;
-    tell(say("Mất kết nối. Đang kiểm tra kết quả…", "Connection lost. Checking what happened…"));
-    try { return await send(key); } catch (again) {
-      if (!unknown(again)) throw again;
-      tell(say("Mất kết nối nên chưa rõ đã ghi hay chưa. Hãy tải lại trang để xem trước khi làm lại.",
-        "The connection was lost, so it is not known whether this was saved. Reload the page to check before trying again."));
-      return null;
-    }
-  }
 }
 
 export interface WriteCard extends Omit<ConfirmOptions, "description"> { description?: ReactNode }

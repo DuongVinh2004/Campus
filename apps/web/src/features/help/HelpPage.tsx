@@ -1,20 +1,21 @@
 "use client";
 import { PageMark } from "@/components/brand/page-mark";
 import { PathIcon } from "@/components/brand/path-icon";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ChevronRight, CircleHelp } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { useFeatureCheck } from "@/lib/features";
+import { useFeatureCheck, usePageOpen } from "@/lib/features";
 import { useLanguage } from "@/lib/i18n";
 import { useShellRole } from "@/lib/shell-actor";
 import { ACCOUNT, ASSISTANT, BY_ROLE, read, type Step } from "./help-content";
 
 function Steps({ title, steps }: { title: string; steps: Step[] }) {
+  const open = usePageOpen();
   return (
     <section className="campus-panel">
       <h2>{title}</h2>
       <ul className="campus-choices">
-        {steps.map(step => {
+        {steps.filter(step => !step.href || open(step.href)).map(step => {
           const words = <span><strong>{step.title}</strong><small>{step.text}</small></span>;
           return <li key={step.title}>{step.href ? <Link href={step.href}><PathIcon href={step.href} fallback={step.icon ?? CircleHelp} area="help" />{words}<ChevronRight size={20} aria-hidden="true" /></Link> : <div><PathIcon href={step.href} fallback={step.icon ?? CircleHelp} area="help" />{words}</div>}</li>;
         })}

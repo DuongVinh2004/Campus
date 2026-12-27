@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AccessibleDialog } from "./AccessibleDialog";
 
 // jsdom lays nothing out: without a box every button counts as hidden.
@@ -50,6 +50,23 @@ function Opener({ gone }: { gone?: boolean }) {
 }
 
 describe("focus after a dialog closes", () => {
+  it("goes back to a button that was disabled while it prepared the question, once that is free again", async () => {
+    function Asks() {
+      const [step, setStep] = useState<"" | "busy" | "asked">("");
+      return <main><section aria-label="Soạn"><button type="button" disabled={step !== ""} onClick={() => { setStep("busy"); setTimeout(() => setStep("asked"), 20); }}>Gửi</button></section>
+        {step === "asked" && <AccessibleDialog open onClose={() => setTimeout(() => setStep(""), 0)} labelledBy="t"><h2 id="t">Gửi?</h2><button type="button">Quay lại</button></AccessibleDialog>}</main>;
+    }
+    render(<Asks />);
+    const button = screen.getByRole("button", { name: "Gửi" });
+    button.focus();
+    fireEvent.click(button);
+    button.blur(); // what a browser does to a button that becomes disabled; jsdom does not
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
   it.each([false, true])("goes to the opener, or to the part around it when the opener has gone (%s)", gone => {
     render(<Opener gone={gone} />);
     const button = screen.getByRole("button", { name: "Mở" });
@@ -58,4 +75,48 @@ describe("focus after a dialog closes", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(document.activeElement).toBe(gone ? screen.getByRole("region", { name: "Vùng" }) : screen.getByRole("button", { name: "Mở" }));
   });
+});
+
+it("lets the second tap of a double tap go nowhere: what stood behind the dialog is not opened by it", async () => {
+  const opened = vi.fn();
+  function Page() {
+    const [asking, setAsking] = useState(true);
+    return <><button type="button" onClick={opened}>Lớp học</button>
+      <AccessibleDialog open={asking} onClose={() => setAsking(false)} labelledBy="t"><h2 id="t">Gửi đơn?</h2><button type="button" onClick={() => setAsking(false)}>Gửi đơn</button></AccessibleDialog></>;
+  }
+  render(<Page />);
+  const yes = screen.getByRole("button", { name: "Gửi đơn" }), at = { clientX: 180, clientY: 780 };
+  fireEvent.mouseDown(yes, at);
+  fireEvent.click(yes, { ...at, detail: 1 });
+  const behind = screen.getByRole("button", { name: "Lớp học" });
+  fireEvent.click(behind, { clientX: 184, clientY: 777, detail: 2 });
+  expect(opened).not.toHaveBeenCalled();
+  fireEvent.click(behind, { clientX: 20, clientY: 40, detail: 1 }); // another place is meant
+  fireEvent.click(behind); // and so is the keyboard
+  expect(opened).toHaveBeenCalledTimes(2);
+  await new Promise(resolve => window.setTimeout(resolve, 450));
+  fireEvent.click(behind, { ...at, detail: 1 });
+  expect(opened).toHaveBeenCalledTimes(3);
+});
+
+it("stays open, unanswered, when the button that opens it is double-clicked", async () => {
+  const yes = vi.fn();
+  function Page() {
+    const [asking, setAsking] = useState(false);
+    return <><button type="button" onClick={() => setAsking(true)}>Gửi trả lời</button>
+      <AccessibleDialog open={asking} onClose={() => setAsking(false)} labelledBy="t"><h2 id="t">Gửi?</h2><button type="button" onClick={yes}>Gửi</button></AccessibleDialog></>;
+  }
+  render(<Page />);
+  const at = { clientX: 500, clientY: 600, detail: 1 }, opener = screen.getByRole("button", { name: "Gửi trả lời" });
+  fireEvent.mouseDown(opener, at); fireEvent.click(opener, at);
+  const backdrop = screen.getByRole("dialog").parentElement!, send = () => screen.getByRole("button", { name: "Gửi" });
+  fireEvent.mouseDown(backdrop, at); fireEvent.click(backdrop, at);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.mouseDown(send(), at); fireEvent.click(send(), at); // it may as well land on the answer
+  expect(yes).not.toHaveBeenCalled();
+  await new Promise(resolve => window.setTimeout(resolve, 450));
+  fireEvent.mouseDown(send(), at); fireEvent.click(send(), at);
+  expect(yes).toHaveBeenCalledOnce();
+  fireEvent.mouseDown(backdrop, { clientX: 5, clientY: 5 });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

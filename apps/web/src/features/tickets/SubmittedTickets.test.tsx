@@ -1,7 +1,11 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { TypedTextGuard } from "@/components/shared/unsaved";
 import { SubmittedTickets } from "./SubmittedTickets";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/tickets" }));
 import { ticketsApi, type Ticket, type TicketDetail } from "@/lib/campus-ops-api";
 
 vi.mock("@/lib/campus-ops-api", async () => {
@@ -175,7 +179,6 @@ describe("SubmittedTickets", () => {
       expect(ticketsApi.reply).toHaveBeenCalledWith(
         "tk-001",
         "Em đã tải kèm mẫu ngân hàng theo yêu cầu.",
-        expect.any(String), // the key that keeps a repeated sending from being kept twice
       );
     });
 
@@ -220,5 +223,24 @@ describe("SubmittedTickets", () => {
     expect(dispatchSpy).toHaveBeenCalledWith(
       expect.objectContaining({ type: "campus:notifications-changed" })
     );
+  });
+
+  it("có địa chỉ riêng cho hồ sơ đang mở: Back về danh sách, và hỏi trước khi mở hồ sơ khác làm mất chữ", async () => {
+    const other = { ...sampleTicket, id: "tk-002", code: "TK-2025-002", title: "Xin bảng điểm" };
+    vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [{ ...sampleTicket, status: "RESOLVED" }, other] });
+    vi.mocked(ticketsApi.detail).mockImplementation(async (id: string) => ({ ...sampleDetail, ...(id === "tk-002" ? other : { status: "RESOLVED" }), id, allowed_actions: ["reopen"] }) as TicketDetail);
+    window.history.pushState(null, "", "/tickets");
+    render(<ConfirmProvider><TypedTextGuard /><SubmittedTickets /></ConfirmProvider>);
+    fireEvent.click(await screen.findByTestId("submitted-ticket-tk-001"));
+    expect(window.location.search).toBe("?id=tk-001");
+    const box = await screen.findByTestId("ticket-reopen-input");
+    fireEvent.focusIn(box); fireEvent.input(box, { target: { value: "Giấy ghi sai ngày sinh" } });
+    window.history.back(); // the list only covers the case
+    await waitFor(() => expect(window.location.search).toBe("")); expect(document.querySelector(".case-board")).not.toHaveAttribute("data-open"); expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByTestId("submitted-ticket-tk-002"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+    fireEvent.click(screen.getByTestId("submitted-ticket-tk-001"));
+    expect(screen.getByTestId("ticket-reopen-input")).toHaveValue("Giấy ghi sai ngày sinh");
+    window.history.replaceState(null, "", "/");
   });
 });

@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { ChatPanel, type ChatMessage } from "./ChatPanel";
 
 const flags = vi.hoisted(() => ({ on: false }));
-vi.mock("../../lib/features", () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => (flags.on ? <>{children}</> : null) }));
+vi.mock("../../lib/features", async original => ({ ...(await original<object>()), FeatureGate: ({ children }: { children: React.ReactNode }) => (flags.on ? <>{children}</> : null) }));
 vi.mock("./ChatSuggestionCards", () => ({ ChatSuggestionCards: ({ text }: { text: string }) => (flags.on ? <div data-testid="cards">{text}</div> : null) }));
 vi.mock("./AnswerEvidence", () => ({ AnswerEvidence: ({ messageId }: { messageId: string }) => <div data-testid="evidence">{messageId}</div> }));
 vi.mock("../input/ImageInput", () => ({ ImageInput: () => <div data-testid="image-input" /> }));

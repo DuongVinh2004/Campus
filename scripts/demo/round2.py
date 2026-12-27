@@ -46,7 +46,10 @@ def programmes(s: Any, c: Any) -> None:
 
 
 def lecturers(s: Any) -> list[Mapping[str, Any]]:
-    return sorted((p for p in s.k.people() if "LECTURER" in set(map(str, p.get("roles") or ())) and s.k.is_active(str(p["subject_id"]))), key=lambda p: str(p["subject_id"]))
+    """Those who teach in the simulated semester: an account made only for trying something out is nobody's advisor."""
+    teaching = {str(i["lecturer_subject_id"]) for i in s.taught if i["lecturer_subject_id"]}
+    return sorted((p for p in s.k.people() if str(p["subject_id"]) in teaching and "LECTURER" in set(map(str, p.get("roles") or ())) and s.k.is_active(str(p["subject_id"]))),
+                  key=lambda p: str(p["subject_id"]))
 
 
 def advisors(s: Any, c: Any) -> None:

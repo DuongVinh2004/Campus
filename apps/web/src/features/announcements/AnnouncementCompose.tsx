@@ -5,6 +5,8 @@ import { CheckCircle2, PencilLine, Users } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { ApiClientError } from "@/lib/api/client";
+import { confirmOnce, useSaveOver } from "@/lib/one-key";
 import { addDays, vnToday, whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type Audience, type AudienceCount, type AuthoredItem, type TaughtSection } from "../../lib/announcements-api";
 import { PriorityPill } from "./AnnouncementInbox";
@@ -59,6 +61,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
   const [countFailed, setCountFailed] = useState(false), [countTry, setCountTry] = useState(0);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
+  const saveOver = useSaveOver<{ id: string; row_version: number }>();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -87,15 +90,22 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
   const store = async () => {
     const input = { title, body, category, priority, audience, links: base?.links ?? [], source_ref: base?.source_ref ?? {}, expires_at: new Date(expires).toISOString(),
       publish_at: starts ? new Date(starts).toISOString() : null, requires_ack: ack, ack_deadline: ack ? new Date(expires).toISOString() : null };
-    const row = saved ? await announcementsApi.updateDraft(saved.id, input, saved.version) : await announcementsApi.createDraft(input);
-    const next = { id: row.id, version: row.row_version, code: saved?.code ?? ("code" in row ? String(row.code) : "") };
+    const row = await saveOver(saved?.id ?? "new", input, async before => {
+      const over = before ?? (saved && { id: saved.id, row_version: saved.version });
+      if (!over) return announcementsApi.createDraft(input);
+      try { return await announcementsApi.updateDraft(over.id, input, over.row_version); }
+      catch (e) { if (e instanceof ApiClientError && e.status === 404) return announcementsApi.createDraft(input); throw e; } // deleted from the list meanwhile
+    });
+    const next = { id: row.id, version: row.row_version, code: "code" in row ? String(row.code) : saved?.code ?? "" };
     setSaved(next);
     return next;
   };
+  // The list beside it is read again too: what was sent may have been saved all the same.
+  const failed = (e: unknown) => { setError(message(e, t("annc.loadError"))); window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED)); };
   const save = async () => {
     setError(null); setNotice(null); setBusy(true);
     try { await store(); setNotice(t("annw.savedDraft")); window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED)); }
-    catch (e) { setError(message(e, t("annc.loadError"))); } finally { setBusy(false); }
+    catch (e) { failed(e); } finally { setBusy(false); }
   };
 
   // One floating card: the server's preview (recipient count, approval, warnings) is the confirmation the author answers.
@@ -120,15 +130,17 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
         confirmLabel: t(preview.summary.needs_approval ? "annw.sendApproval" : starts ? "annw.sendLater" : "annw.send"), cancelLabel: t("annw.edit"),
       });
       if (!ok) { setNotice(t("annw.keptDraft")); window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED)); return; }
-      const result = await announcementsApi.publishConfirm(preview.preview_id, preview.confirmation_token);
+      const result = await confirmOnce(key => announcementsApi.publishConfirm(preview.preview_id, preview.confirmation_token, key), setError);
+      if (!result) return;
+      setError(null);
       setNotice(t(result.status === "PENDING_APPROVAL" ? "annw.pending" : result.status === "SCHEDULED" ? "annw.scheduled" : "annw.sent"));
       setTitle(""); setBody(""); setSaved(null); setDay(""); setAck(false); setBase(undefined); setKept(null);
       window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED));
-    } catch (e) { setError(message(e, t("annc.loadError"))); } finally { setBusy(false); }
+    } catch (e) { failed(e); } finally { setBusy(false); }
   };
 
   return (
-    <section className="compose" aria-label={t("annw.heading")}>
+    <section className="compose" data-one-save aria-label={t("annw.heading")}>
       <div className="campus-panel campus-form">
         {base && saved && (
           <div className="compose-draft">

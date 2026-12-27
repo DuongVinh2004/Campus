@@ -57,3 +57,20 @@ it("knows on another device that a draft was sent, from the case with the same w
   render(<OperationalServiceWorkspace history />);
   expect(await screen.findByTestId("draft-submit-sent-draft")).toBeInTheDocument();
 });
+
+it("returns from a draft to the lists with a step back, opens it again with a step forward, and leaves no dead step after it was sent", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  window.history.pushState(null, "", "/"); window.history.pushState(null, "", "/tickets");
+  render(<ConfirmProvider><OperationalServiceWorkspace history /></ConfirmProvider>);
+  const open = async () => fireEvent.click((await screen.findByText("Cần giấy xác nhận đang học")).closest("button")!);
+  await open();
+  expect(await screen.findByRole("region", { name: "Biểu mẫu hồ sơ" })).toBeInTheDocument();
+  expect(window.location.search).toBe("?request=sent-draft");
+  window.history.back();
+  expect(await screen.findByTestId("draft-submit-sent-draft")).toBeInTheDocument(); expect(window.location.pathname + window.location.search).toBe("/tickets");
+  window.history.forward();
+  expect(await screen.findByRole("region", { name: "Biểu mẫu hồ sơ" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Hồ sơ của tôi" }));
+  await screen.findByTestId("draft-submit-sent-draft"); await waitFor(() => expect(window.location.search).toBe(""));
+  window.history.back(); await waitFor(() => expect(window.location.pathname).toBe("/"));
+});

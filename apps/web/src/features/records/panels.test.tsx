@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { fakeApi } from "../training/test-api";
-import { LeavePanel } from "./LeavePanel";
+import { LeaveInbox, LeavePanel } from "./LeavePanel";
 import { WaitingPanel } from "./WaitingPanel";
 import { away, classDetail, leave, recordPreview, session } from "./test-data";
 
@@ -55,16 +55,25 @@ it("the home page leads to what waits in one's classes, and is quiet when nothin
   const found = vi.fn();
   let items: unknown[] = [
     { kind: "NOT_TAKEN", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", count: 2 },
-    { kind: "ABSENCE", section_id: "s2", section_code: "PM-02", course_name: "Cơ sở dữ liệu", level: 2, percent_x10: 160 }, { kind: "TO_PUBLISH", count: 4 }];
+    { kind: "ABSENCE", section_id: "s2", section_code: "PM-02", course_name: "Cơ sở dữ liệu", level: 2, percent_x10: 160 }, { kind: "TO_PUBLISH", count: 4 },
+    { kind: "DEFERRALS", count: 1 }, { kind: "APPEALS", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", count: 1 }];
   fakeApi({ "GET /v1/classes/to-do": () => ({ items }) });
   const view = render(<WaitingPanel onFound={found} />);
-  expect((await screen.findByRole("link", { name: /Nhập môn phần mềm/ })).getAttribute("href")).toBe("/classes?id=s1&tab=attendance");
+  expect((await screen.findByRole("link", { name: /Nhập môn phần mềm.*chưa điểm danh/ })).getAttribute("href")).toBe("/classes?id=s1&tab=attendance");
   expect(screen.getByRole("link", { name: /Cơ sở dữ liệu/ }).textContent).toContain("16%");
   expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toContain("/grades/approvals");
+  expect(screen.getByRole("link", { name: "1 đơn xin hoãn thi chờ trả lời" }).getAttribute("href")).toBe("/exams?tab=requests");
+  expect(screen.getByRole("link", { name: /1 đơn phúc khảo chờ bạn trả lời/ }).getAttribute("href")).toBe("/classes?id=s1&tab=grades");
   expect(found).toHaveBeenCalled();
-  view.unmount(); found.mockClear(); items = [];
+  view.unmount(); found.mockClear(); items = [{ kind: "SOMETHING_NEWER_THAN_THIS_PAGE", count: 2 }]; // the server learned it after the page was opened: passed over
   const quiet = render(<WaitingPanel onFound={found} />);
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(quiet.container.innerHTML).toBe(""));
   expect(found).not.toHaveBeenCalled();
+});
+
+it("counts only the requests about a session that is still on", async () => {
+  fakeApi({ "GET /v1/classes/leave-requests\\?status=PENDING": () => ({ items: [leave({ id: "off", sessions: [session({ cancelled: true })] }), leave({ id: "on" })], can_decide: true }) });
+  render(<ConfirmProvider><LeaveInbox /></ConfirmProvider>);
+  expect(await screen.findByRole("heading", { name: "1 đơn xin nghỉ chờ trả lời" })).toBeTruthy();
 });

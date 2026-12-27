@@ -1,7 +1,8 @@
 "use client";
 
 import { PageMark } from "@/components/brand/page-mark";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { leaveBy } from "@/components/shared/unsaved";
 import { useT } from "@/lib/i18n";
 import { AppShell } from "../../../components/AppShell";
 import { shellAllows, useShellActor } from "../../../lib/shell-actor";
@@ -23,7 +24,8 @@ function Content() {
   const [waiting, setWaiting] = useState(0);
   // The draft taken up from the list; the count makes a new form each time, so the same draft can be opened twice.
   const [form, setForm] = useState<{ draft?: AuthoredItem; count: number }>({ count: 0 });
-  const edit = (draft?: AuthoredItem) => { setForm(old => ({ draft, count: old.count + 1 })); setTab("write"); window.scrollTo({ top: 0 }); };
+  const written = useRef<HTMLDivElement>(null);
+  const edit = (draft?: AuthoredItem) => leaveBy(() => { setForm(old => ({ draft, count: old.count + 1 })); setTab("write"); window.scrollTo({ top: 0 }); }, "switch", written.current);
   const tabs: [Tab, string][] = [["write", t("annw.heading")], ["sent", t("annw.tabSent")], ...(waiting > 0 ? [["approvals", t("annw.tabApprovals")] as [Tab, string]] : [])];
   // A notice about the queue or about one's own text opens on that tab (application/announcements/service.py).
   useEffect(() => {
@@ -50,10 +52,10 @@ function Content() {
         {tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={shown === value} onClick={() => setTab(value)}>{label}{value === "approvals" && <small>{waiting}</small>}</button>)}
       </div>
       {/* Kept while the other tabs are open, so a half-written announcement is not lost. */}
-      <div hidden={shown !== "write"}>{lecturer
-        ? <LecturerCompose key={form.count} draft={form.draft} onNew={() => edit()} />
-        : <AnnouncementCompose key={form.count} draft={form.draft} onNew={() => edit()} />}</div>
-      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={!lecturer} onApprovals={setWaiting} onEdit={edit} /></div>
+      <div ref={written} hidden={shown !== "write"}>{lecturer
+        ? <LecturerCompose key={form.count} draft={form.draft} onNew={() => void edit()} />
+        : <AnnouncementCompose key={form.count} draft={form.draft} onNew={() => void edit()} />}</div>
+      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={!lecturer} onApprovals={setWaiting} onEdit={draft => void edit(draft)} /></div>
     </div>
   );
 }

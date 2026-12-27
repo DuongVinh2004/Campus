@@ -2,7 +2,7 @@
 
 // Requests for a new marking (phúc khảo), beside the mark sheet of the class and in the training office's queue.
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ChevronDown } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useFeature } from "@/lib/features";
@@ -45,7 +45,7 @@ function Case({ item, inClass, onPropose, onDone }: { item: Appeal; inClass: boo
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
         <strong>{who}</strong>
-        <span>Hồ sơ {item.ticket_code}{item.section_id ? <> · {!inClass && <><Link href={`/classes?id=${encodeURIComponent(item.section_id)}&tab=grades`}>{item.course_name}, lớp {item.section_code}</Link> · </>}điểm {markText(item.score_x10)} ({item.letter})</> : ` · sinh viên ghi: “${item.written || "không ghi học phần"}”`}</span>
+        <span>Hồ sơ {item.ticket_code}{item.section_id ? <> · {!inClass && <><Link plain href={`/classes?id=${encodeURIComponent(item.section_id)}&tab=grades`}>{item.course_name}, lớp {item.section_code}</Link> · </>}điểm {markText(item.score_x10)} ({item.letter})</> : ` · sinh viên ghi: “${item.written || "không ghi học phần"}”`}</span>
         {!inClass && item.lecturer_name && <span>Giảng viên: {item.lecturer_name}</span>}
         {item.answer && item.step !== "CHANGE" && <span>{item.answer.status === "RETURNED" ? `Phòng Đào tạo trả lại: ${item.answer.note}` : `Lý do giữ nguyên: ${item.answer.reason}`}</span>}
         <small>{t("lv.sent", { when: whenIn(item.created_at, t) })}</small>

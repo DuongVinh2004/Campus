@@ -30,7 +30,7 @@ describe("AnnouncementsHomeCard", () => {
   it("says when everything is read and shows a failure without crashing", async () => {
     api.mine.mockResolvedValueOnce({ items: [], next_offset: null });
     render(<AnnouncementsHomeCard />);
-    expect(await screen.findByText("Bạn đã đọc hết thông báo.")).toBeTruthy();
+    expect(await screen.findByText("Chưa có thông báo mới từ nhà trường.")).toBeTruthy();
     cleanup();
     api.mine.mockRejectedValueOnce(new Error("Máy chủ gặp lỗi. Vui lòng thử lại sau."));
     render(<AnnouncementsHomeCard />);

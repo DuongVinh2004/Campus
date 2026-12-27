@@ -92,6 +92,8 @@ class TrainingOffice(TrainingService):
             planned, given = meeting.period_to - meeting.period_from + 1, place["period_to"] - place["period_from"] + 1
             if given < planned:
                 findings.append(Finding("MAKEUP_SHORTER", WARN, f"Buổi bù có {given} tiết, ngắn hơn buổi nghỉ ({planned} tiết). Số giờ còn thiếu không được theo dõi ở đây.", "—", meeting.key(week)))
+            if given > planned:
+                findings.append(Finding("MAKEUP_LONGER", WARN, f"Buổi bù có {given} tiết, dài hơn buổi nghỉ ({planned} tiết). Vắng buổi bù chỉ tính bằng thời lượng buổi nghỉ.", "—", meeting.key(week)))
             findings += self._watching(r, section, after)
             # A session the class cannot come to is not made up: what is a warning for a weekly session stops here.
             findings = [replace(f, level=BLOCK) if f.code == "EXAM_CLASS_CLASH" and f.level == WARN else f for f in findings]
@@ -115,9 +117,10 @@ class TrainingOffice(TrainingService):
         to = sorted({x["subject_id"] for x in people if x["subject_id"]} | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
         line = f"{self._occurrence(before) if before else 'Buổi đang nghỉ'} → {self._occurrence(after) if after else 'nghỉ, chưa có buổi bù'}"
         title = f"{'Dạy bù' if after else 'Nghỉ học'}: {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
+        why = self._still_on_leave(r, section, (meeting.key(week),) if after else (), reason)
         return {"changes": {str(c.week): c.as_dict() for c in changed.changes}, "place": dict(place) if place else None, "week": week, "meeting_id": meeting.id,
                 "term_id": term_row["id"], "section_id": section["id"], "line": line,
-                "items": [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{line}. Lý do: {reason}", "link": "/schedule"} for who in to]}
+                "items": [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{line}. {why(who)}", "link": "/schedule"} for who in to]}
 
     def _write_shift(self, c: Any, r: Any, w: Mapping[str, Any]) -> None:
         now = self._now()

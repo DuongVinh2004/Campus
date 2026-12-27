@@ -6,6 +6,8 @@ import unicodedata
 from bisect import bisect_right
 from itertools import accumulate
 
+from campus247.domain.learning.figures import spelled_numbers, unfounded
+
 MIN_QUOTE_CHARS = 12
 MAX_HINT_CHARS = 600
 MAX_TURNS = 6
@@ -17,57 +19,6 @@ _OPTION_CODE = re.compile(r"\b(?:dap an|phuong an|lua chon|chon)\s*[:\-]?\s*\(?[
 def fold(text: str) -> str:
     text = unicodedata.normalize("NFD", text.casefold()).replace("đ", "d")
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Mn").split())
-
-
-_DIGITS = {"không": 0, "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "lăm": 5, "nhăm": 5, "sáu": 6,
-           "bảy": 7, "bẩy": 7, "tám": 8, "chín": 9}
-_SCALE_WORDS = {"mười", "mươi", "trăm", "nghìn", "ngàn", "triệu", "linh", "lẻ"}
-
-
-def spelled_numbers(text: str) -> set[int]:
-    """Numbers written in Vietnamese words ("một trăm tám mươi" -> 180, "hai mươi lăm" -> 25).
-
-    Only runs of two or more number words, or with mười/mươi/trăm/nghìn/triệu, are read: a lone "một" ("một số") or
-    "năm" (a year) is an ordinary word. A run that is not really a number ("hai năm") may give a stray value; that can only
-    block a hint, the safe side."""
-    words = re.findall(r"\w+|[^\w\s]", unicodedata.normalize("NFC", text.casefold()))  # punctuation ends a run
-    found, run = set(), []
-
-    def flush():
-        if run and (len(run) >= 2 or any(w in _SCALE_WORDS for w in run)) and any(w not in {"linh", "lẻ"} for w in run):
-            total = group = last = 0
-            for w in run:
-                if w in _DIGITS:
-                    last = _DIGITS[w]
-                    group += last
-                elif w == "mười":
-                    group += 10
-                    last = 0
-                elif w == "mươi":
-                    group += last * 9
-                    last = 0
-                elif w == "trăm":
-                    group += (last or 1) * 99 if last else 100
-                    last = 0
-                elif w in {"nghìn", "ngàn"}:
-                    total += (group or 1) * 1000
-                    group = last = 0
-                elif w == "triệu":
-                    total += (group or 1) * 1_000_000
-                    group = last = 0
-            found.add(total + group)
-        run.clear()
-
-    previous = ""
-    for w in words:
-        is_percent = w == "trăm" and previous == "phần"  # "phần trăm" is "percent", not a hundred
-        previous = w
-        if (w in _DIGITS or w in _SCALE_WORDS) and not is_percent:
-            run.append(w)
-        else:
-            flush()
-    flush()
-    return found
 
 
 def leaks(text: str, answers, *, page_no: int | None = None) -> bool:
@@ -106,8 +57,8 @@ def verbatim(quote: str, page_text: str) -> bool:
 
 
 def hint_issues(hint: str, quote: str, page_text: str, *, level: int, correct_answers: list[str], correct_labels: list[str] | None = None,
-                page_no: int | None = None) -> list[str]:
-    """Reason codes; empty list means the hint may be shown."""
+                page_no: int | None = None, context: str = "") -> list[str]:
+    """Reason codes; empty list means the hint may be shown. `context`: what the hint may name besides the page (question, options, reply)."""
     issues = []
     if not verbatim(quote, page_text):
         issues.append("QUOTE_NOT_VERBATIM")
@@ -117,6 +68,8 @@ def hint_issues(hint: str, quote: str, page_text: str, *, level: int, correct_an
         issues.append("HINT_LINK")
     if _MARKDOWN.search(hint):
         issues.append("HINT_MARKDOWN")
+    if unfounded(hint, page_text, context, labels=str(page_no)):
+        issues.append("HINT_FIGURE")
     if level in (1, 2):
         if leaks(hint + " " + quote, correct_answers, page_no=page_no):
             issues.append("LEAKS_ANSWER")

@@ -45,7 +45,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTheme(next);
     };
     query?.addEventListener?.("change", follow);
-    return () => query?.removeEventListener?.("change", follow);
+    // Paper is white: the pale letters of the dark theme would hardly show on it.
+    let dark = false;
+    const print = () => { dark ||= document.documentElement.classList.contains("dark"); apply("light"); };
+    const printed = () => { if (dark) apply("dark"); dark = false; };
+    window.addEventListener("beforeprint", print);
+    window.addEventListener("afterprint", printed);
+    return () => {
+      query?.removeEventListener?.("change", follow);
+      window.removeEventListener("beforeprint", print);
+      window.removeEventListener("afterprint", printed);
+    };
   }, []);
 
   const toggleTheme = useCallback(() => {

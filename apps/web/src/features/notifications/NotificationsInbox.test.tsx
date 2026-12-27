@@ -111,10 +111,25 @@ describe("NotificationsInbox", () => {
     fireEvent.click(unreadFilter);
 
     await waitFor(() => {
-      expect(notificationsApi.list).toHaveBeenCalledWith({ unreadOnly: true });
+      expect(notificationsApi.list).toHaveBeenCalledWith({ unreadOnly: true, limit: 50 });
     });
     expect(screen.getByText("Cập nhật yêu cầu học vụ")).toBeInTheDocument();
     expect(screen.queryByText("Xác nhận đặt phòng H1-301")).not.toBeInTheDocument();
+  });
+
+  it("reads on past the first fifty, and says so when the server gives no more", async () => {
+    vi.mocked(notificationsApi.list).mockImplementation(async (opts) => ({
+      items: Array.from({ length: Math.min(opts?.limit ?? 50, 620) }, (_, i) => ({ ...sampleNotifications[1], id: `n${i}`, title: `Tin số ${i}` })), unread_count: 0,
+    }));
+    render(<NotificationsInbox />);
+    await screen.findByText("Tin số 14");
+    expect(screen.queryByText("Tin số 15")).toBeNull();
+    const more = () => screen.getByRole("button", { name: /Xem thêm/ });
+    expect(more().textContent).toBe("Xem thêm, còn hơn 35 thông báo");
+    for (let i = 0; i < 3; i++) fireEvent.click(more());
+    await screen.findByText("Tin số 59");   // the first answer held fifty
+    expect(notificationsApi.list).toHaveBeenLastCalledWith({ unreadOnly: false, limit: 200 });
+    expect(screen.queryByText(/thông báo mới nhất/)).toBeNull();
   });
 
   it("marks a single notification as read on click", async () => {

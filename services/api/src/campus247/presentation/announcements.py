@@ -72,8 +72,8 @@ def create_announcements_router(service: AnnouncementService) -> APIRouter:
 
     # ---- authors and approvers
     @r.post("/v1/announcements/drafts")
-    def create(body: DraftBody, request: Request):
-        return out(service.create_draft(get_current_identity(request), body.model_dump(exclude={"row_version"})), 201)
+    def create(body: DraftBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return out(service.create_draft(get_current_identity(request), body.model_dump(exclude={"row_version"}), idempotency_key or ""), 201)
 
     @r.put("/v1/announcements/{announcement_id}/draft")
     def update(announcement_id: str, body: DraftBody, request: Request):

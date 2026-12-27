@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/shared/PageLink";
 import React, { useEffect, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { whenIn } from "@/lib/vn-date";
@@ -46,7 +47,7 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
         </div>
         <span className="campus-pill" data-tone={state?.tone ?? "neutral"}>{state ? t(state.label) : run.state}</span>
         {open && !current && <a className="fluent-btn-secondary" href={`/services/procedures?run=${encodeURIComponent(run.id)}`}>{t("proc.continue")}</a>}
-        {run.state === "SUBMITTED" && <a className="fluent-btn-secondary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("proc.openCase")}</a>}
+        {run.state === "SUBMITTED" && <Link className="fluent-btn-secondary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("proc.openCase")}</Link>}
       </li>
     );
   };

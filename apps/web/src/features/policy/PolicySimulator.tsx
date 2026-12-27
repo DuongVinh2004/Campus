@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowLeft, Check, ChevronRight, CircleCheck, CircleHelp, CircleMinus, HelpCircle, ListChecks, X } from "lucide-react";
 import { ApiClientError } from "@/lib/api/client";
 import { AsyncState } from "../../components/AsyncState";
 import { DateInput } from "../../components/shared/DateInput";
+import { useOpened } from "../../lib/use-opened";
 import { useShellRole } from "../../lib/shell-actor";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyField, type PolicyForm, type PolicyResult, type PolicyTopic, type ProofNode } from "../../lib/policy-api";
 
@@ -173,20 +174,25 @@ export function PolicySimulator() {
   }, []);
   useEffect(loadTopics, [loadTopics]);
 
-  const open = useCallback((next: string, prefill: Record<string, unknown> = {}) => {
-    setTopic(next); setForm(null); setResult(null); setValues(prefill); setVary(""); setCohort(""); setStale(false); setError("");
+  const address = useOpened("topic", id => { if (!id) close(); else if (id !== topic) open(id); });
+  // What was filled in for a condition is there again when that condition is opened again, as long as the page is.
+  const filled = useRef<Record<string, { values: Record<string, unknown>; cohort: string }>>({});
+  useEffect(() => { if (topic) filled.current[topic] = { values, cohort }; }, [topic, values, cohort]);
+  const open = useCallback((next: string, prefill?: Record<string, unknown>) => {
+    const was = prefill ? { values: prefill, cohort: "" } : filled.current[next] ?? { values: {}, cohort: "" };
+    setTopic(next); setForm(null); setResult(null); setValues(was.values); setVary(""); setCohort(was.cohort); setStale(false); setError("");
+    address(next);
     policyApi.form(next).then(setForm).catch(e => setError(message(e)));
-  }, []);
-  const close = () => { setTopic(null); setForm(null); setResult(null); setError(""); };
+  }, [address]);
+  const close = () => { setTopic(null); setForm(null); setResult(null); setError(""); address(null); };
   // Values the chat card found in the student's own sentence; they only pre-fill the form and are never evaluated until the student presses the button.
   useEffect(() => {
+    let wanted: { topic?: string | null; values?: Record<string, unknown> } = { topic: new URLSearchParams(window.location.search).get("topic") };
     try {
       const raw = window.sessionStorage.getItem(POLICY_PREFILL_KEY);
-      if (!raw) return;
-      window.sessionStorage.removeItem(POLICY_PREFILL_KEY);
-      const wanted = JSON.parse(raw) as { topic?: string; values?: Record<string, unknown> };
-      if (wanted.topic) open(wanted.topic, wanted.values);
+      if (raw) { window.sessionStorage.removeItem(POLICY_PREFILL_KEY); wanted = JSON.parse(raw) as typeof wanted; }
     } catch { /* storage is optional */ }
+    if (wanted.topic) open(wanted.topic, wanted.values);
   }, [open]);
   useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current); }, []);
 

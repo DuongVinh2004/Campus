@@ -34,11 +34,12 @@ RULES: tuple[tuple[str, str, str | tuple[str, ...]], ...] = (
     ("POST", r"/v1/tickets/(preview|\{preview_id\}/confirm)", CLOSED),
     ("*", r"/mcp", ANY),
     ("*", r"/v1/(auth/logout|users/me)", ANY),
+    ("*", r"/v1/account/password", "account.password"),
     ("*", r"/v1/account/.*", ANY),  # one's own profile, password and sessions
     ("*", r"/v1/admin/accounts/(\{subject_id\}|import-template|import-preview|previews.*)", "account.manage"),
     ("GET", r"/v1/classes(/\{section_id\}(/students|/sessions)?)?", "classes.view"),
     ("GET", r"/v1/classes/to-do", "classes.view"),
-    ("GET", r"/v1/classes/\{section_id\}/students:export", "classes.export"),
+    ("GET", r"/v1/classes/\{section_id\}/(students|attendance):export", "classes.export"),
     ("GET", r"/v1/classes/leave-requests", ("leave.request", "leave.decide")),
     ("GET", r"/v1/classes/\{section_id\}/(attendance(/me)?|sessions/\{meeting_key\}/attendance)", "attendance.view"),
     ("*", r"/v1/classes/previews.*", ("attendance.record", "attendance.correct", "leave.request", "leave.decide")),
@@ -113,6 +114,25 @@ RULES: tuple[tuple[str, str, str | tuple[str, ...]], ...] = (
     ("*", r"/v1/training/.*", "training.schedule"),
 )
 
+# One address, several acts: who may do each of them (docs/ACADEMIC_RECORDS_PLAN_20261224.md 4.1 and 6.4, ROUND2_PLAN 4 and 6).
+ACTIONS: dict[str, dict[str, str | tuple[str, ...]]] = {
+    "/v1/classes/previews": {"attendance.save": ("attendance.record", "attendance.correct"), "leave.create": "leave.request", "leave.cancel": "leave.request",
+                             "leave.decide": "leave.decide"},
+    "/v1/grades/previews": {
+        "grades.scheme": "grades.scheme", "grades.save": "grades.enter", "grades.share": "grades.enter", "grades.submit": "grades.enter",
+        "grades.recognise": "grades.publish", "grades.approve": ("grades.approve", "grades.publish"), "grades.return": ("grades.approve", "grades.publish"),
+        "grades.publish": "grades.publish", "grades.publish_many": "grades.publish", "grades.due": "grades.publish", "grades.change_propose": "grades.enter",
+        "grades.change_withdraw": ("grades.enter", "grades.publish"), "grades.change_decide": ("grades.approve", "grades.publish"),
+        "grades.change_apply": "grades.publish", "grades.appeal_keep": "grades.enter", "grades.appeal_confirm": "grades.publish"},
+    "/v1/advising/previews": {"advising.assign": "advising.assign", "advising.end": "advising.assign", "advising.contact": "advising.view"},
+    "/v1/assignments/previews": {"assignment.save": "assignments.manage", "assignment.cancel": "assignments.manage", "assignment.submit": "assignments.submit",
+                                 "assignment.mark": "assignments.manage", "assignment.return": "assignments.manage"},
+    "/v1/exam-lists/previews": {"exam_list.build": "exams.arrange", "exam_list.move": "exams.arrange", "exam_list.proctors": "exams.arrange",
+                                "exam_list.publish": "exams.arrange", "exam_list.presence": ("exams.arrange", "exams.invigilate")},
+    "/v1/exam-lists/requests/previews": {"exam_request.create": "exams.defer_request", "exam_request.cancel": "exams.defer_request",
+                                         "exam_request.decide": "exams.defer_decide"},
+}
+
 
 def rule(method: str, path: str) -> str | tuple[str, ...]:
     for wanted, pattern, answer in RULES:
@@ -121,9 +141,9 @@ def rule(method: str, path: str) -> str | tuple[str, ...]:
     raise LookupError(f"no expected right for {method.upper()} {path}: add a line to scripts/uat/rights.py")
 
 
-def expected(method: str, path: str, identity: str) -> str:
+def expected(method: str, path: str, identity: str, action: str | None = None) -> str:
     """'allow', 'deny', 'signin' (401) or 'closed'."""
-    answer = rule(method, path)
+    answer = ACTIONS[path][action] if action else rule(method, path)
     if answer == CLOSED:
         return "closed"
     if answer == PUBLIC:

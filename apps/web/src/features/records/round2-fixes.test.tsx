@@ -55,6 +55,15 @@ it("sends no student to a room the exam has left", async () => {
   expect(screen.queryByText("Phòng thi")).toBeNull();
 });
 
+it("tells a student that an exam was put off for them instead of a room and a number", async () => {
+  fakeApi({ "GET /v1/exam-lists/me": () => ({ items: [{ exam_id: "e1", section_id: "s1", section_code: "A-01", course_code: "A", course_name: "Giải tích", term_id: "t", term_name: "Học kỳ 1", year_code: "2026-2027", kind: "FINAL", kind_label: "Thi cuối kỳ",
+    starts_at: "2099-01-08T06:30:00+00:00", ends_at: "2099-01-08T08:00:00+00:00", note: "", published: true, candidate_no: "007", room_code: "H3-202", moved: false, deferred: true, rooms: ["H3-202"], past: false }] }) });
+  show(<ExamsHome />);
+  expect(await screen.findByText("Đã được hoãn thi")).toBeTruthy();
+  expect(screen.getByText(/sẽ báo lịch thi khác/)).toBeTruthy();
+  expect(screen.queryByText("007")).toBeNull();
+});
+
 it("puts what the office can answer first and folds requests without a course", async () => {
   here.roles = ["TRAINING_OFFICER"];
   const item = (code: string, over: object) => ({ ticket_code: code, created_at: "2026-12-20T00:00:00+00:00", student_code: code, display_name: `Tên ${code}`, written: "môn gì đó", section_id: null, section_code: null, course_name: null, lecturer_name: null, enrolment_id: null, score_x10: null,
@@ -113,4 +122,18 @@ it("says in English what the server wrote to a student, and leaves the rest as i
   expect(serverText("Đơn này không còn chờ trả lời (được hoãn thi).")).toContain("(approved)");
   expect(serverText("Chỉ nhận tệp PDF, Word (.docx), ZIP, PNG hoặc JPG.")).toBe("Only these files are accepted: PDF, Word (.docx), ZIP, PNG or JPG.");
   expect(serverText("Một câu không có trong danh sách.")).toBe("Một câu không có trong danh sách.");
+});
+
+it("keeps the line in which a reason is being written, whatever class is searched for", async () => {
+  Object.assign(here, { roles: ["TRAINING_OFFICER"] });
+  const advisor = { subject_id: "g1", display_name: "Cô A", active: true, contact: "", since: "2026-09-01T00:00:00+00:00", mine: false };
+  fakeApi({ "GET /v1/advising/classes": () => ({ items: Array.from({ length: 9 }, (_, n) => ({ class_code: `66IT${n + 1}`, students: 40, program_code: "CNTT", cohort: "K66", advisor })), can_assign: true, all_classes: true, lecturers: [] }) });
+  show(<AdvisingHome />);
+  fireEvent.click(await screen.findByRole("button", { name: /Thôi phân công lớp 66IT3/ }));
+  fireEvent.change(screen.getByLabelText(/^Lý do/), { target: { value: "Cô A nghỉ" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Tìm lớp" }), { target: { value: "66IT7" } });
+  expect((screen.getByLabelText(/^Lý do/) as HTMLTextAreaElement).value).toBe("Cô A nghỉ");
+  expect(screen.getAllByRole("link", { name: /^Lớp 66IT/ }).map(link => link.textContent)).toEqual(["Lớp 66IT3", "Lớp 66IT7"]);
+  fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  expect(screen.getAllByRole("link", { name: /^Lớp 66IT/ })).toHaveLength(1);
 });

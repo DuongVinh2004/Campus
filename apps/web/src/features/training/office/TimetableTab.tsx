@@ -7,7 +7,7 @@
 // room or time or cancel, with a reason. Findings show on the blocks: red = BLOCK, amber = WARN. The rows are the periods
 // the API sends with the grid; days off come from GET /terms/{id}/days-off.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ChevronLeft, ChevronRight, MousePointerClick, X } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import {
@@ -21,6 +21,7 @@ import { NeedTerm } from "./NeedTerm";
 import { changedOnly, FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, sectionName, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "../shared";
 import { WeekGrid, periodUnit, type GridEntry } from "../WeekGrid";
 import { Field, CheckedForm } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 
 export interface PlacedItem extends GridItem { from: number; to: number; meetingId?: string; found: TrainingFinding[] }
 
@@ -138,7 +139,8 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
   (off.data?.items ?? []).filter(d => d.week === shown).forEach(d => { daysOff[d.weekday] = d.name; });
   const here = picked ? placed.filter(p => p.weekday === picked.weekday && p.from <= picked.period && picked.period <= p.to) : [];
   const examWeek = weeks.exam.includes(shown);
-  const go = (next: number) => { setWeek(next); setPicked(null); };
+  const move = (to: () => void) => void leaveBy(() => { to(); setPicked(null); }); // the open cell and what is typed in it go
+  const go = (next: number) => move(() => setWeek(next));
   const unpick = () => { setPicked(null); board.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus({ preventScroll: true }); };
   const index = allWeeks.indexOf(shown);
   const nameOf = (k: string) => by === "course" ? `${data?.groups.find(g => g.key === k)?.items[0]?.course_name ?? ""} (${k})` : k;
@@ -147,7 +149,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
     <section className="campus-panel" aria-label="Thời khóa biểu">
       <div className="tr-toolbar">
         <div className="campus-segments" role="group" aria-label="Xem theo">
-          {(Object.keys(GRID_BY_LABEL) as GridBy[]).map(b => <button key={b} type="button" aria-pressed={by === b} onClick={() => { setBy(b); setKey(""); setPicked(null); }}>{GRID_BY_LABEL[b]}</button>)}
+          {(Object.keys(GRID_BY_LABEL) as GridBy[]).map(b => <button key={b} type="button" aria-pressed={by === b} onClick={() => { if (b !== by) move(() => { setBy(b); setKey(""); }); }}>{GRID_BY_LABEL[b]}</button>)}
         </div>
         <div className="tr-weeknav">
           <IconButton label="Tuần trước" icon={<ChevronLeft size={20} />} variant="outline" disabled={index <= 0} onClick={() => go(allWeeks[index - 1])} />
@@ -155,7 +157,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
             {allWeeks.map(w => <option key={w} value={w}>Tuần {w}{weeks.exam.includes(w) ? " (thi)" : ""}</option>)}</select>
           <IconButton label="Tuần sau" icon={<ChevronRight size={20} />} variant="outline" disabled={index === allWeeks.length - 1} onClick={() => go(allWeeks[index + 1])} />
         </div>
-        {keys.length > 0 && <select className="tr-key" aria-label={GRID_BY_LABEL[by]} value={current} onChange={e => { setKey(e.target.value); setPicked(null); }}>
+        {keys.length > 0 && <select className="tr-key" aria-label={GRID_BY_LABEL[by]} value={current} onChange={e => { const next = e.target.value; move(() => setKey(next)); }}>
           {keys.map(k => <option key={k} value={k}>{nameOf(k)}</option>)}</select>}
       </div>
       {changed && <OutboxNote outbox={changed} what="Đã điều chỉnh buổi học" />}
@@ -165,7 +167,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
             {placed.length === 0 && <p className="campus-note" data-testid="empty">{keys.length ? `Tuần ${shown} chưa có buổi nào của ${nameOf(current)}.` : examWeek ? `Tuần ${shown} là tuần thi, không có buổi học.` : `Tuần ${shown} chưa có buổi học nào.`}</p>}
             <WeekGrid label={`Thời khóa biểu tuần ${shown} theo ${GRID_BY_LABEL[by].toLowerCase()}${current ? ` ${nameOf(current)}` : ""}`} periods={periods}
               entries={toEntries(placed, by)} daysOff={daysOff} dates={data.days} selected={picked}
-              onSelect={(weekday, period) => setPicked({ weekday, period })} />
+              onSelect={(weekday, period) => { if (picked?.weekday !== weekday || picked.period !== period) void leaveBy(() => setPicked({ weekday, period })); }} />
             {term.period_set === "HUCE_15" && <p className="campus-note">Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút (Sổ tay sinh viên 2026–2027, tr. 30).</p>}
           </div>
           <aside ref={panel} className="tr-cellpanel" aria-label="Chi tiết ô đã chọn">

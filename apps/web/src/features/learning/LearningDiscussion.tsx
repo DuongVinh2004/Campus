@@ -10,6 +10,8 @@ import { IconButton } from "../../components/shared/IconButton";
 import { Pencil, Share2, RefreshCw, ArrowUpRight, Lock, BadgeCheck, Send, Trash2 } from "lucide-react";
 import { useActorRouteState, useTabDraftOwner } from "../chat/draft-store";
 import { useFeatureSwitch } from "@/lib/features";
+import { wordOn } from "@/lib/mutation-feedback";
+import { useSaveOver } from "@/lib/one-key";
 
 type Note = ReaderAnnotation & { body: string; revision: number; status: string };
 type Scope = "CLASS" | "PRIVATE_TO_INSTRUCTORS";
@@ -65,10 +67,12 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
   const scopeKey=`${actorId || ""}:${versionId}`;
   const currentVersion=useRef(scopeKey);currentVersion.current=scopeKey;
   const mounted=useRef(true);
+  const saveOver=useSaveOver<Note>();
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   async function load(signal?: AbortSignal) {
     const [items,threads]=await Promise.all([api.list<Note>(`/me/annotations?version_id=${versionId}`,signal),asking?api.list<Question>(`/versions/${versionId}/questions`,signal):[]]);
     if(!signal?.aborted&&currentVersion.current===scopeKey) {setNotes(items);setQuestions(threads);onAnnotationsChange(items.filter(item=>item.status!=="ARCHIVED"));}
+    return [...items.filter(item=>item.status!=="ARCHIVED"),...threads,...threads.flatMap(thread=>thread.replies)].map(one=>one.id);
   }
   const lastScope = useRef(`${actorId || ""}:${versionId}`);
   async function writeDraft(path: string, payload: unknown, method = "POST") {
@@ -86,7 +90,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     event.preventDefault();const form=event.currentTarget;const body=String(new FormData(form).get("body")||"").trim();
     const submitted = editor.drafts[noteKey];
     if(!editing&&(!selection||selection.version_id!==versionId)){setError(t("ldx.2"));return;}
-    void run(async()=>{if(editing)await writeDraft(`/me/annotations/${editing.id}`,{body,revision:editing.revision},"PATCH");else await writeDraft("/me/annotations",{version_id:versionId,...(renditionId?{rendition_id:renditionId}:{}),page_no:selection!.page_no,anchor:selection!.anchor,body});setEditor(current=>{if(current.drafts[noteKey]!==submitted)return current;const {[noteKey]:saved,...remaining}=current.drafts;return {active:current.active===editing?null:current.active,drafts:remaining};});setNotice(t("ldx.46"));});
+    void run(async()=>{if(editing)await saveOver(editing.id,body,before=>api.write<Note>(`/me/annotations/${editing.id}`,{body,revision:(before??editing).revision},"PATCH"));else await writeDraft("/me/annotations",{version_id:versionId,...(renditionId?{rendition_id:renditionId}:{}),page_no:selection!.page_no,anchor:selection!.anchor,body});setEditor(current=>{if(current.drafts[noteKey]!==submitted)return current;const {[noteKey]:saved,...remaining}=current.drafts;return {active:current.active===editing?null:current.active,drafts:remaining};});setNotice(t("ldx.46"));});
   }
   function ask(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
@@ -132,7 +136,12 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     if (!removal) return;
     const { path, kind, revision, own } = removal, why = reason.trim();
     setRemoval(null);
-    await api.write(path, { status: "ARCHIVED", revision, ...(!own && why ? { reason: why } : {}) }, "PATCH");
+    const id = path.split("/").pop()!, tell = wordOn(id);
+    try {
+      try { await api.write(path, { status: "ARCHIVED", revision, ...(!own && why ? { reason: why } : {}) }, "PATCH"); }
+      catch (refused) { if ((await load()).includes(id)) throw refused; } // gone already, by an earlier try or in another window: done all the same
+    } catch (refused) { tell(false); throw refused; }
+    tell(true);
     setNotice(t(kind === "note" ? "ldx.deletedNote" : own ? kind === "question" ? "ldx.withdrawnQuestion" : "ldx.withdrawnReply" : kind === "question" ? "ldx.removedQuestion" : "ldx.removedReply"));
   }
   /** The person who wrote it, or a lecturer of the class. */

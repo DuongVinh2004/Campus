@@ -38,6 +38,13 @@ class ExamRequests:
         return {x["student_code"] for x in r.query("""SELECT q.student_code FROM rec_exam_requests q JOIN trn_exams e ON e.id = q.exam_id
                                                       WHERE q.section_id = ? AND e.kind = ? AND q.status = 'APPROVED'""", (section_id, kind))}
 
+    def put_off(self) -> set[tuple[str, str, str]]:
+        """(student code, class, start) of the exams somebody may sit later: they are gone from that person's timetable and reminders."""
+        if not self.k.enabled("exams.deferrals"):
+            return set()
+        return {(x["student_code"], x["section_id"], x["starts_at"]) for x in self.k.store.query(
+            "SELECT q.student_code, q.section_id, e.starts_at FROM rec_exam_requests q JOIN trn_exams e ON e.id = q.exam_id WHERE q.status = 'APPROVED'")}
+
     def _view(self, row: Mapping[str, Any], exam: Exam | None, info: Mapping[str, Any], people: Mapping[str, Mapping[str, Any]]) -> Row:
         person = people.get(row["student_code"]) or {}
         return {"id": row["id"], "exam_id": row["exam_id"], "section_id": info["id"], "section_code": info["section_code"], "course_name": info["course_name"],
@@ -71,10 +78,14 @@ class ExamRequests:
         if not office:
             open_ones = {x["exam_id"] for x in rows if x["status"] in (PENDING, APPROVED)}
             for exam, info, _ in self.lists.own(r, identity):
-                if exam.id not in open_ones and self._in_time(exam) and not self._sent(r, info["id"]):
+                if exam.id not in open_ones and self._in_time(exam) and not self._too_late_for_the_sheet(r, exam, info["id"]):
                     can_ask.append({"exam_id": exam.id, "course_name": info["course_name"], "section_code": info["section_code"],
                                     "kind_label": EXAM_LABELS.get(exam.kind, exam.kind), "starts_at": iso(exam.starts_at)})
         return {"items": items, "can_decide": office, "can_ask": sorted(can_ask, key=lambda x: x["starts_at"]), "basis": BASIS, "label": SIMULATED_LABEL}
+
+    @staticmethod
+    def unanswered(r: Any) -> int:
+        return int(r.one("SELECT count(*) AS n FROM rec_exam_requests WHERE status = ?", (PENDING,))["n"])
 
     def _in_time(self, exam: Exam) -> bool:
         return self.k.now() <= exam.ends_at + ASK_AFTER
@@ -83,6 +94,10 @@ class ExamRequests:
     def _sent(r: Any, section_id: str) -> bool:
         row = r.one("SELECT status FROM rec_grade_sheets WHERE section_id = ?", (section_id,))
         return row is not None and row["status"] in SENT
+
+    def _too_late_for_the_sheet(self, r: Any, exam: Exam, section_id: str) -> bool:
+        """The marks were handed in after the exam. Marks that went out before it take nobody's right to ask away."""
+        return self.k.now() >= exam.starts_at and self._sent(r, section_id)
 
     def _plan_create(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         only(payload, {"exam_id", "reason"})
@@ -93,7 +108,7 @@ class ExamRequests:
         reason = reason_of(payload)
         if not self._in_time(exam):
             raise conflict("TOO_LATE", f"Đã quá {ASK_AFTER.days} ngày sau buổi thi nên không gửi đơn ở đây được. Liên hệ Phòng Đào tạo.")
-        if self._sent(r, info["id"]):
+        if self._too_late_for_the_sheet(r, exam, info["id"]):
             raise conflict("SHEET_SENT", "Bảng điểm của lớp đã gửi duyệt nên không nhận đơn ở đây. Liên hệ Phòng Đào tạo.")
         if r.one("SELECT 1 AS x FROM rec_exam_requests WHERE exam_id = ? AND student_code = ? AND status IN ('PENDING','APPROVED')", (exam.id, mine["student_code"])):
             raise conflict("ALREADY_ASKED", "Bạn đã có đơn hoãn thi cho kỳ thi này.")
@@ -165,7 +180,7 @@ class ExamRequests:
         if approve and self._sent(r, info["id"]):
             plan.warnings.append("Bảng điểm của lớp đã gửi duyệt. Muốn ghi “hoãn thi” thì phải trả lại bảng điểm hoặc sửa điểm sau công bố.")
         plan.notices = [{"to": row["subject_id"], "kind": NOTIFY, "title": f"Đơn hoãn thi {'được duyệt' if approve else 'không được duyệt'}: {info['course_name']}",
-                         "body": "Phòng Đào tạo đã trả lời đơn hoãn thi của bạn." + (" Lịch thi lại sẽ được thông báo sau." if approve else ""), "link": "/exams?tab=requests"}]
+                         "body": "Phòng Đào tạo đã trả lời đơn hoãn thi của bạn." + (" Buổi thi này không còn trong lịch của bạn; lịch thi lại sẽ được thông báo sau." if approve else ""), "link": "/exams?tab=requests"}]
         if info["lecturer_subject_id"] and (approve or row["status"] == APPROVED):
             plan.notices.append({"to": info["lecturer_subject_id"], "kind": NOTIFY, "title": f"Hoãn thi: {info['section_code']}",
                                  "body": f"Sinh viên {row['student_code']} {'được hoãn' if approve else 'không còn được hoãn'} thi. Xem lại bảng điểm của lớp.",

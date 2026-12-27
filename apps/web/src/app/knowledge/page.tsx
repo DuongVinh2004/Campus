@@ -2,7 +2,7 @@
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
 import React, { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { AppShell } from "../../components/AppShell";
 import { KnowledgeReview, type KnowledgeDocItem } from "../../features/knowledge/KnowledgeReview";
 import { AsyncState, type AsyncStatus } from "../../components/AsyncState";

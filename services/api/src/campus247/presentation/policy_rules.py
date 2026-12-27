@@ -123,8 +123,8 @@ def create_policy_rules_router(service, *, now=time.monotonic) -> APIRouter:
         return out(service.list_rules(get_current_identity(request), topic, status))
 
     @r.post("/v1/policy-rules/drafts")
-    def create_draft(body: DraftBody, request: Request):
-        return out(service.create_draft(get_current_identity(request), body.body, body.origin), 201)
+    def create_draft(body: DraftBody, request: Request, idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key")):
+        return out(service.create_draft(get_current_identity(request), body.body, body.origin, idempotency_key or ""), 201)
 
     @r.get("/v1/policy-rules/drafts/{draft_id}")
     def draft_view(draft_id: str, request: Request):

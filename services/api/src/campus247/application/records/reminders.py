@@ -84,9 +84,20 @@ def due_coursework(records: AcademicRecords) -> list[Row]:
     return found
 
 
+def due_appeals(records: AcademicRecords) -> list[Row]:
+    """A student asked for a new marking: the lecturer who has to answer hears of the case, once."""
+    k = records.k
+    if not k.enabled("grades.appeals"):
+        return []
+    since = iso(k.now() - timedelta(days=LATE_DAYS))
+    return [{"key": f"records:appeal:{case['code']}|{info['lecturer_subject_id']}", "to": info["lecturer_subject_id"], "kind": NOTIFY, "title": f"Có đơn phúc khảo: {info['course_name']}",
+             "body": f"Hồ sơ {case['code']}, lớp {info['section_code']}. Mở bảng điểm của lớp để trả lời.", "link": k.class_link(info, "grades")}
+            for case, info in records.appeals.unanswered() if case["created_at"] >= since and info["lecturer_subject_id"] and k.is_active(str(info["lecturer_subject_id"]))]
+
+
 def remind(records: AcademicRecords) -> int:
     """Send what was not said before. Several unrecorded sessions of one lecturer are one message."""
-    said, waiting = 0, [*due_reminders(records), *due_coursework(records)]
+    said, waiting = 0, [*due_reminders(records), *due_coursework(records), *due_appeals(records)]
     if not waiting:
         return 0
     with records.k.store.tx() as c:

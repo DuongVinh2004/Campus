@@ -2,12 +2,14 @@
 
 import { ApiClient, SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { AlertTriangle, CheckCircle2, FileSearch, MessageSquare } from "lucide-react";
+import { useOpened } from "@/lib/use-opened";
 import { usePolling } from "@/lib/use-polling";
 import { knowledgeErrorLabel } from "@/lib/knowledge-errors";
 import { clock } from "@/lib/vn-date";
 import { AsyncState } from "@/components/AsyncState";
+import { leaveBy } from "@/components/shared/unsaved";
 import { AppShell } from "../../components/AppShell";
 import { PreservedActivity } from "../learning/learning-session";
 import { ChangeCard } from "./ChangeCard";
@@ -119,11 +121,22 @@ export function KnowledgePlatform() {
       if (current()) setBusy(false);
     }
   }
+  const address = useOpened("version", id => { if (!id) close(); else if (id !== selectedRef.current) void choose(id); });
+  const alone = () => !window.matchMedia?.("(min-width: 861px)")?.matches; // the text takes the place of the list
   function choose(identifier: string) {
-    selectedRef.current = identifier;
+    selectedRef.current = identifier; address(identifier, { over: alone() });
     setPart("library"); setSelected(identifier); setPreview(null); setRendition(null); setRenditionMissing(false); setError(""); setNotice("");
     return read(identifier);
   }
+  // The address names a document after a reload, or when somebody sent it.
+  const named = useRef(false);
+  useEffect(() => {
+    if (!state || named.current) return;
+    named.current = true;
+    const id = new URLSearchParams(window.location.search).get("version");
+    if (id && !selectedRef.current && state.versions.some(v => v.version_id === id)) void choose(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   // The text of a document that was still being processed appears by itself when the work is done.
   const working = isWorking(job);
   const wasWorking = useRef(false);
@@ -133,7 +146,7 @@ export function KnowledgePlatform() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [working]);
   function close() {
-    selectionRequest.current?.abort(); selectionRequest.current = null; selectedRef.current = "";
+    selectionRequest.current?.abort(); selectionRequest.current = null; selectedRef.current = ""; address(null);
     setSelected(""); setPreview(null); setRendition(null); setRenditionMissing(false); setBusy(false); setError(""); setNotice("");
   }
   async function requestPreview(operation: Operation, target_id: string) {
@@ -156,7 +169,7 @@ export function KnowledgePlatform() {
       ...(draft.source_id ? { source_id: draft.source_id } : {}) };
     const payload = new FormData(); payload.append("metadata", JSON.stringify(metadata)); payload.append("file", file);
     const response = await checkedFetch(base + "/uploads", { method: "POST", body: payload, headers: { "Idempotency-Key": key } });
-    const result = await response.json(); setSelected(result.version_id); setRendition(null); setRenditionMissing(false); setPart("library");
+    const result = await response.json(); setSelected(result.version_id); address(result.version_id, { over: alone() }); setRendition(null); setRenditionMissing(false); setPart("library");
     setNotice("Đã nhận tài liệu, hệ thống đang xử lý. Tài liệu chưa được phát hành.");
   });
 
@@ -219,11 +232,11 @@ export function KnowledgePlatform() {
         </div>
         {/* Every part stays mounted: what was typed or chosen in one is still there after visiting another. */}
         <div className="kb-library" data-open={version ? "" : undefined} hidden={part !== "library"}>
-          <VersionList state={state} selected={selected} busy={busy} onChoose={id => void choose(id)} onAdd={() => setPart("intake")} />
+          <VersionList state={state} selected={selected} busy={busy} onChoose={id => void (id === selected ? choose(id) : leaveBy(() => { void choose(id); }, "switch"))} onAdd={() => setPart("intake")} />
           <section className="campus-panel kb-detail" aria-label="Chi tiết tài liệu" hidden={!version && state.versions.length === 0}>
             {!version && <div className="campus-empty-state"><FileSearch aria-hidden="true" /><h2>Chọn một tài liệu</h2><p>Phần chữ hệ thống đọc được, hiệu lực và bước duyệt tiếp theo sẽ hiện ở đây.</p></div>}
             {version && <VersionDetail version={version} source={source} job={job} mine={actor?.user_id === version.created_by} busy={busy} draft={draft} onDraft={updateDraft}
-              rendition={rendition} missing={renditionMissing} actions={actions} change={card(true)} onClose={close}
+              rendition={rendition} missing={renditionMissing} actions={actions} change={card(true)} onClose={() => void leaveBy(close, "switch")}
               more={state.edition_decisions_available && actor ? <EditionWorkspace key={`edition:${version.version_id}`} versionId={version.version_id} actorId={actor.user_id} /> : undefined} />}
             {state.correction_history_available && actor && state.versions.filter(v => openedCorrections.includes(v.version_id)).map(item =>
               <PreservedActivity key={item.version_id} mode={selected === item.version_id && item.publication_state === "DRAFT" && !item.revoked_at ? "visible" : "hidden"}>

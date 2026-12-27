@@ -15,7 +15,7 @@ import { daysBefore } from "../overview";
 export function PublishTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const write = useTrainingWrite();
   const [outbox, setOutbox] = useState<OutboxResult | null>(null);
-  const sync = useLoad(term && term.status === "FINALIZED" || outbox ? `sync:${term!.id}:${term!.status}` : null, () => trainingApi.sync(term!.id));
+  const sync = useLoad(term && (term.status === "FINALIZED" || outbox) ? `sync:${term.id}:${term.status}` : null, () => trainingApi.sync(term!.id));
   if (!term) return <NeedTerm year={year} onOpenTab={onOpenTab} />;
   const due = daysBefore(term.starts_on, 28);
   const approved = year?.status === "APPROVED";

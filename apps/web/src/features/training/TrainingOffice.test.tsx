@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
+import { TypedTextGuard } from "@/components/shared/unsaved";
 import { TrainingOffice, type OfficeTab } from "./TrainingOffice";
 import { fakeApi, gridWeek24, preview, section, term, year, type Routes } from "./test-api";
 import { buildSteps } from "./overview";
@@ -518,6 +519,25 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(screen.queryByRole("button", { name: "Bỏ kế hoạch" })).toBeNull();  // it was approved once
   });
 
+  it("asks before another tab, term or year takes the place of a reason half written", async () => {
+    fakeApi(base({ "GET /v1/training/years": () => [year({ status: "APPROVED" }), year({ id: "y0", code: "2025-2026", status: "APPROVED" })],
+      "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "PUBLISHED" })] }));
+    render(<ConfirmProvider><TypedTextGuard /><TrainingOffice initialTab="year" /></ConfirmProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Điều chỉnh kế hoạch" }));
+    const box = screen.getByRole("textbox", { name: /Lý do/ });
+    fireEvent.input(box, { target: { value: "Thêm đợt rút bớt" } });
+    const answer = async (name: string) => { fireEvent.click(within(await dialog()).getByRole("button", { name })); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); };
+    const rounds = () => screen.getByRole("tab", { name: "Các đợt" });
+    fireEvent.click(rounds()); await answer("Ở lại");
+    fireEvent.keyDown(rounds(), { key: "ArrowRight" }); await answer("Ở lại");
+    fireEvent.change(screen.getByRole("combobox", { name: "Năm học" }), { target: { value: "y0" } }); await answer("Ở lại");
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveValue("Thêm đợt rút bớt");
+    expect(screen.getByRole("combobox", { name: "Năm học" })).toHaveValue("y1");
+    fireEvent.click(rounds()); await answer("Rời trang");
+    await waitFor(() => expect(rounds()).toHaveAttribute("aria-selected", "true"));
+  });
+
   it("corrects a term by sending only what changed, and drops one entered by mistake", async () => {
     const api = fakeApi(base({
       "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "PUBLISHED" })],
@@ -573,6 +593,18 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(api.writes()[0].body).toEqual({ credits: 4, special: true });
   });
 
+  it("keeps the course that is being corrected while another one is searched for", async () => {
+    fakeApi(base({ "GET /v1/training/courses": () => [{ id: "c1", code: "IT3090", name: "Cơ sở dữ liệu", credits: 3, department_code: "CNPM", counts_toward_credits: true }, { id: "c2", code: "IT3080", name: "Mạng máy tính", credits: 3, department_code: "CNPM", counts_toward_credits: true }],
+      "GET /v1/training/curricula": () => [] }));
+    show("catalog");
+    fireEvent.click(await screen.findByRole("button", { name: "Học phần" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa Cơ sở dữ liệu" }));
+    fireEvent.change(screen.getByDisplayValue("Cơ sở dữ liệu"), { target: { value: "Cơ sở dữ liệu nâng cao" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Tìm học phần" }), { target: { value: "IT3080" } });
+    expect(screen.getByDisplayValue("Cơ sở dữ liệu nâng cao")).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+  });
+
   it("deletes an imported programme after a confirmation", async () => {
     const programme = { id: "cur1", program_code: "ZZZ", cohort: "K99", name: "Nhập nhầm", degree: "KY_SU", semesters: 9, total_credits: 180, simulated: 0, items: [] };
     const api = fakeApi(base({
@@ -584,6 +616,57 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xóa chương trình" }));
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Xóa" }));
     await waitFor(() => expect(api.writes().some(w => w.path.endsWith("pv-d:confirm"))).toBe(true));
+  });
+
+  it("keeps the class whose reason is being written while the list is filtered", async () => {
+    fakeApi(base({ "GET /v1/training/terms/t1/sections": () => [section(), section({ id: "s2", section_code: "IT3090-02" })] }));
+    show("sections");
+    fireEvent.click(await screen.findByRole("button", { name: "Hủy lớp IT3090-01" }));
+    fireEvent.change(screen.getByLabelText(/^Lý do/), { target: { value: "Quá ít sinh viên" } });
+    fireEvent.change(screen.getByLabelText("Tìm lớp"), { target: { value: "IT3090-02" } });
+    expect(screen.getByLabelText(/^Lý do/)).toHaveValue("Quá ít sinh viên");
+    expect(screen.getByText(/^1 lớp khớp/)).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader")).toHaveLength(2);
+  });
+
+  it("opens no class in a term whose lists are final, also when the form was open in another term", async () => {
+    fakeApi(base({ "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "FINALIZED" })], "GET /v1/training/terms/t0/sections": () => [section({ id: "s0" })], "GET /v1/training/courses": () => [] }));
+    show("sections");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở lớp" }));
+    fireEvent.change(screen.getByLabelText("Mã lớp"), { target: { value: "IT3090-07" } });
+    fireEvent.change(screen.getByLabelText("Học kỳ"), { target: { value: "t0" } });
+    expect(await screen.findByText(/^Học kỳ đã chốt/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Mở lớp học phần" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Học kỳ"), { target: { value: "t1" } });
+    expect(await screen.findByLabelText("Mã lớp")).toHaveValue("IT3090-07");
+  });
+
+  it("goes on to another year after the class lists of a term were made final", async () => {
+    let status = "PUBLISHED";
+    fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [term({ status })] }), year({ id: "y0", code: "2025-2026", status: "APPROVED", terms: undefined })],
+      "GET /v1/training/years/y1/terms": () => [term({ status })], "GET /v1/training/years/y0/terms": () => [term({ id: "t8", year_id: "y0", name: "Học kỳ hè", status: "PUBLISHED" })],
+      "POST /v1/training/terms/t1:finalize": () => preview({ preview_id: "pv-fin" }),
+      "POST /v1/training/previews/pv-fin:confirm": () => { status = "FINALIZED"; return { id: "t1", action: "term.finalize", outbox: { materialized: 1, notified: 3, retry: 0 } }; },
+    }));
+    show("publish");
+    fireEvent.click(await screen.findByRole("button", { name: "Chốt danh sách lớp" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Chốt danh sách" }));
+    expect(await screen.findByText(/^Đã chốt/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Năm học"), { target: { value: "y0" } });
+    expect(await screen.findByRole("heading", { name: /Công bố và chốt Học kỳ hè/ })).toBeInTheDocument();
+  });
+
+  it("does not carry the form of a round over to another term", async () => {
+    const round = { id: "r1", term_id: "t1", kind: "WITHDRAW", planned_from: "2027-02-01", planned_to: "2027-02-10", settings: {}, opened_at: null, closed_at: null, status: "PLANNED" };
+    fakeApi(base({ "GET /v1/training/years": () => [year({ status: "DRAFT" })], "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I" })],
+      "GET /v1/training/terms/t1/rounds": () => [round], "GET /v1/training/terms/t0/rounds": () => [], "GET /v1/training/terms/t0/sections": () => [] }));
+    show("rounds");
+    fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
+    expect(screen.getByRole("form", { name: "Sửa đợt" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Học kỳ"), { target: { value: "t0" } });
+    expect(await screen.findByRole("heading", { name: "Các đợt của Học kỳ I" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Sửa đợt" })).toBeNull();
   });
 
   it("corrects a class, and never under the number of students it has", async () => {
@@ -664,6 +747,24 @@ describe("KHGD import preview rows", () => {
     await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).includes("import-preview"))).toBe(true));
     const sent = vi.mocked(globalThis.fetch).mock.calls.find(([u]) => String(u).includes("import-preview"))!;
     expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ catalog_id: "doc-khmt-k71", program_code: "KHMT", cohort: "K71" });
+  });
+
+  it("confirms only what was read: another programme or cohort chosen afterwards has to be read again", async () => {
+    fakeApi(base({
+      "GET /v1/training/curricula": () => ({ items: [], documents: [{ id: "doc-khmt-k71", major: "Khoa học máy tính", cohort: "K71" }] }),
+      "POST /v1/training/curricula:import-preview": () => preview({ preview_id: "pv-read", effects: ["Nhập 48 học phần."] }),
+    }));
+    show("catalog");
+    fireEvent.click(await screen.findByRole("button", { name: /Nhập chương trình/ }));
+    fireEvent.change(screen.getByLabelText(/Kế hoạch giảng dạy/), { target: { value: "doc-khmt-k71" } });
+    for (const [label, value] of [[/Mã ngành/, "KHMT2"], [/^Khóa/, "K72"], [/Văn bằng/, "ENGINEER"], [/Kế hoạch giảng dạy/, ""]] as const) {
+      fireEvent.change(screen.getByLabelText(/Kế hoạch giảng dạy/), { target: { value: "doc-khmt-k71" } });
+      fireEvent.change(screen.getByLabelText(/Mã ngành/), { target: { value: "khmt" } });
+      fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
+      expect(await screen.findByRole("button", { name: "Xác nhận nhập" })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      expect(screen.queryByRole("button", { name: "Xác nhận nhập" })).toBeNull();
+    }
   });
 
   it("lists the rows with the source page and marks the non-accumulating course before the confirmation", async () => {

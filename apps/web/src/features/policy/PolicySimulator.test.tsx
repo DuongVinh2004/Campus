@@ -16,7 +16,7 @@ const result = (over: Partial<PolicyResult> = {}): PolicyResult => ({
 });
 
 describe("PolicySimulator", () => {
-  beforeEach(() => { Object.values(api).forEach(m => m.mockReset()); });
+  beforeEach(() => { Object.values(api).forEach(m => m.mockReset()); window.history.replaceState(null, "", "/policy/simulator"); }); // the open condition stands in the address
   afterEach(() => cleanup());
 
   it("walks topic -> form -> verdict with proof, threshold and the fixed disclaimer", async () => {
@@ -130,4 +130,36 @@ describe("PolicySimulator", () => {
     fireEvent.click(screen.getByRole("button", { name: "Chọn điều kiện khác" }));
     expect(screen.getByRole("button", { name: /Chủ đề/ })).toBeTruthy();
   });
+});
+
+it("shows the numbers again when the same condition is opened again", async () => {
+  Object.values(api).forEach(m => m.mockReset());
+  api.topics.mockResolvedValue({ topics: ["A", "B"].map(topic => ({ topic, label: `Chủ đề ${topic}`, description: "", rule_count: 1, effective_from: null })) });
+  api.form.mockImplementation(async (topic: string) => ({ topic, conclusion: "KQ", needs_cohort: false, fields: [
+    { var: "x", label: "Số tiết nghỉ", type: "integer", unit: "period", min: 0, max: 300, step: 1, values: [], input: "USER", help: "", source: { path: "Điều 9" } }] }));
+  window.history.pushState(null, "", "/policy/simulator");
+  render(<PolicySimulator />);
+  const open = async (name: RegExp) => { fireEvent.click(await screen.findByRole("button", { name })); return await screen.findByLabelText(/Số tiết nghỉ/) as HTMLInputElement; };
+  fireEvent.change(await open(/Chủ đề A/), { target: { value: "7" } });
+  window.history.back();
+  expect((await open(/Chủ đề B/)).value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Chọn điều kiện khác" }));
+  expect((await open(/Chủ đề A/)).value).toBe("7");
+  cleanup(); window.history.replaceState(null, "", "/");
+});
+
+it("returns to the list of conditions with a step back, and opens the one the address names", async () => {
+  Object.values(api).forEach(m => m.mockReset());
+  api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });
+  api.form.mockResolvedValue({ topic: "T", conclusion: "KQ", needs_cohort: false, fields: [] });
+  window.history.pushState(null, "", "/policy/simulator");
+  render(<PolicySimulator />);
+  fireEvent.click(await screen.findByRole("button", { name: /Chủ đề/ }));
+  await screen.findByRole("form", { name: "Biểu mẫu: KQ" }); expect(window.location.search).toBe("?topic=T");
+  window.history.back();
+  expect(await screen.findByRole("button", { name: /Chủ đề/ })).toBeTruthy(); expect(window.location.pathname + window.location.search).toBe("/policy/simulator");
+  cleanup(); window.history.replaceState(null, "", "/policy/simulator?topic=T");
+  render(<PolicySimulator />);
+  expect(await screen.findByRole("form", { name: "Biểu mẫu: KQ" })).toBeTruthy();
+  cleanup(); window.history.replaceState(null, "", "/");
 });

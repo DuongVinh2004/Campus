@@ -94,6 +94,7 @@ def test_the_lecturer_is_told_when_a_late_correction_crosses_the_limit(rw):
 def test_a_sheet_the_head_sent_is_approved_by_the_office_after_the_class_changed_hands(rw):
     rw.scheme(rw.ml)
     rw.marks("head_khmt", rw.ml, {"sv001": ("7", "8"), "sv002": ("8", "8")})
+    rw.begun(rw.ml)
     rw.act("head_khmt", "grades.submit", section_id=rw.ml)
     with rw.store.tx() as c:
         c.execute("UPDATE trn_sections SET lecturer_subject_id=? WHERE id=?", (rw["gv_khmt"].subject_id, rw.ml))
@@ -218,6 +219,7 @@ def test_the_office_publishes_several_classes_at_once_or_none(rw):
     rw.scheme(rw.web, "head_cnpm")
     rw.marks("gv_cnpm", rw.web, {s: ("8", "8") for s in EVERYONE})
     for section, lecturer, head in ((rw.ai, "gv_khmt", "head_khmt"), (rw.web, "gv_cnpm", "head_cnpm")):
+        rw.begun(section)
         rw.act(lecturer, "grades.submit", section_id=section)
         if section == rw.web:
             stop = rw.ask("qldt", "grades.publish_many", section_ids=[rw.ai, rw.web])

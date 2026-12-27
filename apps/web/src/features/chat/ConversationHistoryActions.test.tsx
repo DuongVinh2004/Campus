@@ -86,3 +86,25 @@ it("keeps the list and says so when a change is refused", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Chưa lưu được thay đổi");
   expect(screen.getByRole("link", { name: "Hỏi học phí" })).toBeDefined();
 });
+
+it("goes on from the version it has now after a change whose answer never came", async () => {
+  const fetcher = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(list([{ id, title: "Hỏi học phí", version: 0 }]))
+    .mockResolvedValueOnce(preview)
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(list([{ id, title: "Học phí", version: 1 }]))
+    .mockResolvedValueOnce(preview)
+    .mockResolvedValueOnce(ok({ saved: true }))
+    .mockResolvedValueOnce(list([{ id, title: "Học phí kỳ 2", version: 2 }]));
+  render(<ConversationHistory activeId={null} revision={0} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Tùy chọn cho Hỏi học phí" }));
+  fireEvent.click(screen.getByRole("button", { name: "Đổi tên" }));
+  fireEvent.change(screen.getByLabelText("Tên mới"), { target: { value: "Học phí" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Chưa lưu được thay đổi");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("Tên mới"), { target: { value: "Học phí kỳ 2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(await screen.findByRole("link", { name: "Học phí kỳ 2" })).toBeDefined();
+  expect(JSON.parse(String(fetcher.mock.calls[4][1]?.body))).toMatchObject({ title: "Học phí kỳ 2", expected_version: 1 });
+});

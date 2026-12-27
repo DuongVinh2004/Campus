@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { ServiceCatalog } from "./ServiceCatalog";
 
 const flags = vi.hoisted(() => ({ on: true }));
-vi.mock("@/lib/features", () => ({ useFeature: () => flags.on }));
+vi.mock("@/lib/features", async original => ({ ...(await original<object>()), useFeature: () => flags.on }));
 
 describe("ServiceCatalog", () => {
   beforeEach(() => { flags.on = true; });

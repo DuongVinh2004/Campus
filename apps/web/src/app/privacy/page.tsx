@@ -12,7 +12,7 @@ import {
 import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
 import { ApiClient } from "../../lib/api/client";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { OperationalPrivacy } from "@/features/privacy/OperationalPrivacy";
 
 // Only the demo builds draw this; the running platform must not send its code.

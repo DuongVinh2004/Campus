@@ -160,6 +160,12 @@ def test_shorter_than_the_session_it_replaces(tw):
     assert said["can_confirm"] and "MAKEUP_SHORTER" in {f["code"] for f in said["findings"]}
 
 
+def test_longer_than_the_session_it_replaces_is_pointed_out(tw):
+    r = ask(tw, makeup=FRIDAY | {"period_to": FRIDAY["period_to"] + 1})
+    said = tw.preview("qldt", "teaching.decide", id=r, approve=True)
+    assert "MAKEUP_LONGER" in {f["code"] for f in said["findings"]} and "MAKEUP_SHORTER" not in {f["code"] for f in said["findings"]}
+
+
 def exam_on_friday(w, section):
     from campus247.domain.shared.values import generate_uuid7
     new = generate_uuid7()

@@ -87,6 +87,8 @@ def test_an_approval_is_about_the_text_that_was_read(svc):
     draft = svc.create_draft(CONTRIB, revised(svc))["id"]
     svc.review(ADMIN, draft, "approved", NOTE)
     svc.update_draft(CONTRIB, draft, revised(svc, "sửa thêm sau khi duyệt"), 1)  # in the very same second
+    assert svc.update_draft(CONTRIB, draft, revised(svc, "sửa thêm sau khi duyệt"), 1)["row_version"] == 2  # sent again: its answer was lost
+    assert refused(lambda: svc.update_draft(CONTRIB, draft, revised(svc, "chữ khác"), 1)) == (409, "RULE_DRAFT_VERSION_CONFLICT")
     view = svc.draft_view(ADMIN, draft)
     assert not view["approved"] and view["reviews"][0]["current"] is False
     assert refused(lambda: svc.publish_preview(ADMIN, draft)) == (409, "RULE_NOT_APPROVED")
@@ -208,3 +210,19 @@ def test_a_yes_or_no_condition_reads_as_an_answer(op, value, asked):
     node = {"id": "c1", "pred": {"var": "semester.is_first", "op": op, "value": value}}
     assert eval_node(vocab, node, {})[1]["text"].endswith(f"(yêu cầu: {asked})")
     assert eval_node(vocab, node, {"semester.is_first": True})[1]["text"].endswith(f": có — yêu cầu: {asked}")
+
+
+def test_a_revision_started_again_after_a_lost_answer_is_one_draft(svc):
+    first = svc.create_draft(CONTRIB, revised(svc), key="k1")
+    assert svc.create_draft(CONTRIB, revised(svc), key="k1") == first
+    assert svc.create_draft(CONTRIB, revised(svc), key="k2")["id"] != first["id"]
+    assert svc.create_draft(ADMIN, revised(svc), key="k1")["id"] != first["id"]  # a key is one person's
+
+
+def test_a_revision_sent_twice_at_the_same_moment_is_one_draft(svc):
+    from concurrent.futures import ThreadPoolExecutor
+
+    body, before = revised(svc), len(svc.store.list_drafts())
+    with ThreadPoolExecutor(8) as pool:
+        made = list(pool.map(lambda _: svc.create_draft(CONTRIB, body, key="same moment"), range(8)))
+    assert made == [made[0]] * 8 and len(svc.store.list_drafts()) == before + 1

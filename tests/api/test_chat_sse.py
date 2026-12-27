@@ -16,6 +16,7 @@ if str(SYNTH_SRC) not in sys.path:
     sys.path.insert(0, str(SYNTH_SRC))
 
 from campus247.application.conversation.messages import ConversationMessageService
+from campus247.application.knowledge.platform_models import PlatformError
 from campus247.infrastructure.identity.mock import SyntheticIdentityAdapter
 from campus247.presentation.chat import create_chat_router
 from campus247.presentation.identity import IdentityMiddleware
@@ -63,6 +64,16 @@ def test_chat_sse_conversation_not_found(setup_app):
         json={"content": "Xin chào"},
     )
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t ", "\u00a0\u2003"])
+async def test_a_question_of_blanks_only_is_refused_before_it_is_kept(setup_app, blank):
+    client, identity_adapter, conv_service = setup_app
+    student_id = "4b419a1b-6d41-7dfb-8943-2edd9f071385"
+    conv = await conv_service.create_conversation(owner_user_id=student_id)
+    resp = client.post(f"/v1/conversations/{conv.id}/messages:stream", headers={"Authorization": f"Bearer {identity_adapter.mint_token(student_id)}"}, json={"content": blank})
+    assert resp.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -223,6 +234,19 @@ async def test_runner_failure_is_safe_problem_and_never_success(fault, code):
     assert events[-1]["data"]["retryable"] is False
     assert "SYNTHETIC_PRIVATE_EXCEPTION" not in response.text
     assert len(stored) == 1 and len(calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,code", [(409, "VERSION_CONFLICT"), (503, "DEPENDENCY_UNAVAILABLE"), (422, "INTERNAL_ERROR")])
+async def test_a_source_that_changed_while_the_answer_was_written_says_so(status, code):
+    def runner(turn, identity):
+        raise PlatformError(status, "KNOWLEDGE_CHANGED", "SYNTHETIC_PRIVATE_DETAIL")
+    response, stored = await stream_case(runner)
+    events = parse_events(response.text)
+    validate_events(events)
+    assert [e["event"] for e in events] == ["message.started", "message.failed"]
+    assert events[-1]["data"]["code"] == code
+    assert "SYNTHETIC_PRIVATE_DETAIL" not in response.text and len(stored) == 1
 
 
 @pytest.mark.asyncio

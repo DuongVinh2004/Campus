@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { FileText, ListChecks } from "lucide-react";
 import { FeatureGate } from "../../lib/features";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyMatch } from "../../lib/policy-api";

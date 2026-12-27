@@ -122,11 +122,31 @@ it("saves marks with the attempt that was read, and keeps what was typed when th
   show(<AssignmentsPanel section={teacher} open="a1" />);
   const mark = await screen.findByLabelText("Điểm của Sinh viên 1");
   expect(screen.queryByLabelText("Điểm của Sinh viên 2")).toBeNull(); // the ones to mark come first
+  expect(screen.getByRole("group", { name: "Lưu điểm và trả bài" }).textContent).toBe("1 bài đang chờ chấm."); // not that all is marked and returned
   fireEvent.change(mark, { target: { value: "8.5" } });
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
   await waitFor(() => expect(last(api.calls, "/v1/assignments/previews")).toEqual({ action: "assignment.mark", payload: { id: "a1", revision: 3, marks: [{ student_code: "SIM-1", value: "8.5", feedback: "", attempt: 2 }] } }));
   expect((await screen.findAllByText(/vừa nộp lại lần 3/)).length).toBeGreaterThan(0);
   expect((screen.getByLabelText("Điểm của Sinh viên 1") as HTMLInputElement).value).toBe("8.5");
+});
+
+it("keeps what was typed for another student while the marks were being saved", async () => {
+  let stored = submissions(), go = () => {};
+  const api = fakeApi({ "GET /v1/assignments/a1": () => task({ can: { manage: true, submit: false } }), "GET /v1/assignments/a1/submissions": () => stored, "GET /v1/grades/sections/s1": () => markSheet(),
+    "POST /v1/assignments/previews": () => recordPreview(), "POST /v1/assignments/previews/pv-1:confirm": () => { stored = submissions({ revision: 4, items: stored.items.map((row, n) => n ? row : { ...row, score_x10: 80, counted_x10: 80 }) }); return { message: "" }; } });
+  const answered = api.spy.getMockImplementation()!, held = new Promise<void>(resolve => { go = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if (String(input).includes(":confirm")) await held; return answered(input, init); });
+  show(<AssignmentsPanel section={teacher} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Điểm của Sinh viên 1"), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Cả lớp/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(api.spy.mock.calls.some(([input]) => String(input).includes(":confirm"))).toBe(true));
+  fireEvent.change(screen.getByLabelText("Nhận xét cho Sinh viên 2"), { target: { value: "Nhắc nộp bài" } });
+  go();
+  await screen.findByText("1 điểm hoặc nhận xét chưa lưu.");
+  expect((screen.getByLabelText("Nhận xét cho Sinh viên 2") as HTMLTextAreaElement).value).toBe("Nhắc nộp bài");
+  expect((screen.getByLabelText("Điểm của Sinh viên 1") as HTMLInputElement).value).toBe("8,0");
 });
 
 it("takes over what somebody else saved, except what was typed here, and never moves a mark to another attempt", async () => {
@@ -226,6 +246,19 @@ it("asks for a session off with a make-up session of the same length", async () 
   await waitFor(() => expect(api.calls.find(c => c.method === "POST" && c.path.endsWith("/teaching-requests"))!.body).toEqual({ meeting_id: "m1", week: 5, reason: "Đi hội thảo khoa học", makeup: { day: "2030-01-12", period_from: 1, period_to: 3 } }));
 });
 
+it("does not say there is nothing to teach when every session has a request waiting", async () => {
+  here.roles = ["LECTURER"];
+  const waiting = { ...taught, id: "r1", ask_reason: "Đi hội thảo khoa học", status: "PENDING", status_label: "Chờ trả lời", note: "", created_at: "2030-01-02T00:00:00+00:00", decided_at: null, mine: true, lecturer_changed: false, proposed: null };
+  const answer = (items: unknown[]) => fakeApi({ "GET /v1/training/teaching-requests": () => ({ items, to_make_up: [], made_up: [], mine: [], can_decide: false, can_ask: true, terms }) });
+  answer([waiting]);
+  show(<TeachingChanges />);
+  expect(await screen.findByText("Mọi buổi dạy của bạn trong 8 tuần tới đều đã có đơn chờ trả lời.")).toBeTruthy();
+  cleanup();
+  answer([]);
+  show(<TeachingChanges />);
+  expect(await screen.findByText("Bạn không có buổi dạy nào trong 8 tuần tới.")).toBeTruthy();
+});
+
 it("tells the board numbers and hides a small number of students", async () => {
   here.roles = ["ACADEMIC_BOARD"];
   fakeApi({ "GET /v1/overview/week": () => ({ from: "2026-12-21", to: "2026-12-27", term: { id: "t1", name: "Học kỳ 1", year_code: "2026-2027" }, departments: [{ department_code: "BM", department_name: "Bộ môn A", classes: 3, planned: 4, held: 2, cancelled: 1, not_taken: 1, sheets: { DRAFT: 2, PUBLISHED: 1 }, overdue: 1 }],
@@ -234,4 +267,38 @@ it("tells the board numbers and hides a small number of students", async () => {
   expect(await screen.findByText("dưới 5")).toBeTruthy();
   expect(screen.getByText("không nêu")).toBeTruthy(); // held back, so that the small group cannot be worked out
   expect(screen.getByRole("rowheader", { name: "Bộ môn A" }).closest("tr")!.textContent).toMatch(/đang nhập 2, đã công bố 1.*1 lớp quá hạn/);
+});
+
+it("lets go of a file that is gone, by the cross or by handing in, and keeps the words", async () => {
+  const file = (id: string) => ({ id, filename: `${id}.pdf`, media_type: "application/pdf", byte_size: 9, created_at: "", download_url: "" });
+  let there = [file("f1"), file("f2")];
+  const gone = () => ({ status: 404, body: { code: "NOT_FOUND", detail: "Không tìm thấy tệp." } });
+  fakeApi({ "GET /v1/assignments/a1": () => task({ waiting_files: there }), "DELETE /v1/assignments/files/f1": gone,
+    "POST /v1/assignments/previews": () => ({ status: 409, body: { code: "FILE_GONE", detail: "Có tệp không còn trên hệ thống." } }) });
+  show(<AssignmentsPanel section={student} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Bài làm"), { target: { value: "Lời giải dài" } });
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ tệp f1.pdf" }));
+  await waitFor(() => expect(screen.queryByText("f1.pdf")).toBeNull());
+  there = [];
+  fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+  expect(await screen.findByText("Có tệp không còn trên hệ thống.")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("f2.pdf")).toBeNull());
+  expect(screen.getByText(/Không còn giữ tệp f2.pdf/)).toBeTruthy();
+  expect(screen.getByLabelText("Bài làm")).toHaveValue("Lời giải dài");
+});
+
+it("finds the attempt that arrived although nobody answered, and does not hand it in again without its file", async () => {
+  const file = { id: "f1", filename: "bai.pdf", media_type: "application/pdf", byte_size: 9, created_at: "", download_url: "" };
+  let arrived = false;
+  const api = fakeApi({ "GET /v1/assignments/a1": () => task(arrived ? { submissions: [{ attempt: 1, body: "Lời giải", submitted_at: "2026-12-27T01:00:00+00:00", late: false, files: [file] }] } : { waiting_files: [file] }),
+    "POST /v1/assignments/previews": () => recordPreview(), "POST /v1/assignments/previews/pv-1:confirm": () => { arrived = true; throw new TypeError("Failed to fetch"); } });
+  show(<AssignmentsPanel section={student} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Bài làm"), { target: { value: " Lời giải " } });
+  fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+  await confirm("Nộp bài");
+  expect(await screen.findByText(/Bài nộp lần 1 đã tới nơi/)).toBeTruthy();
+  expect(await screen.findByRole("region", { name: "Bài đã nộp" })).toBeTruthy();
+  expect(screen.getByLabelText("Bài làm")).toHaveValue("");
+  expect(screen.queryByText(/chưa rõ đã ghi/)).toBeNull();
+  expect(api.calls.filter(c => c.path === "/v1/assignments/previews")).toHaveLength(1);
 });

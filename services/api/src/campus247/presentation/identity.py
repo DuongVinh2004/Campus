@@ -50,6 +50,13 @@ class IdentityMiddleware(BaseHTTPMiddleware):
             except Exception:  # noqa: BLE001
                 identity = None
 
+        if identity is not None and _written_for_someone_else(request, identity):
+            from campus247.presentation.errors import create_problem_details
+            response = create_problem_details(request=request, status=409, code="ACCOUNT_CHANGED", title="Tài khoản đã đổi",
+                detail="Trình duyệt này đã chuyển sang tài khoản khác nên chưa ghi gì. Hãy tải lại trang, hoặc đăng nhập lại tài khoản ban đầu.")
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
         if identity is not None and _needs_own_password(request) and must_change_password(request, identity):
             from campus247.presentation.errors import create_problem_details
             response = create_problem_details(request=request, status=403, code="PASSWORD_CHANGE_REQUIRED", title="Cần đổi mật khẩu",
@@ -66,6 +73,17 @@ class IdentityMiddleware(BaseHTTPMiddleware):
 # What a session opened with a temporary password reaches: the password change, the sign-out, and the two reads the pages start with.
 WITH_TEMPORARY_PASSWORD = frozenset({"/v1/account/password", "/v1/auth/logout", "/v1/logout", "/v1/knowledge/platform/session"})
 READ_WITH_TEMPORARY_PASSWORD = frozenset({"/v1/users/me", "/v1/features", "/v1/account/profile"})
+
+
+def _written_for_someone_else(request: Request, identity: IdentityContext) -> bool:
+    """A page says whose it is with every write (`X-Campus-Actor`, apps/web/src/lib/acting-as.ts). The session is the browser's, not the
+    tab's: after a sign-in with another account in a second tab, the form left open in the first would be written in that person's name.
+    The header grants nothing: without it, or with one's own name in it, a write is decided as before."""
+    page = request.headers.get("X-Campus-Actor")
+    return bool(page) and page != identity.subject_id and request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.rstrip("/") not in SIGNING_IN_OR_OUT
+
+
+SIGNING_IN_OR_OUT = frozenset({"/v1/auth/logout", "/v1/logout", "/v1/knowledge/platform/session"})
 
 
 def _needs_own_password(request: Request) -> bool:

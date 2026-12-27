@@ -132,6 +132,13 @@ def test_a_question_is_answered_from_another_page_of_the_lecture(room):
     assert {s["page_no"] for s in verify["sources"]} == {3}            # the checker sees only the cited pages
 
 
+def test_somebody_who_is_not_signed_in_is_asked_to_sign_in_before_the_form_is_judged(room):
+    wrong = {"page_no": 0, "question": 7, "extra": True}
+    asked = [call(room.client, "POST", f"/versions/{room.version_id}/study-questions", who, json=wrong) for who in ({}, room.student)]
+    assert [a.status_code for a in asked] == [401, 422], [a.text for a in asked]
+    assert asked[0].json()["code"] == "AUTHENTICATION_REQUIRED" and room.gateway.requests == []
+
+
 def test_a_quote_that_is_not_on_the_named_page_is_never_shown(room):
     room.gateway.draft = answered(page=2)                                # right words, wrong page
     body = ask(room).json()

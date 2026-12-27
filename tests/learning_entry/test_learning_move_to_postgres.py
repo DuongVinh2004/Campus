@@ -5,7 +5,9 @@ A class built through the real API on the SQLite store is moved; the API is then
 switched config and must serve the same class, material and reading position.
 """
 import asyncio
+import contextlib
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -57,6 +59,27 @@ def test_check_reports_and_refuses_an_old_schema_without_writing(env, database):
     assert report["collections"]["members"] == 2 and report["collections"]["reader_states"] == 1
     assert json.loads(config.read_text(encoding="utf-8"))["storage"] == "sqlite"
     assert base.query(database, "SELECT count(*) AS n FROM learning.tenant_state")[0]["n"] == 0
+
+
+def test_rows_of_the_first_days_are_completed_and_moved(env, database):  # noqa: F811
+    """They have no blob_id and no event_id, which the PostgreSQL tables ask for: the move failed as "store not ready"."""
+    room, config = built_class(env)
+    db = sqlite3.connect(room.service.repository.path)
+    with contextlib.closing(db), db:
+        state = json.loads(db.execute("SELECT payload FROM learning_state").fetchone()[0])
+        version = state["versions"][room.version_id]
+        state["blobs"].pop(version.pop("blob_id"))
+        notice = next(iter(state["notifications"].values()))
+        state["outbox"].pop(notice.pop("event_id"))
+        db.execute("UPDATE learning_state SET payload=?", (json.dumps(state),))
+    mark_schema(database, "0034")
+    report = asyncio.run(tool.move(config, database, apply=True))
+    assert report["applied"] is True and report["completed"] == {"versions": 1, "notifications": 1}
+    row = base.query(database, "SELECT v.payload AS version, b.payload AS blob FROM learning.versions v JOIN learning.blobs b ON b.record_key = v.blob_id")[0]
+    version, blob = (json.loads(v) if isinstance(v, str) else v for v in (row["version"], row["blob"]))
+    assert {blob[name] == version[name] for name in ("storage_key", "sha256", "byte_size")} == {True}
+    told = base.query(database, "SELECT o.payload->>'delivered_at' AS at FROM learning.notifications n JOIN learning.outbox o ON o.record_key = n.event_id")
+    assert told and all(row["at"] for row in told)  # an event made up for an old notice is a delivered one: nobody is told again
 
 
 def test_apply_moves_every_row_and_the_api_serves_the_same_class_from_postgres(env, database):  # noqa: F811

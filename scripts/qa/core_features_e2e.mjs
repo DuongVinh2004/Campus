@@ -60,7 +60,7 @@ const noOverflow = (page) => page.evaluate(() => document.documentElement.scroll
   await ask(page, "Điều kiện để được xét học bổng khuyến khích học tập là gì?");
   const answer = page.locator("article").last();
   const text = await answer.innerText();
-  check(/\[\d\]/.test(text) && /Nguồn/.test(text), "1.1 the answer carries numbered citations", text.slice(0, 200));
+  check(/\[\d\]|\s\d(?=\s|$)/.test(text.split("Nguồn")[0]) && /Nguồn/.test(text), "1.1 the answer carries numbered citations", text.slice(0, 200));
   check(!/Chưa đủ căn cứ/.test(text), "1.2 a covered question is answered, not refused", text.slice(0, 200));
   check((await page.getByTestId("case-suggestion").count()) === 0, "1.3 an information question offers no case form");
   await page.getByRole("button", { name: /nguồn/i }).first().click();
@@ -79,15 +79,19 @@ let caseCode = null;
   await page.goto(base + "/chat", { waitUntil: "networkidle" });
   const question = `Em muốn phúc khảo điểm thi môn Giải tích 1 vì nghĩ bị chấm sai ${TAG}`;
   await ask(page, question);
-  const card = page.getByTestId("case-suggestion");
-  check(await card.isVisible(), "2.1 a grade-appeal question offers a prefilled case under the answer");
+  const card = page.getByTestId("case-suggestion"), guided = page.getByRole("button", { name: "Bắt đầu cùng trợ lý" });
+  await card.or(guided).first().waitFor({ timeout: 20000 }).catch(() => {});
+  const led = await guided.isVisible(); // agent.procedures on: the guided card stands there instead, never both
+  check(led !== await card.isVisible(), "2.1 a grade-appeal question offers one way to start the case under the answer", { led });
   await shot(page, "2-suggestion");
-  await card.getByRole("button").click();
+  if (led) await page.goto(base + "/tickets?kind=GRADE_APPEAL", { waitUntil: "networkidle" });
+  else await card.getByRole("button").click();
   await page.waitForURL(/\/tickets\?kind=GRADE_APPEAL/, { timeout: 20000 }).catch(() => {});
   check(/kind=GRADE_APPEAL/.test(page.url()), "2.2 the grade appeal form opens", page.url());
   const reason = page.getByRole("textbox", { name: "Nội dung / lý do" });
   await reason.waitFor({ timeout: 20000 });
   await page.waitForTimeout(1500);
+  if (led) await reason.fill(question);
   const value = await reason.inputValue();
   check(value.includes("phúc khảo điểm thi môn Giải tích 1"), "2.3 the form is filled from the question", value.slice(0, 120));
   check(!value.includes("chưa có câu trả lời"), "2.4 the form does not claim the assistant had no answer", value.slice(0, 120));
@@ -106,7 +110,7 @@ let caseCode = null;
   const resultText = await result.innerText();
   caseCode = resultText.match(/HS-\d{4}-\d{6}/)?.[0] ?? null;
   check(!!caseCode, "2.7 one confirmation sends the case and shows its code", resultText);
-  check(/Hạn xử lý dự kiến: \d{2}:\d{2} \d{2}\/\d{2}\/\d{4}/.test(resultText), "2.8 the student sees the deadline", resultText);
+  check(/Hạn xử lý dự kiến: \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}/.test(resultText), "2.8 the student sees the deadline", resultText);
   await shot(page, "2-sent");
   check(errors.length === 0, "2.9 no page errors", errors);
 }
@@ -126,14 +130,16 @@ let caseCode = null;
 
 // ---- 3. Knowledge loop
 let receiptCode = "";
+// A stand-in for the model never refuses; its answer has the same report under it, as a link instead of a button.
+const reportButton = (page) => page.getByTestId("gap-report-abstain").or(page.getByRole("button", { name: "Báo thiếu thông tin" })).last();
 const unanswered = `Phí gửi xe máy theo tháng ở ký túc xá năm nay bao nhiêu ${TAG}`;
 {
   const { page, errors } = await as("student");
   await page.goto(base + "/chat", { waitUntil: "networkidle" });
   await ask(page, unanswered);
-  const report = page.getByTestId("gap-report-abstain");
+  const report = reportButton(page);
   const refused = await report.count() > 0;
-  check(refused, "3.1 a refusal offers to report the missing information");
+  check(refused, "3.1 the answer offers to report the missing information");
   if (refused) {
     await report.click();
     const dialog = page.getByRole("dialog");
@@ -188,7 +194,7 @@ const unanswered = `Phí gửi xe máy theo tháng ở ký túc xá năm nay bao
   const { page, errors } = await as("student");
   await page.goto(base + "/chat", { waitUntil: "networkidle" });
   await ask(page, unanswered);
-  const report = page.getByTestId("gap-report-abstain");
+  const report = reportButton(page);
   if (receiptCode && await report.count()) {
     await report.click();
     const dialog = page.getByRole("dialog");

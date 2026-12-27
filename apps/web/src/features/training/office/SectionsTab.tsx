@@ -10,6 +10,7 @@ import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
 import { changedOnly, codes, Empty, Loading, LoadError, NOTE_MIN, sectionName, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { Field, CheckedForm, SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 
 export interface SectionFilters { course: string; department: string; assigned: "" | "yes" | "no"; seats: "" | "full" | "free" }
 export const seatsLeft = (s: TrainingSection) => s.seats_left ?? s.capacity - (s.active ?? 0);
@@ -58,7 +59,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
     const body = { ...form, course_code: form.course_code.trim().toUpperCase(), section_code: form.section_code.trim(), target_classes: codes(form.target_classes) };
     const done = await write.run(trainingApi.createSection(term.id, body), {
       title: "Mở lớp học phần?", confirmLabel: "Mở lớp",
-      details: [{ label: "Lớp", value: sectionName(body) }, { label: "Sĩ số tối đa", value: String(body.capacity) },
+      details: [{ label: "Học kỳ", value: term.name }, { label: "Lớp", value: sectionName(body) }, { label: "Sĩ số tối đa", value: String(body.capacity) },
         { label: "Lớp sinh viên", value: body.target_classes.join(", ") || "Không giới hạn" }],
     });
     if (done) { setForm(f => ({ ...f, section_code: "", target_classes: "" })); setAdding(false); list.reload(); }
@@ -86,20 +87,21 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
     });
     if (done) { setActing(null); list.reload(); }
   };
-  const act = (id: string, kind: "edit" | "enrol" | "cancel") => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); };
+  const act = (id: string, kind: "edit" | "enrol" | "cancel") => void leaveBy(() => { write.clear(); setAdding(false); setActing({ id, kind, value: "" }); });
 
   const all = list.data ?? [];
-  const rows = filterSections(all, filters);
+  const matching = filterSections(all, filters);
+  const rows = all.filter(s => s.id === acting?.id || matching.includes(s)); // the class with an open form stays: its words would go with it
   const filtered = Object.values(filters).some(Boolean);
   return (
     <section className="campus-panel" aria-label="Lớp học phần">
       <div className="campus-panel-head">
         <h2>{list.data ? `${all.length} lớp học phần` : "Lớp học phần"}</h2>
-        {editable && !adding && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setActing(null); setAdding(true); }}><Plus size={18} aria-hidden="true" />Mở lớp</button>}
+        {editable && !adding && <button type="button" className="campus-text-button" onClick={() => void leaveBy(() => { write.clear(); setActing(null); setAdding(true); })}><Plus size={18} aria-hidden="true" />Mở lớp</button>}
       </div>
       {!editable && <p className="campus-note">Học kỳ đã chốt nên không mở, sửa, hủy hay ghi danh thêm lớp.</p>}
       {!acting && <WriteOutcome error={write.error} findings={write.findings} />}
-      {adding && (
+      {adding && editable && (
         <CheckedForm label="Mở lớp học phần" title="Mở lớp học phần" submit="Mở lớp" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
           <Field label="Mã học phần" hint={courseName}><input required list="section-courses" value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
           <datalist id="section-courses">{(courses.data ?? []).map(c => <option key={c.id} value={c.code}>{c.name}</option>)}</datalist>
@@ -116,7 +118,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
         <Field label="Chỗ trống"><select value={filters.seats} onChange={e => setFilters({ ...filters, seats: e.target.value as SectionFilters["seats"] })}>
           <option value="">Tất cả</option><option value="free">Còn chỗ</option><option value="full">Đã đủ</option></select></Field>
       </div>}
-      {filtered && list.data && <p className="campus-note" role="status">{rows.length} lớp khớp. <button type="button" className="campus-text-button" onClick={() => setFilters(NO_FILTER)}>Bỏ lọc</button></p>}
+      {filtered && list.data && <p className="campus-note" role="status">{matching.length} lớp khớp. <button type="button" className="campus-text-button" onClick={() => setFilters(NO_FILTER)}>Bỏ lọc</button></p>}
       {list.loading && !list.data ? <Loading label="Đang tải lớp học phần…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         rows.length === 0 ? <Empty>{all.length ? "Không có lớp học phần nào khớp bộ lọc." : "Học kỳ chưa có lớp học phần nào."}</Empty> : (
           <table className="campus-table campus-rows">

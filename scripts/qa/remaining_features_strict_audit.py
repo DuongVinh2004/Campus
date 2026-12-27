@@ -416,7 +416,7 @@ def notifications_audit() -> None:
     r = a.post("/v1/notifications/read-all")
     check(r.status_code == 200 and a.get("/v1/notifications").json()["unread_count"] == 0, "N3", "read-all clears the unread count")
     check(a.get("/v1/notifications", params={"limit": 0}).status_code == 422, "N5", "limit 0 is 422")
-    check(a.get("/v1/notifications", params={"limit": 101}).status_code == 422, "N5b", "limit 101 is 422")
+    check(a.get("/v1/notifications", params={"limit": 501}).status_code == 422, "N5b", "limit 501 is 422")
     prefs = a.get("/v1/notifications/preferences").json()
     check(set(prefs) == {"exam", "exit_tickets", "learning", "sources"}, "N4", "four reminder kinds", prefs)
     for cid, payload in (("N4b", {"spam": True}), ("N4c", {"exam": "false"}), ("N4d", {})):
@@ -642,7 +642,9 @@ def admin_audit() -> None:
         check(relog.status_code == 403, "D5d", "a locked account cannot sign in", relog.status_code)
     finally:
         r = owner.post(f"/v1/admin/accounts/{target['subject_id']}/lock", json={"locked": False, "reason": ""})
-    check(r.status_code == 200 and victim.get("/v1/tickets").status_code == 200, "D5e", "unlocking restores access")
+    check(r.status_code == 200 and victim.get("/v1/tickets").status_code == 401, "D5e", "after unlocking the old session stays closed")
+    core._SESSIONS.pop("sv.demo19", None)
+    check(session("sv.demo19").get("/v1/tickets").status_code == 200, "D5e2", "after unlocking the student signs in again")
     if me:
         r = owner.post(f"/v1/admin/accounts/{me['subject_id']}/lock", json={"locked": True, "reason": "tự khóa mình"})
         check(r.status_code == 409, "D5f", "an administrator cannot lock itself", r.status_code)
@@ -1526,7 +1528,8 @@ SWEEP_SKIP = re.compile(r"^(POST /v1/auth/logout|POST /v1/knowledge/platform/ses
 PUBLIC = re.compile(r"^GET (/v1/features|/v1/announcements/public|/v1/privacy/notice|/v1/auth/providers|/health.*"
                     r"|/v1/knowledge/platform/availability)$")
 # The operating boundary answers 404 before anything else for paths this runtime does not offer; nothing is written.
-BOUNDARY_404 = ("Not Found", "Không tìm thấy tài nguyên.", "Chức năng này chưa kết nối dữ liệu vận hành.",
+NOTHING_HERE = "Không tìm thấy nội dung này. Có thể nó đã bị xóa hoặc không thuộc về bạn."  # presentation/errors.py
+BOUNDARY_404 = ("Not Found", NOTHING_HERE, "Không tìm thấy tài nguyên.", "Chức năng này chưa kết nối dữ liệu vận hành.",
                 "Đăng nhập thử không được dùng trong phiên vận hành.")
 JUNK_BODIES = ({}, {"x": "y" * 70000}, [1, 2], {"id": None, "title": 12, "body": {"a": [1]}, "limit": -1, "page_no": "một"})
 

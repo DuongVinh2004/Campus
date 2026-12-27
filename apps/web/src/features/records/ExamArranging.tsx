@@ -42,8 +42,9 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
   const chosen = coming.filter(x => picked.has(x.exam_id));
   const toBuild = chosen.filter(x => !x.status || (x.status === "DRAFT" && x.stale!.length > 0)), toPublish = chosen.filter(x => x.status === "DRAFT" && !x.stale!.length);
   const flip = (id: string) => { write.clear(); setPicked(old => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; }); };
-  const build = async () => { if (await write.run(examsApi.build({ exam_ids: toBuild.map(x => x.exam_id), sort }), { title: `Lập danh sách cho ${toBuild.length} kỳ thi?`, confirmLabel: "Lập danh sách" })) { setPicked(new Set()); onDone(); } };
-  const publish = async () => { if (await write.run(examsApi.publish(toPublish.map(x => x.exam_id)), { title: `Công bố ${toPublish.length} danh sách?`, confirmLabel: "Công bố" })) { setPicked(new Set()); onDone(); } };
+  const sent = () => { setPicked(now => new Set([...now].filter(id => !picked.has(id)))); onDone(); }; // what was ticked meanwhile stays
+  const build = async () => { if (await write.run(examsApi.build({ exam_ids: toBuild.map(x => x.exam_id), sort }), { title: `Lập danh sách cho ${toBuild.length} kỳ thi?`, confirmLabel: "Lập danh sách" })) sent(); };
+  const publish = async () => { if (await write.run(examsApi.publish(toPublish.map(x => x.exam_id)), { title: `Công bố ${toPublish.length} danh sách?`, confirmLabel: "Công bố" })) sent(); };
   const chip = (key: Filter, label: string) => { const n = rows.filter(is[key]).length; return (n > 0 || key === "all" || key === filter) && <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <small>{n}</small></button>; };
   return (
     <section className="campus-panel rec-panel" aria-label="Danh sách dự thi">
@@ -51,7 +52,9 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
       <div className="tr-filters"><TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={onTerm} />{data.items.length >= 8 && <SearchField label="Tìm lớp" value={words} placeholder="Mã lớp hoặc học phần" onChange={setWords} />}</div>
       <div className="campus-quick" role="group" aria-label="Thời gian thi"><button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Sắp thi <small>{coming.length}</small></button><button type="button" aria-pressed={past} onClick={() => { setPast(true); setFilter("all"); }}>Đã thi <small>{data.items.length - coming.length}</small></button></div>
       {!past && <div className="campus-quick" role="group" aria-label="Lọc theo tình trạng">{chip("all", "Tất cả")}{chip("none", "Chưa lập")}{chip("draft", "Bản nháp")}{chip("stale", "Cần lập lại")}{chip("lacking", "Thiếu giám thị")}</div>}
-      {shown.length === 0 ? <Empty>Không có kỳ thi nào.</Empty> : (
+      {shown.length === 0 && <Empty>Không có kỳ thi nào.</Empty>}
+      <div className="contents" data-one-save>
+      {shown.length > 0 && (
         <ul className="campus-entries">{shown.slice(0, 80).map(x => (
           <li key={x.exam_id} className="campus-entry rec-exam-line">
             {!past && <input type="checkbox" aria-label={`Chọn ${x.course_name}, lớp ${x.section_code}`} checked={picked.has(x.exam_id)} disabled={x.status === "PUBLISHED" || (!picked.has(x.exam_id) && picked.size >= TOGETHER)} onChange={() => flip(x.exam_id)} />}
@@ -75,6 +78,7 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
           {toPublish.length > 0 && <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void publish()}>Công bố {toPublish.length} danh sách</button>}
         </div>
       )}
+      </div>
       <RecordOutcome write={write} />
     </section>
   );

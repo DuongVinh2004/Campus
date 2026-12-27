@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
@@ -89,6 +90,36 @@ def slot(period_from: int, period_to: int) -> str:
 
 def day_label(value: date) -> str:
     return f"{WEEKDAYS[value.weekday()]}, {value:%d/%m/%Y}"
+
+
+_AND = r"(?:va|voi|lan|cung voi|cung)"
+_AHEAD = {"hom nay": 0, "bua nay": 0, "hnay": 0, "mai": 1, "kia": 2, "mot": 2}
+_ONE_DAY = r"(?:ngay )?(?:hom nay|bua nay|hnay|mai|kia|mot)"
+_NEAR_DAYS = rf"(?<!thay )(?<!co )(?<!ban )(?<!chi )(?<!anh ){_ONE_DAY}(?:(?: {_AND} {_ONE_DAY})| ngay (?:mai|kia|mot))+"
+_TWO_WEEKS = rf"(?P<one>{_WEEK}) (?:{_AND} )?(?P<two>{_WEEK})"
+_WEEK_NAME = {0: "tuần này", 1: "tuần sau", -1: "tuần trước", 2: "tuần sau nữa", -2: "tuần trước nữa"}
+
+
+def _side_by_side(take: Callable[[str], re.Match | None], today: date, monday: date, part: str | None) -> Period | None:
+    """"hôm nay, ngày mai và ngày kia", "tuần này và tuần sau", "tháng này và tháng sau": all of it is asked about, not the first of them."""
+    m = take(_NEAR_DAYS)
+    if m:
+        ahead = sorted(_AHEAD[w] for w in re.findall(r"hom nay|bua nay|hnay|mai|kia|mot", m.group(0)))
+        names = [{0: "hôm nay", 1: "ngày mai", 2: "ngày kia"}[n] for n in dict.fromkeys(ahead)]
+        start, end = today + timedelta(days=ahead[0]), today + timedelta(days=ahead[-1])
+        label = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} và {names[-1]}"
+        return Period("SPAN", f"{label} ({start:%d/%m}–{end:%d/%m/%Y})", start, end, part, () if ahead[-1] - ahead[0] < len(names) else (start.weekday(), end.weekday()))
+    m = take(_TWO_WEEKS)
+    if m:
+        low, high = sorted((_week_shift(m.group("one")) or 0, _week_shift(m.group("two")) or 0))
+        start, end = monday + timedelta(days=7 * low), monday + timedelta(days=7 * high + 6)
+        name = f"{_WEEK_NAME[low]} và {_WEEK_NAME[high]}" if high - low == 1 else f"từ {_WEEK_NAME[low]} đến {_WEEK_NAME[high]}"
+        return Period("SPAN", f"{name} ({start:%d/%m}–{end:%d/%m/%Y})", start, end, part)
+    if take(rf"thang nay (?:{_AND} )?thang (?:sau|toi)"):
+        start = today.replace(day=1)
+        end = ((start + timedelta(days=62)).replace(day=1) if start.day == 1 else start) - timedelta(days=1)
+        return Period("SPAN", f"tháng này và tháng sau ({start:%d/%m}–{end:%d/%m/%Y})", start, end, part)
+    return None
 
 
 def _near(day: int, month: int, today: date) -> date | None:
@@ -244,9 +275,12 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
         count = {"hai": 2, "ba": 3, "bon": 4}.get(m.group("n")) or int(m.group("n"))
         end = today + timedelta(days=7 * count)
         return Period("SPAN", f"{count} tuần tới ({today:%d/%m}–{end:%d/%m/%Y})", today, end, part), " ".join(rest.split())
+    both = None if weekdays else _side_by_side(take, today, monday, part)
+    if both:
+        return both, " ".join(rest.split())
+    weekend = bool(take(rf"cuoi(?= {_WEEK})") or take(r"cuoi tuan(?! (?:nay|sau|toi|truoc))"))  # "cuối tuần này": two days, not the whole week
     m = take(_WEEK)
     week = _week_shift(m.group(0).strip()) if m else None
-    weekend = bool(take(r"cuoi tuan"))
     explicit = None
     m = take(r"(?<!tiet )(?:ngay |hom |mung )?(\d{1,2})[/\-.](\d{1,2})(?:(?:[/\-.]| nam )(\d{4}|nay))?") or take(
         r"(?:ngay |hom |mung )(\d{1,2}) thang (\d{1,2})(?: nam (\d{4}|nay))?")
@@ -297,9 +331,6 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
         days = tuple(sorted({d.weekday() for d in dates}))
         return (Period("SPAN", ", ".join(day_label(d) for d in dates), dates[0], dates[-1], part, days,
                        pattern=shift is None and not any(w for _, w in weekdays)), " ".join(rest.split()))
-    if take(r"(?:ngay )?(?:hom nay|bua nay|hnay) (?:va|voi|,) (?:ngay )?mai"):
-        return (Period("SPAN", f"hôm nay và ngày mai ({today:%d/%m}–{today + timedelta(days=1):%d/%m/%Y})", today, today + timedelta(days=1), part),
-                " ".join(rest.split()))
     for pattern, offset, label in ((r"(?:ngay )?hom qua", -1, "hôm qua"), (r"(?:ngay )?(?:hom nay|bua nay|hnay)", 0, "hôm nay"),
                                    (r"ngay (?:kia|mot)", 2, "ngày kia"), (r"ngay mai|(?<!thay )(?<!co )(?<!ban )(?<!chi )(?<!anh )mai", 1, "ngày mai")):
         if take(r"(?:" + pattern + r")"):
@@ -313,8 +344,7 @@ def find(text: str, today: date) -> tuple[Period | None, str]:
                        saturday + timedelta(days=1), part), " ".join(rest.split()))
     if week is not None:
         start = monday + timedelta(days=7 * week)
-        name = {0: "tuần này", 1: "tuần sau", -1: "tuần trước", 2: "tuần sau nữa", -2: "tuần trước nữa"}[week]
-        return (Period("WEEK", f"{name} ({start:%d/%m}–{start + timedelta(days=6):%d/%m/%Y})", start, start + timedelta(days=6), part),
+        return (Period("WEEK", f"{_WEEK_NAME[week]} ({start:%d/%m}–{start + timedelta(days=6):%d/%m/%Y})", start, start + timedelta(days=6), part),
                 " ".join(rest.split()))
     m = take(r"thang (nay|sau|toi|1[0-2]|[1-9])(?:(?:[/\-.]| nam )(20\d\d|nay))?")
     if m:

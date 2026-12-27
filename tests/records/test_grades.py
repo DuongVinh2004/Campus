@@ -217,6 +217,7 @@ def test_only_the_right_head_approves(rw, who):
 def test_a_head_does_not_approve_the_class_they_teach_and_two_officers_share_the_work(rw):
     rw.scheme(rw.ml)
     rw.marks("head_khmt", rw.ml, {"sv001": ("7", "8"), "sv002": ("8", "8")})
+    rw.begun(rw.ml)
     sent = rw.ask("head_khmt", "grades.submit", section_id=rw.ml)
     assert "Phòng Đào tạo" in sent["effects"][0]
     rw.agree("head_khmt", sent)
@@ -274,9 +275,9 @@ def test_an_appeal_names_a_case_of_that_student(rw):
     rw.published()
     with rw.store.tx() as c:
         c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,created_at,updated_at,due_at,idempotency_key)
-                     VALUES('t1','HS-2027-000001',?,?,'22710001','GRADE_APPEAL','Phúc khảo','Xin chấm lại bài thi','{}','IN_REVIEW','NORMAL',?,?,'x','k1')""",
+                     VALUES('t1','HS-2099-000001',?,?,'22710001','GRADE_APPEAL','Phúc khảo','Xin chấm lại bài thi','{}','IN_REVIEW','NORMAL',?,?,'x','k1')""",
                   (rw["sv001"].subject_id, "SV001", *[rw.records.k.stamp()] * 2))
-    ask = dict(section_id=rw.ai, origin="APPEAL", ticket_code="HS-2027-000001", reason="Chấm lại câu 3", marks=[{"component_key": "CK", "value": "8,5"}])
+    ask = dict(section_id=rw.ai, origin="APPEAL", ticket_code="HS-2099-000001", reason="Chấm lại câu 3", marks=[{"component_key": "CK", "value": "8,5"}])
     assert refused(rw.ask, "gv_khmt", "grades.change_propose", enrolment_id=rw.enrolment["sv002", rw.ai], **ask) == (409, "NO_SUCH_APPEAL")
     assert rw.ask("gv_khmt", "grades.change_propose", enrolment_id=rw.enrolment["sv001", rw.ai], **ask)["can_confirm"]
 

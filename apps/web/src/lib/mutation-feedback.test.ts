@@ -82,6 +82,10 @@ describe("installMutationObserver", () => {
     expect(outcomes).toEqual([{ kind: "error", message: "Không đúng thời gian." }]);
   });
 
+  it("does not call a template that was put away a saved one", () => {
+    expect([successMessage("DELETE", "/v1/staff/reply-templates/t1"), successMessage("PUT", "/v1/staff/reply-templates/t1")]).toEqual(["Đã lưu trữ mẫu trả lời.", "Đã lưu mẫu trả lời."]);
+  });
+
   it("ignores reads, previews and other sites", async () => {
     await window.fetch("/v1/staff/tickets");
     await window.fetch("/v1/rooms/book/preview", { method: "POST" });
@@ -149,6 +153,42 @@ describe("training office and registration toasts", () => {
       await waitForOutcome(outcomes);
       expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban Giám hiệu." }]);
     } finally { stop(); window.fetch = original; }
+  });
+
+  it.each([["assignments", "assignment.submit", "Đã nộp bài."], ["exam-lists", "exam_list.build", "Đã lập danh sách dự thi."],
+    ["exam-lists/requests", "exam_request.create", "Đã gửi đơn hoãn thi."], ["advising", "advising.assign", "Đã phân công cố vấn học tập."]])("names what was confirmed under /v1/%s too", async (scope, action, message) => {
+    const original = window.fetch, outcomes: MutationOutcome[] = [];
+    window.fetch = vi.fn(async () => Response.json({ action })) as typeof fetch;
+    const stop = installMutationObserver(outcome => outcomes.push(outcome));
+    try {
+      await window.fetch(`/v1/${scope}/previews/pv-1:confirm`, { method: "POST" });
+      await waitForOutcome(outcomes);
+      expect(outcomes).toEqual([{ kind: "success", message }]);
+    } finally { stop(); window.fetch = original; }
+  });
+});
+
+describe("whose page a write comes from", () => {
+  it("goes with every write, silent ones too, and with nothing else", async () => {
+    const { actAs, ACTOR_HEADER } = await import("./acting-as");
+    const original = window.fetch;
+    const sent: [string, string | null, string | null][] = [];
+    window.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      sent.push([String(input), headers.get(ACTOR_HEADER), headers.get("Content-Type")]);
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    const stop = installMutationObserver(() => {});
+    try {
+      await window.fetch("/v1/classes/previews", { method: "POST" }); // nobody known yet
+      actAs("person-1");
+      await window.fetch("/v1/classes/previews", { method: "POST", headers: { "Content-Type": "application/json" } });
+      await window.fetch("/v1/classes/previews/p1:confirm", { method: "POST" });
+      await window.fetch("/v1/users/me");
+      await window.fetch("https://example.org/v1/x", { method: "POST" });
+    } finally { actAs(null); stop(); window.fetch = original; }
+    expect(sent.map(([, who]) => who)).toEqual([null, "person-1", "person-1", null, null]);
+    expect(sent[1][2]).toBe("application/json");
   });
 });
 

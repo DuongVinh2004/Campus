@@ -335,6 +335,29 @@ def test_the_queue_is_searched_without_tone_marks_and_lists_the_case_closed_last
     assert listed == [third["id"], second["id"], first["id"]]
 
 
+def test_a_file_sent_again_after_a_lost_answer_is_one_file(svc, student, officer, tmp_path):
+    files = attach_service(svc, tmp_path)
+    t = submit(svc, student)
+    first = asyncio.run(files.upload(student, t["id"], "a.pdf", PDF, "f-1"))
+    assert asyncio.run(files.upload(student, t["id"], "a.pdf", PDF, "f-1"))["id"] == first["id"]
+    assert len(files.list(student, t["id"])["items"]) == 1
+    with pytest.raises(OpsError) as e:
+        asyncio.run(files.upload(student, t["id"], "a.png", PNG, "f-1"))
+    assert e.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+
+def test_a_template_saved_again_after_a_lost_answer_is_one_template(svc, officer):
+    body = {"title": "Hẹn lịch", "body": "Chào {ho_ten}, mời bạn đến làm việc."}
+    assert len(svc.list_templates(officer)["items"]) == 3
+    made = svc.create_template(officer, body, "k-1")
+    assert svc.create_template(officer, body, "k-1")["id"] == made["id"]
+    assert len(svc.list_templates(officer)["items"]) == 4
+    assert svc.create_template(officer, body, "k-2")["id"] != made["id"]  # on purpose, another time
+    for key, title in (("k-1", "Mẫu khác"), ("k" * 121, "Hẹn lịch")):
+        with pytest.raises(OpsError):
+            svc.create_template(officer, {**body, "title": title}, key)
+
+
 def test_reply_templates_are_for_officers_and_archiving_hides_them(svc, student, officer):
     listed = svc.list_templates(officer)
     assert len(listed["items"]) == 3 and "{ho_ten}" in listed["placeholders"]

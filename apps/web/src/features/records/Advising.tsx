@@ -2,8 +2,8 @@
 
 // /advising (Vietnamese only): the administrative classes a lecturer looks after ("giáo viên chủ nhiệm"), who in them needs attention, and one
 // student's study record. The training office sees every class, assigns the advisors and reads the list of touched conditions.
-import React, { useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "@/components/shared/PageLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
@@ -39,13 +39,14 @@ function Classes({ tab }: { tab: string | null }) {
   const list = useLoad("advised", progressApi.classes);
   const [words, setWords] = useState("");
   const [bare, setBare] = useState(false);
+  const [open, setOpen] = useState<string[]>([]); // a line with a form open stays, whatever is searched for: its words would go with it
   const bar = useOpenPart(tab ?? "classes", list.data);
   if (list.forbidden) return <Forbidden who={WHO} />;
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   if (!list.data) return <Loading label="Đang tải các lớp…" />;
   const { items, can_assign, lecturers } = list.data;
   const waiting = items.filter(item => !item.advisor || !item.advisor.active);
-  const shown = items.filter(item => (!bare || waiting.includes(item)) && matches(words, item.class_code, item.advisor?.display_name));
+  const shown = items.filter(item => open.includes(item.class_code) || (!bare || waiting.includes(item)) && matches(words, item.class_code, item.advisor?.display_name));
   const parts = (
     <nav ref={bar} aria-label="Các phần của trang cố vấn" className="campus-segments tr-tabs">
       <Link href="/advising" aria-current={tab === "warnings" ? undefined : "page"} scroll={false}>Lớp</Link>
@@ -64,16 +65,19 @@ function Classes({ tab }: { tab: string | null }) {
         </div>}
         {items.length >= 8 && <SearchField label="Tìm lớp" value={words} placeholder="Mã lớp hoặc tên cố vấn" onChange={setWords} />}
         {items.length === 0 ? <Empty>Bạn chưa được phân công làm cố vấn của lớp nào. Phòng Đào tạo phân công việc này.</Empty> : shown.length === 0 ? <Empty>Không có lớp nào khớp.</Empty> : (
-          <ul className="campus-entries">{shown.map(item => <ClassLine key={item.class_code} item={item} lecturers={lecturers} canAssign={can_assign} onDone={list.reload} />)}</ul>
+          <ul className="campus-entries">{shown.map(item => <ClassLine key={item.class_code} item={item} lecturers={lecturers} canAssign={can_assign} onDone={list.reload}
+            onForm={on => setOpen(now => [...now.filter(code => code !== item.class_code), ...(on ? [item.class_code] : [])])} />)}</ul>
         )}
       </section>
     </>
   );
 }
 
-function ClassLine({ item, lecturers, canAssign, onDone }: { item: AdvisedClass; lecturers: Lecturer[]; canAssign: boolean; onDone: () => void }) {
+function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: AdvisedClass; lecturers: Lecturer[]; canAssign: boolean; onDone: () => void; onForm: (open: boolean) => void }) {
   const write = useRecordWrite();
   const [form, setForm] = useState<"assign" | "end" | null>(null);
+  const told = useRef(onForm); told.current = onForm;
+  useEffect(() => { if (!form) return; told.current(true); return () => told.current(false); }, [form]); // also when another tab takes the list away
   const { advisor, class_code } = item;
   const assign = async (data: FormData) => {
     const who = lecturers.find(x => x.subject_id === data.get("who"));

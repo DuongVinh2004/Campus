@@ -38,6 +38,25 @@ it("starts with everybody present: one tap for each absent student, then save an
   expect(push).toHaveBeenCalledWith("/classes?id=s1&tab=attendance");
 });
 
+it("takes no other tap while it is being saved, and takes them again when that failed", async () => {
+  const { api } = open({}, { ...SAVE, "POST /v1/classes/previews/pv-1:confirm": () => ({ status: 409, body: { status: 409, code: "STALE", detail: "Vừa lưu ở nơi khác." } }) });
+  const answer = api.spy.getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if (String(input).includes(":confirm")) await held; return answer(input, init); });
+  const late = async () => within(await row("Sinh viên 3")).getByRole("radio", { name: "Muộn" }) as HTMLInputElement;
+  fireEvent.click(within(await row("Sinh viên 2")).getByRole("radio", { name: "Vắng" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm danh" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm danh" }));
+  await screen.findByRole("button", { name: "Đang lưu…" });
+  fireEvent.click(await late());
+  expect((await late()).checked).toBe(false);
+  release();
+  await screen.findByText("Vừa lưu ở nơi khác.");
+  fireEvent.click(await late());
+  expect((await late()).checked).toBe(true);
+});
+
 it("lists who changed a mark after it was saved, from what to what and why", async () => {
   open({ revision: 2, taken_at: "2026-12-24T03:00:00+00:00", changes: [{ id: "h1", student_code: "SIM-1002", display_name: "Sinh viên 2", reason: "Ghi nhầm người", by: "Phòng Đào tạo", at: "2026-12-24T04:00:00+00:00",
     before: { state: "UNEXCUSED", minutes_missed: 0, note: "" }, after: { state: "LATE", minutes_missed: 10, note: "" } }] });

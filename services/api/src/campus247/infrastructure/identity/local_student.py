@@ -171,7 +171,7 @@ class LocalCampusIdentityAdapter:
             return {"subject_id": account["subject_id"], "username": account.get("username", ""), "display_name": name,
                     "roles": [str(getattr(r, "value", r)) for r in roles], "code": code, "source": source, **place}
 
-        fields = ("student_code", "staff_code", "faculty_code", "class_code", "department_code", "heads_department", "program_code", "cohort")
+        fields = ("student_code", "staff_code", "faculty_code", "class_code", "department_code", "heads_department", "program_code", "cohort", "unit")
         listed = [(a, "directory") for a in (self.directory.directory()["accounts"] if self.directory is not None else [])]
         listed += [(a, "learning") for a in (self.learning.directory()["accounts"] if self.learning is not None else [])]
         owner = self.owner.directory()

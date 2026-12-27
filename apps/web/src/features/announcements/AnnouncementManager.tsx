@@ -7,6 +7,7 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
 import { ApiClientError } from "@/lib/api/client";
 import { useT } from "@/lib/i18n";
+import { confirmOnce } from "@/lib/one-key";
 import { whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type AnnouncementLink, type AnnouncementStats, type ApprovalItem, type Audience, type AuthoredItem, type PendingAck } from "../../lib/announcements-api";
 import { useFeature } from "../../lib/features";
@@ -85,14 +86,14 @@ function Withdraw({ item, onDone }: { item: AuthoredItem; onDone: () => void }) 
         confirmLabel: "Thu hồi", destructive: true,
       });
       if (!ok) return;
-      await announcementsApi.withdrawConfirm(preview.preview_id, preview.confirmation_token);
-      onDone();
+      if (!(await confirmOnce(key => announcementsApi.withdrawConfirm(preview.preview_id, preview.confirmation_token, key), setError))) return;
+      setError(null); onDone();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
   return (
     <details className="campus-more">
       <summary>Thu hồi thông báo</summary>
-      <div className="campus-form">
+      <div className="campus-form" data-one-save>
         <div className="campus-field">
           <label htmlFor="withdraw-reason">Lý do thu hồi</label>
           <input id="withdraw-reason" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} aria-describedby="withdraw-hint" />
@@ -130,14 +131,14 @@ function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
         confirmLabel: "Lưu bản sửa",
       });
       if (!ok) return;
-      await announcementsApi.revisionConfirm(preview.preview_id, preview.confirmation_token);
-      onDone();
+      if (!(await confirmOnce(key => announcementsApi.revisionConfirm(preview.preview_id, preview.confirmation_token, key), setError))) return;
+      setError(null); onDone();
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
   return (
     <details className="campus-more">
       <summary>Sửa thông báo đã gửi</summary>
-      <div className="campus-form">
+      <div className="campus-form" data-one-save>
         <div className="campus-field"><label htmlFor="revise-title">Tiêu đề</label><input id="revise-title" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} /></div>
         <div className="campus-field"><label htmlFor="revise-body">Nội dung</label><textarea id="revise-body" value={body} rows={7} onChange={e => setBody(e.target.value)} /></div>
         <div className="campus-field">
@@ -203,7 +204,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
     });
     if (!ok) return;
     try { await (approve ? announcementsApi.approve : announcementsApi.reject)(item.id, note.trim(), item.row_version); onDone(); }
-    catch (e) { setError(message(e)); }
+    catch (e) { setError(message(e)); window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED)); } // somebody else, or this very press, may have settled it
   };
   return (
     <li className="campus-panel campus-form ann-approval">
@@ -295,7 +296,7 @@ function Sent({ item, onClose, onDone }: { item: AuthoredItem; onClose: () => vo
 function Unsent({ item, onEdit, onDone, onError }: { item: AuthoredItem; onEdit?: (item: AuthoredItem) => void; onDone: () => void; onError: (message: string) => void }) {
   const t = useT();
   const confirm = useConfirm();
-  const run = async (call: () => Promise<unknown>) => { try { await call(); onDone(); } catch (e) { onError(message(e)); } };
+  const run = async (call: () => Promise<unknown>) => { try { await call(); onDone(); } catch (e) { onDone(); onError(message(e)); } }; // read again: it may have changed, or be done
   const remove = async () => {
     if (await confirm({ title: "Xóa bản nháp này?", description: <p>Bản nháp <strong>{item.title}</strong> sẽ không còn trong danh sách của bạn. Chưa ai nhận thông báo này.</p>,
       details: [{ label: "Mã", value: item.code }], confirmLabel: "Xóa bản nháp", destructive: true })) await run(() => announcementsApi.deleteDraft(item.id));

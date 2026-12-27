@@ -29,7 +29,7 @@ export function BulkApproval({ items, busy, approve, onDone }: { items: Waiting[
       try { await approve(item.version_id); } catch (failure) { problems.push(`${item.title}: ${(failure as Error).message}`); }
     }
     await onDone();
-    setProgress(""); setFailed(problems); setChosen([]);
+    setProgress(""); setFailed(problems); setChosen(now => now.filter(id => !picked.some(item => item.version_id === id)));
   }
 
   return (

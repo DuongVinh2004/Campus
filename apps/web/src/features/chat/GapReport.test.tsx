@@ -36,7 +36,7 @@ describe("report missing information (P2)", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
     expect(await screen.findByText("ma-xoa-123")).toBeInTheDocument();
-    expect(post).toHaveBeenCalledWith("/v1/answer-gap-reports", { question: "Học phí kỳ này nộp ở đâu?", consent: true, consent_version: GAP_CONSENT_VERSION });
+    expect(post).toHaveBeenCalledWith("/v1/answer-gap-reports", { question: "Học phí kỳ này nộp ở đâu?", consent: true, consent_version: GAP_CONSENT_VERSION }, { "Idempotency-Key": expect.any(String) });
     fireEvent.click(screen.getByRole("button", { name: "Xóa báo cáo này" }));
     await waitFor(() => expect(screen.getByText("Báo cáo đã được xóa.")).toBeInTheDocument());
     expect(post).toHaveBeenLastCalledWith("/v1/answer-gap-reports/delete", { delete_code: "ma-xoa-123" });
