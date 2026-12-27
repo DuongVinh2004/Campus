@@ -15,8 +15,9 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from campus247.application.agents.schedule_reader import OWN_COURSES, OWN_EXAMS
-from campus247.application.agents.time_phrases import PARTS, WEEKDAYS, Period, day_label, find, mentions, plain, slot
+from campus247.application.agents.time_phrases import PARTS, WEEKDAYS, Period, day_label, find, mentions, plain
 from campus247.domain.training.model import ICT, Section, Snapshot, Term
+from campus247.domain.training.periods import period_text
 
 PRIVATE_HEADINGS = ("**Lịch của bạn", "**Lịch thi của bạn", "**Học phần của bạn", "**Lịch dạy của bạn", "**Lớp bạn dạy",
                     "**Điểm danh của bạn", "**Điểm của bạn", "**Kết quả học tập của bạn", "**Sĩ số lớp học phần",  # my_records.py
@@ -368,7 +369,7 @@ class MySchedule:
                     continue
                 a, b = periods.get(m.period_from), periods.get(m.period_to)
                 hours = f" ({a.starts:%H:%M}–{b.ends:%H:%M})" if a and b else ""
-                slots.append(f"{WEEKDAYS[m.weekday]} {slot(m.period_from, m.period_to)}{hours}, phòng {m.room_code}")
+                slots.append(f"{WEEKDAYS[m.weekday]} {period_text(term.period_set, m.period_from, m.period_to)}{hours}, phòng {m.room_code}")
             if slots or not (period is not None and period.weekdays):
                 rows.append((s, slots))
         day = f", {', '.join(WEEKDAYS[d] for d in period.weekdays)}" if period is not None and period.weekdays else ""

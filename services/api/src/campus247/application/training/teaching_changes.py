@@ -30,6 +30,7 @@ from campus247.application.training.service import (
 )
 from campus247.domain.training import rules
 from campus247.domain.training.model import BLOCK, WARN, Finding, Meeting, OccurrenceChange, Session, Term
+from campus247.domain.training.periods import DEMO_CA4
 from campus247.domain.training.timetable import iso, sessions
 from campus247.ports.campus_ops import uuid7
 from campus247.ports.identity import IdentityContext
@@ -90,10 +91,11 @@ class TrainingOffice(TrainingService):
         findings = self._diff(r, term.id, lambda s: replace(s, meetings=tuple(changed if m.id == meeting.id else m for m in s.meetings)))
         if place is not None:
             planned, given = meeting.period_to - meeting.period_from + 1, place["period_to"] - place["period_from"] + 1
+            unit = "ca" if term.period_set == DEMO_CA4 else "tiết"
             if given < planned:
-                findings.append(Finding("MAKEUP_SHORTER", WARN, f"Buổi bù có {given} tiết, ngắn hơn buổi nghỉ ({planned} tiết). Số giờ còn thiếu không được theo dõi ở đây.", "—", meeting.key(week)))
+                findings.append(Finding("MAKEUP_SHORTER", WARN, f"Buổi bù có {given} {unit}, ngắn hơn buổi nghỉ ({planned} {unit}). Số giờ còn thiếu không được theo dõi ở đây.", "—", meeting.key(week)))
             if given > planned:
-                findings.append(Finding("MAKEUP_LONGER", WARN, f"Buổi bù có {given} tiết, dài hơn buổi nghỉ ({planned} tiết). Vắng buổi bù chỉ tính bằng thời lượng buổi nghỉ.", "—", meeting.key(week)))
+                findings.append(Finding("MAKEUP_LONGER", WARN, f"Buổi bù có {given} {unit}, dài hơn buổi nghỉ ({planned} {unit}). Vắng buổi bù chỉ tính bằng thời lượng buổi nghỉ.", "—", meeting.key(week)))
             findings += self._watching(r, section, after)
             # A session the class cannot come to is not made up: what is a warning for a weekly session stops here.
             findings = [replace(f, level=BLOCK) if f.code == "EXAM_CLASS_CLASH" and f.level == WARN else f for f in findings]

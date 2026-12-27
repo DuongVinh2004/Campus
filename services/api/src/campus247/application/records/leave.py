@@ -101,7 +101,7 @@ class Leave:
                     expect={"asked": len(busy)}, data={"info": info, "mine": mine, "keys": [x.key for x in chosen]})
         if info["lecturer_subject_id"]:
             plan.notices.append({"to": info["lecturer_subject_id"], "kind": NOTIFY, "title": f"Đơn xin nghỉ mới: {info['course_name']}",
-                                 "body": f"Lớp {info['section_code']} có một đơn xin nghỉ {len(chosen)} buổi chờ bạn trả lời.",
+                                 "body": f"Lớp {info['section_code']} có một đơn xin nghỉ {len(chosen)} buổi ({days}) chờ bạn trả lời.",
                                  "link": self.k.class_link(info, "leave")})
         else:
             plan.warnings.append("Lớp chưa có giảng viên trong hệ thống nên đơn sẽ chờ đến khi có người phụ trách.")

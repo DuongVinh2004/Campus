@@ -2,18 +2,20 @@ import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
-import type { CourseScheme, OwnMarks, Transcript, TranscriptRow } from "@/lib/records-api";
+import type { CourseScheme, OwnMarks, Relation, Transcript, TranscriptRow } from "@/lib/records-api";
 import { fakeApi, type Routes } from "../training/test-api";
 import { ChangeForm } from "./ChangeForm";
+import { ClassDetail } from "./ClassDetail";
 import { MyMarks } from "./MyMarks";
 import { SchemePanel } from "./SchemePanel";
 import { StudentRecords } from "./StudentRecords";
 import { TranscriptView } from "./TranscriptView";
-import { away, markSheet, recordPreview } from "./test-data";
+import { away, classDetail, markSheet, recordPreview } from "./test-data";
 
 const here = vi.hoisted(() => ({ query: "", went: [] as string[], roles: ["TRAINING_OFFICER"] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (to: string) => here.went.push(to) }), usePathname: () => "/student-records", useSearchParams: () => new URLSearchParams(here.query) }));
 vi.mock("@/lib/shell-actor", async original => ({ ...(await original<object>()), useShellActor: () => ({ roles: here.roles, loaded: true }) }));
+vi.mock("@/lib/features", async original => ({ ...(await original<object>()), useNavEnabled: () => () => true }));
 beforeEach(() => { Object.assign(here, { query: "", went: [], roles: ["TRAINING_OFFICER"] }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -51,6 +53,19 @@ it("shows an officer of another office no marks, and says whose contact details 
   expect(screen.getByText(/do sinh viên tự khai/)).toBeTruthy();
   expect(screen.queryByText("Kết quả học tập")).toBeNull();
   expect(screen.getByRole("link", { name: "Tìm sinh viên khác" }).getAttribute("href")).toBe("/student-records?q=0212");
+});
+
+it("offers the lectures only to the people of the class, never to a head who would be refused there", async () => {
+  const open = async (relations: Relation[]) => {
+    fakeApi({ "GET /v1/classes/s1": () => classDetail({ relation: relations[0], relations, learning_offering_id: "o1" }), "GET /v1/classes/s1/students": () => ({ items: [] }) });
+    render(<ConfirmProvider><ClassDetail id="s1" tab="students" session={null} /></ConfirmProvider>);
+    await screen.findByText(/PM-01/);
+    const link = screen.queryByRole("link", { name: "Đọc bài giảng, hỏi AI" });
+    cleanup();
+    return link !== null;
+  };
+  expect(await open(["HEADS"])).toBe(false);
+  expect(await open(["TEACHES", "HEADS"])).toBe(true);
 });
 
 it("asks nothing for a person who may not open records", () => {

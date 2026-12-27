@@ -33,10 +33,11 @@ from typing import Any
 
 from campus247.application.agents.my_schedule import MySchedule
 from campus247.application.agents.schedule_reader import OTHER_STUDENT
-from campus247.application.agents.time_phrases import Period, day_label, find, mentions, plain, slot
+from campus247.application.agents.time_phrases import Period, day_label, find, mentions, plain
 from campus247.application.training.reads import TimetableReader, load_rooms
 from campus247.domain.training import rules
 from campus247.domain.training.model import ICT, Meeting, Round, Section, Snapshot, Term
+from campus247.domain.training.periods import period_text
 from campus247.domain.training.rules import weeks_text
 from campus247.domain.training.timetable import snapshot_sessions
 
@@ -503,6 +504,7 @@ class TimetableAnswers:
         ends = periods.get(meeting.period_to)
         weeks = sorted(meeting.weeks)
         return {"weekday": meeting.weekday, "period_from": meeting.period_from, "period_to": meeting.period_to,
+                "slot": period_text(term.period_set, meeting.period_from, meeting.period_to),
                 "starts": starts.starts.strftime("%H:%M") if starts else None, "ends": ends.ends.strftime("%H:%M") if ends else None,
                 "room": meeting.room_code, "weeks": weeks, "kind": meeting.kind,
                 "first_day": term.day(weeks[0], meeting.weekday).isoformat() if weeks else None,
@@ -515,7 +517,7 @@ class TimetableAnswers:
         span = (f", từ {_day(date.fromisoformat(m['first_day']))} đến {_day(date.fromisoformat(m['last_day']))}"
                 if m["first_day"] else "")
         changed = f"; có điều chỉnh ở tuần {weeks_text(m['changed_weeks'])}" if m["changed_weeks"] else ""
-        return (f"{WEEKDAYS[m['weekday']]}, {slot(m['period_from'], m['period_to'])}{time}, phòng {m['room']}, "
+        return (f"{WEEKDAYS[m['weekday']]}, {m['slot']}{time}, phòng {m['room']}, "
                 f"tuần {weeks_text(m['weeks'])}{span}{changed}")
 
     def _enrolment(self, snapshot: Snapshot, identity, section_ids: Iterable[str]) -> dict[str, str]:
@@ -584,7 +586,7 @@ class TimetableAnswers:
                                    for x in sorted(snapshot.exams, key=lambda x: x.starts_at) if x.section_id == s.id] if exams else []})
         lines = [f"**{label[0].upper() + label[1:]}** có {len(rows)} lớp trong thời khóa biểu đã công bố:"]
         for r in rows:
-            when = "; ".join(f"{WEEKDAYS[m['weekday']]} {slot(m['period_from'], m['period_to'])} phòng {m['room']}"
+            when = "; ".join(f"{WEEKDAYS[m['weekday']]} {m['slot']} phòng {m['room']}"
                              for m in r["meetings"]) or "chưa xếp buổi học"
             extra = f" — {ENROLMENT_LABELS[r['my_status']]}" if r["my_status"] in ENROLMENT_LABELS else ""
             lecturer = f", {r['lecturer']}" if r["lecturer"] else ""
@@ -684,7 +686,7 @@ class TimetableAnswers:
         lines = [f"**{name}** dạy {len(rows)} lớp trong thời khóa biểu đã công bố:"]
         for r in rows:
             course = snapshot.courses.get(r["course_code"])
-            when = "; ".join(f"{WEEKDAYS[m['weekday']]} {slot(m['period_from'], m['period_to'])} phòng {m['room']}" for m in r["meetings"])
+            when = "; ".join(f"{WEEKDAYS[m['weekday']]} {m['slot']} phòng {m['room']}" for m in r["meetings"])
             lines.append(f"- {r['section_code']} ({course.name if course else r['course_code']}): {when or 'chưa xếp buổi học'}")
         lines.append(self._source([terms[i] for i in sorted({r['term_id'] for r in rows}, key=lambda i: terms[i].starts_on)]))
         return Answer("LECTURER", "\n".join(lines), {"lecturer": name, "sections": rows}, tuple(sorted({r["term_id"] for r in rows})))

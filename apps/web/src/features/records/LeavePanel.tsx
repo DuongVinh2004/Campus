@@ -60,7 +60,7 @@ function Request({ item, staff, named, onDone }: { item: LeaveRequest; staff: bo
     const done = await write.run(classesApi.decideLeave(item.id, approve, note), approve
       ? { title: "Duyệt đơn xin nghỉ?", confirmLabel: "Duyệt đơn", details: [{ label: "Sinh viên", value: `${item.student_code} ${item.display_name ?? ""}` }, what] }
       : { title: "Không duyệt đơn xin nghỉ?", confirmLabel: "Không duyệt", destructive: true, details: [{ label: "Lý do", value: note }] });
-    if (done) onDone();
+    if (done) { setRefusing(false); onDone(); } // the answered request stays in the list: without its form
   };
   const cancel = async () => {
     if (await write.run(classesApi.cancelLeave(item.id), { title: t("lv.cancelAsk"), confirmLabel: t("lv.cancel"), cancelLabel: t("lv.keep"), destructive: true, details: [what] })) onDone();

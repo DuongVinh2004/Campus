@@ -49,6 +49,8 @@ it("a lecturer approves at once and refuses only with a reason", async () => {
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Buổi này có bài kiểm tra" } });
   fireEvent.submit(form);
   await waitFor(() => expect(api.writes()[0].body).toEqual({ action: "leave.decide", payload: { id: "l1", approve: false, note: "Buổi này có bài kiểm tra" } }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Không duyệt" }));
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Không duyệt đơn" })).toBeNull()); // answered: no form left on it
 });
 
 it("the home page leads to what waits in one's classes, and is quiet when nothing does", async () => {
