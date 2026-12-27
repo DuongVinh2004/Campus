@@ -14,6 +14,8 @@ import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { UpcomingBookings } from "./UpcomingBookings";
 
 const APPROVER_ROLES = ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] as const;
+/** The API refuses a shorter reason. */
+const MIN_REASON = 3;
 
 // onSettled: called once the queue's place on the page is known (not an approver, or the first list loaded), so a page
 // can hold what sits below it until then instead of letting the queue push it down (audit N7).
@@ -104,7 +106,7 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
                 </div>
                 {r.can_decide !== false && rejecting !== r.id && (
                   <div className="campus-entry-actions">
-                    <button type="button" className="fluent-btn-secondary" disabled={busyId === r.id} onClick={() => { setReason(""); setRejecting(r.id); }}>{t("rooms4.16")}</button>
+                    <button type="button" className="fluent-btn-secondary" disabled={busyId === r.id} onClick={() => { setReason(""); setRejecting(r.id); }}>{t("rooms4.16")}<span className="sr-only"> {r.code}</span></button>
                     <button type="button" className="fluent-btn-primary" disabled={busyId === r.id || clash} title={clash ? t("rooms5.clashNote") : undefined} onClick={() => void decide(r, "APPROVE")} data-testid={`room-request-approve-${r.code}`}>{t("rooms4.15")}</button>
                   </div>
                 )}
@@ -112,11 +114,12 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
                   <form className="campus-entry-form" onSubmit={(event) => { event.preventDefault(); void decide(r, "REJECT"); }}>
                     <div className="campus-field">
                       <label htmlFor={`reject-${r.id}`}>{t("rooms4.17")}</label>
-                      <input id={`reject-${r.id}`} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder={t("rooms5.reasonHint")} />
+                      <input id={`reject-${r.id}`} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder={t("rooms5.reasonHint")} aria-describedby={`reject-min-${r.id}`} />
+                      <small id={`reject-min-${r.id}`}>{t("rooms6.min", { n: MIN_REASON })}</small>
                     </div>
                     <div className="campus-entry-actions">
                       <button type="button" onClick={() => { setRejecting(null); setReason(""); }} className="fluent-btn-secondary">{t("rooms4.22")}</button>
-                      <button type="submit" disabled={busyId === r.id || reason.trim().length < 3} className="btn-danger">{t("rooms4.18")}</button>
+                      <button type="submit" disabled={busyId === r.id || reason.trim().length < MIN_REASON} className="btn-danger">{t("rooms4.18")}</button>
                     </div>
                   </form>
                 )}

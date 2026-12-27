@@ -1778,6 +1778,7 @@ export const vi = {
   "rooms6.by": "Người đặt: {name}",
   "rooms6.owner": "Người đặt",
   "rooms6.reason": "Lý do hủy",
+  "rooms6.min": "Ít nhất {n} ký tự. Người đặt đọc được lý do này.",
   "rooms6.cancelAsk": "Hủy lượt đặt này?",
   "rooms6.cancelNote": "Người đặt nhận được thông báo kèm lý do và phòng được trả lại.",
   "rooms6.close": "Báo bảo trì",

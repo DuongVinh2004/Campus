@@ -1779,6 +1779,7 @@ export const en: Record<MessageKey, string> = {
   "rooms6.by": "Booked by: {name}",
   "rooms6.owner": "Booked by",
   "rooms6.reason": "Reason for cancelling",
+  "rooms6.min": "At least {n} characters. The person who booked reads this.",
   "rooms6.cancelAsk": "Cancel this booking?",
   "rooms6.cancelNote": "The person who booked is told, with the reason, and the room is given back.",
   "rooms6.close": "Mark as under maintenance",

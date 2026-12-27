@@ -217,7 +217,7 @@ export const staffApi = {
 export interface AgentBrief {
   ticket_id: string;
   facts: string[];
-  rules: { response_class: string; text: string; citations: Record<string, unknown>[] };
+  rules: { response_class: string; text: string; citations: { source_title: string; locator?: { section_path?: string | null; page_start?: number | null; page_end?: number | null } }[] };
   draft_reply: string | null;
   note: string;
 }

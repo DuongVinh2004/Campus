@@ -81,13 +81,14 @@ export function UpcomingBookings({ version = 0 }: { version?: number }) {
                 <small>{t("rooms6.by", { name: b.owner_display ?? "" })} · {b.code}</small>
               </div>
               {b.can_cancel && cancelling !== b.id && (
-                <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setReason(""); setCancelling(b.id); }}>{t("rooms2.28")}</button>
+                <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setReason(""); setCancelling(b.id); }}>{t("rooms2.28")}<span className="sr-only"> {b.code}</span></button>
               )}
               {cancelling === b.id && (
                 <form className="campus-entry-form" onSubmit={(event) => void cancel(event, b)}>
                   <div className="campus-field">
                     <label htmlFor={`cancel-${b.id}`}>{t("rooms6.reason")}</label>
-                    <input id={`cancel-${b.id}`} autoFocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={200} placeholder={t("rooms5.reasonHint")} />
+                    <input id={`cancel-${b.id}`} autoFocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={200} placeholder={t("rooms5.reasonHint")} aria-describedby={`cancel-min-${b.id}`} />
+                    <small id={`cancel-min-${b.id}`}>{t("rooms6.min", { n: MIN_REASON })}</small>
                   </div>
                   <div className="campus-entry-actions">
                     <button type="button" className="fluent-btn-secondary" onClick={() => { setCancelling(null); setReason(""); }}>{t("rooms4.22")}</button>

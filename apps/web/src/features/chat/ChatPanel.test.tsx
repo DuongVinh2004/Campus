@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ChatPanel, type ChatMessage } from "./ChatPanel";
+import { ShellActorContext } from "../../lib/shell-actor";
 
 describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
   afterEach(() => {
@@ -126,6 +127,9 @@ describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
 
     fireEvent.click(handoverBtn);
     expect(handleHandover).toHaveBeenCalled();
+    cleanup();
+    render(<ShellActorContext.Provider value={{ loaded: true, roles: ["SUPPORT_OFFICER"] }}><ChatPanel messages={messages} onHandover={handleHandover} /></ShellActorContext.Provider>);
+    expect(screen.queryByRole("button", { name: /cán bộ/i })).toBeNull(); // only students send a case
   });
 
   it("does not infer procedural actions from unstructured AI text", () => {

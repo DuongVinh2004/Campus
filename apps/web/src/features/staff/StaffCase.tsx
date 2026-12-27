@@ -16,6 +16,8 @@ import { TransferUnitForm } from "./TransferUnitForm";
 import { dueText } from "./due-text";
 
 const MAX_TEXT = 2000;
+/** The blank a template leaves for the officer: dots that stand alone, not those that end a word. */
+const UNFILLED = /(^|\s)(\.{3,}|…)(?=\s|$)/;
 type Outcome = "" | "NEED_INFO" | "RESOLVED" | "REJECTED";
 const OUTCOMES: { value: Outcome; label: string; send: string }[] = [
   { value: "", label: "Giữ nguyên trạng thái", send: "Gửi trả lời" },
@@ -236,6 +238,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     event.preventDefault();
     const text = draft.trim();
     if (!text) { setError("Viết nội dung trả lời trước khi gửi."); return; }
+    if (UNFILLED.test(text)) { setError("Mẫu trả lời còn chỗ “...” chưa điền. Điền hoặc xóa chỗ đó rồi gửi."); return; }
     const closing = outcome === "RESOLVED" || outcome === "REJECTED";
     const lastEvent = detail.events[detail.events.length - 1]?.id; // what was on screen when the officer decided
     const ok = await confirm({

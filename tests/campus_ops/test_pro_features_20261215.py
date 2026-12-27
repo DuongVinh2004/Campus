@@ -362,6 +362,9 @@ def test_reply_templates_are_for_officers_and_archiving_hides_them(svc, student,
     listed = svc.list_templates(officer)
     assert len(listed["items"]) == 3 and "{ho_ten}" in listed["placeholders"]
     made = svc.create_template(officer, {"title": "Hẹn lịch", "body": "Chào {ho_ten}, mời bạn đến làm việc."})
+    with pytest.raises(OpsError) as e:  # nothing would fill it in
+        svc.update_template(officer, made["id"], {"title": "Hẹn lịch", "body": "Chào {hoten}, mời bạn đến làm việc."})
+    assert e.value.status == 422 and "{hoten}" in str(e.value.detail)
     svc.update_template(officer, made["id"], {"title": "Hẹn lịch gặp", "body": "Chào {ho_ten}, mời bạn đến làm việc lúc 9 giờ."})
     assert any(i["title"] == "Hẹn lịch gặp" for i in svc.list_templates(officer)["items"])
     svc.archive_template(officer, made["id"])
