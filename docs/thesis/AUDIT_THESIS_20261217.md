@@ -1,6 +1,6 @@
 # Biên bản kiểm định báo cáo ĐATN — 17/12/2026
 
-> Bản 17–18/12/2026, giữ để tra lịch sử. Hiện trạng: [STATUS_20261227.md](STATUS_20261227.md).
+> Bản 17–18/12/2026, giữ để tra lịch sử. Hiện trạng: [STATUS_20261228.md](STATUS_20261228.md).
 
 Báo cáo được kiểm như một hội đồng chấm khó tính. Đợt này làm các lớp 1–7: số liệu và khẳng định kỹ thuật, tài liệu tham khảo, UML, hình thức PDF, văn phong, rủi ro đạo văn và đọc toàn bài theo góc nhìn hội đồng. Lớp 0 (thông tin hành chính) và lớp 8 (giảng viên hướng dẫn duyệt) thuộc về chủ đồ án.
 

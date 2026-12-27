@@ -141,8 +141,8 @@ function mathRuns(tex, base) {
 const breakable = (code) => (code.length < 24 ? code : code.replace(/([/_])(?=[^/_]{3})/g, "$1\u200B"));
 // The same for a code in plain text, such as SEMANTIC_UNSUPPORTED.
 const plain = (text) => text.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (code) => (code.length < 14 ? code : code.replace(/_/g, "_\u200B")));
-// A paragraph that announces a list stays on the page where the list starts.
-const announces = (text) => /:\**$/.test(text.trim());
+// A paragraph that announces a list (it ends with a colon, or is only a bold label) stays on the page where the list starts.
+const announces = (text) => /:\**$/.test(text.trim()) || /^\*\*[^*]+\*\*$/.test(text.trim());
 
 function runs(text, base = {}) {
   const out = [];
@@ -223,8 +223,8 @@ function table(t, attrs) {
   const border = { style: BorderStyle.SINGLE, size: 4, color: "000000" };
   const borders = { top: border, bottom: border, left: border, right: border };
   // keep: the header stays with the first rows, else LibreOffice drops the rows that follow a header left alone at the foot of a page.
-  const mkCell = (text, i, head, keep) => new TableCell({
-    width: { size: cw[i], type: WidthType.DXA }, borders, verticalAlign: VerticalAlign.CENTER,
+  const mkCell = (text, i, head, keep, span) => new TableCell({
+    width: { size: span ? TEXT_W : cw[i], type: WidthType.DXA }, columnSpan: span, borders, verticalAlign: VerticalAlign.CENTER,
     shading: head ? { fill: "E7E6E6", type: ShadingType.CLEAR, color: "auto" } : undefined,
     margins: { top: 40, bottom: 40, left: 90, right: 90 },
     children: text.split("<br>").map((part) => new Paragraph({
@@ -237,7 +237,10 @@ function table(t, attrs) {
     width: { size: TEXT_W, type: WidthType.DXA }, columnWidths: cw, layout: TableLayoutType.FIXED,
     rows: [
       new TableRow({ tableHeader: true, cantSplit: true, children: t.header.map((h, i) => mkCell(h, i, true, true)) }),
-      ...t.body.map((r, ri) => new TableRow({ cantSplit: true, children: t.header.map((_, i) => mkCell(r[i] || "", i, false, ri === 0 && t.body.length > 1)) })),
+      // A row with only its first cell filled names the group below it: one cell across the table, kept with the next row.
+      ...t.body.map((r, ri) => new TableRow({ cantSplit: true, children: n > 1 && r[0] && r.slice(1).every((c) => !c)
+        ? [mkCell(r[0], 0, false, ri < t.body.length - 1, n)]
+        : t.header.map((_, i) => mkCell(r[i] || "", i, false, ri === 0 && t.body.length > 1)) })),
     ],
   });
 }
@@ -390,9 +393,9 @@ function coverPage(inner) {
   p.push(rule(2700));
   p.push(logo(2.4, 560, 440));
   p.push(c([T(meta.student.name, 15)], 0, inner ? 760 : 1000));
-  for (const l of meta.titleLines) p.push(c([T(l, 17)]));
+  for (const l of meta.coverTitleLines) p.push(c([T(l.toLocaleUpperCase("vi"), 16)])); // capitals, as in the form's pictures
   p.push(c([T(`(${meta.titleEn})`, 13, false)], 160));
-  p.push(c([T("ĐỒ ÁN TỐT NGHIỆP", 18)], inner ? 900 : 1300, 200));
+  p.push(c([T("ĐỒ ÁN TỐT NGHIỆP", 18)], inner ? 700 : 1100, 200));
   p.push(c([T(`Ngành ${meta.major}`, 14)]));
   p.push(c([T(`Chuyên ngành ${meta.specialisation}`, 14)]));
   if (inner) {
@@ -601,11 +604,11 @@ const doc = new Document({
 
 // Cover and spine for the print shop: the strip on the left of the form's picture (name, title, year, read from top to bottom).
 const spineCell = (text, height, align) => new TableRow({ height: { value: height, rule: HeightRule.EXACT }, children: [new TableCell({ width: { size: 900, type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER,
-  textDirection: TextDirection.TOP_TO_BOTTOM_RIGHT_TO_LEFT, borders: { ...NO_BORDERS, left: THIN, right: THIN }, children: [new Paragraph({ alignment: align, spacing: single, children: [T(text, 12)] })] })] });
+  textDirection: TextDirection.TOP_TO_BOTTOM_RIGHT_TO_LEFT, borders: { ...NO_BORDERS, left: THIN, right: THIN }, children: text.split("\n").map((line) => new Paragraph({ alignment: align, spacing: single, children: [T(line, 12)] })) })] });
 const spine = new Document({ creator: meta.student.name, title: "Gáy đồ án", styles: { default: { document: { run: { font: FONT, size: BODY } } } }, sections: [{
   properties: { page: { size: PAGE, margin: { top: 900, bottom: 700, left: 5500, right: 1000 } } },
   children: [new Table({ width: { size: 900, type: WidthType.DXA }, columnWidths: [900], layout: TableLayoutType.FIXED, rows: [
-    spineCell(meta.student.name, 3000, AlignmentType.CENTER), spineCell(meta.titleLines.join(" "), 10300, AlignmentType.CENTER), spineCell(String(meta.year), 1500, AlignmentType.CENTER)] })] }] });
+    spineCell(meta.student.name, 3000, AlignmentType.CENTER), spineCell([meta.coverTitleLines.slice(0, 2), meta.coverTitleLines.slice(2)].map((half) => half.join(" ")).join("\n").toLocaleUpperCase("vi"), 10300, AlignmentType.CENTER), spineCell(String(meta.year), 1500, AlignmentType.CENTER)] })] }] });
 
 Packer.toBuffer(spine).then((buf) => fs.writeFileSync(path.join(BUILD, `${FILE.replace("_Baocao_", "_GayBia_")}.docx`), buf));
 Packer.toBuffer(doc).then((buf) => {

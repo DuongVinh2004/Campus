@@ -19,10 +19,16 @@
     "ứng dụng sinh văn bản tăng cường truy xuất",
     "có kiểm chứng nguồn"
   ],
+  "coverTitleLines": [
+    "Nghiên cứu và xây dựng nền tảng",
+    "trợ lý học vụ Campus 24/7 ứng dụng",
+    "sinh văn bản tăng cường truy xuất",
+    "có kiểm chứng nguồn"
+  ],
   "titleEn": "Research and Development of Campus 24/7, an Academic Assistant Platform Based on Retrieval-Augmented Generation with Source Verification",
   "year": 2026,
   "batch": "",
-  "fileDate": "20261227",
+  "fileDate": "20261228",
   "fileVersion": 1,
   "assignment": {
     "mode": "",

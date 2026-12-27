@@ -34,3 +34,11 @@ CSP	Content Security Policy	Chính sách bảo mật nội dung của trang web
 MCP	Model Context Protocol	Giao thức kết nối công cụ và dữ liệu với mô hình
 SBOM	Software Bill of Materials	Danh mục thành phần phần mềm
 CI	Continuous Integration	Tích hợp liên tục
+CSS	Cascading Style Sheets	Ngôn ngữ định kiểu trang web
+HNSW	Hierarchical Navigable Small World	Chỉ mục tìm lân cận gần đúng dạng đồ thị nhiều tầng
+HTML	HyperText Markup Language	Ngôn ngữ đánh dấu trang web
+IETF	Internet Engineering Task Force	Tổ chức ban hành các chuẩn Internet
+ISO/IEC	International Organization for Standardization / International Electrotechnical Commission	Hai tổ chức tiêu chuẩn hóa quốc tế, cùng ban hành ISO/IEC 25010
+RFC	Request for Comments	Tài liệu chuẩn Internet do IETF công bố
+SSH	Secure Shell	Giao thức đăng nhập từ xa có mã hóa
+SSRF	Server-Side Request Forgery	Giả mạo yêu cầu từ phía máy chủ

@@ -44,7 +44,7 @@ Bảng: Một số mã lỗi API {#tbl:error-codes widths=34,10,56}
 
 # PHỤ LỤC B. MA TRẬN TRUY VẾT YÊU CẦU
 
-Các bảng từ @tbl:trace-tl đến @tbl:trace-lh truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
+Phụ lục này truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Yêu cầu của bốn tính năng cốt lõi nằm ở @tbl:trace-tl, @tbl:trace-hs, @tbl:trace-tt và @tbl:trace-hl; yêu cầu của hai nhóm nghiệp vụ nền nằm ở @tbl:trace-dt và @tbl:trace-lh. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
 
 Bảng: Truy vết yêu cầu của trợ lý học vụ (TL) {#tbl:trace-tl widths=10,8,38,44}
 
@@ -133,7 +133,7 @@ Bảng: Truy vết yêu cầu của lớp học và hồ sơ học tập (LH) {#
 
 # PHỤ LỤC C. DANH MỤC ĐIỂM CUỐI API CHÍNH
 
-Các bảng từ @tbl:api-tl đến @tbl:api-lh liệt kê các điểm cuối chính theo từng tính năng; danh mục đầy đủ nằm trong `contracts/openapi/v1/runtime.json`. Mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
+Phụ lục này liệt kê các điểm cuối chính theo từng tính năng: trợ lý học vụ (@tbl:api-tl), hồ sơ thủ tục (@tbl:api-hs), vòng khép kín tri thức (@tbl:api-tt), trợ giảng (@tbl:api-hl), nghiệp vụ đào tạo, lớp học và điểm (@tbl:api-lh); danh mục đầy đủ nằm trong `contracts/openapi/v1/runtime.json`. Mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
 
 Bảng: Điểm cuối của trợ lý học vụ {#tbl:api-tl widths=15,50,35}
 
@@ -259,7 +259,7 @@ Kịch bản cài gói hệ thống, cụm PostgreSQL riêng, Node.js, môi trư
 2. Đặt khóa nhà cung cấp vào `/opt/campus247/.env` với quyền 0600. Chỉ gateway đọc tệp này.
 3. Chọn hạn mức chi phí ngày trong `infra/profiles/cloud.toml`, rồi sinh lại các đơn vị systemd.
 4. Dựng ứng dụng web: `sudo infra/cloud/build_frontend.sh`.
-5. Khởi động: `systemctl start campus247-api campus247-worker campus247-frontend caddy`.
+5. Khởi động `campus247-api`, `campus247-worker`, `campus247-frontend` và `caddy` bằng lệnh `systemctl start`.
 6. Kiểm tra: `curl -s http://127.0.0.1:8015/health/ready` trả về trạng thái sẵn sàng. Sau đó mở `https://<tên-miền>/chat` và hỏi thử một câu.
 7. Làm nóng hệ thống trước khi mở cho người dùng: hỏi 5–10 câu khác nhau, chờ nhật ký báo bước tìm kiếm vector không còn lỗi.
 8. Tùy chọn: `install_reader.sh` cho việc đọc bản quét và tệp PowerPoint, `install_asr.sh` cho nhập bằng giọng nói, `enable_lecture_assistant.py` để cho phép giảng viên bật trợ giảng.
