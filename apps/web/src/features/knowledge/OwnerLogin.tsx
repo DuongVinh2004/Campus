@@ -1,4 +1,5 @@
 "use client";
+import Link from "@/components/shared/PageLink";
 import React, { useEffect, useState } from "react";
 import { Eye, EyeOff, ArrowRight, BookOpenCheck, ClipboardList, CalendarDays, GraduationCap } from "lucide-react";
 import { announceSessionChange } from "../learning/learning-session";
@@ -67,7 +68,7 @@ export function OwnerLogin() {
                   : typeof detail === "string" && detail.startsWith("Mật khẩu tạm đã hết hạn") ? say(detail, "The temporary password has expired. Please ask the administrator for a new one.") : t("login.badCredentials"));
               }
               if (!response.ok) throw new Error(response.status === 401
-                ? t("login.badCredentials")
+                ? t(/^\s|\s$/.test(String(data.get("password") ?? "")) ? "login.spaceInPassword" : "login.badCredentials")
                 : response.status === 429 ? t("login.rateLimited")
                 : t("login.unavailable"));
               const result = await response.json();
@@ -91,10 +92,10 @@ export function OwnerLogin() {
             <button className="fluent-btn-primary campus-login-submit" disabled={!ready || busy}>{busy ? t("login.busy") : t("login.submit")}</button>
             {error && <p role="alert" className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] p-3 text-sm font-medium text-[var(--color-danger)]">{error}</p>}
           </form>
-          <a href="/chat" className="campus-login-alt">
+          <Link href="/chat" className="campus-login-alt">
             <span>{t("login.openChat")}</span>
             <ArrowRight size={17} aria-hidden="true" />
-          </a>
+          </Link>
           <p className="campus-login-help">{t("login.forgot")} <a href="/help">{t("nav.help")}</a> · <a href="/privacy">{t("nav.privacy")}</a></p>
         </div>
       </section>

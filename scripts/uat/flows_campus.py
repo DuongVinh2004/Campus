@@ -425,7 +425,7 @@ def switches(w):
     for number, feature in enumerate(SWITCHES, 101):
         found = [(p, m) for prefix in feature.api_prefixes for p, methods in paths.items() if p.startswith(prefix) for m in methods]
         if not found:
-            w.check(str(number), False, f"không có địa chỉ nào dưới {feature.api_prefixes}")
+            w.check(str(number), (feature.limitation or "").startswith("Chưa nối"), f"không có địa chỉ nào dưới {feature.api_prefixes} và công tắc không nói ra điều đó")
             continue
         address, method = min(found, key=lambda x: (x[1] != "get", "{" in x[0]))
         address = re.sub(r"{[^}]*}", str(uuid.UUID(int=7, version=4)), address)

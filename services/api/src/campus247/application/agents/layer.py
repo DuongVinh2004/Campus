@@ -93,6 +93,15 @@ def conclusion_text(label: str, outcome: str) -> str:
     return f"**{'có' if holds else 'không'}** thuộc diện «{label}»"
 
 
+def conclusion_question(label: str) -> str:
+    """The same label asked about: "có bị cảnh báo học tập không"."""
+    if label.startswith("Không "):
+        return f"có {label[len('Không '):]} không"
+    if label.startswith(_STATES):
+        return f"có {label[0].lower() + label[1:]} không"
+    return f"có thuộc diện «{label}» không"
+
+
 def deciding_lines(result: dict) -> list[dict]:
     """The conditions on the person's own figures that led to the outcome, at most three: [{"figure", "text", "source"}]."""
     found: list[dict] = []
@@ -495,7 +504,7 @@ class AgentLayer:
             if values:
                 known = "; ".join(f"{label_} {_said(v)}" for label_, v in self._named(values))
                 return (f"**Kiểm theo quy tắc đã duyệt «{label}»:** số liệu bạn nêu ({known}) chưa đủ để kết luận, cần thêm: {needed}. {link}")
-            return (f"**Muốn biết trường hợp của bạn có thuộc diện «{label}» không?** Quy tắc đã duyệt cần thêm: {needed}. "
+            return (f"**Muốn biết trường hợp của bạn {conclusion_question(label)}?** Quy tắc đã duyệt cần thêm: {needed}. "
                     f"{link}")
         return None
 

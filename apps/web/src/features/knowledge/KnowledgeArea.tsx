@@ -2,7 +2,7 @@
 
 import { PageMark } from "@/components/brand/page-mark";
 import React, { useEffect, useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useFeatureCheck } from "@/lib/features";
 import { KNOWLEDGE_PAGES } from "@/lib/inner-pages";
 import { RoleGate } from "@/components/Forbidden";

@@ -132,7 +132,7 @@ export function FeatureFlagsPanel() {
                     <span>{row.after.removed ? "Trả về mặc định" : `Chuyển sang: ${valueText(row.after.value).toLowerCase()}`}
                       {row.after.audience && audienceText(row.after.audience) && `, chỉ cho ${audienceText(row.after.audience)}`}
                       {row.after.expires_at && `, đến ${whenText(row.after.expires_at, t)}`}. Lý do: {row.reason}</span>
-                    <small>{[row.by_name ?? (UUID.test(row.by) ? null : row.by), whenText(row.at, t)].filter(Boolean).join(", ")}</small>
+                    <small>{[row.by_name ?? (UUID.test(row.by) ? null : row.by.startsWith("system:") ? "Lệnh chạy trên máy chủ" : row.by), whenText(row.at, t)].filter(Boolean).join(", ")}</small>
                   </div>
                 </li>
               ))}

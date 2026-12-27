@@ -93,16 +93,16 @@ def case(rw, code, *, sent, status="IN_REVIEW", course="Trí tuệ nhân tạo",
 
 
 def test_a_new_marking_rests_on_a_request_sent_in_time(rw):
-    rw.clock.set(2027, 1, 11, 9, 0)
+    rw.clock.set(2027, 9, 6, 9, 0)
     rw.published()
     name = rw.records.k.class_info(rw.store, rw.ai)["course_name"]
     until = rw.records.transcript.in_class(rw["sv001"], rw.ai)["appeal"]["until"]
-    case(rw, "HS-1", sent="2027-01-12T03:00:00+00:00", course=name)
-    case(rw, "HS-2", sent="2027-01-12T03:00:00+00:00", course=name, status="REJECTED")
-    case(rw, "HS-3", sent="2027-01-05T03:00:00+00:00", course=name)
-    case(rw, "HS-4", sent="2027-03-12T03:00:00+00:00", course=name)
+    case(rw, "HS-1", sent="2027-09-07T03:00:00+00:00", course=name)
+    case(rw, "HS-2", sent="2027-09-07T03:00:00+00:00", course=name, status="REJECTED")
+    case(rw, "HS-3", sent="2027-08-31T03:00:00+00:00", course=name)
+    case(rw, "HS-4", sent="2027-11-05T03:00:00+00:00", course=name)
     case(rw, "HS-5", sent=f"{until}T16:59:00+00:00", course="Cơ học đất")
-    rw.clock.set(2027, 3, 15, 9, 0)
+    rw.clock.set(2027, 11, 8, 9, 0)
 
     def ask(ticket):
         return dict(section_id=rw.ai, enrolment_id=rw.enrolment["sv001", rw.ai], origin="APPEAL", ticket_code=ticket, reason="Chấm lại câu 3",
@@ -138,3 +138,40 @@ def test_the_office_is_told_about_postponed_exams_before_it_publishes(rw):
     rw.act("head_khmt", "grades.approve", section_id=rw.ai)
     for seen in (rw.ask("qldt", "grades.publish", section_id=rw.ai), rw.ask("qldt", "grades.publish_many", section_ids=[rw.ai])):
         assert any("1 sinh viên đang ghi hoãn thi" in w and "Điều 9.2" in w for w in seen["warnings"])
+
+
+def test_marks_that_go_out_before_the_exam_are_pointed_out_at_each_step(rw):
+    rw.exam(rw.ai, day=(2027, 11, 22))
+    rw.scheme(rw.ai)
+    rw.marks("gv_khmt", rw.ai, {f"sv{n:03d}": ("7", "8") for n in range(1, 6)})
+    said = "chưa đến ngày thi cuối kỳ (22/11/2027)"
+    assert any(said in w for w in rw.ask("gv_khmt", "grades.submit", section_id=rw.ai)["warnings"])
+    rw.act("gv_khmt", "grades.submit", section_id=rw.ai)
+    assert any(said in w for w in rw.ask("head_khmt", "grades.approve", section_id=rw.ai)["warnings"])
+    rw.act("head_khmt", "grades.approve", section_id=rw.ai)
+    for seen in (rw.ask("qldt", "grades.publish", section_id=rw.ai), rw.ask("qldt", "grades.publish_many", section_ids=[rw.ai])):
+        assert any(said in w for w in seen["warnings"])
+    rw.clock.set(2027, 11, 23, 9, 0)
+    assert not any(said in w for w in rw.ask("qldt", "grades.publish", section_id=rw.ai)["warnings"])
+
+
+def test_the_time_to_appeal_is_not_over_before_the_exam(rw):
+    rw.exam(rw.ai, day=(2027, 11, 22))
+    rw.scheme(rw.ai)
+    rw.marks("gv_khmt", rw.ai, {f"sv{n:03d}": ("7", "8") for n in range(1, 6)})
+    rw.act("gv_khmt", "grades.submit", section_id=rw.ai)
+    rw.act("head_khmt", "grades.approve", section_id=rw.ai)
+    assert any("đến hết ngày 07/12/2027" in e for e in rw.ask("qldt", "grades.publish", section_id=rw.ai)["effects"]), "ten working days after the exam, 24/11 being a holiday"
+    rw.act("qldt", "grades.publish", section_id=rw.ai)
+    appeal = lambda: rw.records.transcript.in_class(rw["sv001"], rw.ai)["appeal"]
+    assert (appeal()["code"], appeal()["until"]) == ("OPEN", "2027-12-07")
+    rw.clock.set(2027, 12, 8, 9, 0)
+    assert appeal()["code"] == "CLOSED"
+
+
+def test_a_class_that_has_not_begun_hands_in_no_marks(rw):
+    rw.scheme(rw.ml)
+    rw.marks("head_khmt", rw.ml, {"sv001": ("7", "8"), "sv002": ("8", "8")})
+    assert refused(rw.ask, "head_khmt", "grades.submit", section_id=rw.ml) == (409, "CLASS_NOT_STARTED")
+    rw.begun(rw.ml)
+    assert rw.ask("head_khmt", "grades.submit", section_id=rw.ml)["can_confirm"]

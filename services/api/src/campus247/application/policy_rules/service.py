@@ -15,7 +15,7 @@ from campus247.domain.policy_rules.rule import (MAX_BODY_DEPTH, RULE_ID, body_de
 from campus247.domain.policy_rules.variables import Vocabulary
 from campus247.domain.policy_rules.verify import check_vectors, generate_vectors, input_variables
 from campus247.ports.policy_rules import Conflict
-from campus247.ports.campus_ops import OpsError, uuid7
+from campus247.ports.campus_ops import OpsError, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 AUTHOR_ROLES = {IdentityRole.KNOWLEDGE_ADMIN, IdentityRole.KNOWLEDGE_CONTRIBUTOR, IdentityRole.SYSTEM_ADMIN}
@@ -253,14 +253,19 @@ class PolicyRulesService:
             rules = [r for r in rules if r["status"] == status]
         return {"rules": rules, "drafts": drafts, "stale": sum(1 for r in rules if r["status"] == "STALE")}
 
-    def create_draft(self, actor: IdentityContext, body: dict, origin: str = "MANUAL") -> dict:
+    def create_draft(self, actor: IdentityContext, body: dict, origin: str = "MANUAL", key: str = "") -> dict:
         self.require_author(actor)
         if origin not in {"MANUAL", "MODEL_CANDIDATE"}:
             raise OpsError(422, "RULE_DRAFT_INVALID", "Bản nháp luật không hợp lệ.")
         _check_draft_shape(body)
-        draft_id = uuid7()
+        draft_id = sent_id(actor.subject_id, "policy-rule-draft", key)
         now = _iso(self.clock())
-        self.store.put_draft(draft_id, body["rule_id"], body, actor.subject_id, origin, now)
+        try:
+            self.store.put_draft(draft_id, body["rule_id"], body, actor.subject_id, origin, now)
+        except Conflict:  # sent again: its first answer was lost, or both came at the same moment
+            made = self.store.get_draft(draft_id)
+            same_sending(made["rule_id"] == body["rule_id"])
+            return {"id": draft_id, "row_version": made["row_version"]}
         self.store.audit(now, actor.subject_id, "DRAFT_CREATED", body["rule_id"], None, {"draft_id": draft_id, "origin": origin})
         if origin == "MANUAL":  # candidates written by a script come in dozens; they wait in the list
             for subject in self.reviewers(actor.subject_id):
@@ -275,6 +280,8 @@ class PolicyRulesService:
         try:
             self.store.update_draft(draft_id, body, row_version, now, actor.subject_id)
         except Conflict:
+            if draft["row_version"] == row_version + 1 and draft["edited_by"] == actor.subject_id and draft["body"] == body:
+                return {"id": draft_id, "row_version": draft["row_version"]}  # this very save: its first answer was lost on the way
             raise OpsError(409, "RULE_DRAFT_VERSION_CONFLICT", "Bản nháp đã được sửa ở nơi khác.") from None
         self.store.audit(now, actor.subject_id, "DRAFT_EDITED", body["rule_id"], None, {"draft_id": draft_id, "from": draft["rule_id"], "row_version": row_version + 1})
         return {"id": draft_id, "row_version": row_version + 1}

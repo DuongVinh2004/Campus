@@ -99,7 +99,7 @@ export function EditionWorkspace({ versionId, actorId }: { versionId: string; ac
   if (!open) return <button type="button" className="fluent-btn-secondary kb-tool" onClick={() => { setOpen(true); void run(() => load()); }}>Đối chiếu số hiệu, phạm vi và quan hệ văn bản</button>;
   const page = workspace?.page;
   return (
-    <section aria-label="Số hiệu, phạm vi và quan hệ văn bản" className="kb-workspace">
+    <section aria-label="Số hiệu, phạm vi và quan hệ văn bản" className="kb-workspace" data-ask="switch">
       <div className="campus-panel-head"><h3>Số hiệu, phạm vi và quan hệ văn bản</h3><button type="button" className="campus-text-button" onClick={() => setOpen(false)}>Đóng</button></div>
       <p className="campus-note">Để “Chưa rõ” khi văn bản không ghi. Phần này tách riêng với việc duyệt nội dung và phát hành.</p>
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}

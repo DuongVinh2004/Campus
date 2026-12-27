@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, Literal
 from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import Field
+from pydantic import Field, field_validator
 from starlette.responses import JSONResponse, StreamingResponse
 
 from campus247.agent.state import NormalizedTurn
@@ -23,6 +23,7 @@ from campus247.domain.shared.values import generate_uuid7, is_valid_uuid7
 from campus247.application.conversation.stream_result import (
     StreamFailure, prepare_chat_result, apply_stream_validation,
 )
+from campus247.application.knowledge.platform_models import PlatformError
 from campus247.presentation.errors import create_problem_details
 from campus247.presentation.identity import get_current_identity
 from campus247.ports.campus_ops import OpsError
@@ -45,6 +46,13 @@ class CreateConversationPayload(StrictDTO):
 class CreateMessagePayload(StrictDTO):
     content: str = Field(..., min_length=1, max_length=10000)
     client_id: UUID | None = None
+
+    @field_validator("content")
+    @classmethod
+    def says_something(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Câu hỏi đang trống.")
+        return value
 
 
 def create_chat_router(
@@ -228,6 +236,10 @@ def create_chat_router(
         request.state.request_id = request_id
 
         def safe_problem(code: str = "INTERNAL_ERROR") -> JSONResponse:
+            if code == "VERSION_CONFLICT":  # a document was published or withdrawn while the answer was written
+                return create_problem_details(
+                    status=409, code=code, title="Nguồn vừa thay đổi", request=request, retryable=False,
+                    detail="Kho quy định vừa được cập nhật trong lúc trợ lý trả lời, nên câu trả lời đó không còn dùng được. Vui lòng hỏi lại.")
             unavailable = code in {"DEPENDENCY_UNAVAILABLE", "INTEGRATION_NOT_ENABLED"}
             return create_problem_details(
                 status=503 if unavailable else 500,
@@ -428,6 +440,11 @@ def create_chat_router(
                 logging.getLogger("campus247.chat").warning("stream_dependency_away kind=%s", type(exc).__name__)
                 if not await request.is_disconnected():
                     yield event("message.failed", json.loads(safe_problem("DEPENDENCY_UNAVAILABLE").body))
+            except PlatformError as exc:  # the knowledge store refused: its sources moved on, or it cannot be read now
+                logging.getLogger("campus247.chat").warning("stream_knowledge_refused code=%s", exc.code)
+                code = "VERSION_CONFLICT" if exc.status == 409 else "DEPENDENCY_UNAVAILABLE" if exc.status == 503 else "INTERNAL_ERROR"
+                if not await request.is_disconnected():
+                    yield event("message.failed", json.loads(safe_problem(code).body))
             except Exception as exc:  # noqa: BLE001
                 logging.getLogger("campus247.chat").warning("stream_exception kind=%s where=%s", type(exc).__name__,
                     exc.__traceback__.tb_next.tb_frame.f_code.co_name if exc.__traceback__ and exc.__traceback__.tb_next else "?")

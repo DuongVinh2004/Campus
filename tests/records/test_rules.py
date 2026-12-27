@@ -112,6 +112,13 @@ def test_a_cancelled_session_stays_in_the_length_of_the_course_and_a_moved_one_k
     assert att.designed_minutes([one], PERIODS, class_hours=45) == 45 * 50
 
 
+def test_missing_a_longer_make_up_session_costs_no_more_than_the_session_it_replaces():
+    longer, shorter = (OccurrenceChange(week, weekday=5, period_from=1, period_to=last, to_week=3, reason="bù") for week, last in ((1, 3), (2, 1)))
+    found = {x.key: x for x in att.lessons(TERM, [meeting(changes=(longer, shorter))], PERIODS)}
+    assert (found["m:W01"].session.minutes, found["m:W01"].counted()) == (150, 100), "three periods made up for two"
+    assert (found["m:W02"].counted(), found["m:W03"].counted(), found["m:W01"].counted(80)) == (50, 100, 80)
+
+
 def test_when_a_mark_may_still_be_changed():
     end = datetime(2026, 9, 7, 3, tzinfo=UTC)
     assert att.edit_rule(end, end + timedelta(days=7), False) == "FREE"

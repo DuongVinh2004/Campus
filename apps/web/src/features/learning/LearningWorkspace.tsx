@@ -24,7 +24,10 @@ import { PageExplanations, explanationLabels } from "./PageExplanations";
 import { IdeaCards, IdeaShareSummary } from "./IdeaCards";
 import type { LearningIdeaSource as IdeaSource } from "../../lib/data/api/learning-gateway";
 import { ChangeDetails, VersionChangeBanner, VersionChangeEditor, olderPublishedVersions } from "./VersionChanges";
+import { useOpened } from "@/lib/use-opened";
 import { useFeatureSwitch } from "@/lib/features";
+import { leaveBy } from "@/components/shared/unsaved";
+import { wordOn } from "@/lib/mutation-feedback";
 import { dayMonth, shortWeekday } from "@/lib/vn-date";
 import { ExitTicketDetail } from "./ExitTicketDetail";
 import { ExitTicketPreviewDetails, SessionExitTickets } from "./ExitTickets";
@@ -42,7 +45,7 @@ const LearningPdfReader = dynamic(() => import("./reader/LearningPdfReader").the
 const LectureTutor = dynamic(() => import("./LectureTutor").then(module => module.LectureTutor));
 
 type Catalog = { id: string; name?: string; code?: string; title?: string; display_name?: string; subject_id?: string; user_id?: string; role?: string; status?: string; revision?: number };
-type Bookmark = { id: string; page_no: number; label: string };
+type Bookmark = { id: string; page_no: number; label: string; revision: number };
 type ReaderSync = {
   actorId: string;
   revision: number;
@@ -63,7 +66,7 @@ type ManagementAction = { action:string;title: string; path: string; payload: Re
 const formValue = (form: HTMLFormElement, key: string) => String(new FormData(form).get(key) ?? "").trim();
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Chưa thực hiện được. Hãy thử lại.";
 const label = (value: Catalog) => value.name || value.title || value.display_name || value.code || value.id;
-const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã học phần",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Học phần",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học"};
+const fieldLabels: Record<string,string> = {closes_at:"Giờ chốt",scheduled_at:"Giờ công bố",name:"Tên",code:"Mã học phần",start_date:"Ngày bắt đầu",end_date:"Ngày kết thúc",timezone:"Múi giờ",section_code:"Mã lớp",title:"Tiêu đề",term_id:"Học kỳ",course_id:"Học phần",actor_subject_id:"Tài khoản",role:"Vai trò",status:"Trạng thái",visibility:"Hiển thị",description:"Mô tả",starts_at:"Thời gian",session_ids:"Thứ tự buổi học",material_ids:"Bài giảng trong buổi"};
 // Codes the API keeps in a preview's payload, in the words people use (the preview must never show STUDENT or INACTIVE).
 const valueLabels: Record<string,string> = {STUDENT:"Sinh viên",INSTRUCTOR:"Giảng viên",TEACHING_ASSISTANT:"Trợ giảng",ACTIVE:"Đang tham gia",INACTIVE:"Ngưng phân công",
   ARCHIVED:"Đã lưu trữ",VISIBLE:"Hiển thị",HIDDEN:"Ẩn",PUBLIC:"Công khai",PRIVATE:"Riêng tư",CLASS:"Cả lớp",true:"Có",false:"Không"};
@@ -120,6 +123,8 @@ export function LearningWorkspace() {
   const [offerings, setOfferings] = useState<LearningOffering[]>([]);
   const [offeringId, setOfferingId] = useState("");
   const [sessions, setSessions] = useState<LearningSession[]>([]);
+  /** The class whose sessions have been read: until then "no sessions yet" would be a guess. */
+  const [sessionsRead, setSessionsRead] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [linkCandidates,setLinkCandidates]=useState<LearningMaterial[]>([]);
@@ -210,6 +215,25 @@ export function LearningWorkspace() {
   const exitTickets = exitRows?.actorId === actorId && exitRows.sessionId === sessionId ? exitRows.rows : [];
   const exitTicketId = exitEnabled && exitSelection?.actorId === actorId && exitSelection.sessionId === sessionId ? exitSelection.id : undefined;
   const exitReaderSource = readerId && readerSessionId === sessionId ? { versionId: readerId, page: readerPage } : undefined;
+  // A document or an exit ticket gets the page to itself: a step back returns to the sessions, and a reload opens it again.
+  const readerAddress = useOpened("version_id", (id, address) => {
+    if (!id) { if (readerId) void run(closeReader); }
+    else if (id !== readerId) { const link = readLink(`?${address}`); if (link) void run(() => openVersion(link.version_id, link.page_no ?? undefined, link.anchor_id ?? undefined, link.session_id ?? undefined)); }
+  }, { along: exitTicketId ? ["page_no", "anchor_id", "question_id"] : ["page_no", "anchor_id", "session_id", "question_id"] });
+  const exitAddress = useOpened("exit_ticket_id", (id, address) => {
+    if (!id) { if (exitTicketId) setExitSelection(undefined); }
+    else if (id !== exitTicketId && address.get("session_id") === sessionId) setExitSelection({ actorId, sessionId, id });
+  }, { along: readerId ? [] : ["offering_id", "session_id"] });
+  const labelDraft = useRef(""); // the name of a bookmark being typed: the reader is built anew for another page of the same document
+  const hadReader = useRef(false), hadExit = useRef(false);
+  useEffect(() => {
+    if (readerId) readerAddress(readerId, { more: { session_id: readerSessionId } }); else if (hadReader.current) readerAddress(null);
+    hadReader.current = !!readerId;
+  }, [readerId, readerSessionId, readerAddress]);
+  useEffect(() => {
+    if (exitTicketId) exitAddress(exitTicketId, { more: { offering_id: offeringId, session_id: sessionId } }); else if (hadExit.current) exitAddress(null);
+    hadExit.current = !!exitTicketId;
+  }, [exitTicketId, offeringId, sessionId, exitAddress]);
   const acceptInstructionRows = useCallback((actorId: string, sessionId: string, rows: ReadingInstruction[]) => {
     setInstructionRows({ actorId, sessionId, rows });
   }, []);
@@ -299,7 +323,8 @@ export function LearningWorkspace() {
           else {pendingNavigation.current=null;void run(()=>openVersion(destination.version_id,destination.page_no,destination.anchor_id,destination.sourceSessionId,destination.citation));}
         }
       }
-    }).catch(caught => { if (!controller.signal.aborted) setError(errorText(caught)); });
+    }).catch(caught => { if (!controller.signal.aborted) setError(errorText(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setSessionsRead(offeringId); });
     return () => controller.abort();
   }, [offeringId, offering?.capabilities.read, revisionTick]);
 
@@ -351,6 +376,18 @@ export function LearningWorkspace() {
     setBusy(true); setError(""); setNotice(""); setPendingUpload(null);
     try { await work(); } catch (caught) { setError(errorText(caught)); } finally { setBusy(false); }
   }
+  /** Another class, session or document takes the place of the open one: a question half written to the lecture assistant goes with it. */
+  const turnTo = (work: () => Promise<void>, within?: Element | null) => void leaveBy(() => { void run(work); }, "switch", within);
+  /** Opened from beside the reader: only another document takes the place of the open one, not another page of the same. */
+  const openDocument = (versionId: string, work: () => Promise<void>) =>
+    !readerId || readerId === versionId ? void run(work) : turnTo(work, document.getElementById("learning-reader"));
+  function followUpdate(update: LearningUpdate) {
+    const work = () => openUpdate(update);
+    if ((update.offering_id && update.offering_id !== offeringId)
+      || (update.session_id && update.session_id !== sessionId && sessions.some(item => item.id === update.session_id))) turnTo(work);
+    else if (update.event_type === "EXIT_TICKET_UPDATED") void run(work); // it opens over the session
+    else openDocument(update.version_id, work);
+  }
   async function openUpdate(update:LearningUpdate){
     await flushReaderState();
     if (update.event_type === "EXIT_TICKET_UPDATED" && update.exit_ticket_id && update.session_id) {
@@ -383,7 +420,7 @@ export function LearningWorkspace() {
     else document.getElementById("learning-exit-tickets-heading")?.focus();
   }
   function openExitSource(versionId: string, page: number) {
-    void run(async () => {
+    openDocument(versionId, async () => {
       await openVersion(versionId, page, undefined, sessionId);
       requestAnimationFrame(() => document.getElementById("learning-reader")?.focus());
     });
@@ -437,7 +474,7 @@ export function LearningWorkspace() {
     setReaderSessionId(sourceSessionId);
     setIdeaCitation(citation);
     setReaderState(pageNo?{...initial,page_no:pageNo,offset_x:0,offset_y:0} as ReaderState:initial);
-    setBookmarks(marks); if(readerId!==versionId)setAnnotations([]); setSelection(null);setAnchorId(noteId);setPresentation(null);setReaderPage(pageNo||initial?.page_no||1); setReaderGeneration(++readerEpoch.current); setReader(metadata);
+    setBookmarks(marks); if(readerId!==versionId){setAnnotations([]);labelDraft.current="";} setSelection(null);setAnchorId(noteId);setPresentation(null);setReaderPage(pageNo||initial?.page_no||1); setReaderGeneration(++readerEpoch.current); setReader(metadata);
   }
   function beginIdea(selection: ReaderSelection) {
     setIdeaDraftRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection }));
@@ -486,6 +523,7 @@ export function LearningWorkspace() {
       return next;
     });
   }
+  async function closeReader() { await flushReaderState(); setStudyRequest(undefined); setReader(null); }
   async function flushReaderState(id = readerId) {
     if (!session.canAccess.current) return;
     const sync = id && readerSync.current.get(id);
@@ -532,11 +570,26 @@ export function LearningWorkspace() {
       const marks = await gateway.list<Bookmark>(`/me/bookmarks?version_id=${readerId}`);
       if (readerEpoch.current !== readerGeneration) return;
       setBookmarks(marks);
-      setNotice(t("lwx.13"));
+      setError(""); setNotice(t("lwx.13"));
     } catch (caught) {
       setError(errorText(caught));
       throw caught;
     }
+  }
+  async function removeBookmark(id: string) {
+    const mark = bookmarks.find(one => one.id === id);
+    if (!mark || !readerId) return;
+    const tell = wordOn(id);
+    try {
+      try { await gateway.write(`/me/bookmarks/${id}`, { status: "ARCHIVED", revision: mark.revision }, "PATCH"); } catch (refused) {
+        const marks = await gateway.list<Bookmark>(`/me/bookmarks?version_id=${readerId}`); // taken off in another window: done all the same
+        if (marks.some(one => one.id === id)) { if (readerEpoch.current === readerGeneration) setBookmarks(marks); throw refused; }
+      }
+      tell(true);
+      if (readerEpoch.current !== readerGeneration) return;
+      setBookmarks(current => current.filter(one => one.id !== id));
+      setError(""); setNotice(t("lwx.unmarked"));
+    } catch (caught) { tell(false); setError(errorText(caught)); }
   }
   async function resolveReaderConflict(useLocal: boolean) {
     const sync = readerId ? readerSync.current.get(readerId) : undefined;
@@ -621,6 +674,11 @@ export function LearningWorkspace() {
     const next={ preview: result, versionId, action, scheduledAt, replacementId,context };currentPublication.current=next;setPreview(next);
     }finally{if(generation===publicationGeneration.current)publicationPending.current=false;}
   }
+  /** The sessions or lectures of a confirmation in their new order, by name: an id says nothing to the person who confirms. */
+  function orderText(ids: unknown[]) {
+    if (!ids.length) return "Không có mục nào";
+    return ids.map((id, index) => `${index + 1}. ${[...sessions, ...materials].find(item => item.id === id)?.title ?? "Mục không còn trong danh sách"}`).join("; ");
+  }
   async function reorderSession(id: string, direction: number) {
     const ids = sessions.map(item=>item.id); const index=ids.indexOf(id); const next=index+direction;
     if(index<0 || next<0 || next>=ids.length) return;
@@ -677,7 +735,7 @@ export function LearningWorkspace() {
     onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards && has("learning.idea_cards") ? beginIdea : undefined}
     onAsk={canAsk ? value => { setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })); bringIntoView("lecture-tutor"); } : undefined}
     onAnnotationClick={note=>{setAnchorId(note.id);setSelection({version_id:reader.version_id||reader.id,page_no:note.page_no,anchor:note.anchor});}}
-    onBookmark={saveBookmark}/>;
+    onBookmark={saveBookmark} onUnmark={removeBookmark} labelDraft={labelDraft}/>;
 
   // An open document or exit ticket gets the page to itself; a lecturer keeps the class tools below, because
   // an exit ticket or a shared explanation is written from the page being read.
@@ -692,7 +750,7 @@ export function LearningWorkspace() {
           <span>{t("lwx.27")}</span>
           <select aria-label={t("lwx.27")} value={offeringId} onChange={event => {
             const id = event.target.value;
-            void run(async () => { await flushReaderState(); setSessions([]); setSessionId(""); setOfferingId(id); });
+            turnTo(async () => { await flushReaderState(); setSessions([]); setSessionId(""); setOfferingId(id); });
           }}>
             <option value="">{t("lwx.28")}</option>
             {offerings.map(item => <option key={item.id} value={item.id}>
@@ -721,7 +779,7 @@ export function LearningWorkspace() {
       {!offerings.length && role !== "guest" && <div className="campus-panel campus-empty-state">
         <BookOpen aria-hidden="true" /><h2>{t("lwx.31")}</h2><p>{t("lwx.32")}</p>
       </div>}
-      {actorId && <LearningNotifications actorId={actorId} classNames={Object.fromEntries(offerings.map(item=>[item.id,item.title||item.section_code]))} onOpen={update=>void run(()=>openUpdate(update))}/>}
+      {actorId && <LearningNotifications actorId={actorId} classNames={Object.fromEntries(offerings.map(item=>[item.id,item.title||item.section_code]))} onOpen={followUpdate}/>}
       {admin && <details className={styles.panel} onToggle={event => { if (event.currentTarget.open) void run(refreshCatalogs); }}><summary>Quản trị học kỳ, học phần và thành viên</summary><div className={styles.adminTools}>
         <section><h2>Học kỳ mới</h2>
         <LearningMetadataForm actorId={actorId} draftId="admin:new-term" className={styles.form} disabled={busy}
@@ -768,7 +826,7 @@ export function LearningWorkspace() {
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
-        {!sessions.length ? <p className={styles.muted}>{t("lwx.36")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>void run(async()=>{await flushReaderState();setSessionId(item.id);})}>
+        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
           <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>
           {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}{!!item.assisted_count && has("learning.study_assistant") && <> <em className={styles.aiMark}><Sparkles size={13} aria-hidden="true" /> {t("sta.badgeShort")}</em></>}</button>;})}</nav>}
         {manageable && <details className={styles.addSession}><summary>Thêm buổi học</summary><LearningMetadataForm actorId={actorId} draftId={`new-session:${offeringId}`} className={styles.stack} disabled={busy}
@@ -801,7 +859,7 @@ export function LearningWorkspace() {
               && <p className={styles.aiMark}><Sparkles size={14} aria-hidden="true" /> {t("sta.badge")}</p>}
             {(manageable || item.visibility === "HIDDEN" || !item.current_published_version_id) && <p className={`${styles.badge} ${item.visibility === "HIDDEN" || !item.current_published_version_id ? styles.badgeMuted : styles.badgeLive}`}>{item.visibility === "HIDDEN" ? "Đang ẩn" : item.current_published_version_id ? "Đã công bố" : "Chưa công bố"}</p>}
           </div>
-          {item.current_published_version_id && <button className={styles.primary} disabled={busy} onClick={()=>void run(()=>openVersion(item.current_published_version_id!,undefined,undefined,sessionId))}>{t("lwx.41")}</button>}
+          {item.current_published_version_id && <button className={styles.primary} disabled={busy} onClick={()=>turnTo(()=>openVersion(item.current_published_version_id!,undefined,undefined,sessionId))}>{t("lwx.41")}</button>}
           {manageable&&materials.length>1&&<div className={styles.order}><IconButton label="Đưa bài lên" icon={<ArrowUp size={17} />} disabled={busy||materials[0]?.id===item.id} onClick={()=>void run(()=>reorderMaterial(item.id,-1))} /><IconButton label="Đưa bài xuống" icon={<ArrowDown size={17} />} disabled={busy||materials.at(-1)?.id===item.id} onClick={()=>void run(()=>reorderMaterial(item.id,1))} /></div>}
           </div>
           {(manageable || (item.versions?.length ?? 0) > 1 || !item.current_published_version_id) && <div className={styles.tools}>
@@ -810,7 +868,7 @@ export function LearningWorkspace() {
             {version.source_media_type==='application/vnd.openxmlformats-officedocument.presentationml.presentation'&&<span>{t("lwx.44")}</span>}
             {['FAILED','REJECTED'].includes(version.processing_state)&&<p role="alert">{version.error_detail||t("lwx.45")}</p>}
             {version.publication_state==="QUARANTINED"&&<p role="alert">Tệp này bị cách ly vì không vượt qua kiểm tra an toàn nên đã được ẩn khỏi sinh viên và không thể mở hay công bố. Hãy kiểm tra tệp rồi tải lên một bản mới.</p>}
-            {version.processing_state === "READY" && version.publication_state!=="QUARANTINED" && <button disabled={busy} onClick={()=>void run(()=>openVersion(version.id,undefined,undefined,sessionId))}>{version.publication_state === "PUBLISHED" ? "Mở" : "Xem trước"}</button>}
+            {version.processing_state === "READY" && version.publication_state!=="QUARANTINED" && <button disabled={busy} onClick={()=>turnTo(()=>openVersion(version.id,undefined,undefined,sessionId))}>{version.publication_state === "PUBLISHED" ? "Mở" : "Xem trước"}</button>}
             {manageable && version.processing_state === "READY" && version.publication_state!=="QUARANTINED" && <><button disabled={busy} onClick={()=>void run(()=>publishPreview(version.id,version.publication_state === "PUBLISHED" ? "retract" : "publish"))}>{version.publication_state === "PUBLISHED" ? "Thu hồi" : "Công bố"}</button>
               {version.publication_state !== "PUBLISHED" && <LearningMetadataForm actorId={actorId} draftId={`publication-schedule:${version.id}`} className={styles.form} disabled={busy} clearOnSuccess={false}
                 initialValues={{scheduled_at:""}} basis={{timeZone}} toPayload={({values,basis})=>({scheduled_at:classDateTimeToUtc(values.scheduled_at,String(basis.timeZone))})}
@@ -886,7 +944,7 @@ export function LearningWorkspace() {
         {sessionId&&has("learning.accessible_text")&&<ReadingInstructions key={`instruction:${actorId}:${sessionId}`} sessionId={sessionId} materials={materials} canManage={manageable}
           actorId={actorId || undefined} onRows={exitEnabled ? acceptInstructionRows : undefined}
           exitTickets={exitEnabled ? exitTickets : undefined} onExitTicket={exitEnabled ? selectExitTicket : undefined}
-          onOpen={(id,page)=>void run(()=>openVersion(id,page,undefined,sessionId))}/>}
+          onOpen={(id,page)=>openDocument(id,()=>openVersion(id,page,undefined,sessionId))}/>}
         {activeSession && actorId && exitEnabled && <SessionExitTickets key={`exit:${actorId}:${sessionId}`} actorId={actorId}
           sessionId={sessionId} materials={materials} instructions={instructions} zoneId={offering?.timezone || CAMPUS_TIMEZONE}
           canManage={manageable} source={exitReaderSource} refresh={exitRevision} onRows={acceptExitRows} onSelect={selectExitTicket} />}
@@ -898,21 +956,21 @@ export function LearningWorkspace() {
           onConfigure={closesAt => reviewedWrite(`/sessions/${activeSession.id}/page-feedback-window`,
             { closes_at: closesAt }, "feedback-window-open",
             `Mở báo vướng cho ${activeSession.title} đến ${classDateTimeText(closesAt, timeZone)}${zoneNote(timeZone)}`, "PUT")}
-          onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, activeSession.id))}
+          onOpen={(versionId, page) => openDocument(versionId, () => openVersion(versionId, page, undefined, activeSession.id))}
         />}
         {activeSession && offering?.capabilities.page_explanations && has("learning.ai_explanations") && actorId && <PageExplanations
           key={`explanations:${actorId}:${activeSession.id}`} actorId={actorId} sessionId={activeSession.id} materials={materials} canManage={manageable}
           readerSource={readerId && readerSessionId === activeSession.id ? { versionId: readerId, page: readerPage } : undefined}
           onPublish={draft => reviewedWrite(`/page-explanations/${draft.id}`, { revision: draft.revision, publish: true },
             "page-explanation-update", "Công bố lời giải chung", "PATCH")}
-          onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, activeSession.id))}
+          onOpen={(versionId, page) => openDocument(versionId, () => openVersion(versionId, page, undefined, activeSession.id))}
         />}
       </section></div>}
       </div>
       {(reader || exitTicketId) && <div className={reader && exitTicketId ? styles.exitReaderColumns : undefined}>
       {reader && <section id="learning-reader" tabIndex={-1} className={styles.reader} aria-label={t("lwx.46")}>
         <header className={styles.readerHeader}>
-          <button type="button" className={styles.back} onClick={()=>void run(async()=>{await flushReaderState();setStudyRequest(undefined);setReader(null);})}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
+          <button type="button" className={styles.back} onClick={()=>turnTo(closeReader)}><ArrowLeft size={18} aria-hidden="true" /> {t("lwx.47")}</button>
           <div><h1>{reader.title}</h1><p>{t("lwx.version", { v: reader.version_no })}</p></div>
           <div className={styles.readerActions}>
           {canAsk && <button type="button" className={styles.askButton} onClick={() => bringIntoView("lecture-tutor", "lecture-tutor-question")}><Sparkles size={18} aria-hidden="true" /> {t("sta.open")}</button>}
@@ -927,13 +985,13 @@ export function LearningWorkspace() {
         <div className={styles.readerMain} id="learning-reader-page">
         {readerId && reader.capabilities.version_changes && reader.publication_state === "PUBLISHED" && actorId && <VersionChangeBanner
           key={`${actorId}:${readerId}:${readerGeneration}`} actorId={actorId} versionId={readerId}
-          onOpen={(versionId, page) => void run(() => openVersion(versionId, page, undefined, readerSessionId))}
+          onOpen={(versionId, page) => openDocument(versionId, () => openVersion(versionId, page, undefined, readerSessionId))}
         />}
         {exitEnabled && exitReaderSource && exitTickets.map(ticket => ticket.state !== "SOURCE_UNAVAILABLE"
           && ticket.state !== "DRAFT" && ticket.version_id === readerId && ticket.page_no === readerPage
           && <button type="button" key={ticket.id} onClick={() => selectExitTicket(ticket.id)}>{t("lwx.ticket", { q: ticket.question })}</button>)}
         {reader.publication_state==="PUBLISHED"&&reader.current_published_version_id&&reader.current_published_version_id!==readerId&&
-          <div className={styles.alert}><p role="status">{t("lwx.50")}</p><button disabled={busy} onClick={()=>void run(()=>openVersion(reader.current_published_version_id!,undefined,undefined,readerSessionId))}>{t("lwx.useCurrent")}</button></div>}
+          <div className={styles.alert}><p role="status">{t("lwx.50")}</p><button disabled={busy} onClick={()=>turnTo(()=>openVersion(reader.current_published_version_id!,undefined,undefined,readerSessionId))}>{t("lwx.useCurrent")}</button></div>}
         {syncIssue === "conflict" && <div role="alert" className={styles.alert}><p>{t("lwx.51")}</p><button disabled={busy} onClick={()=>void run(()=>resolveReaderConflict(false))}>{t("lwx.takeOther")}</button><button disabled={busy} onClick={()=>void run(()=>resolveReaderConflict(true))}>{t("lwx.keepHere")}</button></div>}
         {syncIssue === "retry" && <div role="status" className={styles.alert}>{t("lwx.52")}<button disabled={busy} onClick={() => void flushReaderState()}>{t("lwx.53")}</button></div>}
         {has("learning.presentations") && <LearningPresentation key={`${reader.offering_id||offeringId}:${reader.version_id||reader.id}`} offeringId={reader.offering_id||offeringId} versionId={reader.version_id||reader.id} actorId={actorId} canManage={reader.capabilities.manage} pageNo={readerPage} onPresentation={setPresentation}/>}
@@ -960,7 +1018,7 @@ export function LearningWorkspace() {
         {readerId && reader.capabilities.idea_cards && has("learning.idea_cards") && <button type="button"
           onClick={() => beginIdea({ version_id: readerId, page_no: readerPage, anchor: { kind: "PAGE" } })}>{t("lwx.54")}</button>}
         <LearningDiscussion key={reader.version_id||reader.id} versionId={reader.version_id||reader.id} renditionId={reader.rendition_id} selection={selection} pageNo={readerPage} onClearSelection={()=>setSelection(null)} canManage={reader.capabilities.manage} closed={offering?.status==="ARCHIVED"} canShareNotes={reader.publication_state === "PUBLISHED"} actorId={actorId} onSource={page=>void run(async()=>{await openVersion(reader.version_id||reader.id,page,undefined,readerSessionId);document.getElementById("learning-reader")?.focus();})} onAnnotationsChange={setAnnotations}/>
-        {!reader.capabilities.study_assistant?.available && reader.capabilities.explain===true && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available onSource={(id,page)=>void run(()=>openVersion(id,page))}/>}
+        {!reader.capabilities.study_assistant?.available && reader.capabilities.explain===true && <LearningExplanation actorId={actorId} versionId={reader.version_id||reader.id} selection={selection} available onSource={(id,page)=>openDocument(id,()=>openVersion(id,page))}/>}
         </aside>
         </div>
       </section>}
@@ -971,8 +1029,8 @@ export function LearningWorkspace() {
         confirmWrite={reviewedWrite} />}
       </div>}
       {actorId && capabilities?.idea_cards === true && has("learning.idea_cards") && <div hidden={!!exitTicketId && !reader}><IdeaCards
-        key={`ideas:${actorId}`} actorId={actorId} canCreate={role === "student" || offering?.member_role === "STUDENT"} sourceRequest={ideaDraftRequest}
-        onOpen={source => void run(() => openIdeaSource(source))}
+        key={`ideas:${actorId}`} actorId={actorId} offered={offerings.some(row => row.capabilities.idea_cards)} canCreate={role === "student" || offering?.member_role === "STUDENT"} sourceRequest={ideaDraftRequest}
+        onOpen={source => source.offering_id === offeringId ? openDocument(source.version_id, () => openIdeaSource(source)) : turnTo(() => openIdeaSource(source))}
         onShare={(cardId, revision, recipientIds) => reviewedWrite(`/me/idea-cards/${cardId}/shares`,
           { revision, recipient_ids: recipientIds }, "idea-share-create", t("lwx.shareIdea"))}
       /></div>}
@@ -1015,7 +1073,7 @@ export function LearningWorkspace() {
       </div> : management?.preview.idea_share ? <IdeaShareSummary value={management.preview.idea_share} />
       : management?.preview.ocr_release ? <OcrReleasePreview value={management.preview.ocr_release} />
       : management?.preview.study_assistant ? <StudySettingsPreview value={management.preview.study_assistant} /> : <>
-        <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTimeText(value,timeZone)}${zoneNote(timeZone)}`:valueLabels[String(value)] ?? String(value ?? "Không đặt"))}</dd></div>)}</dl>
+        <dl>{Object.entries(management?.payload || {}).filter(([key])=>key!=="revision").map(([key,value])=><div key={key}><dt>{fieldLabels[key] || "Thông tin"}</dt><dd>{Array.isArray(value) ? orderText(value) : catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value))) ? label(catalogs.terms.concat(catalogs.courses,catalogs.actors).find(item=>[item.id,item.subject_id,item.user_id].includes(String(value)))!) : (typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*Z$/.test(value)?`${classDateTimeText(value,timeZone)}${zoneNote(timeZone)}`:valueLabels[String(value)] ?? String(value ?? "Không đặt"))}</dd></div>)}</dl>
         <p>{({
           create_term:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',
           create_course:'Bản ghi mới chưa được tạo. Kiểm tra thông tin trước khi xác nhận.',

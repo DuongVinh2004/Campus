@@ -246,7 +246,9 @@ export interface RoundReport {
 }
 /** One day off of the business calendar inside a term (GET /terms/{id}/days-off); `week` is the year week number. */
 export interface DayOff { date: string; name: string; week: number; weekday: number }
-export interface TermDaysOff { term_id: string; starts_on: string; ends_on: string; items: DayOff[]; source?: string }
+export interface TermDaysOff { term_id: string; starts_on: string; ends_on: string; items: DayOff[]; source?: string;
+  /** Years of the term whose public holidays nobody has entered yet: no mark there does not mean no day off. */
+  undeclared_years?: number[] }
 /** What the outbox did right after a finalization or a change: counts, or `deferred` when the background job takes over. */
 export interface OutboxResult { materialized?: number; notified?: number; retry?: number; deferred?: boolean }
 export interface FinalizeResult extends WriteResult { outbox?: OutboxResult }

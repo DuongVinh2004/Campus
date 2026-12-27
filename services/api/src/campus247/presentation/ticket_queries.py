@@ -108,7 +108,7 @@ def create_ticket_query_router(
     async def create_ticket_blocked(request: Request) -> JSONResponse:
         raise HTTPException(
             status_code=405,
-            detail="Direct ticket creation is prohibited. State changes require authorization, preview, and explicit confirmation via /v1/tickets/preview.",
+            detail="Không tạo hồ sơ thẳng ở địa chỉ này. Hãy xem trước rồi xác nhận qua /v1/tickets/preview.",
         )
 
     return router

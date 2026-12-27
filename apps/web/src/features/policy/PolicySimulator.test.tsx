@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { PolicySimulator, parseDecimal } from "./PolicySimulator";
+import { PolicySimulator, parseDecimal, plainRule } from "./PolicySimulator";
 import { policyApi, type PolicyResult } from "../../lib/policy-api";
 import { ShellRoleContext } from "../../lib/shell-actor";
 
@@ -15,8 +15,15 @@ const result = (over: Partial<PolicyResult> = {}): PolicyResult => ({
   rule: { rule_id: "r", version: 1 }, disclaimer_code: "SIMULATION_NOT_DECISION", ...over,
 });
 
+it("words a rule without a double negative and without saying the same thing twice", () => {
+  expect(plainRule("Không bị điểm F do nghỉ học", "bạn")).toEqual({ ask: "có bị điểm F do nghỉ học không?", holds: "Không, bạn không bị điểm F do nghỉ học", fails: "Có, bạn bị điểm F do nghỉ học" });
+  expect(plainRule("Thuộc diện buộc thôi học", "sinh viên").ask).toBe("có thuộc diện buộc thôi học không?");
+  expect(plainRule("Đủ điều kiện tốt nghiệp", "bạn")).toMatchObject({ holds: "Có, bạn đủ điều kiện tốt nghiệp", fails: "Không, bạn không đủ điều kiện tốt nghiệp" });
+  expect(plainRule("Hạng tốt nghiệp bị giảm", "bạn")).toEqual({ ask: "có thuộc diện “Hạng tốt nghiệp bị giảm” không?", holds: "Có, bạn thuộc diện này", fails: "Không, bạn không thuộc diện này" });
+});
+
 describe("PolicySimulator", () => {
-  beforeEach(() => { Object.values(api).forEach(m => m.mockReset()); });
+  beforeEach(() => { Object.values(api).forEach(m => m.mockReset()); window.history.replaceState(null, "", "/policy/simulator"); }); // the open condition stands in the address
   afterEach(() => cleanup());
 
   it("walks topic -> form -> verdict with proof, threshold and the fixed disclaimer", async () => {
@@ -29,7 +36,8 @@ describe("PolicySimulator", () => {
     const input = await screen.findByLabelText(/Số tiết nghỉ/);
     fireEvent.change(input, { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
-    await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Không, bạn không thuộc diện này"));
+    await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Có, bạn bị điểm F do nghỉ học"));
+    expect(screen.getByRole("heading", { name: "Bạn có bị điểm F do nghỉ học không?" })).toBeTruthy();
     expect(screen.getByText("Điều được kiểm tra: “Không bị điểm F do nghỉ học”")).toBeTruthy();
     expect(screen.getByLabelText(/Số tiết nghỉ \(tiết\)/)).toBeTruthy();
     expect(api.evaluate).toHaveBeenCalledWith("ATTENDANCE_REQUIREMENT", { "attendance.absent_periods": 7 });
@@ -100,7 +108,7 @@ describe("PolicySimulator", () => {
     expect(await screen.findByText(/Số liệu đã thay đổi/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra lại" }));
     await waitFor(() => expect(api.evaluate).toHaveBeenLastCalledWith("T", { b: false }));
-    expect(screen.getByTestId("policy-outcome").textContent).toBe("Có, bạn thuộc diện này");
+    expect(screen.getByTestId("policy-outcome").textContent).toBe("Có, bạn bị cảnh báo học tập");
   });
 
   it("asks for the cohort when the rule depends on it, and names a choice in words", async () => {
@@ -121,13 +129,45 @@ describe("PolicySimulator", () => {
   it("speaks about the student, not to them, when a lecturer checks", async () => {
     api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });
     api.form.mockResolvedValue({ topic: "T", conclusion: "Bị cảnh báo học tập", needs_cohort: false, fields: [] });
-    api.evaluate.mockResolvedValue(result({ outcome: "SATISFIED" }));
+    api.evaluate.mockResolvedValue(result({ outcome: "SATISFIED", conclusion: { code: "W", label: "Bị cảnh báo học tập" } }));
     render(<ShellRoleContext.Provider value="lecturer"><PolicySimulator /></ShellRoleContext.Provider>);
     fireEvent.click(await screen.findByRole("button", { name: /Chủ đề/ }));
-    expect(await screen.findByRole("heading", { name: "Sinh viên có thuộc diện “Bị cảnh báo học tập” không?" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Sinh viên có bị cảnh báo học tập không?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
-    await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Có, sinh viên thuộc diện này"));
+    await waitFor(() => expect(screen.getByTestId("policy-outcome").textContent).toBe("Có, sinh viên bị cảnh báo học tập"));
     fireEvent.click(screen.getByRole("button", { name: "Chọn điều kiện khác" }));
     expect(screen.getByRole("button", { name: /Chủ đề/ })).toBeTruthy();
   });
+});
+
+it("shows the numbers again when the same condition is opened again", async () => {
+  Object.values(api).forEach(m => m.mockReset());
+  api.topics.mockResolvedValue({ topics: ["A", "B"].map(topic => ({ topic, label: `Chủ đề ${topic}`, description: "", rule_count: 1, effective_from: null })) });
+  api.form.mockImplementation(async (topic: string) => ({ topic, conclusion: "KQ", needs_cohort: false, fields: [
+    { var: "x", label: "Số tiết nghỉ", type: "integer", unit: "period", min: 0, max: 300, step: 1, values: [], input: "USER", help: "", source: { path: "Điều 9" } }] }));
+  window.history.pushState(null, "", "/policy/simulator");
+  render(<PolicySimulator />);
+  const open = async (name: RegExp) => { fireEvent.click(await screen.findByRole("button", { name })); return await screen.findByLabelText(/Số tiết nghỉ/) as HTMLInputElement; };
+  fireEvent.change(await open(/Chủ đề A/), { target: { value: "7" } });
+  window.history.back();
+  expect((await open(/Chủ đề B/)).value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Chọn điều kiện khác" }));
+  expect((await open(/Chủ đề A/)).value).toBe("7");
+  cleanup(); window.history.replaceState(null, "", "/");
+});
+
+it("returns to the list of conditions with a step back, and opens the one the address names", async () => {
+  Object.values(api).forEach(m => m.mockReset());
+  api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Chủ đề", description: "", rule_count: 1, effective_from: null }] });
+  api.form.mockResolvedValue({ topic: "T", conclusion: "KQ", needs_cohort: false, fields: [] });
+  window.history.pushState(null, "", "/policy/simulator");
+  render(<PolicySimulator />);
+  fireEvent.click(await screen.findByRole("button", { name: /Chủ đề/ }));
+  await screen.findByRole("form", { name: "Biểu mẫu: KQ" }); expect(window.location.search).toBe("?topic=T");
+  window.history.back();
+  expect(await screen.findByRole("button", { name: /Chủ đề/ })).toBeTruthy(); expect(window.location.pathname + window.location.search).toBe("/policy/simulator");
+  cleanup(); window.history.replaceState(null, "", "/policy/simulator?topic=T");
+  render(<PolicySimulator />);
+  expect(await screen.findByRole("form", { name: "Biểu mẫu: KQ" })).toBeTruthy();
+  cleanup(); window.history.replaceState(null, "", "/");
 });

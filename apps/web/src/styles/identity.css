@@ -110,6 +110,8 @@ html [data-campus-ui] .campus-search-trigger { display: none; }
 .campus-tabbar { display: none; }
 @media (max-width: 959px) {
   html:root { --tabbar-height: calc(62px + env(safe-area-inset-bottom)); }
+  /* What gets focus by the keyboard is scrolled clear of the bar at the bottom, not under it (WCAG 2.4.11). */
+  html:has(.campus-tabbar), html [data-campus-ui]:has(.campus-tabbar) { scroll-padding-bottom: calc(var(--tabbar-height) + 20px); }
   html [data-campus-ui] .campus-content { padding: 18px 18px 36px; }
   html [data-campus-ui] .campus-toolbar { height: 60px; padding: 0 16px 0 18px; gap: 8px; }
   html [data-campus-ui]:has(.campus-tabbar) .campus-toolbar > .campus-menu-trigger { display: none; }
@@ -365,6 +367,7 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 
 /* Choosing one of a few things: each row is a link with a name and one line about it. */
 .campus-choices { display: grid; margin: 6px -10px -8px; padding: 0; list-style: none; }
+.campus-choices li:empty { display: none; }
 .campus-choices li + li { border-top: 1px solid var(--border-color); }
 .campus-choices :is(a, li > div) { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 12px 10px; border-radius: 12px; color: var(--text-primary); text-decoration: none; }
 .campus-choices a:hover { background: var(--surface-subtle); }

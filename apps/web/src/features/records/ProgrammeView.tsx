@@ -3,7 +3,7 @@
 // /programme: where a student stands in the programme. The same view is part of the study record an advisor opens.
 // Nothing here is a decision: the conditions of QĐ 1486 Điều 11.1 are shown with the student's own figures.
 import React from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { Award, BookCheck, ChevronDown, Route } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";

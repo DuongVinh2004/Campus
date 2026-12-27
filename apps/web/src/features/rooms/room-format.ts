@@ -1,4 +1,5 @@
 import type { BusyInterval, Room, RoomKind } from "@/lib/campus-ops-api";
+import { say } from "@/lib/api/page-language";
 import type { MessageKey } from "@/lib/i18n";
 import { minutesOf, type Translate } from "@/lib/vn-date";
 
@@ -9,13 +10,16 @@ const FEATURE_KEYS: Record<string, MessageKey> = {
 const FEATURE_PLAIN: Record<string, string> = {
   WIFI: "Wi‑Fi", MICRO: "Micro", MAY_THI_NGHIEM: "Máy thí nghiệm", LOA: "Loa", TIVI: "Tivi", BAN_VE: "Bàn vẽ", MAY_CAT_LASER: "Máy cắt laser",
 };
+const FEATURE_ENGLISH: Record<string, string> = {
+  MICRO: "Microphone", MAY_THI_NGHIEM: "Lab equipment", LOA: "Speakers", TIVI: "TV", BAN_VE: "Drawing desks", MAY_CAT_LASER: "Laser cutter",
+};
 /** A feature code with no label ("MAY_THI_NGHIEM" before it was added) is shown as words, never as the raw code. */
 export function featureLabel(code: string): string {
   if (FEATURE_PLAIN[code]) return FEATURE_PLAIN[code];
   const words = code.toLowerCase().split("_").filter(Boolean).join(" ");
   return words ? words[0].toUpperCase() + words.slice(1) : code;
 }
-export const featureText = (code: string, t: Translate): string => (FEATURE_KEYS[code] ? t(FEATURE_KEYS[code]) : featureLabel(code));
+export const featureText = (code: string, t: Translate): string => (FEATURE_KEYS[code] ? t(FEATURE_KEYS[code]) : say(featureLabel(code), FEATURE_ENGLISH[code] ?? featureLabel(code)));
 
 /** 2026-12-15 → 15/12/2026, the way a Vietnamese student reads a date. */
 export function viDate(iso: string): string {

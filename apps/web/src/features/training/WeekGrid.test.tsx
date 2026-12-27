@@ -104,6 +104,10 @@ describe("WeekStrip", () => {
     // the weeks stand under their term, the gap between the terms on its own
     expect(within(screen.getByTestId("week-strip")).getAllByText(/^(Học kỳ I|Nghỉ giữa kỳ|Học kỳ II)$/).map(e => e.textContent)).toEqual(["Học kỳ I", "Nghỉ giữa kỳ", "Học kỳ II"]);
     expect(screen.getByText(", 1 ngày nghỉ")).toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có lịch nghỉ lễ/)).toBeNull();
+    cleanup();
+    render(<WeekStrip year={{ week1_monday: "2026-08-03" }} terms={terms} undeclared={[2028]} />);
+    expect(screen.getByText(/Chưa có lịch nghỉ lễ, Tết năm 2028/)).toBeInTheDocument();
   });
 
   it("marks the days off the calendar API lists, once per date, next to the term's own notes", () => {

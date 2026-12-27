@@ -728,9 +728,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         rows = ops_service.store.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL ORDER BY name") if app.state.training else []
         return {r["code"]: r["name"] for r in rows}
 
+    def programme_codes():
+        rows = ops_service.store.query("SELECT DISTINCT program_code FROM trn_curricula WHERE deleted_at IS NULL") if app.state.training else []
+        return {str(r["program_code"]) for r in rows}
+
     app.state.training = None
     account_service = Accounts(ops_service.store, people=campus_adapter.people, authenticate=campus_adapter.authenticate, network_of=network_of,
-                               can_create=lambda: campus_adapter.directory is not None, departments=department_names)
+                               can_create=lambda: campus_adapter.directory is not None, departments=department_names, programmes=programme_codes)
     account_profiles = Profiles(account_service)
     ops_service.on_unlock = account_service.end_sessions
     app.state.must_change_password = account_overlay.must_change
@@ -918,6 +922,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         app.include_router(create_classes_router(records, write_table))
         app.include_router(create_grades_router(records, write_table, read_table))
         app.state.academic_records = records
+        ops_service.exam_duties, ops_service.exams_put_off = records.exam_lists.watched, records.exam_requests.put_off
 
     app.state.academic_records = None
     feature_service.wire_at_startup("classes.workspace", wire_classes)
@@ -960,6 +965,10 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         sole_approver=lambda actor: ops_service.sole_approver("policy.review", actor),
         reviewers=lambda asker: ops_service.approvers("policy.review", asker),
         notify=lambda subject, title, body, link: ops_service.tell(subject, "POLICY_RULE", title, body, link))
+    documents = getattr(app.state, "auto_publication", None)  # only where the knowledge platform itself runs
+    if documents is not None:
+        documents.reviewers = lambda asker: ops_service.approvers("knowledge.publish", asker)
+        documents.notify = lambda subject, title, body, link: ops_service.tell(subject, "KNOWLEDGE_DOCUMENT", title, body, link)
     policy_rules.seed_from_directory(ROOT / "config/policy/rules", ROOT / "config/policy/gold")
     app.include_router(create_policy_rules_router(policy_rules))
     register_policy_rule_errors(app)
@@ -1068,7 +1077,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     def nudge_subjects():
         return [a["subject_id"] for a in reminded_students()]
 
-    nudge_providers = [ExamProvider(ops_service.store, student_subjects), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
+    nudge_providers = [ExamProvider(ops_service.store, student_subjects, put_off=ops_service.put_off_exams), AnnouncementProvider(ops_service.store), TicketProvider(ops_service.store),
                        ProcedureDraftProvider(ops_service.store, lambda pid: getattr(procedure_service.procedures.get(pid), "title", None))]
     # Exit tickets and practice reviews are read, read-only, from whichever learning store runs (SQLite or PostgreSQL).
     snapshot = learning_snapshot(getattr(learning_service, "repository", None), asyncio.get_running_loop())
@@ -1203,7 +1212,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                         "gap_reports": lambda now: gap_reports.purge(now=now),
                         "answer_receipts": lambda now: receipt_store.purge_expired(now.isoformat(timespec="seconds"))})))
                     await asyncio.to_thread(ops_service.count_missed_pauses)
-                    jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects)))
+                    jobs.append(gated("exam_reminders", lambda: run_reminders(ops_service.store, student_subjects, put_off=ops_service.put_off_exams)))
                     jobs.append(gated("room_request_expiry", lambda: run_room_request_expiry(ops_service)))
                     if push_dispatcher is not None:
                         from campus247.application.campus_ops.push import run_push_dispatch

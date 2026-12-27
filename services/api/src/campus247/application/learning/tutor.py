@@ -63,6 +63,7 @@ REJECTION_HELP = {
     "LEAKS_OPTION_CODE": "Không nhắc mã phương án (A, B, C...).",
     "HINT_MARKDOWN": "Viết văn bản thường, không gạch đầu dòng, không tiêu đề.",
     "HINT_LENGTH": "Gợi ý tối đa 600 ký tự.",
+    "HINT_FIGURE": "Gợi ý lần trước có con số hoặc đường dẫn không có trên trang và trong câu hỏi; bỏ chúng đi.",
 }
 
 
@@ -339,7 +340,8 @@ class LearningTutor:
             if written is not None:
                 written = written | {"hint": veil.restore(written["hint"]), "quote": veil.restore(written["quote"])}
                 # Checked again as the student will read it: a sign that stands for the answer is the answer.
-                if hint_issues(written["hint"], written["quote"], page_text, level=level, correct_answers=answers, correct_labels=labels, page_no=page_no):
+                if hint_issues(written["hint"], written["quote"], page_text, level=level, correct_answers=answers, correct_labels=labels, page_no=page_no,
+                               context="\n".join([context["prompt"], *context["options"], *history, reply or ""])):
                     written = None
         if written is None:
             solution = context["explanation"] or None
@@ -401,7 +403,7 @@ class LearningTutor:
                 logging.getLogger("campus247.learning").info("tutor_hint_model_unavailable kind=%s", type(error).__name__)
                 return None
             reasons = hint_issues(hint.strip(), quote.strip(), page_text, level=level, correct_answers=answers, correct_labels=labels,
-                                  page_no=page_no)
+                                  page_no=page_no, context="\n".join([context["prompt"], *context["options"], *history, reply or ""]))
             if not reasons and _injection(hint):
                 reasons = ["INJECTION"]
             if trace is not None:

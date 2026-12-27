@@ -3,7 +3,7 @@
 // One class: who is in it, its days, attendance, leave requests and marks. The open part is in the address (`?id=…&tab=…`), so a
 // notification can lead straight to it. What a person may do here comes from the API (`can`).
 import React, { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import { SearchField } from "@/components/shared/fields";
 import { useNavEnabled } from "@/lib/features";
@@ -62,7 +62,8 @@ export function ClassDetail({ id, tab: asked, session, assignment }: { id: strin
 
 function ClassHead({ data }: { data: Detail }) {
   const t = useT();
-  const learning = useNavEnabled(NAV_FEATURE)("learning") && data.learning_offering_id;
+  // The lectures open for the people of the class only; a head of department or the office would meet a refusal there.
+  const learning = useNavEnabled(NAV_FEATURE)("learning") && data.relations.some(r => r === "TEACHES" || r === "STUDIES") && data.learning_offering_id;
   return (
     <section className="campus-panel rec-head" aria-label={data.course_name}>
       <CourseMark name={data.course_name} large />

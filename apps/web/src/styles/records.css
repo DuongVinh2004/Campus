@@ -120,7 +120,7 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-stand > :is(.campus-pill, .rec-share) { display: inline-block; margin-top: 4px; }
 .rec-stand > .campus-field { margin-top: 8px; max-width: 260px; }
 .rec-marks tr[data-problem] > th { border-left: 3px solid var(--color-danger); padding-left: 10px !important; }
-.rec-said:empty { display: none; }
+.rec-bar .rec-said { font-weight: 600; color: var(--text-primary); } /* what a paste or a wrong mark came to: next to the button, always on screen */
 .rec-appeal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 15px; color: var(--text-secondary); }
 .rec-due { display: grid; gap: 12px; }
 .rec-due .campus-text-button { min-height: 24px; }
@@ -130,17 +130,21 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-print-head { display: none; }
 @media print {
   .rec-print-head { display: block; }
-  html:has(.rec-print-head) :is(.campus-sidebar, .campus-toolbar, .campus-tabbar, .tr-tabs, .rec-back) { display: none !important; }
-  html:has(.rec-print-head) .campus-workspace { padding-bottom: 0 !important; }
+  html :is(.campus-sidebar, .campus-toolbar, .campus-tabbar, .toast-container, .tr-tabs, .rec-back, .campus-chat-history, .campus-composer) { display: none !important; }
+  html :is(.campus-workspace, main) { padding-bottom: 0 !important; }
+  html, html body, html :is(.knowledge-operational, .campus-app, .campus-workspace, main) { background: #fff !important; }
+  html :is(li, tr, .campus-user-message) { break-inside: avoid; }
+  html details:not([open]) > :not(summary) { display: none !important; } /* a closed part still takes its room, as an empty last page */
   html:has(.rec-exam-room) :is(.rec-actions, .rec-ask, .rec-noprint, .campus-text-button, .campus-page-heading) { display: none !important; }
   /* On screen one box inside the shell scrolls; on paper everything after its first page would be cut off. */
-  html:has(.rec-print-head), html:has(.rec-print-head) body, html:has(.rec-print-head) :is(.knowledge-operational, .knowledge-operational-content, .campus-app, .campus-workspace, main) { display: block !important; position: static !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
+  html, html body, html :is(.knowledge-operational, .knowledge-operational-content, .campus-app, .campus-workspace, main) { display: block !important; position: static !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; }
   html:has(.rec-exam-room) .rec { display: block; }
   .rec-exam-room ~ .rec-exam-room { break-before: page; }
   .rec-candidates tr { break-inside: avoid; }
   .rec-candidates thead { display: table-header-group; }
   .rec-exam-room ~ .campus-data-note { display: block; }
   .rec-candidates .rec-sign { display: table-cell; min-width: 110px; }
+  .rec-candidates .rec-not-yet { display: none; } /* left empty for the invigilator's pen */
 }
 @media (max-width: 420px) {
   /* Beside a checkbox there is no room for three columns: the action goes under the class. */

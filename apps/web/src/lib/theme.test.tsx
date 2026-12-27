@@ -26,4 +26,15 @@ describe("ThemeToggle without the data store (operational build)", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(screen.getByRole("button", { name: "Chuyển sang giao diện sáng" })).toBeTruthy();
   });
+
+  it("prints with the colours of the light theme and comes back dark", () => {
+    localStorage.setItem("campus247_theme_v2", "dark");
+    render(<ThemeProvider><ThemeToggle /></ThemeProvider>);
+    fireEvent(window, new Event("beforeprint"));
+    fireEvent(window, new Event("beforeprint"));
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    fireEvent(window, new Event("afterprint"));
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(localStorage.getItem("campus247_theme_v2")).toBe("dark");
+  });
 });

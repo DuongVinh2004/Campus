@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, FileSearch } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
+import { useOpened } from "@/lib/use-opened";
 import { fullDate } from "@/lib/vn-date";
 import { searchKey } from "./platform-model";
 
@@ -92,7 +94,15 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
     try { await fn(); } catch { setError("Chưa thực hiện được. Hãy tải lại trang để lấy phiên bản mới nhất rồi thử lại."); }
     finally { setBusy(false); }
   }
-  const choose = (id: string) => { setSelected(id); setNote(""); setVerdict("approved"); setShown(true); };
+  const turnTo = (id: string) => { if (id !== selected) { setSelected(id); setNote(""); setVerdict("approved"); } setShown(true); };
+  const address = useOpened("item", id => { if (!id) setShown(false); else if (rows.some(row => row.id === id)) turnTo(id); }, { keeps: true });
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("item");
+    if (id && rows.some(row => row.id === id)) turnTo(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the address the page was opened with
+  }, []);
+  const show = (id: string) => { turnTo(id); address(id, { over: !window.matchMedia?.("(min-width: 861px)")?.matches }); };
+  const choose = (id: string) => id === selected ? show(id) : void leaveBy(() => show(id));
   const where = record ? Object.entries(record.source.locator).filter(([, value]) => value !== null && value !== "").map(([key, value]) =>
     key === "page_start" || key === "page" ? `Trang ${String(value)}` : key === "page_end" ? "" : typeof value === "string" ? value : "").filter(Boolean).join(", ") : "";
   const scopeOf = (e: GraphEdge) => [...new Set([...e.scope.audiences, ...e.scope.faculties, ...e.scope.programs].map(value => SCOPE[value] ?? value))].join(", ");
@@ -130,7 +140,7 @@ export function PolicyGraphReview({ view, onReview, onPreview, onPublish, onExtr
         </section>
         <section className="campus-panel kb-detail" aria-label="Chi tiết để đối chiếu">
           {!record ? <div className="campus-empty-state"><FileSearch aria-hidden="true" /><h2>Chọn một mục</h2></div> : <>
-            <button type="button" className="campus-text-button kb-back" onClick={() => setShown(false)}><ArrowLeft size={18} aria-hidden="true" />Về danh sách</button>
+            <button type="button" className="campus-text-button kb-back" onClick={() => { setShown(false); address(null); }}><ArrowLeft size={18} aria-hidden="true" />Về danh sách</button>
             <div className="campus-panel-head"><h2 ref={heading} tabIndex={-1}>{titleOf(selected)}</h2>{review && <span className="campus-pill" data-tone={VERDICTS[review.verdict]?.tone}>{VERDICTS[review.verdict]?.text ?? review.verdict}</span>}</div>
             {problems.map((i, n) => <p key={n} className="campus-alert" data-tone="warning">{ISSUES[i.code] ?? "Cần kiểm tra lại"}.</p>)}
             <figure className="kb-source"><figcaption>Đoạn nguồn nguyên văn{where ? `, ${where.toLowerCase()}` : ""}</figcaption><blockquote className="kb-quote">{record.source.quote}</blockquote></figure>

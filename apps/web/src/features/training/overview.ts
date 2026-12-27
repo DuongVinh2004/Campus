@@ -3,6 +3,7 @@
 // school year (QĐ 1486 Điều 6.5), timetable ready at least 4 weeks before the term (Điều 6.6).
 import type { OfficeTab } from "./TrainingOffice";
 import { roundState, type RoundKind, type TrainingRound, type TrainingSection, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
+import { vnToday } from "@/lib/vn-date";
 
 export type StepState = "DONE" | "TODO" | "LATE" | "NA";
 export interface Step { no: number; title: string; who: string; basis: string; state: StepState; due?: string; note?: string;
@@ -17,7 +18,7 @@ export function daysBefore(iso: string, days: number): string {
 
 export function buildSteps(input: { year: TrainingYear | null; term: TrainingTerm | null; rounds: TrainingRound[]; sections: TrainingSection[]; today?: string }): Step[] {
   const { year, term, rounds, sections } = input;
-  const today = input.today ?? new Date().toISOString().slice(0, 10);
+  const today = input.today ?? vnToday();
   const live = sections.filter(s => s.status !== "CANCELLED");
   const opened = (...kinds: RoundKind[]) => rounds.some(r => kinds.includes(r.kind) && roundState(r) !== "PLANNED");
   const closed = (...kinds: RoundKind[]) => rounds.some(r => kinds.includes(r.kind) && roundState(r) === "CLOSED");

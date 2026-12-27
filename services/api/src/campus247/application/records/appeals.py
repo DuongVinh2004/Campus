@@ -7,6 +7,7 @@ training office confirms that, so nobody turns down a complaint about their own 
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -78,6 +79,23 @@ class Appeals:
                     "can_answer": teaches and not change and not waits, "can_confirm": office and waits and answer is not None and answer["proposed_by"] != identity.subject_id}
             items.append(item)
         return {"items": items, "all": office, "label": SIMULATED_LABEL}
+
+    def waiting(self, identity: IdentityContext, infos: Mapping[str, Row], say: Callable[..., None]) -> None:
+        """For the page "Hôm nay": to the lecturer the cases of each class, to the office those it confirms. A case whose course
+        nobody can tell is the one-stop desk's to ask about."""
+        items = self.listed(identity)["items"]
+        for section_id, n in Counter(x["section_id"] for x in items if x["can_answer"]).items():
+            say("APPEALS", infos.get(section_id) or self.k.class_info(self.k.store, section_id), count=n)
+        if n := sum(x["can_confirm"] for x in items):
+            say("APPEALS_OFFICE", count=n)
+
+    def unanswered(self) -> list[tuple[Row, Row]]:
+        """(case, class) of every open case that is the lecturer's turn."""
+        r, people = self.k.store, self.k.students()
+        by_account = {str(p["subject_id"]): code for code, p in people.items() if p.get("subject_id")}
+        busy = {x["ticket_code"] for x in r.query("""SELECT ticket_code FROM rec_grade_changes WHERE status IN ('PROPOSED','APPROVED')
+                                                     UNION SELECT ticket_code FROM rec_appeal_answers WHERE status = ?""", (PROPOSED,))}
+        return [(case, info) for case in self._cases(r) if case["code"] not in busy for info in [self._match(r, case, by_account)[0]] if info]
 
     # ---------------------------------------------------------------------------------------------------------- keep
     def _case(self, r: Any, code: Any) -> Row:

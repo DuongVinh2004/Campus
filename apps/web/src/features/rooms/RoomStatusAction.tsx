@@ -60,7 +60,8 @@ export function RoomStatusAction({ room, onChanged }: { room: Room; onChanged: (
           {!down && !done && (
             <div className="campus-field">
               <label htmlFor={`${id}-reason`}>{t("rooms6.closeReason")}</label>
-              <input id={`${id}-reason`} data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={200} placeholder={t("rooms5.reasonHint")} />
+              <input id={`${id}-reason`} data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={200} placeholder={t("rooms5.reasonHint")} aria-describedby={`${id}-min`} />
+              <small id={`${id}-min`}>{t("rooms6.min", { n: MIN_REASON })}</small>
             </div>
           )}
           {error && <p role="alert" className="campus-field-error mt-3">{error}</p>}

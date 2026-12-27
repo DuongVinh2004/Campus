@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Bell, CheckCheck } from "lucide-react";
 import { NotificationContent } from "@/features/notifications/NotificationContent";
 import { appLink } from "@/lib/app-link";
+import { usePageOpen } from "@/lib/features";
 import { notificationsApi, problemMessage, type AppNotification } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
 
@@ -21,6 +22,7 @@ export function BellMenu({ unread, signedIn }: { unread: number; signedIn: boole
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLAnchorElement>(null);
   const [open, setOpen] = useState(false);
+  const pageOpen = usePageOpen();
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
@@ -50,6 +52,8 @@ export function BellMenu({ unread, signedIn }: { unread: number; signedIn: boole
     catch (reason) { setError(problemMessage(reason)); } finally { setMarking(false); }
   };
 
+  if (!pageOpen("/notifications")) return null;
+  const target = (item: AppNotification) => { const link = appLink(item.link); return link && pageOpen(link) ? link : "/notifications"; };
   return (
     <div className="campus-bell-menu" ref={root}>
       <Link ref={trigger} href="/notifications" className="campus-icon-button campus-bell" aria-label={unread > 0 ? t("shell.openUnread", { n: unread }) : t("shellx.38")}
@@ -74,7 +78,7 @@ export function BellMenu({ unread, signedIn }: { unread: number; signedIn: boole
             <ul className="inbox-list">
               {items.map(item => (
                 <li key={item.id}>
-                  <Link href={appLink(item.link) ?? "/notifications"} data-unread={!item.read || undefined} onClick={() => read(item)}><NotificationContent item={item} /></Link>
+                  <Link href={target(item)} data-unread={!item.read || undefined} onClick={() => read(item)}><NotificationContent item={item} /></Link>
                 </li>
               ))}
             </ul>

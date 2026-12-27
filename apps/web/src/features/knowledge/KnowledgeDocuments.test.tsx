@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { KnowledgeDocuments, type PipelineItem } from "./KnowledgeDocuments";
+import { leaveBy } from "@/components/shared/unsaved";
 import { ShellActorContext } from "@/lib/shell-actor";
 
 const item = (over: Partial<PipelineItem>): PipelineItem => ({
@@ -327,4 +328,46 @@ it("a document with possible personal data is never ticked together with others,
   const check = screen.getByText("Có phần giống dữ liệu cá nhân, người duyệt cần xem").closest("li")!;
   expect(check.textContent).toContain("Cần xem");
   expect(check.textContent).toContain("số điện thoại (3)");
+});
+
+it("asks before the page is left with a reason typed for a document that the search leaves out", async () => {
+  listing = { items: [item({ can_reject: true })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+  fireEvent.change(screen.getByLabelText("Lý do từ chối"), { target: { value: "Sai đơn vị ban hành" } });
+  listing = { ...listing, items: [] };
+  fireEvent.change(screen.getByRole("searchbox", { name: "Tìm trong danh sách" }), { target: { value: "học phí" } });
+  expect(await screen.findByText("Không có tài liệu nào khớp “học phí”.")).toBeTruthy();
+  const go = vi.fn();
+  void leaveBy(go);
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+  expect(go).not.toHaveBeenCalled();
+});
+
+it("does not send the reason written to refuse a document with a plain approval of it", async () => {
+  listing = { items: [item({ can_approve: true, can_reject: true }), item({ version_id: "v2", title: "Quy định khác", can_approve: true, can_reject: true })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  const row = async (title: string) => within((await screen.findByText(title, { selector: "li > div > strong" })).closest("li")!);
+  fireEvent.click((await row("Quy định thử")).getByRole("button", { name: "Từ chối" }));
+  fireEvent.change((await row("Quy định thử")).getByLabelText(/Lý do từ chối/), { target: { value: "Bản này thiếu trang 3" } });
+  fireEvent.click((await row("Quy định khác")).getByRole("button", { name: "Từ chối" }));
+  fireEvent.click((await row("Quy định thử")).getByRole("button", { name: "Duyệt" }));
+  const card = await screen.findByRole("dialog", { name: "Duyệt và phát hành tài liệu?" });
+  expect(within(card).queryByText("Bản này thiếu trang 3")).toBeNull();
+  fireEvent.click(within(card).getByRole("button", { name: "Duyệt và phát hành" }));
+  await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/approve"))).toBe(true));
+  expect(JSON.parse(String(calls.find(c => c.url.endsWith("/v1/approve"))!.init!.body))).toEqual({ note: null });
+});
+
+it("tells who cannot run a document again who can, instead of naming a button that is not there", async () => {
+  const stopped = { state: "NEEDS_ATTENTION" as const, label: "Cần xử lý", error_code: "EMBEDDING_UNAVAILABLE", error_detail: "Dịch vụ tìm kiếm theo nghĩa đang tạm ngừng. Bấm Thử lại sau vài phút." };
+  listing = { items: [item({ ...stopped, can_retry: false })], can_publish_directly: false, generation: 1 };
+  render(<KnowledgeDocuments />);
+  const alert = await screen.findByText(/đang tạm ngừng/);
+  expect(alert.textContent).toContain("Người duyệt tài liệu cho chạy lại được");
+  expect(alert.textContent).not.toContain("Bấm Thử lại");
+  cleanup();
+  listing = { items: [item({ ...stopped, can_retry: true })], can_publish_directly: true, generation: 1 };
+  render(<KnowledgeDocuments />);
+  expect((await screen.findByText(/đang tạm ngừng/)).textContent).toContain("Bấm Thử lại sau vài phút");
 });

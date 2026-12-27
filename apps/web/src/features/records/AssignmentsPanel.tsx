@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { fileSize } from "@/lib/file-size";
+import { tellDone } from "@/lib/mutation-feedback";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type Assignment, type AssignmentItem, type Attempt, type HandedFile } from "@/lib/study-api";
@@ -99,6 +100,7 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
   const t = useT();
   const { mark } = useNumbers();
   const found = useLoad(`assignment:${id}`, () => assignmentsApi.one(id));
+  const [said, setSaid] = useState("");
   const top = <BackToAssignments sectionId={sectionId} />;
   if (found.error || found.forbidden) return <>{top}<LoadError message={found.error ?? t("cls.notYours")} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label={t("asg.loadingOne")} /></>;
@@ -115,7 +117,8 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
           {back.feedback && <><h3>{t("asg.feedback")}</h3><div className="rec-task">{back.feedback}</div></>}
         </section>
       )}
-      {data.can.submit ? <HandIn key={data.submissions!.length} data={data} onDone={found.reload} /> : !back && data.why_not && data.status === "OPEN" && <p className="campus-note">{data.why_not}</p>}
+      {said && <p role="status" className="campus-alert" data-tone="success">{said}</p>}
+      {data.can.submit ? <HandIn key={data.submissions!.length} data={data} onDone={text => { setSaid(text); found.reload(); }} /> : !back && data.why_not && data.status === "OPEN" && <p className="campus-note">{data.why_not}</p>}
       {data.submissions!.length > 0 && <section className="campus-panel rec-panel" aria-label={t("asg.sent")}><h2>{t("asg.sent")}</h2>{data.submissions!.map(attempt => <HandedIn key={attempt.attempt} attempt={attempt} />)}</section>}
     </>
   );
@@ -123,7 +126,7 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
 
 const ENDINGS = ".pdf,.docx,.xlsx,.pptx,.zip,.png,.jpg,.jpeg";
 
-function HandIn({ data, onDone }: { data: Assignment; onDone: () => void }) {
+function HandIn({ data, onDone }: { data: Assignment; onDone: (said: string) => void }) {
   const t = useT();
   const write = useRecordWrite();
   const [files, setFiles] = useState(data.waiting_files ?? []);
@@ -148,7 +151,16 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: () => void }) {
   };
   const send = async () => {
     if (!text.trim() && !files.length) { setProblem(t("asg.empty")); return; }
-    if (await write.run(assignmentsApi.submit(data.id, text, files.map(file => file.id)), { title: t("asg.sendAsk"), confirmLabel: t("asg.send") })) { setText(""); onDone(); }
+    if (await write.run(assignmentsApi.submit(data.id, text, files.map(file => file.id)), { title: t("asg.sendAsk"), confirmLabel: t("asg.send") })) { setText(""); onDone(""); return; }
+    const now = await assignmentsApi.one(data.id).catch(() => null);
+    if (!now) return;
+    // Nobody could tell whether it was handed in: the attempts can. Handing it in once more would count as another, without the files of this one.
+    const mine = now.submissions!.find(one => one.attempt > data.submissions!.length && one.body === text.replace(/\r\n/g, "\n").trim()
+      && one.files.length === files.length && files.every(file => one.files.some(x => x.id === file.id)));
+    if (mine) { const said = t("asg.arrived", { n: mine.attempt }); setText(""); tellDone(said); onDone(said); return; }
+    // A file can be gone meanwhile (dropped or handed in from another window, or kept for a day only): it leaves the list, and it is said. The words stay.
+    const missing = files.filter(file => !now.waiting_files!.some(one => one.id === file.id));
+    if (missing.length) { setFiles(left => left.filter(file => !missing.includes(file))); setProblem(t("asg.filesGone", { names: missing.map(file => file.filename).join(", ") })); }
   };
   const again: MessageKey = data.submissions!.length ? "asg.sendAgain" : "asg.handIn";
   return (

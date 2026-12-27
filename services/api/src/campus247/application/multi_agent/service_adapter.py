@@ -36,7 +36,9 @@ def prepare_unavailable_handover(state):
             draft=DraftResponse(text="Tôi không thể cung cấp thông tin cá nhân của người khác. Bạn có thể hỏi về quy định hoặc thủ tục công khai của trường."),
             errors=(*state.errors, "AI_PERSONAL_DATA_DENIED"))
     return replace(state, terminal=Terminal.ABSTAINED,
-        draft=DraftResponse(text="Hiện chưa có kênh gửi yêu cầu trong Campus 24/7. Bạn vui lòng liên hệ đơn vị phụ trách qua kênh chính thức được công bố trên website của trường."),
+        # The page shows that button and that section only while the office takes requests here; the last sentence is for the other case.
+        draft=DraftResponse(text="Trợ lý không tự gửi yêu cầu thay bạn. Để gặp cán bộ, bạn bấm “Gửi câu hỏi cho cán bộ” ở dưới câu này hoặc mở mục Hồ sơ của tôi. "
+                                 "Nếu không thấy mục đó, bạn liên hệ đơn vị phụ trách qua kênh chính thức được công bố trên website của trường."),
         errors=(*state.errors, "AI_HANDOVER_CAPABILITY_UNAVAILABLE"))
 
 

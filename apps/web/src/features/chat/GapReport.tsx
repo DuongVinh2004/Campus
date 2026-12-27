@@ -3,6 +3,7 @@ import React, { useId, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
+import { underOneKey } from "../../lib/one-key";
 
 /** Must match CONSENT_VERSION in services/api/.../gap_reports.py; a different value is refused by the server. */
 export const GAP_CONSENT_VERSION = "p2-2026-12-22";
@@ -65,7 +66,8 @@ export function GapReport({ question, client = new ApiClient(), variant = "inlin
   const send = async () => {
     setBusy(true); setError("");
     try {
-      setReceipt(await client.post<Receipt>("/v1/answer-gap-reports", { question: text, consent: true, consent_version: GAP_CONSENT_VERSION }));
+      setReceipt(await underOneKey(["gap-report", text], key => client.post<Receipt>("/v1/answer-gap-reports",
+        { question: text, consent: true, consent_version: GAP_CONSENT_VERSION }, { "Idempotency-Key": key })));
     } catch (caught) {
       setError(t(caught instanceof ApiClientError && caught.status === 429 ? "gapx.limit" : "gapx.error"));
     } finally {

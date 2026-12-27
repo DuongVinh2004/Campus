@@ -2,6 +2,7 @@
 
 import { DoneMark } from "@/components/brand/DoneMark";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial } from "../../lib/data/api/learning-gateway";
 import { Plus, X } from "lucide-react";
@@ -132,6 +133,7 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
   const [explanation, setExplanation] = useState(item?.explanation ?? "");
   const [page, setPage] = useState(String(item?.citations[0]?.page_no ?? 1));
   const [quote, setQuote] = useState(item?.citations[0]?.quote ?? "");
+  const saveOver = useSaveOver<{ id: string; set_revision: number }>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -144,13 +146,14 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
         .map((choice, i) => ({ ...choice, id: String.fromCharCode(97 + i) }));
       if (kind !== "short_answer" && (filled.length < 2 || !filled.some((choice) => choice.right))) throw new Error(t("psx.47"));
       const body = {
-        revision: set.revision, ...(item && { item_id: item.id }), kind, prompt, explanation,
+        ...(item && { item_id: item.id }), kind, prompt, explanation,
         options: kind === "short_answer" ? [] : filled.map(({ id, text }) => ({ id, text })),
         answer: kind === "short_answer" ? [] : filled.filter((choice) => choice.right).map((choice) => choice.id),
         accepted: kind === "short_answer" ? answer.split(/[|\n]/).map((part) => part.trim()).filter(Boolean) : [],
         citations: [{ page_no: Number(page), quote }, ...(item?.citations.slice(1) ?? [])],
       };
-      const saved = await gateway.write<{ set_revision: number }>(`/practice-sets/${set.id}/items`, body, "PUT");
+      const saved = await saveOver(item?.id ?? "new", body, before => gateway.write<{ id: string; set_revision: number }>(`/practice-sets/${set.id}/items`,
+        { ...(before && { item_id: before.id }), ...body, revision: before?.set_revision ?? set.revision }, "PUT"));
       setPrompt(""); setChoices(blankChoices); setAnswer(""); setExplanation(""); setQuote("");
       onSaved(saved.set_revision);
     } catch (caught) {
@@ -161,7 +164,7 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
   }
 
   return (
-    <form onSubmit={(event) => void save(event)} className={styles.stack} aria-label={item ? t("psx.52", { q: item.prompt }) : t("psx.22")}>
+    <form onSubmit={(event) => void save(event)} data-ask className={styles.stack} aria-label={item ? t("psx.52", { q: item.prompt }) : t("psx.22")}>
       <div className={styles.form}><label>{t("psx.23")}
         <select value={kind} onChange={(event) => {
           const next = event.target.value as StudentItem["kind"];
@@ -230,8 +233,8 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
         {editing === item.id ? <ItemForm set={set} item={item} onClose={() => setEditing(undefined)} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); setEditing(undefined); void reload(); }} /> : <>
           <span>{item.prompt}</span>
           <small>{t("psx.55", { a: item.kind === "short_answer" ? item.accepted.join("; ") : item.options.filter((option) => item.answer.includes(option.id)).map((option) => option.text).join("; "), p: item.citations.map((c) => c.page_no).join(", ") })}</small>
-          {set.status === "DRAFT" && <button type="button" className="campus-text-button" aria-label={t("psx.52", { q: item.prompt })} onClick={() => setEditing(item.id)}>{t("psx.56")}</button>}
-          {set.status === "DRAFT" && <button type="button" className="campus-text-button" disabled={busy} aria-label={t("psx.removeItem", { q: item.prompt })} onClick={() => void act(`/practice-items/${item.id}/removal`)}>{t("psx.remove")}</button>}
+          {set.status === "DRAFT" && <div className={styles.row}><button type="button" className="campus-text-button" aria-label={t("psx.52", { q: item.prompt })} onClick={() => setEditing(item.id)}>{t("psx.56")}</button>
+          <button type="button" className="campus-text-button" disabled={busy} aria-label={t("psx.removeItem", { q: item.prompt })} onClick={() => void act(`/practice-items/${item.id}/removal`)}>{t("psx.remove")}</button></div>}
         </>}
       </li>)}</ol>}
       {error && <p role="alert">{error}</p>}

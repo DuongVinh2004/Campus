@@ -62,6 +62,11 @@ describe("staff case tools", () => {
     fireEvent.change(select, { target: { value: "tpl-1" } });
     expect(reply.value).toBe("x".repeat(1950));
     expect(screen.getByText(/^Chưa chèn: ô trả lời chỉ nhận 2\.000 ký tự/)).toBeTruthy();
+    // What the template leaves open is not sent to the student as it stands.
+    fireEvent.change(reply, { target: { value: "Bạn vui lòng bổ sung: ... Đính kèm ngay trong hồ sơ." } });
+    fireEvent.click(screen.getByTestId("staff-reply-submit"));
+    expect(await screen.findByText(/chỗ “\.\.\.” chưa điền/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(reply, { target: { value: "" } });
 
     const form = screen.getByTestId("staff-transfer-form");

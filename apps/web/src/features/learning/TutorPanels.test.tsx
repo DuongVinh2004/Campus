@@ -9,6 +9,7 @@ vi.mock("../../lib/data/api/learning-gateway", () => ({
 
 import { SessionPracticeSets } from "./PracticeSets";
 import { ClassMastery, MyMastery, TutorBox } from "./TutorPanels";
+import { ChatDraftActor, ChatDraftSessionProvider } from "../chat/draft-store";
 
 const materials = [{ id: "m1", title: "Bài 1", visibility: "VISIBLE", current_published_version_id: "v1", versions: [] }] as never;
 
@@ -74,6 +75,15 @@ describe("mastery views", () => {
     expect(screen.getByText("Đây là ước lượng theo các câu đã làm, không phải điểm.")).toBeTruthy();
   });
 
+  it("draws no bar for a concept there are no answers for yet", async () => {
+    calls.request.mockResolvedValue({ concepts: [
+      { concept_id: "c1", label: "Dạng chuẩn", p_known: 0.2, attempts: 0, band: "NOT_ENOUGH_DATA" },
+      { concept_id: "c2", label: "Phụ thuộc hàm", p_known: 0.7, attempts: 5, band: "PROGRESSING" }], review_first: null });
+    render(<MyMastery offeringId="o1" />);
+    expect(await screen.findByText("Dạng chuẩn: Chưa đủ dữ liệu")).toBeTruthy();
+    expect(screen.getAllByRole("meter").map((m) => m.getAttribute("aria-label"))).toEqual(["Phụ thuộc hàm: Đang tiến bộ"]);
+  });
+
   it("renders nothing when the feature is off", async () => {
     calls.request.mockRejectedValue(new Error("404"));
     const { container } = render(<MyMastery offeringId="o1" />);
@@ -108,6 +118,17 @@ describe("mastery views", () => {
 });
 
 describe("concept proposals", () => {
+  it("keeps a concept being written for its class while a lecture is open, and shows it for no other class", async () => {
+    calls.request.mockImplementation((path: string) => path.endsWith("/map") ? Promise.resolve({ suppressed: true, students: "<5", concepts: [], items: [] })
+      : path.endsWith("/concepts") ? Promise.resolve({ concepts: [] }) : Promise.reject(new Error("404")));
+    const page = (offering: string | null) => <ChatDraftSessionProvider><ChatDraftActor value="a">{offering && <ClassMastery offeringId={offering} />}</ChatDraftActor></ChatDraftSessionProvider>;
+    const { rerender } = render(page("o1"));
+    const words = async () => (await screen.findByLabelText<HTMLInputElement>("Mô tả")).value;
+    fireEvent.change(await screen.findByLabelText("Mô tả"), { target: { value: "Phụ thuộc hàm và khóa" } });
+    rerender(page(null)); expect(screen.queryByLabelText("Mô tả")).toBeNull();
+    rerender(page("o2")); expect(await words()).toBe("");
+    rerender(page("o1")); expect(await words()).toBe("Phụ thuộc hàm và khóa");
+  });
   it("asks the model for proposals and lists them for approval", async () => {
     let proposed = false;
     calls.request.mockImplementation((path: string) => {

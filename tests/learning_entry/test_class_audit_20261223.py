@@ -130,7 +130,7 @@ def test_the_bell_gets_what_people_wait_for_with_a_link_that_opens_it(place):
     lecturer, student, other = (place.accounts[name]["subject_id"] for name in ("LECTURER", "STUDENT", "STUDENT_2"))
     question = ask(place, place.student, "CLASS")
     assert [(m["subject_id"], m["title"]) for m in place.bell] == [(lecturer, "Câu hỏi mới của lớp")]  # not the bell of every classmate
-    assert place.bell[0]["link"] == f"/learning?version_id={place.version_id}&page_no=1&session_id={place.sid}"
+    assert place.bell[0]["link"] == f"/learning?version_id={place.version_id}&page_no=1&session_id={place.sid}&question_id={question['id']}"
     place.bell.clear()
     reply = answer(place, place.other, question)
     assert [(m["subject_id"], m["title"]) for m in place.bell] == [(student, "Câu hỏi của bạn có trả lời")]

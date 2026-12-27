@@ -94,6 +94,15 @@ describe("FeatureFlagsPanel", () => {
     expect(screen.queryByText(/019a0000/)).toBeNull();
   });
 
+  it("says in words that a switch was changed on the server", async () => {
+    api.adminList.mockResolvedValue({ version: 1, profile: "local", store_error: false, items: [item({})] });
+    api.audit.mockResolvedValueOnce({ items: [{ id: 1, at: "2026-12-20T02:00:00Z", by: "system:server-console", by_name: null, key: "rooms.booking", before: null, after: { value: true }, reason: "Bật" }], next_cursor: null });
+    render(<FeatureFlagsPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lịch sử thay đổi" }));
+    expect(await screen.findByText(/Lệnh chạy trên máy chủ/)).toBeTruthy();
+    expect(screen.queryByText(/server-console/)).toBeNull();
+  });
+
   it("shows an error state when the list cannot be loaded", async () => {
     api.adminList.mockRejectedValue(new Error("Chỉ quản trị viên"));
     render(<FeatureFlagsPanel />);

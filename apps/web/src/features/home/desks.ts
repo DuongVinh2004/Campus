@@ -27,6 +27,8 @@ export interface Desk {
   labels: MessageKey[];
   /** Heading of the list of what comes first. */
   work: MessageKey;
+  /** What stands there when the list is empty, if not the common sentence. */
+  none?: MessageKey;
   load: () => Promise<{ numbers: number[]; items: DeskItem[] }>;
   sentence: (figures: Figure[], t: Translate) => string;
 }
@@ -83,7 +85,7 @@ export const DESKS: Desk[] = [
     roles: ["TRAINING_OFFICER"], feature: "training", href: "/training", icon: FileUser,
     title: "today.office", open: "today.officeOpen", error: "today.officeError",
     labels: ["today.officeWithdrawals", "today.officeDraft", "today.officeSubmitted"],
-    work: "today.officeWork",
+    work: "today.officeWork", none: "today.officeWorkNone",
     load: async () => {
       const [withdrawals, years] = await Promise.all([trainingApi.withdrawals({ status: "PENDING" }), trainingApi.years()]);
       return {

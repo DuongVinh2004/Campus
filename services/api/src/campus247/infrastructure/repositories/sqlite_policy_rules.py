@@ -65,9 +65,12 @@ class PolicyRulesStore:
 
     # ---- drafts
     def put_draft(self, draft_id, rule_id, body, author, origin, now):
-        with self._tx() as db:
-            db.execute("INSERT INTO rule_drafts(id,rule_id,body,author_subject_id,origin,row_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                (draft_id, rule_id, json.dumps(body, ensure_ascii=False), author, origin, 1, now, now))
+        try:
+            with self._tx() as db:
+                db.execute("INSERT INTO rule_drafts(id,rule_id,body,author_subject_id,origin,row_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                    (draft_id, rule_id, json.dumps(body, ensure_ascii=False), author, origin, 1, now, now))
+        except sqlite3.IntegrityError as error:
+            raise Conflict("this draft is there already") from error
 
     def get_draft(self, draft_id):
         with self._tx() as db:

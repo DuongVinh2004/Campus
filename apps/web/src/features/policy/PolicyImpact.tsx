@@ -6,7 +6,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { ApiClient } from "../../lib/api/client";
 import { CAMPUS_API_BASE_URL } from "../../lib/api/base-url";
 import { FeatureGate, useFeature } from "../../lib/features";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 
 interface Change { status: string; labels: string[]; severity: "HIGH" | "MEDIUM" | "LOW"; renumbered: boolean; family: string; path: string; similarity: number | null;
   old_unit_id?: string | null; new_unit_id?: string | null;
@@ -62,7 +62,7 @@ function ImpactReport() {
     setBusy(true); setDrafted(false);
     try {
       await client().post("/v1/policy-impact/announcement-draft", { release: report.new_release, unit_ids: chosen });
-      setDrafted(true); setChosen([]); setError(null);
+      setDrafted(true); setChosen(now => now.filter(id => !chosen.includes(id))); setError(null); // ticked meanwhile: for the next one
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
   const items = [...(report?.items ?? [])].sort((a, b) => RANK.indexOf(a.severity) - RANK.indexOf(b.severity));

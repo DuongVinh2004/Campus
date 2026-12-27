@@ -837,7 +837,7 @@ class TrainingService:
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"] and year["submitted_by"] != identity.subject_id:
             self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} đã được duyệt",
-                              p["note"].strip(), "/training")
+                              p["note"].strip(), f"/training?tab=year&year={year['id']}")
         return {"id": year["id"], "year": self._year_view(r, year["id"]), "_audit": {"self_approval": plan.extra["own"]}}
 
     def _plan_year_return(self, r, identity, p) -> Plan:
@@ -852,7 +852,7 @@ class TrainingService:
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"]:
             self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} bị trả lại",
-                              p["note"].strip(), "/training")
+                              p["note"].strip(), f"/training?tab=year&year={year['id']}")
         return {"id": year["id"], "year": self._year_view(r, year["id"])}
 
     def _plan_year_amend(self, r, identity, p) -> Plan:
@@ -1763,9 +1763,10 @@ class TrainingService:
         self._not_past(exam, "Giờ thi mới đã qua; hãy chọn một thời điểm sắp tới.")
         findings = self._diff(r, term.id, lambda s: replace(s, exams=tuple(exam if e.id == row["id"] else e for e in s.exams)))
         name = EXAM_LABELS[row["kind"]].lower()
-        plan = Plan(findings, [f"Sửa {name} lớp {section['section_code']}: " + _changed(fields)], _rev("trn_exams", row), fields)
         if exam == old:
-            return plan
+            raise _conflict("NOTHING_CHANGED", "Chưa có gì thay đổi: lịch thi đã đúng như vậy.")
+        differs = [key for key in fields if getattr(exam, key) != getattr(old, key)]  # the form sends every box
+        plan = Plan(findings, [f"Sửa {name} lớp {section['section_code']}: " + _changed(differs)], _rev("trn_exams", row), fields)
         body = f"Ghi chú: {exam.note or 'đã bỏ ghi chú cũ'}." if replace(exam, note=old.note) == old else f"Trước: {_sitting(old)}. Nay: {_sitting(exam)}."
         self._tell_watch(r, plan, section, row["id"], f"Đổi lịch {name} bạn coi: {section['section_code']}", body, old, exam)
         return self._announce(r, plan, section, term_row, f"Đổi lịch {name} lớp {self._named(r, section)}", body)
@@ -2042,6 +2043,17 @@ class TrainingService:
         return {"id": term_id, "term": self._term_view(r, term_id), "_audit": {"notifications": len(plan.extra["items"])}}
 
     # ==================================================================== changes after finalization (phase 5)
+    def _still_on_leave(self, r, section, keys: Iterable[str], reason: str) -> Callable[[str], str]:
+        """subject -> the reason, and what a leave of a session held at another time means for them: it goes with the session, answered or not."""
+        moved, reason = set(keys), f"Lý do: {reason.strip()}"
+        asked = [(who, granted) for key, who, granted in self.class_records(r, section["id"]).get("leaves", ()) if key in moved]
+        waiting, more = len({who for who, granted in asked if not granted}), {
+            who: "Đơn xin nghỉ buổi này của bạn đã được duyệt và vẫn tính cho giờ mới; học được thì bạn cứ đến lớp." if granted
+            else "Đơn xin nghỉ buổi này của bạn đang chờ trả lời và nay tính cho giờ mới; học được thì bạn hủy đơn." for who, granted in asked}
+        if waiting and section["lecturer_subject_id"]:
+            more[section["lecturer_subject_id"]] = f"{waiting} sinh viên có đơn xin nghỉ buổi này đang chờ bạn trả lời; đơn nay tính cho giờ mới."
+        return lambda who: f"{reason}{'' if reason[-1] in '.!?…' else '.'} {more[who]}" if who in more else reason
+
     @staticmethod
     def _occurrence(s) -> str:
         return f"{s.day:%d/%m} {s.starts_at:%H:%M}–{s.ends_at:%H:%M} phòng {s.room_code}"
@@ -2130,8 +2142,9 @@ class TrainingService:
         recipients = sorted({x["subject_id"] for x in people if x["subject_id"]}
                             | ({section["lecturer_subject_id"]} if section["lecturer_subject_id"] else set()))
         title = f"Điều chỉnh lịch {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
-        body = "; ".join(lines) + f". Lý do: {reason.strip()}"
-        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": body, "link": "/schedule"} for who in recipients]
+        body = "; ".join(lines)
+        why = self._still_on_leave(r, section, (meeting.key(w) for w in weeks if w in after), reason)
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{body}. {why(who)}", "link": "/schedule"} for who in recipients]
         effects = [*lines, f"Lý do: {reason.strip()}",
                    f"Cập nhật lịch học, lịch dạy, phòng và buổi học liệu của các buổi này; báo cho {len(recipients)} người."]
         stored = {str(c.week): c.as_dict() for c in changed.changes}
@@ -2557,7 +2570,11 @@ class TrainingService:
         _, _, term = self._term(self.store, term_id)
         days = [{"date": d.isoformat(), "name": name, "week": (d - term.week1_monday).days // 7 + 1, "weekday": d.weekday()}
                 for d, name in sorted(self.days_off.items()) if term.starts_on <= d <= term.ends_on]
+        # New Year's Day is known ahead of every other; a year with nothing else has not had its calendar announced yet
+        known = max((d.year for d in self.days_off if (d.month, d.day) != (1, 1)), default=0)
+        unknown = [y for y in range(term.starts_on.year, term.ends_on.year + 1) if y > known]
         return {"term_id": term_id, "starts_on": term.starts_on.isoformat(), "ends_on": term.ends_on.isoformat(), "items": days,
+                "undeclared_years": unknown,
                 "source": "Lịch nghiệp vụ (config/ops/business-calendar.json); sửa ở tệp lịch, không sửa ở đây."}
 
     def list_rounds(self, identity: IdentityContext, term_id: str) -> list[dict[str, Any]]:

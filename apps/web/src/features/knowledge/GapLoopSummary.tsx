@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { CircleCheck, CircleHelp, Flag, MessageCircleOff, type LucideIcon } from "lucide-react";
 import React, { useCallback, useEffect, useState } from "react";
 import { CLOSED_ACTIONS, GAP_DECIDED_EVENT, answerQualityApi, type AnswerQualityReport, type GapDecision, type StudentGapReports } from "../../lib/answer-quality-api";
@@ -67,7 +67,7 @@ export function GapLoopSummary() {
       </div>
       <ol className="campus-steps" aria-label="Các bước bổ sung một câu trả lời">
         {STEPS.map((step, index) => (
-          <li key={step}><span>{index + 1}</span>{index === 1 ? <Link href="/knowledge/documents">{step}</Link> : step}</li>
+          <li key={step}><span>{index + 1}</span>{index === 1 ? <Link plain href="/knowledge/documents">{step}</Link> : step}</li>
         ))}
       </ol>
     </section>

@@ -28,10 +28,15 @@ class Lesson:
     """One dated session of a section, a cancelled one included."""
     session: Session
     cancelled: bool
+    planned: int  # minutes, as first planned
 
     @property
     def key(self) -> str:
         return self.session.meeting_key
+
+    def counted(self, minutes: int | None = None) -> int:
+        """Being absent counts at most what the course was designed with: a longer make-up session takes no more of the 20%."""
+        return min(self.session.minutes if minutes is None else minutes, self.planned)
 
 
 def lessons(term: Term, meetings: Iterable[Meeting], periods: Mapping[int, Period]) -> list[Lesson]:
@@ -40,8 +45,13 @@ def lessons(term: Term, meetings: Iterable[Meeting], periods: Mapping[int, Perio
     for meeting in meetings:
         gone = {meeting.key(c.week) for c in meeting.changes if c.cancelled}
         planned = replace(meeting, changes=tuple(c for c in meeting.changes if not c.cancelled))
-        found += [Lesson(s, s.meeting_key in gone) for s in sessions(term, planned, periods)]
+        minutes = _minutes(meeting, periods)
+        found += [Lesson(s, s.meeting_key in gone, minutes) for s in sessions(term, planned, periods)]
     return sorted(found, key=lambda x: (x.session.starts_at, x.key))
+
+
+def _minutes(meeting: Meeting, periods: Mapping[int, Period]) -> int:
+    return sum(periods[n].minutes for n in range(meeting.period_from, meeting.period_to + 1))
 
 
 def designed_minutes(meetings: Iterable[Meeting], periods: Mapping[int, Period], class_hours: int = 0) -> int:
@@ -49,7 +59,7 @@ def designed_minutes(meetings: Iterable[Meeting], periods: Mapping[int, Period],
     original timetable, with the sessions that were cancelled or moved later counted as first planned."""
     if class_hours > 0:
         return class_hours * CLASS_HOUR_MINUTES
-    return sum(len(m.weeks) * sum(periods[n].minutes for n in range(m.period_from, m.period_to + 1)) for m in meetings)
+    return sum(len(m.weeks) * _minutes(m, periods) for m in meetings)
 
 
 def missed_minutes(state: str, session_minutes: int, minutes_missed: int = 0) -> int:

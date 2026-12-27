@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 
 from campus247.application.campus_ops.audit_names import OF_TRAINING, SOURCE_READ, TABLES, training_names
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
@@ -18,7 +20,7 @@ from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.timetable import room_codes
 from campus247.observability.logs import note_failure
-from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, uuid7
+from campus247.ports.campus_ops import ICT, CampusOpsStorePort, OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 OPEN_TIME, CLOSE_TIME = time(7, 0), time(21, 0)
@@ -44,6 +46,7 @@ LEGACY_SERVICE_LABELS = {"GRADE_REVIEW": "Phúc khảo kết quả học tập"}
 def service_label(kind: str) -> str:
     return SERVICE_KINDS.get(kind) or LEGACY_SERVICE_LABELS.get(kind) or "Yêu cầu khác"
 TICKET_OPEN = ("SUBMITTED", "IN_REVIEW", "NEED_INFO")
+NOTICES_SHOWN = 500  # the most notifications one answer holds
 TICKET_STATUSES = TICKET_OPEN + ("RESOLVED", "REJECTED", "CANCELLED")
 STAFF_TARGETS = {"IN_REVIEW", "NEED_INFO", "RESOLVED", "REJECTED"}
 # What the student reads first: an answer that asks for something or closes the case says so in its title.
@@ -64,6 +67,7 @@ UNITS = {"MOT_CUA": "Bộ phận Một cửa", "DAO_TAO": "Phòng Đào tạo", 
 DEFAULT_UNIT = "MOT_CUA"
 NUDGE_EVERY = timedelta(hours=24)
 RATING_KINDS = ("RESOLVED", "REJECTED")
+TEMPLATE_BLANKS = {"{ho_ten}": "Họ tên sinh viên", "{ma_ho_so}": "Mã hồ sơ", "{loai_thu_tuc}": "Loại thủ tục"}  # filled by the web from the case
 TEMPLATE_LIMIT = 100
 STAFF_QUEUE_LIMIT = 500
 DEFAULT_TEMPLATES = (
@@ -153,6 +157,8 @@ class CampusOpsService:
         # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
         # None: no directory, so self-approval stays forbidden.
         self.accounts = accounts
+        self.exam_duties: Callable[[IdentityContext, datetime, datetime], list[dict[str, Any]]] | None = None  # the records know who watches which exam room
+        self.exams_put_off: Callable[[], set[tuple[str, str, str]]] | None = None  # and who may sit an exam later: (student code, class, start)
         # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
         # Not at the lock: until then its open pages are told that the account is locked, not only that nobody is signed in.
         self.on_unlock: Callable[[Any, str], None] | None = None
@@ -319,7 +325,7 @@ class CampusOpsService:
         if minutes < MIN_MINUTES or minutes > MAX_MINUTES or t0.minute % STEP_MINUTES or t1.minute % STEP_MINUTES:
             raise OpsError(422, "INVALID_DURATION", f"Thời lượng từ {MIN_MINUTES} đến {MAX_MINUTES} phút, theo bước {STEP_MINUTES} phút.")
         if attendees < 1 or attendees > room["capacity"]:
-            raise OpsError(422, "CAPACITY_EXCEEDED", f"Số người phải từ 1 đến sức chứa của phòng ({room['capacity']}).")
+            raise OpsError(422, "CAPACITY_EXCEEDED", f"Phòng này có {room['capacity']} chỗ. Số người phải từ 1 đến {room['capacity']}, đông hơn thì chọn phòng lớn hơn.")
         starts = datetime.combine(d, t0, tzinfo=ICT).astimezone(timezone.utc)
         ends = datetime.combine(d, t1, tzinfo=ICT).astimezone(timezone.utc)
         now = datetime.now(timezone.utc)
@@ -644,6 +650,9 @@ class CampusOpsService:
         return {"room": self._room_view(room), "changed": True, "bookings": len(bookings), "lessons": len(lessons)}
 
     # --------------------------------------------------------------- schedule
+    def put_off_exams(self) -> set[tuple[str, str, str]]:
+        return self.exams_put_off() if self.exams_put_off is not None else set()
+
     def list_schedule(self, identity: IdentityContext, frm: str, to: str) -> dict[str, Any]:
         code = schedule_owner(identity)
         start, end = _parse(frm, "from"), _parse(to, "to")
@@ -651,8 +660,13 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_RANGE", "Khoảng thời gian không hợp lệ (tối đa 370 ngày).")
         rows = self.store.query("""SELECT * FROM ops_schedule WHERE owner_key=? AND deleted_at IS NULL AND starts_at<? AND ends_at>?
                                    ORDER BY starts_at LIMIT 2000""", (code, _iso(end), _iso(start)))
-        return {"items": [self._event_view(r) for r in rows], "page": {"next_cursor": None, "has_more": False, "limit": 2000},
-                "sources": sorted({r["source"] for r in rows}), "holidays": self._holidays_between(start, end),
+        if any(r["kind"] == "EXAM" for r in rows) and (away := self.put_off_exams()):
+            rows = [r for r in rows if not (r["kind"] == "EXAM" and (r["owner_key"], r["section_id"], r["starts_at"]) in away)]
+        items = [self._event_view(r) for r in rows]
+        if self.exam_duties is not None and code.startswith("GV:"):  # the exam rooms a lecturer watches are not rows of the timetable
+            items = sorted([*items, *self.exam_duties(identity, start, end)], key=lambda item: item["starts_at"])
+        return {"items": items, "page": {"next_cursor": None, "has_more": False, "limit": 2000},
+                "sources": sorted({item["source_system"] for item in items}), "holidays": self._holidays_between(start, end),
                 "view": "TEACHING" if code.startswith("GV:") else "STUDY"}
 
     def _holidays_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
@@ -707,11 +721,14 @@ class CampusOpsService:
             raise OpsError(422, "INVALID_TEXT", "Nội dung có ký tự điều khiển không hợp lệ.")
         return {"title": title, "starts_at": _iso(start), "ends_at": _iso(end), "location": location, "note": note}
 
-    def create_event(self, identity: IdentityContext, body: dict[str, Any]) -> dict[str, Any]:
+    def create_event(self, identity: IdentityContext, body: dict[str, Any], key: str | None = None) -> dict[str, Any]:
+        """`key` makes a repeated save (the answer to the first was lost) the same event instead of a second one."""
         code = schedule_owner(identity)
         f = self._event_fields(body)
-        stamp, event_id = now_iso(), uuid7()
+        stamp, event_id = now_iso(), str(uuid5(NAMESPACE_URL, f"schedule:{code}:{key}")) if key else uuid7()
         with self.store.tx() as c:
+            if key and (saved := c.execute("SELECT * FROM ops_schedule WHERE id=? AND owner_key=?", (event_id, code)).fetchone()) is not None:
+                return self._event_view(dict(saved))
             if c.execute("SELECT COUNT(*) n FROM ops_schedule WHERE owner_key=? AND kind='PERSONAL' AND deleted_at IS NULL", (code,)).fetchone()["n"] >= 500:
                 raise OpsError(409, "EVENT_LIMIT", "Đã đạt giới hạn 500 sự kiện cá nhân.")
             c.execute("""INSERT INTO ops_schedule(id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at)
@@ -774,7 +791,7 @@ class CampusOpsService:
     def list_notifications(self, identity: IdentityContext, unread_only: bool, limit: int) -> dict[str, Any]:
         where = "recipient_subject_id=?" + (" AND read_at IS NULL" if unread_only else "")
         rows = self.store.query(f"SELECT * FROM ops_notifications WHERE {where} ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                                (identity.subject_id, max(1, min(limit, 100))))
+                                (identity.subject_id, max(1, min(limit, NOTICES_SHOWN))))
         unread = self.store.one("SELECT COUNT(*) n FROM ops_notifications WHERE recipient_subject_id=? AND read_at IS NULL",
                                 (identity.subject_id,))["n"]
         return {"items": [{"id": r["id"], "kind": r["kind"], "title": r["title"], "body": r["body"], "link": r["link"],
@@ -920,6 +937,7 @@ class CampusOpsService:
         return {**self._ticket_view(row), "replayed": False}
 
     def my_tickets(self, identity: IdentityContext) -> dict[str, Any]:
+        require_student(identity)  # only a student files a request (UAM service.submit)
         rows = self.store.query("SELECT * FROM ops_tickets_live WHERE owner_subject_id=? ORDER BY created_at DESC LIMIT 200", (identity.subject_id,))
         return {"items": [self._ticket_view(r) for r in rows]}
 
@@ -1223,7 +1241,7 @@ class CampusOpsService:
             raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {t['assignee_display']} xử lý.")
         return t
 
-    def staff_note(self, identity: IdentityContext, ticket_id: str, text: str) -> dict[str, Any]:
+    def staff_note(self, identity: IdentityContext, ticket_id: str, text: str, key: str = "") -> dict[str, Any]:
         require_staff(identity)
         text = text.strip()
         if not 1 <= len(text) <= 2000:
@@ -1231,8 +1249,9 @@ class CampusOpsService:
         with self.store.tx() as c:
             if c.execute("SELECT 1 FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone() is None:
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
-            self._add_event(c, ticket_id, identity, "NOTE", text, "INTERNAL")
-            self.store.audit(c, identity.subject_id, "ticket.note", ticket_id, {})
+            if not self._reply_kept(c, ticket_id, identity, text, key):
+                self._add_event(c, ticket_id, identity, "NOTE", text, "INTERNAL", key=key)
+                self.store.audit(c, identity.subject_id, "ticket.note", ticket_id, {})
         return self.ticket_detail(identity, ticket_id)
 
     def people_names(self, identity: IdentityContext) -> dict[str, str]:
@@ -1385,6 +1404,9 @@ class CampusOpsService:
         title, text = str(body.get("title", "")).strip(), str(body.get("body", "")).strip()
         if not 3 <= len(title) <= 80 or not 10 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_TEMPLATE", "Tên mẫu từ 3 đến 80 ký tự, nội dung từ 10 đến 2000 ký tự.")
+        unknown = sorted(set(re.findall(r"\{[^{}]*\}", text)) - set(TEMPLATE_BLANKS))
+        if unknown:  # nothing fills it: the student would read it as it stands
+            raise OpsError(422, "INVALID_TEMPLATE", f"Không có chỗ trống {', '.join(unknown)}. Chỉ dùng được {', '.join(TEMPLATE_BLANKS)}.")
         return title, text
 
     def list_templates(self, identity: IdentityContext) -> dict[str, Any]:
@@ -1392,13 +1414,17 @@ class CampusOpsService:
         self._seed_templates()
         rows = self.store.query("SELECT * FROM ops_reply_templates WHERE archived_at IS NULL ORDER BY title")
         return {"items": [self._template_view(r) for r in rows],
-                "placeholders": {"{ho_ten}": "Họ tên sinh viên", "{ma_ho_so}": "Mã hồ sơ", "{loai_thu_tuc}": "Loại thủ tục"}}
+                "placeholders": dict(TEMPLATE_BLANKS)}
 
-    def create_template(self, identity: IdentityContext, body: dict[str, Any]) -> dict[str, Any]:
+    def create_template(self, identity: IdentityContext, body: dict[str, Any], key: str = "") -> dict[str, Any]:
         require_staff(identity)
         title, text = self._template_fields(body)
-        template_id = uuid7()
+        template_id = sent_id(identity.subject_id, "template", key)
         with self.store.tx() as c:
+            made = c.execute("SELECT * FROM ops_reply_templates WHERE id=?", (template_id,)).fetchone()
+            if made is not None:
+                same_sending(made["title"] == title and made["body"] == text)
+                return self._template_view(dict(made))
             if c.execute("SELECT COUNT(*) n FROM ops_reply_templates WHERE archived_at IS NULL").fetchone()["n"] >= TEMPLATE_LIMIT:
                 raise OpsError(409, "TEMPLATE_LIMIT", f"Tối đa {TEMPLATE_LIMIT} mẫu đang dùng.")
             c.execute("""INSERT INTO ops_reply_templates(id,title,body,created_by,created_by_display,created_at,updated_at)
@@ -1579,7 +1605,7 @@ class CampusOpsService:
                 if self.on_unlock is not None:
                     self.on_unlock(c, account["subject_id"])
             self.store.audit(c, identity.subject_id, "account.lock" if locked else "account.unlock", account["subject_id"],
-                             {"reason": reason} if locked else {})
+                             {"reason": reason[:300]} if reason else {})
         return {"subject_id": account["subject_id"], "locked": locked}
 
 

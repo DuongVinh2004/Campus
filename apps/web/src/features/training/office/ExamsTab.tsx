@@ -81,7 +81,7 @@ export function ExamsTab({ term, year, onOpenTab }: OfficeContext) {
 
   const all = (sections.data ?? []).filter(s => s.status !== "CANCELLED");
   const without = all.filter(s => !(s.exams ?? []).some(e => e.kind === "FINAL"));
-  const rows = (onlyOpen ? without : all).filter(s => !q || `${s.course_code} ${s.course_name} ${s.section_code}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const rows = all.filter(s => s.id === editing || (!onlyOpen || without.includes(s)) && (!q || `${s.course_code} ${s.course_name} ${s.section_code}`.toLowerCase().includes(q.trim().toLowerCase()))); // the open form stays
   return (
     <section className="campus-panel" aria-label="Lịch thi">
       <div className="campus-panel-head"><h2>Lịch thi</h2></div>

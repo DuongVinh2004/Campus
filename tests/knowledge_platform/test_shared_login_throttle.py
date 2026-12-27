@@ -198,6 +198,13 @@ def test_a_phone_keyboards_spelling_of_the_name_signs_in_and_counts_as_the_same_
         worker.authenticate("sv.demo39", "dung")  # five guesses in all, whatever the capitals
 
 
+def test_a_contributors_name_is_forgiven_the_same_way(tmp_path):
+    worker = process(tmp_path / "t.sqlite3", Clock())
+    worker.owner.directory = lambda: {"username": "owner", "contributors": [{"username": "ctv.demo01"}]}
+    worker.owner.authenticate = lambda username, password: f"token-{username}"
+    assert worker.authenticate("Ctv.demo01 ", "dung") == "token-ctv.demo01"
+
+
 def test_two_accounts_that_differ_only_in_capitals_are_never_mixed_up(tmp_path):
     worker = process(tmp_path / "t.sqlite3", Clock())
     worker.directory.usernames = lambda: {"an", "An"}

@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n";
 import { teachingApi, type MakeupPlace, type TaughtSession, type TeachingChanges as Data, type TeachingRequest, type TeachingTerm } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { dayName, slotText, whenIn } from "@/lib/vn-date";
+import { periodUnit } from "./WeekGrid";
 import { KeepTyped } from "@/features/records/shared";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 
@@ -51,8 +52,9 @@ function PlaceFields({ term, place, onPlace, rooms, original, seats = 0 }: { ter
   const free = useLoad(rooms && ready ? `free:${term.id}:${place.day}:${place.period_from}:${place.period_to}` : null, () => teachingApi.rooms(term.id, place));
   // Rooms that hold the class come first; the others are named, so that nobody wonders where they went.
   const list = [...(free.data ?? [])].sort((a, b) => Number(a.capacity < seats) - Number(b.capacity < seats));
+  const unit = periodUnit(term.periods);
   const slot = (key: "period_from" | "period_to") => <select value={place[key]} onChange={event => onPlace({ ...place, [key]: Number(event.target.value), ...(key === "period_from" && Number(event.target.value) > place.period_to ? { period_to: Number(event.target.value) } : {}) })}>
-    {term.periods.map(p => <option key={p.no} value={p.no} disabled={key === "period_to" && p.no < place.period_from}>Tiết {p.no} ({key === "period_from" ? p.starts : p.ends})</option>)}</select>;
+    {term.periods.map(p => <option key={p.no} value={p.no} disabled={key === "period_to" && p.no < place.period_from}>{unit} {p.no} ({key === "period_from" ? p.starts : p.ends})</option>)}</select>;
   return (
     <>
       <Field label="Ngày dạy bù"><DateInput required value={place.day} min={term.starts_on} max={term.ends_on} onChange={event => onPlace({ ...place, day: event.target.value })} /></Field>
@@ -80,7 +82,7 @@ function Ask({ data, onDone }: { data: Data; onDone: () => void }) {
   const [chosen, setChosen] = useState("");
   const [makeup, setMakeup] = useState(true);
   const [place, setPlace] = useState<MakeupPlace | null>(null);
-  if (!open) return data.mine.length ? <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setOpen(true)}>Xin nghỉ dạy một buổi</button> : <p className="campus-note">Bạn không có buổi dạy nào trong 8 tuần tới.</p>;
+  if (!open) return data.mine.length ? <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setOpen(true)}>Xin nghỉ dạy một buổi</button> : <p className="campus-note">{data.items.some(x => x.mine && x.status === "PENDING") ? "Mọi buổi dạy của bạn trong 8 tuần tới đều đã có đơn chờ trả lời." : "Bạn không có buổi dạy nào trong 8 tuần tới."}</p>;
   const item = data.mine.find(x => `${x.meeting_id}|${x.week}` === chosen);
   const term = item && termOf(data, item.term_id);
   const pick = (key: string) => { setChosen(key); write.clear(); const next = data.mine.find(x => `${x.meeting_id}|${x.week}` === key); const its = next && termOf(data, next.term_id); setPlace(next && its ? sameLength(next, its) : null); };

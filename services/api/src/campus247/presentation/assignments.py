@@ -93,10 +93,11 @@ def create_assignments_router(records: AcademicRecords, identity: IdentityDepend
         return _json(records.assignments.submissions(identity(request), assignment_id))
 
     @router.post(_A + "/{assignment_id}/files")
-    async def add_file(assignment_id: str, request: Request, x_file_name: str = Header(default="", alias="X-File-Name", max_length=600)):
+    async def add_file(assignment_id: str, request: Request, x_file_name: str = Header(default="", alias="X-File-Name", max_length=600),
+                       idempotency_key: str = Header(default="", alias="Idempotency-Key", max_length=120)):
         actor = identity(request)
         records.k.require(actor, "assignments.submit")  # the role before a byte of the file is read
         data = await body_bytes(request, MAX_FILE_BYTES)
-        return _json(await records.files.upload(actor, assignment_id, unquote(x_file_name), data), 201)
+        return _json(await records.files.upload(actor, assignment_id, unquote(x_file_name), data, idempotency_key), 201)
 
     return router

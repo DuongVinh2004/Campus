@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useT } from "@/lib/i18n";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { useEffect, useState } from "react";

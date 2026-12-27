@@ -20,6 +20,7 @@ it("adds days across a month and a year", () => {
 
 it("writes dates and slots the Vietnamese way", () => {
   expect(dayName("2026-12-22", t)).toBe("Thứ Ba 22/12");
+  expect(dayName("2026-11-14 03:25:33.519006+00:00", t)).toBe("Thứ Bảy 14/11"); // as the database writes it
   expect(fullDate("2026-12-22")).toBe("22/12/2026");
   expect(fullDate("không rõ")).toBe("không rõ");
   expect(slotText("2026-12-22T07:00:00Z", "2026-12-22T09:00:00Z", t)).toBe("Thứ Ba 22/12, 14:00 – 16:00");

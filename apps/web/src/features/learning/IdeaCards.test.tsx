@@ -87,3 +87,17 @@ it("keeps own prose when a rejected quote is replaced with a whole-page referenc
     { ...prose, topic_id: null, source_description: "", source: { version_id: versionId, page_no: 2, kind: "PAGE" } },
   ]);
 });
+
+it("stays away when no class of the person uses idea cards, and keeps showing what they already have", async () => {
+  const topic = { id: "t1", title: "Đề tài cũ", status: "ARCHIVED", revision: 1 };
+  let topics: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => response({ items: String(url).includes("/me/idea-topics") ? topics : [] })));
+  const { container, unmount } = showCards({ offered: false });
+  await act(async () => {});
+  expect(container).toBeEmptyDOMElement();
+  unmount();
+  topics = [topic];
+  showCards({ offered: false });
+  expect(await screen.findByText("Các lớp của bạn hiện chưa dùng phiếu ý tưởng.")).toBeInTheDocument();
+  expect(screen.getByText("Đề tài cũ", { selector: "strong" })).toBeInTheDocument();
+});

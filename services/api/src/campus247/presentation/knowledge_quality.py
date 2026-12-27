@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import re
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -158,12 +158,12 @@ def create_gap_report_router(store: GapReportStore, *, clock=None, release_time=
         return clock() if clock else datetime.now(UTC)
 
     @router.post("/v1/answer-gap-reports")
-    async def report(body: GapReportBody, request: Request):
+    async def report(body: GapReportBody, request: Request, idempotency_key: str = Header(default="", alias="Idempotency-Key", max_length=120)):
         identity = get_current_identity(request)  # checked and counted for the daily limit, never stored with the report
         if not body.consent or body.consent_version != CONSENT_VERSION or not MIN_QUESTION <= len(body.question.strip()) <= MAX_QUESTION:
             return _problem(422, "VALIDATION_FAILED", "Cần đồng ý theo văn bản hiện hành và câu hỏi dài 3 đến 500 ký tự.")
         try:
-            receipt = store.submit(body.question, subject_id=identity.subject_id, at=now())
+            receipt = store.submit(body.question, subject_id=identity.subject_id, at=now(), key=idempotency_key)
         except PersonLimit:
             return _problem(429, "RATE_LIMITED", f"Bạn đã gửi đủ {PERSON_DAILY_LIMIT} báo cáo hôm nay. Hãy thử lại vào ngày mai.")
         except OverflowError:

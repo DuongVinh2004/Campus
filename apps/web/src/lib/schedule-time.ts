@@ -27,6 +27,12 @@ export function vnDayMonth(iso: string): string {
   return Number.isNaN(date.getTime()) ? "" : dayMonthFormat.format(date);
 }
 
+/** "07:00" in Vietnam time. */
+export function vnClock(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : clockFormat.format(date);
+}
+
 /** "07:00 – 09:25" in Vietnam time. */
 export function vnTimeRange(startIso: string, endIso: string): string {
   const start = new Date(startIso);

@@ -95,6 +95,14 @@ describe("chat refresh recovery", () => {
     await waitFor(() => expect(screen.getByText(/Chưa mở được hội thoại này/)).toBeDefined());
     expect(screen.queryByText("Chưa đủ nguồn synthetic.")).toBeNull();
   });
+  it("says that the last question has no answer and offers to ask it again", async () => {
+    const question = { id, conversation_id: conv, sequence_no: 1, sender_type: "USER", content: "Bao giờ thi cuối kỳ?", content_format: "TEXT", citations: [], created_at: "2026-10-06T00:00:00Z" };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => ({ items: [question], page: { next_cursor: null, has_more: false } }) } as Response);
+    render(<ChatPage />);
+    expect(await screen.findByText(/Câu này chưa có câu trả lời/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Hỏi lại/ })).toBeEnabled();
+  });
+
   it("starts a new chat without deleting server history", async () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => response() } as Response);
     render(<ChatPage />);

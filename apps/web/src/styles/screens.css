@@ -559,7 +559,10 @@ html [data-campus-ui] .week-event h3 button { min-height: 24px; padding: 0; bord
   .week-day h2 em { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .week-day[data-today] h2 strong { padding: 0 8px; margin-left: -8px; border-radius: 999px; background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
   .week-day[data-today] h2 > span:first-child { color: var(--color-primary); }
-  .week-holiday { position: absolute; top: 66px; left: 6px; right: 6px; z-index: 1; padding: 5px 8px; border-radius: 8px; background: var(--color-danger-subtle); font-size: 13px; line-height: 1.35; }
+  /* The name of the holiday stands above the hours, so a week that has one gets a taller head: over the first hour it covered what is planned then. */
+  .week-grid[data-holiday] .week-hours { padding-top: 112px; }
+  html [data-campus-ui] .week-grid[data-holiday] .week-day h2 { height: 112px; }
+  .week-holiday { align-self: stretch; margin: 5px -4px 0; padding: 4px 8px; border-radius: 8px; background: var(--color-danger-subtle); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .week-free { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .week-slots, .week-day:not([data-free]) .week-slots { position: relative; display: block; margin: 0; height: calc(var(--hours) * var(--hour)); background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--hour) - 1px), var(--border-color) calc(var(--hour) - 1px) var(--hour)); }
   .week-day[data-today] .week-slots { background-color: color-mix(in srgb, var(--color-primary-light) 34%, transparent); }
@@ -1137,6 +1140,7 @@ html [data-campus-ui] .desk-templates select { width: auto; max-width: 230px; mi
 .desk-brief h4 svg { color: var(--color-primary); }
 .desk-brief h5 { margin: 6px 0 0; font-size: 15px; font-weight: 650; }
 .desk-brief ul { margin: 0; padding-left: 20px; list-style: disc; }
+.desk-brief ol { margin: 0; padding-left: 20px; list-style: decimal; color: var(--text-secondary); }
 .desk-brief p { margin: 0; white-space: pre-line; }
 .desk-brief blockquote { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-card); white-space: pre-line; }
 .desk-brief > small { font-size: 14px; color: var(--text-secondary); }
@@ -1178,7 +1182,7 @@ html [data-campus-ui] .adm .campus-panel > h2, html [data-campus-ui] .adm-kpis >
 .adm .campus-figure > small[data-tone=danger] { font-weight: 600; color: var(--color-danger); }
 .adm .campus-figure[data-empty] > strong { font-size: 20px; font-weight: 600; line-height: 34px; letter-spacing: 0; color: var(--text-muted); }
 .adm-link { text-decoration: none; transition: border-color var(--duration-fast); }
-.adm-link:hover { border-color: var(--color-primary); }
+a.adm-link:hover { border-color: var(--color-primary); }
 .adm-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 20px; align-items: start; }
 .adm-bars { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .adm-bars li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 15px; }
@@ -1242,11 +1246,12 @@ html [data-campus-ui] .adm-areas > .campus-panel { break-inside: avoid; margin: 
 html [data-campus-ui] table.adm-table :is(td, th) { padding: 7px 14px 7px 0; vertical-align: middle; }
 html [data-campus-ui] table.adm-table tbody th { font-size: 15px; font-weight: 600; color: var(--text-primary); }
 html [data-campus-ui] table.adm-table td:last-child { padding-right: 0; }
-.adm-table .campus-text-button { min-height: 40px; }
+.adm-table .campus-text-button { min-height: 40px; white-space: nowrap; }
+.adm-table tbody th { overflow-wrap: anywhere; }
 .adm-table tbody th .campus-pill { margin-left: 8px; }
 .adm-table tbody th small { display: block; font-size: 14px; font-weight: 400; color: var(--text-secondary); }
 .adm-table td { color: var(--text-secondary); overflow-wrap: anywhere; }
-.adm-table td > div { display: flex; justify-content: flex-end; gap: 4px 18px; }
+.adm-table td > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
 .adm-checks { display: grid; margin: 0; padding: 0; list-style: none; }
 .adm-checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 12px 0; font-size: 15px; }
 .adm-checks li + li { border-top: 1px solid var(--border-color); }
@@ -1285,9 +1290,13 @@ html [data-campus-ui] .adm-flag-side button { min-height: 40px; padding: 6px 16p
   .adm-log summary > span { grid-column: 2; grid-row: 2; font-size: 14.5px; }
   .adm-log summary::after { grid-column: 3; grid-row: 1; }
   .adm-log details > div { padding-left: 60px; }
+}
+/* Also on a small laptop, where the menu leaves the table as little room as a tablet does. */
+:is(.campus-panel, .adm-accounts):has(> .adm-table) { container: accounts / inline-size; }
+@container accounts (max-width: 700px) {
   .adm-table, .adm-table tbody, .adm-table caption { display: block; }
   html [data-campus-ui] table.adm-table tr > :is(th, td) { padding: 0; border: 0; }
-  html [data-campus-ui] table.adm-table tbody th { flex: 1 0 100%; font-size: 16px; }
+  html [data-campus-ui] table.adm-table tbody th { flex: 1 1 100%; min-width: 0; font-size: 16px; white-space: normal; }
   .adm-table td:empty { display: none; }
   .adm-table thead { display: none; }
   .adm-table tr { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 13px 0; border-bottom: 1px solid var(--border-color); }
@@ -1320,7 +1329,7 @@ html [data-campus-ui] .campus-panel-head > .campus-text-button { margin-left: au
 .campus-panel-head > h3 { margin: 0; font-size: 17px; font-weight: 700; }
 .campus-panel-head > .campus-icon-btn { margin-left: auto; }
 .campus-note { margin: 0; text-wrap: pretty; font-size: 15px; line-height: 1.55; color: var(--text-secondary); max-width: 78ch; }
-:is(.campus-note, .tr-stages p) .campus-text-button { min-height: 0; padding: 0 2px; margin: 0 -2px; font-weight: 600; vertical-align: baseline; }
+:is(.campus-note, .tr-stages p) .campus-text-button { min-height: 24px; padding: 0 2px; margin: 0 -2px; font-weight: 600; vertical-align: baseline; }
 .campus-warn, .campus-entry-what > .campus-warn { font-weight: 600; color: var(--color-warning); }
 .campus-quote { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--surface-subtle); font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
 .campus-quote strong { color: var(--text-primary); }

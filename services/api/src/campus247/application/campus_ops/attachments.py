@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff)
-from campus247.ports.campus_ops import OpsError, now_iso, uuid7
+from campus247.ports.campus_ops import OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.file_scanner import FileScanner, ScannerUnavailable, ScanRejected
 from campus247.ports.identity import IdentityContext
 from campus247.ports.ticket_attachments import AttachmentStoragePort
@@ -111,7 +111,19 @@ class TicketAttachmentService:
             raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa nhận tệp vì dịch vụ quét mã độc chưa sẵn sàng. Bạn thử lại sau.")
         return kind
 
-    async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes) -> dict[str, Any]:
+    def _kept(self, reader: Any, identity: IdentityContext, ticket_id: str, attachment_id: str, digest: str) -> dict[str, Any] | None:
+        """The file this very sending has put on the case already: its first answer was lost, or is still on its way."""
+        row = reader("SELECT * FROM ops_ticket_attachments WHERE id=?", (attachment_id,))
+        if row is None:
+            return None
+        self._ticket_for(identity, ticket_id)
+        same_sending(row["ticket_id"] == ticket_id and row["sha256"] == digest)
+        return dict(row)
+
+    async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes, key: str = "") -> dict[str, Any]:
+        attachment_id = sent_id(identity.subject_id, "ticket-file", key)
+        if key and (kept := await asyncio.to_thread(self._kept, self.store.one, identity, ticket_id, attachment_id, hashlib.sha256(data).hexdigest())):
+            return self.view(kept, identity)
         kind = await asyncio.to_thread(self._admit, identity, ticket_id, data)
         staged = self.storage.stage(data)
         try:
@@ -121,19 +133,21 @@ class TicketAttachmentService:
                 raise OpsError(422, "FILE_REJECTED", "Tệp không qua được kiểm tra an toàn nên không được nhận.") from None
             except ScannerUnavailable:
                 raise OpsError(503, "SCANNER_UNAVAILABLE", "Chưa kiểm tra được tệp vì dịch vụ quét mã độc đang bận. Bạn thử lại sau.") from None
-            row = await asyncio.to_thread(self._keep, identity, ticket_id, filename, data, kind, staged, receipt)
+            row = await asyncio.to_thread(self._keep, identity, ticket_id, filename, data, kind, staged, receipt, attachment_id)
             return self.view(row, identity)
         finally:
             self.storage.discard(staged)  # nothing is left there once the file was kept
 
-    def _keep(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes, kind: tuple[str, str], staged: Any, receipt: Any) -> dict[str, Any]:
+    def _keep(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes, kind: tuple[str, str], staged: Any, receipt: Any,
+              attachment_id: str) -> dict[str, Any]:
         digest = hashlib.sha256(data).hexdigest()
         if receipt.sha256 and receipt.sha256 != digest:
             raise OpsError(409, "SCAN_MISMATCH", "Kết quả quét không khớp tệp đã gửi; hãy gửi lại.")
         media, ext = kind
         name = clean_filename(filename, ext)
-        attachment_id = uuid7()
         with self.store.tx() as c:
+            if (kept := self._kept(lambda *q: c.execute(*q).fetchone(), identity, ticket_id, attachment_id, digest)) is not None:
+                return kept
             found = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
             t = dict(found) if found is not None else None
             self._writable(t, identity)  # closed, or taken by another officer, while the scan ran

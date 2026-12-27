@@ -9,7 +9,7 @@ import pytest
 from campus247.agent.state import AgentState, DraftResponse, NormalizedTurn, Route, Terminal
 from campus247.application.agents import planner, rule_reader
 from campus247.application.agents.catalog import step_errors, tools_for
-from campus247.application.agents.layer import AgentLayer, conclusion_text
+from campus247.application.agents.layer import AgentLayer, conclusion_question, conclusion_text
 from campus247.application.conversation.stream_result import _agent_blocks
 from campus247.application.policy_rules.service import PolicyRulesService
 from campus247.domain.policy_rules.variables import load_vocabulary
@@ -262,6 +262,9 @@ async def test_a_double_negative_conclusion_is_stated_plainly():
     assert "trường hợp này **bị điểm F do nghỉ học quá mức cho phép**" in text and "Không bị" not in text
     assert conclusion_text("Không bị điểm F do nghỉ học", "SATISFIED") == "**không bị điểm F do nghỉ học**"
     assert conclusion_text("Hạng tốt nghiệp bị giảm", "NOT_SATISFIED") == "**không** thuộc diện «Hạng tốt nghiệp bị giảm»"
+    assert conclusion_question("Thuộc diện buộc thôi học") == "có thuộc diện buộc thôi học không"
+    assert conclusion_question("Không bị điểm F do nghỉ học") == "có bị điểm F do nghỉ học không"
+    assert conclusion_question("Hạng tốt nghiệp bị giảm") == "có thuộc diện «Hạng tốt nghiệp bị giảm» không"
 
 
 @pytest.mark.asyncio

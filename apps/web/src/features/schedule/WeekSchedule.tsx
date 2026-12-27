@@ -295,7 +295,10 @@ export function WeekSchedule() {
   };
 
   // Quản lý Dialog
+  /** The words the form was opened with; what differs from them was typed here and is not saved yet. */
+  const openedWith = useRef("");
   const openCreateDialog = (day?: string, minutes = 8 * 60) => {
+    openedWith.current = JSON.stringify(["", "", ""]);
     setEditingItem(null);
     setFormTitle("");
     // The week on screen is the one being planned: today when it is this week, otherwise its Monday.
@@ -310,6 +313,7 @@ export function WeekSchedule() {
   };
 
   const openEditDialog = (item: ScheduleItem) => {
+    openedWith.current = JSON.stringify([item.course_name, item.location_label || "", item.note || ""]);
     setOpenItem(null);
     setEditingItem(item);
     setFormTitle(item.course_name);
@@ -329,6 +333,12 @@ export function WeekSchedule() {
     setTimeError(null);
     setFormError(null);
   }, []);
+  /** Esc and the close buttons: typed words are not thrown away without a question. */
+  const leaveDialog = async () => {
+    if (JSON.stringify([formTitle, formLocation, formNote]) !== openedWith.current
+      && !await confirm({ title: t("week.closeTitle"), description: t("rec.leaveText"), confirmLabel: t("week.closeYes"), cancelLabel: t("week.closeStay"), destructive: true })) return;
+    closeDialog();
+  };
 
   const handleStartTimeChange = (val: string) => {
     setFormStartTime(val);
@@ -423,8 +433,8 @@ export function WeekSchedule() {
   }, [answered, forbidden]);
 
   const examItems = upcomingItems.filter((i) => i.kind === "EXAM");
-  // Exams have their own list, so the other one never repeats them.
-  const nextItems = upcomingItems.filter((i) => i.kind !== "EXAM").slice(0, 4);
+  // A student's exams have their own list, so the other one never repeats them. A lecturer has one list, with the exams they watch.
+  const nextItems = upcomingItems.filter((i) => teaching || i.kind !== "EXAM").slice(0, 4);
   const nearest = upcomingItems.find((item) => new Date(item.starts_at).getTime() >= nextMondayEpoch);
   const isCurrentWeek = weekDays.some((day) => day.isToday);
   const simulated = sources.includes("LOCAL_SYNTHETIC");
@@ -435,7 +445,7 @@ export function WeekSchedule() {
   const hours = Array.from({ length: lastHour - firstHour }, (_, index) => firstHour + index);
   const nowHour = nowParts.hours + nowParts.minutes / 60;
 
-  const kindLabel = (kind: ScheduleItem["kind"]) => t(kind === "EXAM" ? "week.17" : kind === "PERSONAL" ? "week.18" : teaching ? "week.teachingSession" : "week.16");
+  const kindLabel = (kind: ScheduleItem["kind"]) => t(kind === "EXAM" ? (teaching ? "week.duty" : "week.17") : kind === "PERSONAL" ? "week.18" : teaching ? "week.teachingSession" : "week.16");
   const courseCode = (item: ScheduleItem) => (item.kind !== "PERSONAL" && item.course_code !== "CÁ NHÂN" ? item.course_code : "");
   const clashesOf = (item: ScheduleItem, among: ScheduleItem[]) => among.filter((other) => other.id !== item.id && overlaps(item, other));
   const openWeekOf = (item: ScheduleItem) => { leaveExamJump(); setRefDate(new Date(item.starts_at)); };
@@ -505,7 +515,7 @@ export function WeekSchedule() {
               </label>
               <ul className="week-legend" aria-hidden="true">
                 <li data-kind="CLASS">{kindLabel("CLASS")}</li>
-                {!teaching && <li data-kind="EXAM">{t("week.17")}</li>}
+                {(!teaching || examItems.length > 0) && <li data-kind="EXAM">{kindLabel("EXAM")}</li>}
                 <li data-kind="PERSONAL">{t("week.18")}</li>
               </ul>
             </div>
@@ -513,7 +523,7 @@ export function WeekSchedule() {
             {examJumpFrom !== null && (
               <p data-testid="exam-season-note" role="status" className="week-note" data-kind="EXAM">
                 <GraduationCap size={18} aria-hidden="true" />
-                <span>{t("week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
+                <span>{t(teaching ? "week.dutyWeek" : "week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
               </p>
             )}
 
@@ -557,7 +567,7 @@ export function WeekSchedule() {
                   </div>
                 )}
 
-                <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
+                <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} data-holiday={weekDays.some((day) => day.holiday) || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
                   <div className="week-hours" aria-hidden="true">{hours.map((hour) => <span key={hour}>{pad(hour)}:00</span>)}</div>
                   {weekDays.map((day) => {
                     const lanes = lanesOf(day.events);
@@ -664,10 +674,10 @@ export function WeekSchedule() {
         )}
       </AccessibleDialog>
 
-      <AccessibleDialog closeOnBackdrop={false} open={isDialogOpen} onClose={closeDialog} labelledBy="event-dialog-title" className="campus-sheet" testId="event-dialog">
+      <AccessibleDialog closeOnBackdrop={false} open={isDialogOpen} onClose={() => void leaveDialog()} labelledBy="event-dialog-title" className="campus-sheet" testId="event-dialog">
         <div className="campus-sheet-head">
           <h2 id="event-dialog-title">{editingItem ? t("week.43") : t("week.44")}</h2>
-          <IconButton label={t("week.45")} icon={<X size={20} />} onClick={closeDialog} />
+          <IconButton label={t("week.45")} icon={<X size={20} />} onClick={() => void leaveDialog()} />
         </div>
         <form noValidate onSubmit={(e) => void handleSaveEvent(e)} className="campus-form">
           <div className="campus-field">
@@ -699,7 +709,7 @@ export function WeekSchedule() {
           </div>
           {formError && <p role="alert" className="campus-field-error">{formError}</p>}
           <div className="campus-sheet-foot">
-            <button type="button" onClick={closeDialog} className="fluent-btn-secondary">{t("week.20")}</button>
+            <button type="button" onClick={() => void leaveDialog()} className="fluent-btn-secondary">{t("week.20")}</button>
             <button type="submit" data-testid="event-save-button" disabled={isSaving} className="fluent-btn-primary">{isSaving ? t("week.49") : editingItem ? t("week.50") : t("week.51")}</button>
           </div>
         </form>

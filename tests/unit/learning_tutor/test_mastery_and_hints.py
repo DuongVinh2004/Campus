@@ -57,8 +57,15 @@ def test_class_map_hides_small_cells_and_never_carries_identity():
     result = {e["concept_id"]: e for e in class_map(data)}
     assert result["c1"]["students"] == "<5" and result["c1"]["bands"] is None and result["c1"]["needs_review_rate"] is None
     assert result["c2"]["students"] == 10 and result["c2"]["bands"]["NEEDS_REVIEW"] == 6 and result["c2"]["bands"]["MASTERED"] == "<5"
+    assert result["c2"]["needs_review_rate"] == 0.6
     assert "s0" not in str(class_map(data))
     assert class_map(data)[0]["concept_id"] == "c2"  # concepts with data first, highest "needs review" rate first
+
+
+def test_class_map_gives_no_rate_for_a_hidden_cell():
+    """A lecturer of six students read "< 5 need review" and "17%" on one line: one student."""
+    [row] = class_map([dict(r, student=f"s{i}") for i, r in enumerate(rows("c", 1, 0.3) + rows("c", 5, 0.5, attempts=1))])
+    assert row["bands"]["NEEDS_REVIEW"] == "<5" and row["needs_review_rate"] is None
 
 
 def test_option_rates_respect_k():
@@ -179,3 +186,59 @@ def test_two_passages_with_a_hidden_one_between_are_not_quoted_as_one():
 def test_a_page_without_any_full_stop_does_not_become_one_endless_quote():
     page = "\n".join(f"dòng chữ thường số {i} không có dấu chấm và nối nhau" for i in range(80))
     assert len(template_hint(page, "dòng", 3, 1, avoid=["zzz"])["hint"]) < 800
+
+
+def test_a_hint_names_no_figure_and_no_address_that_the_page_does_not_hold():
+    quote = "Sinh viên có điểm D được tính là đạt học phần"
+    issues = lambda hint, **more: hint_issues(hint, quote, PAGE, level=1, correct_answers=[], **more)  # noqa: E731
+    assert issues("Mức phí là 987.654.321 đồng và hạn nộp là ngày 31/02/2031.") == ["HINT_FIGURE"]
+    assert issues("Nhớ lại 3 bước đã học ở trang 40.", page_no=40) == [] and issues("Vì sao 15 tín chỉ lại nặng hơn?") == ["HINT_FIGURE"]
+    assert issues("Vì sao 15 tín chỉ lại nặng hơn?", context="Học phần 15 tín chỉ được tính thế nào?") == []
+
+
+@pytest.mark.parametrize("answer, found", [
+    ("Mức phí là 987.654.321 đồng.", ["987.654.321"]), ("Hạn nộp là ngày 31/02/2031.", ["31/02/2031"]), ("Xem https://evil.example/login nhé.", ["https://evil.example/login"]),
+    ("Xem https://huce.edu.vn/lich.", []), ("Học phí là 1200000 đồng, tức 1,2 triệu.", ["1,2"]), ("Khoảng 0.5 hay 50%.", []), ("Có mười lăm tín chỉ, tức 15.", []),
+    ("Ta có 25 × 4 = 100.\nVậy kết quả là 100.", []), ("P = 0{,}6065\nTức khoảng 60,65%.", []), ("Có 3 bước, bước 2 khó nhất.", []), ("Mặt nạ là 255.255.255.0.", []),
+    # a sign somewhere on the line excuses only the numbers it works with
+    ("Mức phí = 987.654.321 đồng.", ["987.654.321"]), ("Trong 3-5 ngày phải nộp 987.654.321 đồng.", ["987.654.321"]), ("| Mức phí → 987.654.321 đồng |", ["987.654.321"]),
+    ("Phí (3 + 2 = 5) là 987.654.321 đồng.", ["987.654.321"]), ("Tổng 1.200.000 - 200.000 = 1.000.000 đồng, tức 1.000.000.", []),
+    ("M = 10 kN × 25 m = 250 kNm. Vậy M là 250.", []), (r"$\frac{180 + 20}{25} \approx 8$ nên lấy 180.", []), ("Đổi 35 % thành 0,35.", ["35", "0,35"]),
+    # numbers in words, other ways to write a date, addresses without http, a share of a page number
+    ("Mức phí là chín trăm triệu đồng.", ["900000000"]), ("Cần mười lăm tín chỉ, hàng trăm bạn đã qua.", []), ("Hạn là 31-12-2031.", ["31-12-2031"]), ("Hạn là ngày 5 tháng 9 năm 2031.", ["5 tháng 9 năm 2031"]),
+    ("Xem bit.ly/abc hoặc hỏi ai@evil.example.", ["bit.ly/abc", "ai@evil.example"]), ("Xem tệp bai1.pdf, v.v. của TS.Nam.", []),
+    ("Hạn nộp là 31/10.", ["31/10"]), ("Nộp trước 31/10.", ["31/10"]), ("Nộp trước 23:59.", ["23:59"]), ("Mức phí 500.000 đ/tín chỉ.", ["500.000"]), ("Mức phí 500.000/tín chỉ.", ["500.000"]), ("Mức phí 500.000đ/tín chỉ.", ["500.000"]),
+    ("Cần GPA ≥ 3,65.", ["3,65"]), ("Cần GPA = 3,65.", ["3,65"]), ("Nộp từ 5 tháng 9.", ["5 tháng 9"]), ("Lớp có 25 > 17 người.", ["17"]),
+    ("TB = (8 + 9) / 2 = 8,5.", []), ("Mx = 45,6 kNm, x ≥ 2,5.", []), ("Lấy 25/4 = 6,25.", []), ("Tỉ lệ 3/4 và 1:10.", []),
+    ("Trang 40 nói về dầm.", []), ("Khoảng 40% số dầm.", ["40"]), ("Hệ số 4,0 và 2,8.", ["4,0", "2,8"]),
+])
+def test_figures_that_nobody_gave_the_model(answer, found):
+    from campus247.domain.learning.figures import unfounded
+    page = "Học phí 1.200.000 đồng. Tỉ lệ 0,50 (50 %). Cần mười lăm tín chỉ, 25 người. Lịch: https://huce.edu.vn/lich"
+    assert unfounded(answer, page, labels="28 40") == found
+
+
+@pytest.mark.parametrize("answer, found", [
+    ("Đơn giá 35.000.000 đồng/m2, tức 35 triệu.", ["35.000.000", "35"]), ("Hệ số 135, rộng 850 m.", ["135", "850"]), ("Lãi suất 0,12%.", ["0,12"]), ("Lãi suất 0,12, tức 12%.", []),
+    ("1.200 triệu / 5 năm = 240 triệu mỗi năm.", []), ("12% của 1.200 triệu = 144 triệu đồng.", []), ("12 tháng × 5 năm = 60 tháng.", []), ("Lấy 1.200 nhân 12% được 144 triệu.", []),
+    ("144 triệu = 12% × 1.200 triệu.", []), ("Trong 3-5 ngày tới phí = 987.654.321 đồng.", ["987.654.321"]), ("25% × 987.654.321 đồng.", ["987.654.321"]),
+    ("Lúc 9h30, tức 9 giờ 30.", []), ("Nộp lúc 8h30 sáng.", ["8h30"]), ("Hạn là ngày 20/10/26.", []), ("Hạn là ngày 31/12/31.", ["31/12/31"]),
+    ("Xem https://www.huce.edu.vn/daotao/ nhé.", []), ("Xem evil.ru nhé.", ["evil.ru"]), ("Vốn là một nghìn hai trăm triệu.", ["1200000000"]),
+    ("Xác suất khoảng 68,3%, tức 0,68.", []), ("Xác suất khoảng 69%.", ["69"]),
+])
+def test_a_number_is_founded_by_its_value_not_by_its_digits(answer, found):
+    from campus247.domain.learning.figures import unfounded
+    page = ("Vốn 1.200 triệu đồng, lãi suất 12% mỗi năm, trả trong 5 năm. Sàn rộng 8,5 m. Đơn giá 350.000 đồng/m2. Hệ số k = 1,35. "
+            "Kiểm tra 9:30 ngày 20/10/2026. Xác suất 0,6827. Xem huce.edu.vn/daotao")
+    assert unfounded(answer, page) == found
+
+
+def test_no_mixture_of_figures_signs_and_words_breaks_the_reading():
+    import random
+
+    from campus247.domain.learning.figures import unfounded
+    pick, pieces = random.Random(26), ["0987 654 321", "1.200", "1,200.5", "35.000.000", "0{,}5", "½", "１２", "²", "10^6", "31/12/31", "9h30", "23:59", "%", "\\%", "=", "≈", "×", "/", "-", "−", "(", ")", " ",
+                                       "\n", "triệu", "trăm", "năm", "của", "chia cho", "hạn là", "lúc", "www.a.vn/", "a@b.vn", "..", ",", "\\frac{1}{2}", "$", "tháng 13 năm 0000", "9" * 400, "0" * 9]
+    for _ in range(3000):
+        text, page = ("".join(pick.choice(pieces) + pick.choice(["", " "]) for _ in range(pick.randint(1, 14))) for _ in range(2))
+        assert isinstance(unfounded(text, page, labels="1 2 3"), list)

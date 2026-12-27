@@ -1,18 +1,29 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { ArrowLeft, Check, ChevronRight, CircleCheck, CircleHelp, CircleMinus, HelpCircle, ListChecks, X } from "lucide-react";
 import { ApiClientError } from "@/lib/api/client";
 import { AsyncState } from "../../components/AsyncState";
 import { DateInput } from "../../components/shared/DateInput";
+import { useOpened } from "../../lib/use-opened";
 import { useShellRole } from "../../lib/shell-actor";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyField, type PolicyForm, type PolicyResult, type PolicyTopic, type ProofNode } from "../../lib/policy-api";
 
+/**
+ * A rule's conclusion asked and answered in plain words. Most labels are statements themselves ("Không bị điểm F…", "Bị cảnh báo…", "Thuộc
+ * diện…"): "không thuộc diện “Không bị…”" is a double negative and "thuộc diện “Thuộc diện…”" says it twice.
+ */
+export function plainRule(label: string, who: string) {
+  const lower = label.charAt(0).toLowerCase() + label.slice(1);
+  const denied = label.startsWith("Không "), state = denied ? label.slice("Không ".length) : /^(Bị|Đủ|Đạt|Được|Thuộc|Phải) /.test(label) ? lower : null;
+  const yes = state ? `Có, ${who} ${state}` : `Có, ${who} thuộc diện này`, no = state ? `Không, ${who} không ${state}` : `Không, ${who} không thuộc diện này`;
+  return { ask: state ? `có ${state} không?` : `có thuộc diện “${label}” không?`, holds: denied ? no : yes, fails: denied ? yes : no };
+}
 // The conclusion may be bad news ("Bị cảnh báo học tập"), so the verdict says whether it applies to the person
 // instead of "Đạt điều kiện", which read as a success; for the same reason a "yes" is not drawn in green.
-const outcomeText = (outcome: PolicyResult["outcome"], who: string) => ({
-  SATISFIED: `Có, ${who} thuộc diện này`, NOT_SATISFIED: `Không, ${who} không thuộc diện này`,
+const outcomeText = (outcome: PolicyResult["outcome"], who: string, label: string) => ({
+  SATISFIED: plainRule(label, who).holds, NOT_SATISFIED: plainRule(label, who).fails,
   UNDETERMINED: "Chưa đủ thông tin để kết luận",
 })[outcome];
 const OUTCOME_ICON = { SATISFIED: CircleCheck, NOT_SATISFIED: CircleMinus, UNDETERMINED: CircleHelp };
@@ -173,20 +184,25 @@ export function PolicySimulator() {
   }, []);
   useEffect(loadTopics, [loadTopics]);
 
-  const open = useCallback((next: string, prefill: Record<string, unknown> = {}) => {
-    setTopic(next); setForm(null); setResult(null); setValues(prefill); setVary(""); setCohort(""); setStale(false); setError("");
+  const address = useOpened("topic", id => { if (!id) close(); else if (id !== topic) open(id); });
+  // What was filled in for a condition is there again when that condition is opened again, as long as the page is.
+  const filled = useRef<Record<string, { values: Record<string, unknown>; cohort: string }>>({});
+  useEffect(() => { if (topic) filled.current[topic] = { values, cohort }; }, [topic, values, cohort]);
+  const open = useCallback((next: string, prefill?: Record<string, unknown>) => {
+    const was = prefill ? { values: prefill, cohort: "" } : filled.current[next] ?? { values: {}, cohort: "" };
+    setTopic(next); setForm(null); setResult(null); setValues(was.values); setVary(""); setCohort(was.cohort); setStale(false); setError("");
+    address(next);
     policyApi.form(next).then(setForm).catch(e => setError(message(e)));
-  }, []);
-  const close = () => { setTopic(null); setForm(null); setResult(null); setError(""); };
+  }, [address]);
+  const close = () => { setTopic(null); setForm(null); setResult(null); setError(""); address(null); };
   // Values the chat card found in the student's own sentence; they only pre-fill the form and are never evaluated until the student presses the button.
   useEffect(() => {
+    let wanted: { topic?: string | null; values?: Record<string, unknown> } = { topic: new URLSearchParams(window.location.search).get("topic") };
     try {
       const raw = window.sessionStorage.getItem(POLICY_PREFILL_KEY);
-      if (!raw) return;
-      window.sessionStorage.removeItem(POLICY_PREFILL_KEY);
-      const wanted = JSON.parse(raw) as { topic?: string; values?: Record<string, unknown> };
-      if (wanted.topic) open(wanted.topic, wanted.values);
+      if (raw) { window.sessionStorage.removeItem(POLICY_PREFILL_KEY); wanted = JSON.parse(raw) as typeof wanted; }
     } catch { /* storage is optional */ }
+    if (wanted.topic) open(wanted.topic, wanted.values);
   }, [open]);
   useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current); }, []);
 
@@ -256,7 +272,7 @@ export function PolicySimulator() {
             if (wrong) wrong.focus(); else void run(values);
           }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
             <div>
-              <h2 className="rule-ask">{sentence(who)} có thuộc diện “{form.conclusion}” không?</h2>
+              <h2 className="rule-ask">{sentence(who)} {plainRule(form.conclusion, who).ask}</h2>
               <p>Điền những gì {who === "bạn" ? "bạn biết" : "có trong hồ sơ"}. Ô để trống được hiểu là chưa biết, hệ thống không đoán thay.</p>
             </div>
             {form.needs_cohort && (
@@ -278,7 +294,7 @@ export function PolicySimulator() {
               <div className="rule-verdict" data-outcome={result.outcome}>
                 <Icon size={26} aria-hidden="true" />
                 <div>
-                  <h2 data-testid="policy-outcome">{outcomeText(result.outcome, who)}</h2>
+                  <h2 data-testid="policy-outcome">{outcomeText(result.outcome, who, result.conclusion?.label ?? form.conclusion)}</h2>
                   {result.conclusion && <p>Điều được kiểm tra: “{result.conclusion.label}”</p>}
                 </div>
               </div>

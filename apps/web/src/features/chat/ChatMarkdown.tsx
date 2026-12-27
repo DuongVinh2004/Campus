@@ -1,3 +1,4 @@
+import PageLink from "@/components/shared/PageLink";
 import React, { createContext, useContext, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -98,6 +99,6 @@ export function AssistantContent({ content, blocks = [], audience, components, o
       : block.type === "table" ? <div className="chat-table" tabIndex={0} role="region" aria-label={t("chatx.table")}><table><thead><tr>{block.columns.map((cell, i) => <th key={i}>{cell}</th>)}</tr></thead><tbody>{block.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>
         : block.type === "status" ? <p role="status">{({ pending: t("chat2.1"), completed: t("chat2.2"), interrupted: t("chat2.3"), error: t("chat2.4") })[block.state]} · {block.text}</p>
           : block.type === "proposal" ? <div className="chat-proposal"><p><strong>{block.title} · {t("chatm.1")}</strong></p>{block.changes.map((change, i) => <p key={i}>{change.field}: {change.before} → {change.after}</p>)}</div>
-            : <a href={block.path} className="fluent-btn-secondary">{block.label}</a>}</div>)}
+            : <PageLink href={block.path} className="fluent-btn-secondary">{block.label}</PageLink>}</div>)}
   </div>;
 }

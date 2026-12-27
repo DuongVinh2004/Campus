@@ -34,7 +34,8 @@ describe("RoomRequestsQueue", () => {
     vi.mocked(roomsApi.requests).mockResolvedValueOnce({ items: [request()] }).mockResolvedValue({ items: [] });
     render(<RoomRequestsQueue />);
     expect(await screen.findByText(/TS. Lê Minh Châu/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Từ chối BK-/ }));
+    expect(screen.getByLabelText("Lý do từ chối")).toHaveAccessibleDescription(/Ít nhất 3 ký tự/);
     const send = screen.getByRole("button", { name: "Từ chối yêu cầu" });
     expect(send).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Lý do từ chối"), { target: { value: "Phòng đang sửa" } });

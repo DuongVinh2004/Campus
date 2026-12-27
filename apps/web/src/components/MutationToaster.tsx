@@ -20,15 +20,14 @@ const DONE = '[role="status"].case-ok, [role="status"][data-tone="success"]';
 
 /** Shows a toast for the outcome of every write to the campus API (see lib/mutation-feedback). Renders nothing. */
 export function MutationToaster() {
-  const { addToast } = useToast();
+  const { addToast, dropErrors } = useToast();
   useEffect(() => installMutationObserver(outcome => {
-    // A toast repeats nothing: not the error already under the form, nor a success the page has just told in its own words.
-    const before = outcome.kind === "success" ? visibleTexts(DONE) : [];
+    // A toast repeats nothing: neither an error nor a success the page has just told in its own words.
+    const place = outcome.kind === "success" ? DONE : '[role="alert"]', before = visibleTexts(place);
     window.setTimeout(() => {
-      if (outcome.kind === "success") {
-        if (!visibleTexts(DONE).some(text => !before.includes(text))) addToast(outcome.message, "success", 3500);
-      } else if (!visibleTexts('[role="alert"]').some(text => text.includes(outcome.message))) addToast(outcome.message, "error", 7000);
+      if (visibleTexts(place).some(text => !before.includes(text) || (outcome.kind === "error" && text.includes(outcome.message)))) { if (outcome.kind === "success") dropErrors(); return; }
+      addToast(outcome.message, outcome.kind, outcome.kind === "success" ? 3500 : 7000);
     }, PAGE_SAYS_MS);
-  }), [addToast]);
+  }), [addToast, dropErrors]);
   return null;
 }

@@ -4,6 +4,7 @@ Oracles: UAM_MATRIX (room.cancel: an officer who cancels for someone else gives 
 (the clock stops only while the student owes information) and §7 (first response = an officer's reply with content).
 """
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -218,3 +219,10 @@ def test_a_room_goes_out_of_use_and_comes_back_and_the_people_in_it_are_told(tmp
     done = svc.set_room_status(OFFICER, lesson["id"], "MAINTENANCE", "Sửa điện cả tầng")
     note = svc.store.one("SELECT title, body FROM ops_notifications WHERE recipient_subject_id=?", (training["subject_id"],))
     assert done["lessons"] >= 1 and note["title"] == f"Phòng {lesson['code']} bảo trì, có lớp cần đổi phòng" and str(done["lessons"]) in note["body"]
+
+def test_an_unlock_keeps_the_reason_it_was_given(svc):
+    admin = identity(IdentityRole.KNOWLEDGE_ADMIN, "Quản trị")
+    for locked, reason in ((True, "Nghỉ việc từ hôm nay"), (False, "Đi làm lại"), (True, "Khóa lần hai"), (False, "")):
+        svc.set_account_lock(admin, ACCOUNTS[3], locked, reason)
+    rows = svc.store.query("SELECT detail FROM ops_audit WHERE action LIKE 'account.%' ORDER BY id")
+    assert [json.loads(r["detail"]).get("reason") for r in rows] == ["Nghỉ việc từ hôm nay", "Đi làm lại", "Khóa lần hai", None]

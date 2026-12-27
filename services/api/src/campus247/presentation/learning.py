@@ -293,6 +293,11 @@ class LearningRoute(APIRoute):
             except (OSError, json.JSONDecodeError, sqlite3.Error):
                 return JSONResponse({"status": 503, "code": "LEARNING_STORAGE_UNAVAILABLE", "detail": "Kho học liệu chưa sẵn sàng."}, status_code=503, media_type="application/problem+json", headers={"Cache-Control": "no-store"})
             except (HTTPException, RequestValidationError) as error:
+                if isinstance(error, RequestValidationError):  # who asks comes before what is wrong with the form
+                    try:
+                        get_current_identity(request)
+                    except HTTPException as unknown:
+                        error = unknown
                 status = error.status_code if isinstance(error, HTTPException) else 422
                 record("learning.request_rejected", status=status, code="AUTHENTICATION_REQUIRED" if status == 401 else "REQUEST_INVALID")
                 detail = "Vui lòng đăng nhập." if status == 401 else "Yêu cầu học liệu không hợp lệ."

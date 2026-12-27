@@ -191,7 +191,10 @@ def test_the_limits_of_files(cw):
     x = give(cw)
     assert refused(upload, cw, "sv001", x, "a.pdf", b"") == (422, "EMPTY_FILE") and refused(upload, cw, "sv001", x, "a.exe", b"MZ") == (415, "UNSUPPORTED_FILE")
     assert refused(upload, cw, "sv001", x, "a.pdf", PDF + b"0" * a.MAX_FILE_BYTES) == (413, "FILE_TOO_LARGE")
-    files = [upload(cw, "sv001", x, f"{n}.docx", ZIP)["id"] for n in range(a.MAX_FILES)]
+    # The last one is sent twice under one key: the first answer was lost. It is one file, and not one too many.
+    last = [asyncio.run(cw.records.files.upload(cw["sv001"], x, "cuoi.docx", ZIP, "f-1"))["id"] for _ in range(2)]
+    assert last[0] == last[1]
+    files = [upload(cw, "sv001", x, f"{n}.docx", ZIP)["id"] for n in range(a.MAX_FILES - 1)] + last[:1]
     assert refused(upload, cw, "sv001", x) == (409, "FILE_LIMIT")
     cw.records.files.remove(cw["sv001"], files.pop())
     assert upload(cw, "sv001", x, "../../etc/passwd\n.pdf")["filename"] == "passwd.pdf"

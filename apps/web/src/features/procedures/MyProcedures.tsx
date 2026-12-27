@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "@/components/shared/PageLink";
 import React, { useEffect, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { whenIn } from "@/lib/vn-date";
+import { TICKET_TONE } from "@/lib/ticket-labels";
 import { proceduresApi, type ProcedureRun } from "../../lib/procedures-api";
 import { PROCEDURES_CHANGED } from "./ProcedureRunner";
 
@@ -35,7 +37,9 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
   const ended = runs.filter(isEnded);
   const ordered = runs.filter(r => !isEnded(r)).sort((a, b) => Number(OPEN.has(b.state)) - Number(OPEN.has(a.state)));
   const row = (run: ProcedureRun) => {
-    const state = STATE[run.state];
+    // Once sent, what counts is where the case stands: a case taken back or closed still read "Đã gửi".
+    const sent = run.state === "SUBMITTED" ? run.ticket?.status as keyof typeof TICKET_TONE | undefined : undefined;
+    const state = sent && sent in TICKET_TONE ? { label: `ticket.status.${sent}` as MessageKey, tone: TICKET_TONE[sent] } : STATE[run.state];
     const open = OPEN.has(run.state);
     const current = run.id === currentRunId;
     return (
@@ -46,7 +50,7 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
         </div>
         <span className="campus-pill" data-tone={state?.tone ?? "neutral"}>{state ? t(state.label) : run.state}</span>
         {open && !current && <a className="fluent-btn-secondary" href={`/services/procedures?run=${encodeURIComponent(run.id)}`}>{t("proc.continue")}</a>}
-        {run.state === "SUBMITTED" && <a className="fluent-btn-secondary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("proc.openCase")}</a>}
+        {run.state === "SUBMITTED" && <Link className="fluent-btn-secondary" href={run.ticket?.id ? `/tickets?id=${encodeURIComponent(run.ticket.id)}` : "/tickets"}>{t("proc.openCase")}</Link>}
       </li>
     );
   };

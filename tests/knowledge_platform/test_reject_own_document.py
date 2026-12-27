@@ -46,7 +46,7 @@ def service(*, state="AWAITING_REVIEW", sole=False):
 
         async def review(self, actor, version_id, body): done.append(("review", body.verdict, actor.subject_id))
 
-    async def version(conn, version_id): return {"review_state": "PENDING", "index_version": "i1", "revision": 1}
+    async def version(conn, version_id): return {"title": row["title"], "review_state": "PENDING", "index_version": "i1", "revision": 1}
     async def pointer(conn): return {"generation": 1}
     Platform.repo.version, Platform.repo.pointer = version, pointer
     return AutoPublicationService(Platform(), Store()), done

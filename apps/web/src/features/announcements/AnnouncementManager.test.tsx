@@ -80,7 +80,7 @@ describe("AnnouncementManager", () => {
     expect(dialog.textContent).toContain("nguồn của trợ lý cũng được gỡ");
     expect(api.withdrawConfirm).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
-    await waitFor(() => expect(api.withdrawConfirm).toHaveBeenCalledWith("p", "t"));
+    await waitFor(() => expect(api.withdrawConfirm).toHaveBeenCalledWith("p", "t", expect.any(String)));
   });
 
   it("lets an approver approve, and reject only with a note", async () => {
@@ -122,7 +122,7 @@ describe("AnnouncementManager", () => {
     expect((await screen.findByRole("dialog", { name: "Lưu bản sửa này?" })).textContent).toContain("người đã nhận sẽ được báo lại");
     expect(api.revisionPreview).toHaveBeenCalledWith("a1", { change_note: "Đổi phòng thi", material: true, body: "Thi tại nhà A2." });
     fireEvent.click(within(screen.getByRole("dialog", { name: "Lưu bản sửa này?" })).getByRole("button", { name: "Lưu bản sửa" }));
-    await waitFor(() => expect(api.revisionConfirm).toHaveBeenCalledWith("p", "t"));
+    await waitFor(() => expect(api.revisionConfirm).toHaveBeenCalledWith("p", "t", expect.any(String)));
   });
 
   it("says an edit waits for a second person, and marks it in both lists", async () => {

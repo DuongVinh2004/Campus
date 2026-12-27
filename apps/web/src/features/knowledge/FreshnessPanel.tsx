@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarCheck2 } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { CheckedForm, Field } from "@/components/shared/fields";
@@ -24,8 +24,10 @@ function dueText(item: FreshnessItem): string {
   return `${what} ngày ${fullDate(item.due_at)}, ${left < 0 ? `quá ${-left} ngày` : left === 0 ? "đúng hôm nay" : `còn ${left} ngày`}`;
 }
 
-function Row({ item, onReviewed }: { item: FreshnessItem; onReviewed: () => void }) {
+function Row({ item, onReviewed, onForm }: { item: FreshnessItem; onReviewed: () => void; onForm: (open: boolean) => void }) {
   const [open, setOpen] = useState(false);
+  const told = useRef(onForm); told.current = onForm;
+  useEffect(() => { if (!open) return; told.current(true); return () => told.current(false); }, [open]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export function FreshnessPanel() {
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [filter, setFilter] = useState<"ALL" | FreshnessState>("ALL");
+  const [writing, setWriting] = useState<string[]>([]); // a source with its form open stays, whatever is chosen: its words would go with it
 
   const load = useCallback(async () => {
     try {
@@ -92,7 +95,7 @@ export function FreshnessPanel() {
   }, [load]);
 
   const items = useMemo(() => [...(report?.items ?? [])].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state)), [report]);
-  const shown = items.filter(item => filter === "ALL" || item.state === filter);
+  const shown = items.filter(item => filter === "ALL" || item.state === filter || writing.includes(item.source_id));
 
   if (forbidden) return <p data-testid="freshness-forbidden" role="alert" className="campus-alert" data-tone="warning">Chỉ quản trị tri thức mới xem được hiệu lực của nguồn.</p>;
   if (!report) return (
@@ -102,6 +105,7 @@ export function FreshnessPanel() {
   );
 
   // Chips only for states that hold something, plus the one that is chosen, so nobody opens an empty list by mistake.
+  const pick = (next: typeof filter) => next !== filter && setFilter(next);
   const chips = ORDER.filter(state => report.summary[state] > 0 || state === filter);
   return (
     <section data-testid="freshness-panel" aria-labelledby="freshness-heading" className="campus-panel">
@@ -109,15 +113,16 @@ export function FreshnessPanel() {
       <p className="campus-note">Nguồn hết hiệu lực không còn xuất hiện trong câu trả lời. Nguồn không ghi ngày hết hạn được nhắc rà soát lại sau 12 tháng.{report.summary.applicability_unknown > 0 && ` Có ${report.summary.applicability_unknown} nguồn chưa rõ phạm vi áp dụng.`}</p>
       {report.items.length > 0 && (
         <div className="campus-quick" role="group" aria-label="Lọc theo trạng thái">
-          <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")}>Tất cả ({report.items.length})</button>
-          {chips.map(state => <button key={state} type="button" aria-pressed={filter === state} onClick={() => setFilter(state)}>{STATES[state].text} ({report.summary[state]})</button>)}
+          <button type="button" aria-pressed={filter === "ALL"} onClick={() => pick("ALL")}>Tất cả ({report.items.length})</button>
+          {chips.map(state => <button key={state} type="button" aria-pressed={filter === state} onClick={() => pick(state)}>{STATES[state].text} ({report.summary[state]})</button>)}
         </div>
       )}
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       {report.items.length === 0 ? (
         <div className="campus-empty-state" data-testid="freshness-empty"><CalendarCheck2 aria-hidden="true" /><h2>Chưa có nguồn nào được phát hành</h2><p>Khi trợ lý có tài liệu để dùng, hạn hiệu lực của từng tài liệu sẽ hiện ở đây.</p></div>
       ) : shown.length === 0 ? <p data-testid="freshness-empty" className="campus-note">Không còn nguồn nào ở mục này.</p> : (
-        <ul className="campus-entries">{shown.map((item) => <Row key={item.source_id} item={item} onReviewed={() => void load()} />)}</ul>
+        <ul className="campus-entries">{shown.map((item) => <Row key={item.source_id} item={item} onReviewed={() => void load()}
+          onForm={on => setWriting(now => [...now.filter(id => id !== item.source_id), ...(on ? [item.source_id] : [])])} />)}</ul>
       )}
     </section>
   );

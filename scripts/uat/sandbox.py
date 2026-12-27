@@ -31,6 +31,8 @@ def _copy_learning(folder: Path) -> Path:
     shutil.copytree(LEARNING / "blobs", target / "blobs")
     shutil.copy(LEARNING / "identity.json", target / "identity.json")
     config = json.loads((LEARNING / "config-clamd-20261117.json").read_text(encoding="utf-8"))
+    config = {**config, "storage": "sqlite"}  # the copy of the file, also when the class materials of this machine moved to PostgreSQL
+    config.pop("database_name", None)
     (target / "config.json").write_text(json.dumps(config), encoding="utf-8")
     return target / "config.json"
 
@@ -64,6 +66,9 @@ def sandbox(*, limits=False, learning=True):
     deployed_app.write_accounts = with_contributor
     folder = ROOT / f".ci-evidence/uat-{os.getpid()}-{time.time_ns() // 10**6}-{next(NUMBER)}"  # process ids come back
     folder.mkdir(parents=True, exist_ok=True)
+    newest = sorted((ROOT / "data/rag_v2_index").glob("*/manifest.json"))  # the rules and procedures quote its passages
+    if newest:
+        os.environ.setdefault("CAMPUS247_RAG_V2_INDEX", str(newest[-1].parent))
     more = {"CAMPUS_LEARNING_ENABLED": "true", "CAMPUS_LEARNING_CONFIG": str(_copy_learning(folder))} if learning else {}
     app = deployed_app.assemble(folder, more)
     if not limits:  # thousands of calls by a few accounts: the limit per minute has cases of its own

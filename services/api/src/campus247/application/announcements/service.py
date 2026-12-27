@@ -15,7 +15,7 @@ from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.domain import announcements as dom
 from campus247.domain.announcements import AnnouncementInvalid, AudienceSpec, Recipient
 from campus247.observability.logs import note_failure
-from campus247.ports.campus_ops import OpsError, uuid7
+from campus247.ports.campus_ops import OpsError, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
 SCHEMA = """
@@ -227,15 +227,19 @@ class AnnouncementService:
         return out
 
     # ------------------------------------------------------------------ drafts
-    def create_draft(self, actor: IdentityContext, data: dict) -> dict:
+    def create_draft(self, actor: IdentityContext, data: dict, key: str = "") -> dict:
+        announcement_id = sent_id(actor.subject_id, "announcement", key)
+        if key and (made := self.store.one("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,))):
+            return self._made(made, data)  # before the checks below: it was counted in the daily limit the first time
         now = self.clock()
         fields = self._fields(data, now=now)
         self._check_audience(actor, fields["spec"])
         unit = self._issuer(actor, fields["issuer_unit"])
         self._rate(actor, fields["priority"], unit, now)
         injected = self._injected(fields["title"] + "\n" + fields["body"])
-        announcement_id = uuid7()
         with self.store.tx() as c:
+            if key and (made := c.execute("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,)).fetchone()):
+                return self._made(made, data)  # the first sending was still being written
             number = c.execute("SELECT COUNT(*) FROM ann_announcements WHERE code LIKE ?", (f"TB-{now.year}-%",)).fetchone()[0] + 1
             code = f"TB-{now.year}-{number:06d}"
             c.execute("INSERT INTO ann_announcements(id,code,title,body,category,priority,issuer_unit,author_subject_id,audience,audience_hash,publish_at,expires_at,"
@@ -248,28 +252,39 @@ class AnnouncementService:
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_CREATED", announcement_id, {"code": code})
         return {"id": announcement_id, "code": code, "row_version": 1, "injection_flagged": injected}
 
+    @staticmethod
+    def _made(row: Any, data: dict) -> dict:
+        same_sending(row["title"] == str(data.get("title") or "").strip())
+        return {"id": row["id"], "code": row["code"], "row_version": row["row_version"], "injection_flagged": bool(row["injection_flagged"])}
+
     def update_draft(self, actor: IdentityContext, announcement_id: str, data: dict, row_version: int) -> dict:
         row = self._row(announcement_id)
         self._own(actor, row)
         if row["status"] != "DRAFT":
             raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Chỉ sửa được bản nháp.")
-        if row["row_version"] != row_version:
+        mine = row["row_version"] == row_version + 1 and row["edited_by"] == actor.subject_id  # perhaps this very save, its first answer lost
+        if row["row_version"] != row_version and not mine:
             raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã được sửa ở nơi khác.")
         now = self.clock()
         fields = self._fields(data, now=now)
         self._check_audience(actor, fields["spec"])
         unit = (fields["issuer_unit"] if self._admin(actor) else "") or row["issuer_unit"]
+        new = {"title": fields["title"], "body": fields["body"], "category": fields["category"], "priority": fields["priority"], "issuer_unit": unit,
+               "audience": json.dumps(fields["spec"].canonical(), ensure_ascii=False), "audience_hash": fields["spec"].hash(),
+               "publish_at": _iso(fields["publish_at"]) if fields["publish_at"] else None, "expires_at": _iso(fields["expires_at"]),
+               "requires_ack": int(fields["requires_ack"]), "ack_deadline": _iso(fields["ack_deadline"]) if fields["ack_deadline"] else None,
+               "source_ref": json.dumps(fields["source_ref"]), "links": json.dumps(fields["links"], ensure_ascii=False)}
+        if mine:
+            if any(row[name] != value for name, value in new.items()):
+                raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã được sửa ở nơi khác.")
+            return {"id": announcement_id, "row_version": row["row_version"], "injection_flagged": bool(row["injection_flagged"])}
         if fields["priority"] == "URGENT" and (row["priority"] != "URGENT" or unit != row["issuer_unit"]):
             self._urgent_quota(row["author_subject_id"], unit, now, exclude=announcement_id)
         injected = self._injected(fields["title"] + "\n" + fields["body"])
         with self.store.tx() as c:
-            changed = c.execute("UPDATE ann_announcements SET title=?,body=?,category=?,priority=?,issuer_unit=?,audience=?,audience_hash=?,publish_at=?,expires_at=?,"
-                                "requires_ack=?,ack_deadline=?,source_ref=?,links=?,injection_flagged=?,updated_at=?,edited_by=?,row_version=row_version+1 WHERE id=? AND row_version=?",
-                                (fields["title"], fields["body"], fields["category"], fields["priority"], unit,
-                                 json.dumps(fields["spec"].canonical(), ensure_ascii=False), fields["spec"].hash(),
-                                 _iso(fields["publish_at"]) if fields["publish_at"] else None, _iso(fields["expires_at"]), int(fields["requires_ack"]),
-                                 _iso(fields["ack_deadline"]) if fields["ack_deadline"] else None, json.dumps(fields["source_ref"]),
-                                 json.dumps(fields["links"], ensure_ascii=False), int(injected), _iso(now), actor.subject_id, announcement_id, row_version)).rowcount
+            changed = c.execute(f"UPDATE ann_announcements SET {','.join(f'{name}=?' for name in new)},injection_flagged=?,updated_at=?,edited_by=?,"
+                                "row_version=row_version+1 WHERE id=? AND row_version=?",
+                                (*new.values(), int(injected), _iso(now), actor.subject_id, announcement_id, row_version)).rowcount
             if not changed:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã được sửa ở nơi khác.")
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_UPDATED", announcement_id, {})

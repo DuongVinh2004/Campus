@@ -1,5 +1,6 @@
 // One's own account page (services/api/src/campus247/application/accounts/profile.py) and the administrator's work on accounts.
 import { recordAction, recordFile, type RecordResult } from "./records-api";
+import { takeAway } from "./one-key";
 import { trainingRequest } from "./training-api";
 
 export type ContactField = "personal_email" | "phone" | "address";
@@ -20,7 +21,7 @@ export const accountApi = {
   changePassword: (current: string, next: string) => trainingRequest<{ user_id: string }>("POST", "/v1/account/password", { current, new: next }),
   sessions: async () => (await trainingRequest<{ items: AccountSession[] }>("GET", "/v1/account/sessions")).items,
   closeOthers: () => trainingRequest<{ closed: number }>("POST", "/v1/account/sessions:sign-out-others"),
-  close: (id: string) => trainingRequest<{ closed: number }>("DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`),
+  close: (id: string) => takeAway("session", id, () => trainingRequest<{ closed: number }>("DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
 };
 
 /** What an administrator fills in. Empty text means "none". */

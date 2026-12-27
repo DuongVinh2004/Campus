@@ -154,6 +154,27 @@ describe("RoomFinder", () => {
     window.history.replaceState(null, "", "/rooms");
   });
 
+  // The page stays in memory while another one is open, and next/link changes the address without a "hashchange".
+  it("opens on the person's bookings when a notification brings them back to the page kept in memory", async () => {
+    window.history.replaceState(null, "", "/rooms");
+    const page = (mode: "visible" | "hidden") => <React.Activity mode={mode}><RoomFinder /></React.Activity>;
+    const { rerender } = render(page("visible"));
+    expect(await screen.findByRole("button", { name: "Tìm phòng" })).toHaveAttribute("aria-pressed", "true");
+    rerender(page("hidden"));
+    window.history.pushState(null, "", "/rooms#my-bookings");
+    rerender(page("visible"));
+    expect(await screen.findByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+    window.history.replaceState(null, "", "/rooms");
+  });
+
+  it("opens on the person's bookings when the link is pressed on this very page", async () => {
+    window.history.replaceState(null, "", "/rooms");
+    render(<><a href="/rooms#my-bookings" onClick={(event) => event.preventDefault()}>Thông báo</a><RoomFinder /></>);
+    expect(await screen.findByRole("button", { name: "Tìm phòng" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("link", { name: "Thông báo" }));
+    expect(screen.getByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("names every booking button after its room, so a screen reader can tell them apart", async () => {
     vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: mockRoomList.items.map((r) => ({ ...r, status: "ACTIVE" as const })) });
     render(<RoomFinder />);
@@ -265,6 +286,13 @@ describe("RoomFinder", () => {
     expect(screen.getByLabelText("Đến")).toHaveValue("16:30"); // the end moves with the start
     expect(screen.getByTestId("room-card-H1-101")).toHaveTextContent("Bận 14:00 – 16:00");
     expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
+  });
+
+  it("does not tell somebody who can book no room at all to try another time", async () => {
+    vi.mocked(roomsApi.list).mockResolvedValue({ ...mockRoomList, items: [{ ...mockRoomList.items[0], booking_mode: null }] });
+    render(<RoomFinder />);
+    expect(await screen.findByText(/không tự đặt phòng nào ở đây/)).toBeInTheDocument();
+    expect(screen.queryByText(/Hãy đổi giờ/)).toBeNull();
   });
 
   it("keeps rooms the person cannot book apart, with who can book them said once", async () => {

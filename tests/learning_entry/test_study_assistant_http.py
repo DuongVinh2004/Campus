@@ -132,6 +132,13 @@ def test_a_question_is_answered_from_another_page_of_the_lecture(room):
     assert {s["page_no"] for s in verify["sources"]} == {3}            # the checker sees only the cited pages
 
 
+def test_somebody_who_is_not_signed_in_is_asked_to_sign_in_before_the_form_is_judged(room):
+    wrong = {"page_no": 0, "question": 7, "extra": True}
+    asked = [call(room.client, "POST", f"/versions/{room.version_id}/study-questions", who, json=wrong) for who in ({}, room.student)]
+    assert [a.status_code for a in asked] == [401, 422], [a.text for a in asked]
+    assert asked[0].json()["code"] == "AUTHENTICATION_REQUIRED" and room.gateway.requests == []
+
+
 def test_a_quote_that_is_not_on_the_named_page_is_never_shown(room):
     room.gateway.draft = answered(page=2)                                # right words, wrong page
     body = ask(room).json()
@@ -158,6 +165,18 @@ def test_not_in_the_material_and_out_of_scope_are_said_plainly(room):
     body = ask(room, question="Học phí kỳ này bao nhiêu?").json()
     assert body["status"] == "OUT_OF_SCOPE" and "Trợ lý học vụ" in body["answer"] and "9 triệu" not in body["answer"] and "http" not in body["answer"]
     assert len([r for r in room.gateway.requests if r.route_id == "learning_study_verification"]) == 0
+
+
+def test_every_reply_carries_the_same_lists(room):
+    """A refusal without "quiz" took the lecture page down in the browser (found by a student walk on the deployed site, 27/12/2026)."""
+    seen = {}
+    for draft in ({"status": "NOT_IN_MATERIAL"}, {"status": "OUT_OF_SCOPE"}, {"status": "HOMEWORK"}, {"status": "nonsense"},
+                  {"status": "CLARIFY", "follow_ups": ["Dầm chịu uốn là gì?", "Thanh chịu kéo là gì?"]}, answered()):
+        room.gateway.draft = draft
+        body = ask(room).json()
+        seen[body["status"]] = {k: isinstance(body.get(k), list) for k in ("citations", "follow_ups", "quiz")}
+    assert set(seen) == {"NOT_IN_MATERIAL", "OUT_OF_SCOPE", "HOMEWORK", "UNVERIFIED", "CLARIFY", "ANSWERED"}
+    assert all(all(lists.values()) for lists in seen.values()), seen
 
 
 def test_contact_details_never_reach_the_model(room):

@@ -28,6 +28,19 @@ describe("AgentBriefPanel", () => {
     expect(staffApi.agentBrief).toHaveBeenCalledTimes(1);
   });
 
+  it("numbers the sources and names them, without the server's own marks", async () => {
+    vi.mocked(staffApi.agentBrief).mockResolvedValue({
+      ticket_id: "t-1", facts: [], draft_reply: null, note: "",
+      rules: { response_class: "grounded_answer", text: "Đăng ký trong 10 ngày. [CIT-005]\nNộp lệ phí. [CIT-002][CIT-005]",
+        citations: [{ source_title: "Quy chế 1486", locator: { page_start: 11, page_end: 12 } }, { source_title: "Sổ tay sinh viên" }] },
+    });
+    render(<AgentBriefPanel ticketId="t-1" onUseDraft={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("agent-brief-load"));
+    const sources = await screen.findByRole("list", { name: "Nguồn" });
+    expect(Array.from(sources.children, item => item.textContent)).toEqual(["Quy chế 1486, Trang 11–12", "Sổ tay sinh viên"]);
+    expect(screen.getByText(/Nộp lệ phí/).textContent).toBe("Đăng ký trong 10 ngày. [2]\nNộp lệ phí. [1][2]");
+  });
+
   it("says no rule was found and offers no draft when the answer was refused", async () => {
     vi.mocked(staffApi.agentBrief).mockResolvedValue({
       ticket_id: "t-2", facts: [], rules: { response_class: "safe_refusal", text: "x", citations: [] }, draft_reply: null, note: "n",

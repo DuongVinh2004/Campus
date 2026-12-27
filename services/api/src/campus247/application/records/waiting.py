@@ -1,14 +1,17 @@
 """What waits for a person in their classes: the short list on the page "Hôm nay". Read from the records each time, nothing is stored."""
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from campus247.application.records.appeals import Appeals
 from campus247.application.records.assignments import Assignments
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.classes import Classes
 from campus247.application.records.exam_lists import ExamLists
+from campus247.application.records.exam_requests import ExamRequests
 from campus247.application.records.gradebook import SHEETS
 from campus247.application.records.kernel import HEADS, OFFICE, STUDIES, TEACHES, Records
 from campus247.application.records.leave import STILL_IN
@@ -22,8 +25,10 @@ DUE_SOON_DAYS = 7
 
 
 class Waiting:
-    def __init__(self, k: Records, classes: Classes, attendance: Attendance, publishing: Publishing, assignments: Assignments, exam_lists: ExamLists):
+    def __init__(self, k: Records, classes: Classes, attendance: Attendance, publishing: Publishing, assignments: Assignments, exam_lists: ExamLists,
+                 exam_requests: ExamRequests, appeals: Appeals):
         self.k, self.classes, self.attendance, self.publishing, self.assignments, self.exam_lists = k, classes, attendance, publishing, assignments, exam_lists
+        self.exam_requests, self.appeals = exam_requests, appeals
 
     def of(self, identity: IdentityContext) -> Row:
         """{items}: the kind, the class and a count or a day. No mark and no name of a student is in it."""
@@ -49,7 +54,20 @@ class Waiting:
             self.exam_lists.waiting(r, identity, say)
         if k.enabled("grades.book"):
             self._sheets(r, identity, {key: i for key, i in infos.items() if HEADS in ties[key] or OFFICE in ties[key]}, say)
+        if k.enabled("grades.appeals") and k.allows(identity, "grades.enter", "grades.publish"):
+            self.appeals.waiting(identity, infos, say)
+        self._office(r, identity, say)
         return {"items": found}
+
+    def _office(self, r: Any, identity: IdentityContext, say: Any) -> None:
+        """What students and lecturers asked the training office and nobody answered yet."""
+        k = self.k
+        if k.enabled("exams.deferrals") and k.allows(identity, "exams.defer_decide") and (n := self.exam_requests.unanswered(r)):
+            say("DEFERRALS", count=n)
+        if k.enabled("training.teaching_changes") and k.allows(identity, "training.schedule"):
+            n = r.one("SELECT count(*) AS n FROM trn_teaching_requests WHERE status = 'PENDING' AND deleted_at IS NULL")["n"]
+            if n:
+                say("TEACHING_REQUESTS", count=n)
 
     def _teaching(self, r: Any, infos: list[Row], say: Any) -> None:
         k, now, snapshot = self.k, self.k.now(), self.k.snapshot(r)
@@ -66,14 +84,15 @@ class Waiting:
                 if due and (due - k.today()).days <= DUE_SOON_DAYS:
                     say("GRADES_DUE", info, due_on=due.isoformat(), days_left=(due - k.today()).days)
         if k.enabled("classes.attendance"):
-            asked = {x["section_id"]: x["n"] for x in r.query(
-                f"SELECT x.section_id, count(*) AS n FROM rec_leave_requests x WHERE x.status = 'PENDING' AND {STILL_IN} GROUP BY 1")}
-            for info in infos:
-                if asked.get(info["id"]):
-                    say("LEAVE", info, count=asked[info["id"]])
+            lessons = k.lessons_of(snapshot, infos)
+            asked = r.query(f"SELECT x.section_id, x.meeting_keys FROM rec_leave_requests x WHERE x.status = 'PENDING' AND {STILL_IN}")
+            for info in infos:  # nobody can be away from sessions that are all off; one that is made up asks again
+                kept = {x.key for x in lessons[info["id"]] if not x.cancelled}
+                count = sum(x["section_id"] == info["id"] and not kept.isdisjoint(json.loads(x["meeting_keys"])) for x in asked)
+                if count:
+                    say("LEAVE", info, count=count)
             closed = self.attendance.closed(r)
             open_ones = [i for i in infos if i["id"] not in closed]
-            lessons = k.lessons_of(snapshot, open_ones)
             for info in open_ones:
                 held = [x for x in lessons[info["id"]] if not x.cancelled and x.session.ends_at <= now]
                 taken = Attendance.sheets_of(r, info["id"]) if held else {}

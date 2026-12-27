@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bell, Inbox, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { leaveBy } from "@/components/shared/unsaved";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AssistantTrackingClient, type Notification, type Subscription, type TrackingTrigger } from "@/lib/assistant-tracking";
@@ -284,7 +285,7 @@ function ActorNotifications() {
                   fresh.open_path !== `${prefix}?request=${fresh.resource.id}`
                 )
                   throw new Error(t("ncx.38"));
-                router.push(fresh.open_path);
+                await leaveBy(() => router.push(fresh.open_path));
               })
             }
           >

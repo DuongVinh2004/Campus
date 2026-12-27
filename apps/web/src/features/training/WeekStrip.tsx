@@ -54,7 +54,7 @@ export function yearWeeks(year: Pick<TrainingYear, "week1_monday">, terms: Train
 const KIND = { TEACHING: "tuần học", EXAM: "tuần thi" } as const;
 
 /** The days off of every term from the API (one read per term); a failed read leaves that term to its own day notes. */
-export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayOff[]; byTerm: Record<string, TermDaysOff> } {
+export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayOff[]; undeclared: number[]; byTerm: Record<string, TermDaysOff> } {
   const key = terms.map(t => t.id).join("|");
   const [byTerm, setByTerm] = useState<Record<string, TermDaysOff>>({});
   useEffect(() => {
@@ -66,7 +66,8 @@ export function useTermsDaysOff(terms: Pick<TrainingTerm, "id">[]): { days: DayO
   }, [key]);
   const days = Object.values(byTerm).flatMap(t => t.items.map(i => ({ date: i.date, note: i.name })))
     .filter((d, index, all) => all.findIndex(x => x.date === d.date) === index);
-  return { days, byTerm };
+  const undeclared = [...new Set(Object.values(byTerm).flatMap(t => t.undeclared_years ?? []))].sort();
+  return { days, undeclared, byTerm };
 }
 
 const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -82,8 +83,8 @@ export function daysOffRanges(daysOff: DayOff[]): { from: string; to: string; no
   return out;
 }
 
-export function WeekStrip({ year, terms, label = "Các tuần của năm học", daysOff = [] }: {
-  year: Pick<TrainingYear, "week1_monday">; terms: TrainingTerm[]; label?: string; daysOff?: DayOff[];
+export function WeekStrip({ year, terms, label = "Các tuần của năm học", daysOff = [], undeclared = [] }: {
+  year: Pick<TrainingYear, "week1_monday">; terms: TrainingTerm[]; label?: string; daysOff?: DayOff[]; undeclared?: number[];
 }) {
   const weeks = yearWeeks(year, terms, daysOff);
   if (!weeks.length) return <p className="campus-note">Chưa có học kỳ nào nên chưa có lịch tuần.</p>;
@@ -127,6 +128,7 @@ export function WeekStrip({ year, terms, label = "Các tuần của năm học",
           {off.map(d => <li key={d.from}><strong>{d.from === d.to ? dayMonth(d.from) : `${dayMonth(d.from)} – ${dayMonth(d.to)}`}</strong> {d.note}</li>)}
         </ul>
       )}
+      {undeclared.length > 0 && <p className="campus-warn">Chưa có lịch nghỉ lễ, Tết năm {undeclared.join(", ")} nên các ngày nghỉ của năm đó chưa được đánh dấu.</p>}
     </div>
   );
 }

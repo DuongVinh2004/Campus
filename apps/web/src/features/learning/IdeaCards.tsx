@@ -4,6 +4,7 @@ import { Field } from "@/components/shared/fields";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useT } from "@/lib/i18n";
+import { useSaveOver } from "@/lib/one-key";
 import { useEffect, useRef, useState } from "react";
 import {
   LearningApiError, LearningGateway, type LearningIdeaCard as Card, type LearningIdeaProse as Prose,
@@ -42,8 +43,9 @@ export function IdeaSourceSummary({ source, onOpen }: { source: IdeaSource | nul
   </div>;
 }
 
-export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }: {
+export function IdeaCards({ actorId, canCreate, offered = true, sourceRequest, onOpen, onShare }: {
   actorId: string; canCreate: boolean;
+  /** Whether a class of this person uses idea cards. When none does, only what they already have is shown. */ offered?: boolean;
   sourceRequest?: { sequence: number; selection: ReaderSelection };
   onOpen: (source: IdeaSource) => void;
   onShare: (cardId: string, revision: number, recipientIds: string[]) => Promise<unknown>;
@@ -78,6 +80,7 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
   const [notice, setNotice] = useState("");
   const [badQuote, setBadQuote] = useState(false);
   const lifecycle = useRef<AbortController | null>(null);
+  const saveOver = useSaveOver<Card>();
   const [pending,setPending]=useActorRouteState<Record<string,string>>(owner.scope,JSON.stringify(["idea-pending-writes",actorId]),()=>({}));
   const formTitle = useRef<HTMLHeadingElement>(null);
   const appliedSource = useRef<{ actorId: string; sequence: number } | undefined>(undefined);
@@ -164,7 +167,8 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
       ...current,entries:{...current.entries,[editorKey]:emptyEditor}});
     if (editing) {
       void work(async () => {
-        await write(`/me/idea-cards/${editing.id}`, { ...draft, topic_id: topicId || null, revision: editing.revision, status: editing.status }, "PATCH");
+        const card = { ...draft, topic_id: topicId || null, status: editing.status };
+        await saveOver(editing.id, card, before => api.write<Card>(`/me/idea-cards/${editing.id}`, { ...card, revision: (before ?? editing).revision }, "PATCH", undefined, headers, lifecycle.current?.signal));
         saved();
       }, t("icx.18"));
     } else if (anchor) {
@@ -262,13 +266,14 @@ export function IdeaCards({ actorId, canCreate, sourceRequest, onOpen, onShare }
     </li>;
   };
 
+  if (!offered && !error && !editorForm && !direct && !cards?.length && !topics.length && !inbox.length) return null;
   return <section id="learning-idea-cards" aria-label={t("icx.21")} className={`campus-panel ${styles.ideas}`}>
     <div className="campus-panel-head"><h2>{t("icx.21")}</h2>
       <IconButton label={t("icx.62")} disabled={busy} onClick={() => { setError(""); setReload(value => value + 1); }} icon={<RefreshCw size={17} />} /></div>
     {error && <p role="alert" className="campus-alert" data-tone="danger">{badQuote ? t("icx.22") : error}</p>}
     {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
     {!cards?.some(card => card.id === editing?.id) && editorForm}
-    {cards?.length === 0 && !editorForm && <div className="campus-empty-state"><Lightbulb aria-hidden="true" /><h2>{t("icx.44")}</h2><p>{t(canCreate ? "icx.65" : "icx.68")}</p></div>}
+    {cards?.length === 0 && !editorForm && <div className="campus-empty-state"><Lightbulb aria-hidden="true" /><h2>{t("icx.44")}</h2><p>{t(!offered ? "icx.69" : canCreate ? "icx.65" : "icx.68")}</p></div>}
     {current.length > 0 && <ul className="campus-entries">{current.map(cardRow)}</ul>}
     {archived.length > 0 && <details className="campus-more" open={archived.some(card => card.id === editing?.id) || undefined}><summary>{t("icx.66", { n: archived.length })}</summary><ul className="campus-entries">{archived.map(cardRow)}</ul></details>}
     {received.length > 0 && <><h3>{t("icx.60")}</h3>

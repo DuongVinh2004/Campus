@@ -78,7 +78,9 @@ def test_draft_edit_conflict_and_delete(tmp_path):
     created = c.post("/v1/announcements/drafts", json=body(), headers=h).json()
     new = body(title="Tiêu đề đã được sửa lại")
     assert c.put(f"/v1/announcements/{created['id']}/draft", json={**new, "row_version": created["row_version"]}, headers=h).json()["row_version"] == 2
-    stale = c.put(f"/v1/announcements/{created['id']}/draft", json={**new, "row_version": 1}, headers=h)
+    again = c.put(f"/v1/announcements/{created['id']}/draft", json={**new, "row_version": 1}, headers=h)  # the same save: its answer was lost
+    assert again.status_code == 200 and again.json()["row_version"] == 2
+    stale = c.put(f"/v1/announcements/{created['id']}/draft", json={**body(title="Người khác sửa trên bản cũ"), "row_version": 1}, headers=h)
     assert stale.status_code == 409 and stale.json()["code"] == "ANNOUNCEMENT_CONFLICT"
     assert c.delete(f"/v1/announcements/{created['id']}/draft", headers=h).status_code == 200
     assert c.get("/v1/announcements/authored", headers=h).json()["items"] == []

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { CalendarCheck2, LogIn, MapPin } from "lucide-react";
 import type { ScheduleItem } from "../../lib/campus-ops-api";
 import { vnDaysUntil, vnMondayEpoch } from "../../lib/exam-season";
@@ -68,7 +68,7 @@ export function HeroFigures({ desk, load }: { desk: Desk; load: Loaded<DeskLoad>
       {desk.labels.map((label, index) => {
         const figure = load.state === "ready" ? load.value.figures[index] : undefined;
         return (
-          <Link key={label} href={desk.href} data-late={(figure?.late && figure.n > 0) || undefined}>
+          <Link plain key={label} href={desk.href} data-late={(figure?.late && figure.n > 0) || undefined}>
             <strong>{figure ? figure.n : "…"}</strong><span>{t(label)}</span>
           </Link>
         );

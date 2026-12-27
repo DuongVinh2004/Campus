@@ -49,3 +49,20 @@ def test_the_mastery_map_export_never_starts_a_cell_with_a_formula():
     rows = text.splitlines()
     assert rows[1].startswith("\"'=HYPERLINK") or rows[1].startswith("'=HYPERLINK")
     assert rows[2].startswith("Khóa chính,")
+
+
+def test_a_page_marked_twice_has_one_mark_and_it_can_be_taken_off(room):
+    def mark(**over):
+        return call(room.client, "POST", "/me/bookmarks", room.teacher, json={"version_id": room.version_id, "page_no": 1, "label": "Trang 1", **over})
+
+    def marks():
+        return call(room.client, "GET", f"/me/bookmarks?version_id={room.version_id}", room.teacher).json()["items"]
+
+    first = mark()
+    assert first.status_code in (200, 201) and mark().json()["id"] == first.json()["id"] and len(marks()) == 1
+    mark(label="Định nghĩa")
+    mark(page_no=2)
+    assert len(marks()) == 3
+    off = call(room.client, "PATCH", f"/me/bookmarks/{first.json()['id']}", room.teacher, json={"status": "ARCHIVED", "revision": 1})
+    assert off.status_code == 200 and len(marks()) == 2
+    assert mark().json()["id"] != first.json()["id"] and len(marks()) == 3

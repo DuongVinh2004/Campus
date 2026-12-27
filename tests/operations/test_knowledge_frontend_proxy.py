@@ -94,6 +94,20 @@ def test_a_restarting_frontend_is_a_503_that_reloads_itself_not_a_traceback(monk
     assert data.status_code == 503 and data.headers["content-type"].startswith("application/json")
 
 
+@pytest.mark.parametrize("closed", [httpx.RemoteProtocolError, httpx.ReadError])
+def test_a_kept_connection_that_was_just_closed_is_not_an_outage(monkeypatch, closed):
+    asked = []
+
+    def handler(incoming):
+        asked.append(incoming.url.path)
+        if len(asked) == 1:
+            raise closed("Server disconnected without sending a response.")
+        return httpx.Response(200, content=b"<p>help</p>", headers={"content-type": "text/html"})
+    upstream(monkeypatch, handler)
+    page = asyncio.run(proxy.proxy_frontend("help", request(), 3015))
+    assert page.status_code == 200 and asked == ["/help", "/help"]
+
+
 def test_a_page_runs_only_its_own_files_and_the_inline_scripts_it_was_built_with(monkeypatch):
     theme, data = b"\n  (function(){ document.title })();\n", b'self.__next_f.push([1,"a<b"])'
     html = (b'<!doctype html><head><script>' + theme + b'</script><script src="/_next/static/a.js" async=""></script></head><body><script id="x">'

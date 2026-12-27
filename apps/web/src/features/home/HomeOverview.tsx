@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { useT } from "../../lib/i18n";
 import { AppShell } from "../../components/AppShell";
 import {

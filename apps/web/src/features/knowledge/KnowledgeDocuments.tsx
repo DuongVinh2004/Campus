@@ -7,6 +7,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { DateInput } from "@/components/shared/DateInput";
 import { IconButton } from "@/components/shared/IconButton";
 import { CheckedForm, Field, FilePick, SearchField } from "@/components/shared/fields";
+import { useUnsaved } from "@/components/shared/unsaved";
 import { AgentReview } from "./AgentReview";
 import { BulkApproval } from "./BulkApproval";
 import { DocumentChanges, DocumentReading, WorkerNotice, type WorkerState } from "./PipelineParts";
@@ -67,6 +68,9 @@ const facts = (item: PipelineItem) => [item.flags.includes("NEW_VERSION_OF_SERVE
 // A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.
 const stepsOf = (item: PipelineItem): readonly string[] => item.mode === "DIRECT" && item.state !== "AWAITING_REVIEW" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
 
+/** The server's sentence ends with "press Try again"; who sent the document has no such button, the reviewer does. */
+const whatNow = (text: string, canRetry: boolean) => canRetry ? text : text.replace(/Bấm Thử lại[^.]*\./, "Người duyệt tài liệu cho chạy lại được, bạn không cần gửi lại.");
+
 export function KnowledgeDocuments() {
   const t = useT();
   const [listing, setListing] = useState<Listing | null>(null);
@@ -81,6 +85,7 @@ export function KnowledgeDocuments() {
   const [attested, setAttested] = useState(false);
   const [asking, setAsking] = useState<{ id: string; action: Action } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  useUnsaved(Object.values(notes).some(note => note.trim())); // also of a document the search leaves out just now
   const key = useRef<string | null>(null);
   const messages = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
@@ -158,8 +163,8 @@ export function KnowledgeDocuments() {
     revoke: { title: "Thu hồi tài liệu?", description: "Trợ lý thôi dùng tài liệu này ngay khi thu hồi xong. Muốn dùng lại, bạn phải gửi và duyệt một bản mới.", confirmLabel: "Thu hồi", destructive: true },
   } as const;
 
-  async function act(item: PipelineItem, action: Action) {
-    const note = (notes[item.version_id] || "").trim();
+  /** `note`: only from a form for this very action. What was written to refuse a document must not go out with "Duyệt". */
+  async function act(item: PipelineItem, action: Action, note = "") {
     if (action !== "retry") {
       const ok = await confirm({ ...ASK[action], details: [{ label: "Tài liệu", value: item.title }, ...(note ? [{ label: "Ghi chú", value: note }] : [])] });
       if (!ok) return;
@@ -184,7 +189,7 @@ export function KnowledgeDocuments() {
     const steps = stepsOf(item);
     const at = steps.indexOf(item.state === "WAITING_EFFECTIVE" ? "READY_TO_PUBLISH" : item.state);
     const problem = item.state === "NEEDS_ATTENTION";
-    const open = asking?.id === item.version_id ? asking.action : null;
+    const open = asking?.id === item.version_id ? asking.action : null, note = (notes[item.version_id] || "").trim();
     const ask = (action: Action) => setAsking(open === action ? null : { id: item.version_id, action });
     return (
       <li key={item.version_id} className="campus-entry kb-doc" data-state={item.state} data-muted={ENDED.includes(item.state) || undefined}>
@@ -208,9 +213,9 @@ export function KnowledgeDocuments() {
           <ol className="kb-steps" aria-label="Các bước">{steps.map((step, i) => (
             <li key={step} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>{STEP_LABELS[step]}{i < at && <span className="sr-only"> (xong)</span>}</li>))}</ol>
         )}
-        {problem && <p role="alert" className="campus-alert" data-tone="danger">{knowledgeErrorText(item.error_detail, item.error_code)}</p>}
+        {problem && <p role="alert" className="campus-alert" data-tone="danger">{whatNow(knowledgeErrorText(item.error_detail, item.error_code), item.can_retry)}</p>}
         <div className="campus-entry-actions">
-          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve")}>Duyệt</button>}
+          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
           {item.can_reject && <button type="button" className="fluent-btn-secondary" aria-expanded={open === "reject"} onClick={() => ask("reject")}>Từ chối</button>}
           {item.can_approve && <button type="button" className="campus-text-button" aria-expanded={open === "approve"} onClick={() => ask("approve")}>Duyệt kèm ghi chú</button>}
@@ -219,7 +224,7 @@ export function KnowledgeDocuments() {
         {open && (
           <div className="campus-entry-form">
             <CheckedForm label={`Ghi chú cho ${item.title}`} submit={open === "approve" ? "Duyệt kèm ghi chú" : open === "reject" ? "Từ chối tài liệu" : "Thu hồi tài liệu"} danger={open !== "approve"} busy={busy}
-              onClose={() => setAsking(null)} onSubmit={() => void act(item, open)}>
+              onClose={() => { setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" })); }} onSubmit={() => void act(item, open, note)}>
               <Field wide label={open === "revoke" ? "Lý do thu hồi" : open === "reject" ? "Lý do từ chối" : "Ghi chú khi duyệt"} hint={open === "reject" ? "Người gửi sẽ thấy lý do này." : undefined}>
                 <textarea rows={2} maxLength={1000} required data-min={open === "approve" ? undefined : 5} data-need={open === "revoke" ? "Lý do thu hồi (ít nhất 5 ký tự)" : open === "reject" ? "Lý do từ chối (ít nhất 5 ký tự)" : undefined}
                   value={notes[item.version_id] || ""} onChange={event => setNotes(old => ({ ...old, [item.version_id]: event.target.value }))} />

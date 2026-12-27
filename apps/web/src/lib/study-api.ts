@@ -1,6 +1,7 @@
 // Typed client for round 2 of the class records: programme, class advisors, coursework, exam lists, requests to sit an exam later, sessions
 // called off and made up, the board's week. Shapes follow services/api/src/campus247/application/{records,training}. Writes as in records-api.ts.
 import { fileRequest, get, query, recordAction, type Absence, type RecordAction, type RecordPreview, type Term, type Transcript } from "./records-api";
+import { takeAway, underOneKey } from "./one-key";
 import { trainingRequest, writeAction } from "./training-api";
 
 // -------------------------------------------------------------------------------------------------------- programme
@@ -91,8 +92,10 @@ export const assignmentsApi = {
   list: (section_id?: string) => get<{ items: AssignmentItem[]; can_manage: boolean }>(`/v1/assignments${query({ section_id })}`),
   one: (id: string) => get<Assignment>(one(id)),
   submissions: (id: string) => get<Submissions>(`${one(id)}/submissions`),
-  addFile: async (id: string, file: File): Promise<HandedFile> => (await fileRequest("POST", `${one(id)}/files`, file, { "X-File-Name": encodeURIComponent(file.name) })).json(),
-  removeFile: (id: string) => trainingRequest<{ removed: boolean }>("DELETE", `/v1/assignments/files/${encodeURIComponent(id)}`),
+  addFile: (id: string, file: File) => underOneKey(["handed-file", id, file.name, file.size, file.lastModified], async (key): Promise<HandedFile> =>
+    (await fileRequest("POST", `${one(id)}/files`, file, { "X-File-Name": encodeURIComponent(file.name), "Idempotency-Key": key })).json()),
+  // A kind of its own: the server lets go of the file altogether, so the same one sent again is kept anew under the key it had.
+  removeFile: (id: string) => takeAway("dropped-file", id, () => trainingRequest<{ removed: boolean }>("DELETE", `/v1/assignments/files/${encodeURIComponent(id)}`)),
   save: (form: AssignmentForm) => work("save", form),
   cancel: (id: string, reason: string) => work("cancel", { id, ...(reason ? { reason } : {}) }),
   submit: (assignment_id: string, body: string, file_ids: string[]) => work("submit", { assignment_id, body, file_ids }),
@@ -123,7 +126,7 @@ export interface ExamList extends ExamHead {
   sort: string; prefix: string; rooms: ExamRoom[]; stale: string[]; students: number; sorts: Record<string, string>; duties: Record<string, string>; proctors_wanted: number; limit_pct: number;
   lecturers: Lecturer[]; can: { arrange: boolean; record: boolean }; why_not: string | null;
 }
-export interface OwnExam extends Omit<ExamHead, "status" | "status_label" | "revision"> { published: boolean; candidate_no: string | null; room_code: string | null; /** The rooms changed after the list was made. */ moved?: boolean; rooms: string[]; past: boolean }
+export interface OwnExam extends Omit<ExamHead, "status" | "status_label" | "revision"> { published: boolean; candidate_no: string | null; room_code: string | null; /** The rooms changed after the list was made. */ moved?: boolean; /** The student may sit it on another day. */ deferred?: boolean; rooms: string[]; past: boolean }
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export interface ExamRequest {
   id: string; exam_id: string; section_code: string; course_name: string; kind_label: string | null; starts_at: string | null; student_code: string; display_name: string | null; class_code: string | null;

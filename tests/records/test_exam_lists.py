@@ -1,6 +1,6 @@
 """Exam lists: numbers, rooms, proctors, who did not come; and requests to sit the exam later (round 2 plan, sections 6.5 and 13)."""
 import random
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -364,7 +364,7 @@ def test_only_an_approved_request_lets_somebody_off(ex):
     off = lambda: {s["student_code"] for code in ("H3-201", "H3-202") for s in room(ex, "qldt", code)["items"] if s["deferred"]}
     assert off() == set() and any("Đơn hoãn thi mới" in n["title"] for n in ex.notices("qldt"))
     ex.act("qldt", "exam_request.decide", id=second, approve=False, note="Không có giấy tờ kèm theo")
-    assert off() == set() and any("không được duyệt" in n["title"] for n in ex.notices("sv002"))
+    assert off() == set() and any("không được duyệt" in n["title"] and n["body"].endswith("Lý do: Không có giấy tờ kèm theo") for n in ex.notices("sv002"))
     ex.act("qldt", "exam_request.decide", id=first, approve=True)
     assert off() == {"22710001"} and any("được duyệt" in n["title"] for n in ex.notices("sv001"))
     assert refused(ask, ex) == (409, "ALREADY_ASKED"), "one that was approved stands"
@@ -374,7 +374,9 @@ def test_no_request_once_the_marks_were_sent(ex):
     ex.scheme(ex.ai)
     ex.marks("gv_khmt", ex.ai, {f"sv00{n}": ("8", "8") for n in range(1, 6)})
     ex.act("gv_khmt", "grades.submit", section_id=ex.ai)
-    assert refused(ask, ex) == (409, "SHEET_SENT")
+    assert len(ex.records.exam_requests.listed(ex["sv001"])["can_ask"]) == 1 and ex.act("sv001", "exam_request.cancel", id=ask(ex)), "marks sent before the exam take nobody's right to ask"
+    ex.clock.moment = datetime.fromisoformat(ex.store.one("SELECT starts_at FROM trn_exams WHERE id = ?", (ex.exam_id,))["starts_at"])
+    assert refused(ask, ex) == (409, "SHEET_SENT") and ex.records.exam_requests.listed(ex["sv001"])["can_ask"] == []
 
 
 def test_moving_a_candidate_is_told_and_ends_with_the_start(ex):
@@ -430,3 +432,46 @@ def test_the_assistant_leaves_past_exams_out(ex):
     assert answer().facts["items"] == 1
     ex.clock.set(2027, 11, 23, 9, 0)
     assert answer().facts["items"] == 0 and "không có kỳ thi nào sắp tới" in answer().text
+
+
+def test_an_exam_put_off_leaves_the_students_timetable_and_reminders(ex):
+    from campus247.application.campus_ops.reminders import exam_candidates
+    from campus247.application.campus_ops.service import CampusOpsService
+    ops = CampusOpsService(ex.store)
+    ops.exams_put_off = ex.records.exam_requests.put_off
+    exam = ex.store.one("SELECT * FROM trn_exams WHERE id = ?", (ex.exam_id,))
+    start = datetime.fromisoformat(exam["starts_at"])
+    with ex.store.tx() as c:
+        for n, code in ((1, "22710001"), (2, "22710002")):
+            c.execute("""INSERT INTO ops_schedule(id,owner_key,kind,course_code,course_name,starts_at,ends_at,location,instructor,note,source,created_at,updated_at,section_id)
+                         VALUES(?,?,'EXAM','1','Thi cuối kỳ',?,?,'H3-201','','','LOCAL_SYNTHETIC','x','x',?)""", (f"e{n}", code, exam["starts_at"], exam["ends_at"], ex.ai))
+    exams = lambda who: [r["id"] for r in ops.list_schedule(ex[who], (start - timedelta(days=1)).isoformat(), (start + timedelta(days=1)).isoformat())["items"] if r["kind"] == "EXAM"]
+    reminded = lambda: [c.recipient for c in exam_candidates(ex.store, lambda code: code, now=start - timedelta(hours=20), put_off=ops.put_off_exams())]
+    later = lambda who: [e["deferred"] for e in ex.records.exam_lists.mine(ex[who])["items"]]
+    r = ask(ex)
+    assert exams("sv001") == ["e1"] and reminded() == ["22710001", "22710002"] and later("sv001") == [False], "only asked for: the exam is still to be sat"
+    ex.act("qldt", "exam_request.decide", id=r, approve=True)
+    assert exams("sv001") == [] and exams("sv002") == ["e2"] and reminded() == ["22710002"] and (later("sv001"), later("sv002")) == ([True], [False])
+    ex.act("qldt", "exam_request.decide", id=r, approve=False, note="Giấy tờ không hợp lệ")
+    assert exams("sv001") == ["e1"] and later("sv001") == [False], "taken back: it is to be sat after all"
+
+
+def test_the_exam_rooms_a_lecturer_watches_are_in_their_timetable(ex):
+    from campus247.application.campus_ops.service import CampusOpsService
+    ops = CampusOpsService(ex.store)
+    ops.exam_duties = ex.records.exam_lists.watched
+    exam = ex.store.one("SELECT * FROM trn_exams WHERE id = ?", (ex.exam_id,))
+
+    def watched(who, before=0, after=0):
+        rows = ops.list_schedule(ex[who], (datetime.fromisoformat(exam["starts_at"]) - timedelta(days=before)).isoformat(), (datetime.fromisoformat(exam["ends_at"]) + timedelta(days=after)).isoformat())["items"]
+        return [r for r in rows if r["course_name"].startswith("Coi thi")]
+    build(ex)
+    proctors(ex, ("gv_cnpm", "H3-201", "CHIEF"), ("gv_khmt2", "H3-202", "CHIEF"))
+    assert watched("gv_cnpm") == [], "a draft is the office's alone"
+    publish(ex)
+    row, = watched("gv_cnpm", before=1, after=1)
+    assert (row["kind"], row["location_label"], row["starts_at"], row["editable"]) == ("EXAM", "H3-201", exam["starts_at"], False) and "Giám thị 1" in row["note"]
+    assert watched("sv001") == [] and "Coi thi" in ops.schedule_ics(ex["gv_cnpm"], exam["starts_at"], exam["ends_at"])
+    with ex.store.tx() as c:  # the exam moves to a room the list does not know: nobody is sent to the old one
+        c.execute("UPDATE trn_exams SET rooms = ? WHERE id = ?", ('[{"room_code": "H3-209", "seats": 9}]', ex.exam_id))
+    assert watched("gv_cnpm")[0]["location_label"] == "" and "đang được xếp lại" in watched("gv_cnpm")[0]["note"]

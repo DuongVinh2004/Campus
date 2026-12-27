@@ -1,6 +1,11 @@
+import { tookAway, underOneKey } from "../../one-key";
+
+/** `/questions/ID` and `/practice-items/ID/removal`: the thing at that address. */
+const idAt = (path: string) => path.split("?")[0].replace(/\/(retirement|removal|delete)$/, "").split("/").at(-1)!;
+
 /** Authenticated learning API. All calls stay on the Campus entry origin. */
 export interface LearningPage<T> { items: T[]; page?: { next_cursor: string | null; has_more?: boolean; limit?: number } }
-export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; download_allowed?: boolean; term_name?: string | null; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean } }
+export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; download_allowed?: boolean; term_name?: string | null; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean; idea_cards?: boolean } }
 export interface LearningSession { id: string; offering_id: string; sequence_no: number; title: string; description: string; starts_at: string | null; revision: number;
   /** Documents of the session this person can open. */ material_count?: number;
   /** Of those, the ones the lecture assistant answers on. */ assisted_count?: number }
@@ -33,6 +38,8 @@ export interface StudyAnswer {
   quiz: { id: string; question: string; page_no: number }[]; verdict: "CORRECT" | "PARTIAL" | "INCORRECT" | null;
   illustrative: boolean; related_pages?: { page_no: number; heading: string }[]; /** Pages a summary was written from. */ covered_pages?: number[]; remaining_today: number; elapsed_ms?: number;
 }
+/** Every list is there, empty or not: a reply that left one out (a refusal has no quiz) must not take the page down. */
+export const wholeAnswer = (answer: StudyAnswer): StudyAnswer => ({ ...answer, citations: answer.citations ?? [], follow_ups: answer.follow_ups ?? [], quiz: answer.quiz ?? [] });
 export interface StudyTurn { role: "student" | "assistant"; text: string }
 export interface StudyQuestion { mode: StudyMode; question: string; page_no: number; quote?: string; history?: StudyTurn[]; scope?: "page" | "section" | "document"; student_answer?: string }
 export interface StudyInsights { version_id: string; material_id: string; min_learners: number; pages: { page_no: number; asks: number; unanswered: number; learners: number }[]; asks_on_hidden_pages: number }
@@ -180,11 +187,14 @@ export class LearningGateway {
     }
     throw new Error("Danh sách quá dài. Hãy thu hẹp phạm vi.");
   }
-  write<T>(path: string, value: unknown, method = "POST", key = crypto.randomUUID(), extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
-    return this.request(path, { method, headers: { ...extraHeaders, "Content-Type": "application/json", "Idempotency-Key": key, "X-Campus-Request": "learning" }, body: JSON.stringify(value), signal });
+  write<T>(path: string, value: unknown, method = "POST", givenKey?: string, extraHeaders: Record<string, string> = {}, signal?: AbortSignal): Promise<T> {
+    const send = (key: string) => this.request<T>(path, { method, headers: { ...extraHeaders, "Content-Type": "application/json", "Idempotency-Key": key, "X-Campus-Request": "learning" }, body: JSON.stringify(value), signal });
+    const answer = givenKey ? send(givenKey) : underOneKey([`learning ${method}`, this.actorId, path, value], send);
+    const away = /\/(retirement|removal|delete)$/.test(path) || ["ARCHIVED", "RETIRED"].includes(String((value as { status?: unknown } | null)?.status));
+    return away ? answer.then(done => { tookAway("learning POST", idAt(path)); return done; }) : answer;
   }
   studyAsk(versionId: string, body: StudyQuestion, signal?: AbortSignal) {
-    return this.write<StudyAnswer>(`/versions/${learningId(versionId)}/study-questions`, body, "POST", undefined, {}, signal);
+    return this.write<StudyAnswer>(`/versions/${learningId(versionId)}/study-questions`, body, "POST", undefined, {}, signal).then(wholeAnswer);
   }
   studyInsights(versionId: string, signal?: AbortSignal) { return this.request<StudyInsights>(`/versions/${learningId(versionId)}/study-insights`, { signal }); }
   capabilities(signal?: AbortSignal) { return this.request<LearningCapabilities>("/capabilities", { signal }); }

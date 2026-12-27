@@ -51,6 +51,12 @@ it('previews a retained edit using its original revision after a newer read',asy
   const body=api.write.mock.calls.find(call=>call[0]==='/action-previews')?.[1];expect(body.payload.revision).toBe(3);expect(body.payload.title).toBe('Edit based on revision three');
   expect(screen.getByRole('dialog',{name:'Cập nhật buổi học'})).toHaveTextContent('Cập nhật tiêu đề, mô tả hoặc thời gian buổi học theo thông tin đã xem trước.');
 });
+it('names the sessions in their new order before asking to confirm, never their ids',async()=>{
+  api.write.mockImplementation(async(_path:string,body:{payload:unknown})=>({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z',payload:body.payload}));
+  render(<Root/>);await ready();fireEvent.click(screen.getAllByRole('button',{name:'Đưa buổi xuống'})[0]);
+  const dialog=await screen.findByRole('dialog',{name:'Đổi thứ tự buổi học'});
+  expect(dialog).toHaveTextContent('1. Session B; 2. Session A');expect(dialog.textContent).not.toContain(sessionA);
+});
 it('unlocks the original draft after an unconfirmed preview is unmounted',async()=>{
   api.write.mockResolvedValue({preview_id:'preview',confirmation_token:'token',expires_at:'2099-01-01T00:00:00Z',payload:{}});
   const view=render(<Root/>);await ready();fireEvent.change(screen.getByLabelText('Tiêu đề buổi'),{target:{value:'Unconfirmed retained title'}});

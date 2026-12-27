@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from campus247.application.announcements.service import AnnouncementError
+from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import IdentityRole
 sys.path.insert(0, str(Path(__file__).parent))
 from ann_helpers import NOW, demo_accounts, draft, make_service, person, sid
@@ -50,6 +51,18 @@ def test_sends_to_exactly_the_class_and_others_get_404(tmp_path):
     other = next(s for s in range(1, 41) if sid(s) not in expected)
     assert code_of(lambda: svc.get(student(other), ann)) == "ANNOUNCEMENT_NOT_FOUND"
     assert count(store, "SELECT COUNT(*) n FROM ops_notifications WHERE kind='ANNOUNCEMENT'") == 5
+
+
+def test_a_draft_saved_again_after_a_lost_answer_is_one_draft(tmp_path):
+    svc, store, _ = make_service(tmp_path)
+    first = svc.create_draft(OFFICER, draft(), "k-1")
+    assert svc.create_draft(OFFICER, draft(), "k-1") == first
+    assert count(store, "SELECT COUNT(*) n FROM ann_announcements") == 1
+    assert svc.create_draft(OFFICER, draft(), "k-2")["id"] != first["id"]
+    assert svc.create_draft(ADMIN, draft(), "k-1")["id"] != first["id"]  # somebody else's key says nothing about this draft
+    with pytest.raises(OpsError) as caught:
+        svc.create_draft(OFFICER, draft(title="Một thông báo khác"), "k-1")
+    assert caught.value.code == "IDEMPOTENCY_KEY_REUSED"
 
 
 def test_permissions_matrix(tmp_path):
@@ -117,6 +130,18 @@ def test_a_note_is_needed_to_reject_but_not_to_approve(tmp_path):
     for note in ("", "1234567"):
         assert code_of(lambda: svc.approve(OFFICER2, created["id"], note, version, approve=False)) == "ANNOUNCEMENT_INVALID"
     assert svc.approve(OFFICER2, created["id"], "", version)["status"] == "PUBLISHED"
+
+
+def test_a_draft_changed_again_after_a_lost_answer_goes_on_from_it(tmp_path):
+    svc, store, _ = make_service(tmp_path)
+    made = svc.create_draft(OFFICER, draft())
+    changed = draft(body="Thi tại nhà A1, phòng 204.")
+    saved = svc.update_draft(OFFICER, made["id"], changed, 1)
+    assert svc.update_draft(OFFICER, made["id"], changed, 1) == saved and saved["row_version"] == 2   # the first answer never came
+    assert count(store, "SELECT COUNT(*) n FROM ops_audit WHERE action='ANNOUNCEMENT_UPDATED'") == 1
+    assert code_of(lambda: svc.update_draft(OFFICER, made["id"], draft(body="Chữ khác."), 1)) == "ANNOUNCEMENT_CONFLICT"
+    assert svc.update_draft(OFFICER, made["id"], draft(body="Chữ khác."), 2)["row_version"] == 3
+    assert code_of(lambda: svc.update_draft(OFFICER, made["id"], changed, 1)) == "ANNOUNCEMENT_CONFLICT"   # not the last save any more
 
 
 def test_the_author_can_take_a_draft_up_again_with_the_reason_it_came_back(tmp_path):

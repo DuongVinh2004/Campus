@@ -217,6 +217,7 @@ def test_an_approved_request_fills_in_the_sheet_and_mends_an_old_mark(rw):
     rw.mark("gv_khmt", rw.ai, 1, {"sv001": "UNEXCUSED"})
     request = ask_leave(rw, weeks=(1, 2))
     assert [n["kind"] for n in rw.notices("gv_khmt")][-1] == "CLASS_LEAVE" and "khám" not in rw.notices("gv_khmt")[-1]["body"]
+    assert "2 buổi (" in rw.notices("gv_khmt")[-1]["body"], "which sessions: two requests must not read the same"
     preview = rw.ask("gv_khmt", "leave.decide", id=request, approve=True)
     assert "1 buổi đã ghi vắng không phép" in preview["effects"][1]
     rw.agree("gv_khmt", preview)
@@ -236,6 +237,7 @@ def test_a_refusal_needs_a_reason_and_changes_nothing(rw):
     request = ask_leave(rw, weeks=(1,))
     assert refused(rw.ask, "gv_khmt", "leave.decide", id=request, approve=False) == (422, "REASON_REQUIRED")
     rw.act("gv_khmt", "leave.decide", id=request, approve=False, note="Chưa có giấy tờ kèm theo")
+    assert rw.notices("sv001")[-1]["body"].endswith("Lý do: Chưa có giấy tờ kèm theo")
     assert absence(rw, "sv001", rw.ai).missed == 140
     seen = rw.records.leave.requests(rw["sv001"])["items"][0]
     assert (seen["status"], seen["note"]) == ("REJECTED", "Chưa có giấy tờ kèm theo")

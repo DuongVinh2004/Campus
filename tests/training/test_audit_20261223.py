@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from campus247.application.training import outbox
+from campus247.ports.campus_ops import OpsError
 from campus247.domain.training.periods import period_text
 
 from tests.training.test_phase5 import codes, meeting_id, published, refused, rows
@@ -121,6 +122,13 @@ def test_every_kind_of_change_to_a_published_plan_is_told(world):
     exam = w.do("qldt", "exam.create", section_id=w.ml, **EXAM)
     w.do("qldt", "exam.update", id=exam["id"], starts_at="2027-09-22T13:30:00+07:00", ends_at="2027-09-22T14:30:00+07:00")
     w.do("qldt", "exam.update", id=exam["id"], note="Mang thẻ sinh viên")
+    # the form sends every box: only what differs is named, and saving it as it is asks nothing and tells nobody
+    same = {"starts_at": "2027-09-22T13:30:00+07:00", "ends_at": "2027-09-22T14:30:00+07:00", "note": "Mang thẻ sinh viên"}
+    with pytest.raises(OpsError) as e:
+        w.preview("qldt", "exam.update", id=exam["id"], **same)
+    assert (e.value.status, e.value.code) == (409, "NOTHING_CHANGED")
+    named = " ".join(w.preview("qldt", "exam.update", id=exam["id"], **{**same, "note": "Mang máy tính"})["effects"])
+    assert "ghi chú" in named and "giờ bắt đầu" not in named
     w.do("qldt", "exam.delete", id=exam["id"])
     w.do("qldt", "exam.restore", id=exam["id"])
     w.do("qldt", "section.update", id=w.ml, delivery="ONLINE")

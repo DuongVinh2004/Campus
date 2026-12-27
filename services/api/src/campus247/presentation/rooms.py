@@ -125,12 +125,12 @@ def create_rooms_router(
         if not confirmation_token:
             raise HTTPException(
                 status_code=422,
-                detail="confirmation_token is required: direct write without preview confirmation is forbidden.",
+                detail="Thiếu confirmation_token. Hãy xem trước rồi xác nhận lượt đặt phòng.",
             )
         if not idempotency_key:
             raise HTTPException(
                 status_code=422,
-                detail="Idempotency-Key is required for state-changing booking operations.",
+                detail="Thiếu Idempotency-Key. Mỗi lần đặt phòng cần một khóa riêng để không ghi hai lần.",
             )
 
         raise HTTPException(

@@ -40,6 +40,7 @@ from campus247.domain.records.states import (
     SUBMITTED,
 )
 from campus247.domain.shared.plain_text import plain
+from campus247.domain.training.model import ICT
 from campus247.ports.identity import IdentityContext
 
 NOTIFY = "GRADES"
@@ -163,6 +164,11 @@ class Gradebook:
             elif self.k.enabled("exams.deferrals") and standing == g.DEFERRED and code not in later:
                 found.append(f"{self.who(e, people)}: ghi hoãn thi nhưng chưa có đơn được Phòng Đào tạo duyệt (QĐ 1486 Điều 9.2).")
         return found
+
+    def before_the_exam(self, r: Any, info: Mapping[str, Any]) -> list[str]:
+        """Marks go one step further although the timetable still has the final exam ahead."""
+        ahead = min((x.starts_at for x in self.k.snapshot(r).exams if x.section_id == info["id"] and x.kind == "FINAL" and x.starts_at > self.k.now()), default=None)
+        return [f"Lớp {info['section_code']} chưa đến ngày thi cuối kỳ ({ahead.astimezone(ICT):%d/%m/%Y})."] if ahead else []
 
     def absence_problems(self, r: Any, info: Mapping[str, Any], enrolled: Iterable[Row], standings: Mapping[str, Row],
                          people: Mapping[str, Mapping[str, Any]], then: str = "") -> list[Row]:
@@ -657,6 +663,9 @@ class Gradebook:
         plan = Plan(expect=self._expect(sheet, scheme, len(enrolled)))
         if sheet is None or not enrolled:
             raise conflict("NOTHING_TO_SEND", "Bảng điểm chưa có gì để gửi.")
+        lessons = self.k.lessons(r, info)
+        if lessons and (begins := lessons[0].session.starts_at) > self.k.now():
+            raise conflict("CLASS_NOT_STARTED", f"Lớp chưa học buổi nào (buổi đầu {begins.astimezone(ICT):%d/%m/%Y}) nên chưa gửi bảng điểm được.")
         for e in enrolled:
             held = standings.get(e["id"])
             lacking = g.missing_components(components, marks.get(e["id"], {}), held["standing"] if held else g.NORMAL)
@@ -665,7 +674,6 @@ class Gradebook:
                                       f"{self.who(e, people)}: thiếu {', '.join(c.label.lower() for c in lacking)}. Nhập điểm hoặc chọn tình trạng thay điểm."})
         plan.problems += self.absence_problems(r, info, enrolled, standings, people)
         plan.warnings += self.exam_doubts(r, info, components, enrolled, marks, standings, people)
-        lessons = self.k.lessons(r, info)
         taken = self.attendance.sheets_of(r, info["id"])
         untaken = sum(1 for x in lessons if not x.cancelled and x.session.starts_at <= self.k.now() and x.key not in taken)
         if untaken and self.k.enabled("classes.attendance"):
@@ -673,9 +681,7 @@ class Gradebook:
         asked = r.one(f"SELECT count(*) AS n FROM rec_leave_requests x WHERE x.section_id = ? AND x.status = 'PENDING' AND {STILL_IN}", (info["id"],))
         if asked and asked["n"] and self.k.enabled("classes.attendance"):
             plan.warnings.append(f"Còn {asked['n']} đơn xin nghỉ chưa trả lời. Gửi rồi thì duyệt đơn không đổi được buổi đã ghi vắng không phép.")
-        final = [x for x in self.k.snapshot(r).exams if x.section_id == info["id"] and x.kind == "FINAL" and x.starts_at > self.k.now()]
-        if final:
-            plan.warnings.append("Lớp chưa đến ngày thi cuối kỳ.")
+        plan.warnings += self.before_the_exam(r, info)
         route = self.approver_route(info, sheet)
         plan.effects = [f"Gửi bảng điểm {len(enrolled)} sinh viên của lớp {info['section_code']} cho "
                         + ("trưởng bộ môn duyệt." if route == "HEAD" else "Phòng Đào tạo duyệt."),

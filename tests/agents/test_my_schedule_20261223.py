@@ -14,7 +14,8 @@ from campus247.agent.state import (
     Terminal,
 )
 from campus247.application.agents.layer import AgentLayer
-from campus247.application.agents.time_phrases import find, mentions, plain, slot
+from campus247.application.agents.time_phrases import find, mentions, plain
+from campus247.domain.training.periods import period_text
 from campus247.application.conversation.context import TurnItem
 from campus247.application.conversation.history import HistoryContext
 from campus247.ports.llm import LlmResponse, LlmResponseStatus
@@ -36,7 +37,7 @@ def test_words_of_time_become_dates(text, kind, start, end):
 def test_a_course_name_is_matched_with_its_accents_when_the_question_has_them():
     assert mentions("Học máy thi khi nào", "Học máy") and mentions("hoc may thi khi nao", "Học máy")
     assert not mentions("em phải học mấy môn", "Học máy")
-    assert (slot(1, 1), slot(1, 3)) == ("tiết 1", "tiết 1–3")
+    assert (period_text("HUCE_15", 1, 1), period_text("HUCE_15", 1, 3), period_text("DEMO_CA4", 2, 2)) == ("tiết 1", "tiết 1–3", "ca 2")
 
 
 class Timetable:

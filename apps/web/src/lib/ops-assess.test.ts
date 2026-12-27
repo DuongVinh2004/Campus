@@ -113,6 +113,8 @@ describe("assessStatus", () => {
     expect(quality({}).value).toBe("90,0% câu có đúng nguồn");
     expect(quality({ regressions: ["fused_top8 fell 4.0 points"] }).level).toBe("warn");
     expect(quality({ regressions: ["fused_top8 fell 4.0 points"] }).detail).toBe("fused_top8 fell 4.0 points");
+    expect(quality({ regressions: ["fused_top8 fell 4.0 points (baseline 97.5%, now 93.5%, allowed 3)"] }).detail).toBe("Câu có đúng nguồn: giảm từ 97,5% xuống 93,5%.");
+    expect(quality({ regressions: ["the baseline was measured with other retrieval settings; adopt this run (or a later one) as the new baseline"] }).detail).toContain("Mốc so sánh được đo với cài đặt tra cứu cũ");
     expect(quality({ ran: false, metrics: null }).level).toBe("unknown");
     const skipped = quality({ ok: false, skipped: "models_down", metrics: null });
     expect(skipped.level).toBe("unknown");

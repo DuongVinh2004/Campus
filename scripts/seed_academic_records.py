@@ -324,7 +324,7 @@ def main() -> int:
     if args.step == "plan":  # the same writes, on a copy that is thrown away
         import sqlite3
         import tempfile
-        with tempfile.TemporaryDirectory(prefix="campus-seed-") as folder:
+        with tempfile.TemporaryDirectory(prefix="campus-seed-", ignore_cleanup_errors=True) as folder:
             copy = Path(folder) / "ops.sqlite3"
             source, target = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True), sqlite3.connect(copy)
             source.backup(target)

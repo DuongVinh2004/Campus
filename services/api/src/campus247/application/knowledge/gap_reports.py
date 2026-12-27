@@ -12,8 +12,10 @@ keyed with a server secret that is not in this file, the row names no report, an
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import sqlite3
@@ -37,6 +39,7 @@ MAX_DECISION_IDS = 200
 MIN_QUESTION, MAX_QUESTION = 3, 500
 DAILY_LIMIT = 200  # across everyone
 PERSON_DAILY_LIMIT = 10
+MIN_KEY = 32  # shorter than a random id: not something nobody else could guess
 HIDDEN = "[đã ẩn]"
 LONG_NUMBER = re.compile(r"(?<!\d)\d{6,}(?!\d)")
 ID_LIKE = re.compile(r"\b[A-Za-z]{1,4}[ -]?\d{5,}\b")
@@ -114,18 +117,24 @@ class GapReportStore:
     def _sender(self, subject_id: str, day: str) -> str:
         return hmac.new(self._sender_key, f"gap-report:{day}:{subject_id}".encode(), hashlib.sha256).hexdigest()
 
-    def submit(self, question: str, *, subject_id: str | None = None, at: datetime | None = None) -> Receipt:
+    def submit(self, question: str, *, subject_id: str | None = None, at: datetime | None = None, key: str = "") -> Receipt:
         """Store one report. ValueError: question length. PersonLimit: this sender's reports of the day are used up.
-        OverflowError: today's limit for everyone is reached. `subject_id` is only counted (see _sender), never stored."""
+        OverflowError: today's limit for everyone is reached. `subject_id` is only counted (see _sender), never stored.
+        `key` is the sender's own random text for this one report: sent again after a lost answer it gives the same code, so there
+        is one report, and the person can still delete it."""
         text = question.strip()
         if not MIN_QUESTION <= len(text) <= MAX_QUESTION:
             raise ValueError("question length")
         moment = at or datetime.now(UTC)
         kept = redact(text)
-        code = secrets.token_urlsafe(18)
+        code = secrets.token_urlsafe(18) if len(key) < MIN_KEY else base64.urlsafe_b64encode(
+            hashlib.sha256(json.dumps(["gap-report", kept, key]).encode()).digest()[:18]).decode()
         expires = _stamp(moment + RETENTION)
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM gap_reports WHERE expires_at <= ?", (_stamp(moment),))
+            made = db.execute("SELECT id, expires_at FROM gap_reports WHERE code_hash = ?", (_hash(code),)).fetchone()
+            if made is not None:
+                return Receipt(report_id=made[0], delete_code=code, question=kept, text_kept=kept is not None, expires_at=made[1])
             day = moment.astimezone(UTC).date().isoformat()
             db.execute("DELETE FROM gap_report_senders WHERE day <> ?", (day,))
             if subject_id is not None:

@@ -70,14 +70,14 @@ class Attendance:
 
     def absences(self, r: Any, info: Mapping[str, Any], *, lessons: list[Lesson] | None = None) -> dict[str, Absence]:
         """enrolment -> what was missed so far. A session that was cancelled after it had been marked counts for nobody."""
-        held = {x.key for x in (lessons if lessons is not None else self.k.lessons(r, info)) if not x.cancelled}
+        held = {x.key: x for x in (lessons if lessons is not None else self.k.lessons(r, info)) if not x.cancelled}
         designed, now_of = self.k.designed(r, info), self.k.now_of(r, info["id"])
         found: dict[str, Absence] = {e["id"]: Absence(designed) for e in self.k.class_list(r, info["id"])}
         for m in r.query("""SELECT m.enrolment_id, m.state, m.minutes_missed, s.meeting_key, s.minutes FROM rec_attendance_marks m
                             JOIN rec_attendance_sheets s ON s.id = m.sheet_id WHERE s.section_id = ?""", (info["id"],)):
             if m["meeting_key"] in held and (eid := now_of.get(m["enrolment_id"])) in found:
                 absence = found[eid]
-                absence.missed += rules.missed_minutes(m["state"], m["minutes"], m["minutes_missed"])
+                absence.missed += rules.missed_minutes(m["state"], held[m["meeting_key"]].counted(m["minutes"]), m["minutes_missed"])
                 absence.counts[m["state"]] += 1
         return found
 
@@ -305,8 +305,8 @@ class Attendance:
         plan.view = {"counts": {s: counts[s] for s in STATES}, "changed": len(after)}
         plan.data = {"info": info, "lesson": lesson, "sheet": sheet, "saved": saved, "after": after, "here": here, "reason": reason, "counts": counts}
         plan.data["told"] = self._warn(r, info, plan, {
-            eid: rules.missed_minutes(m["state"], lesson.session.minutes, m["minutes_missed"])
-            - (rules.missed_minutes(saved[eid]["state"], sheet["minutes"], saved[eid]["minutes_missed"]) if sheet and eid in saved else 0)
+            eid: rules.missed_minutes(m["state"], lesson.counted(), m["minutes_missed"])
+            - (rules.missed_minutes(saved[eid]["state"], lesson.counted(sheet["minutes"]), saved[eid]["minutes_missed"]) if sheet and eid in saved else 0)
             for eid, m in after.items()})
         return plan
 

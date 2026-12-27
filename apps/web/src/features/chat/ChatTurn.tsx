@@ -16,7 +16,7 @@ import { copyText, displayText, splitGuidance } from "./chat-text";
 import { groupCitations } from "./citation-groups";
 import { GapReport } from "./GapReport";
 import { SourcePages } from "./SourcePage";
-import { FAILED_GUIDANCE, type AgentProgress } from "./sse";
+import { FAILED_GUIDANCE, TOMORROW, type AgentProgress } from "./sse";
 
 /** An answer can only be rated once the server has stored it; until then its id is a local placeholder. */
 const SERVER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -129,7 +129,7 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
 
       {failed ? <div className="chat-failed">
         <p>{unknown ? FAILED_GUIDANCE : message.content}</p>
-        {onRetry && <button type="button" className="fluent-btn-secondary" onClick={() => onRetry(message.id)}><RefreshCw size={17} aria-hidden="true" />{t("chat.15")}</button>}
+        {onRetry && !TOMORROW.test(message.content) && <button type="button" className="fluent-btn-secondary" onClick={() => onRetry(message.id)}><RefreshCw size={17} aria-hidden="true" />{t("chat.15")}</button>}
       </div>
         : body ? <AssistantContent content={linkCitations(body, new Set(citations.map(item => item.index)))} blocks={message.blocks} audience={audience} onCite={openByNumber} answered={done && citations.length > 0} />
           : writing && !progress && <p className="chat-writing" role="status"><Dots />{t("chat.21")}</p>}

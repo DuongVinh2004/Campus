@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SubmittedTickets } from "./SubmittedTickets";
 import { ticketsApi, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
+import { ApiClientError, type ProblemDetails } from "@/lib/api/client";
 
 vi.mock("@/lib/campus-ops-api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/campus-ops-api")>("@/lib/campus-ops-api");
@@ -48,6 +49,20 @@ describe("student request extras", () => {
     await waitFor(() => expect(ticketsApi.nudge).toHaveBeenCalledWith("t-1"));
     expect(await screen.findByText(/Cán bộ phụ trách đã được báo/)).toBeTruthy();
     expect(screen.queryByTestId("ticket-nudge")).toBeNull();
+  });
+
+  it("shows the case as it stands once a cancellation was refused and the question is closed", async () => {
+    const mine: TicketDetail = { ...open, allowed_actions: ["reply", "cancel"] };
+    vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [mine] });
+    vi.mocked(ticketsApi.detail).mockResolvedValueOnce(mine).mockResolvedValue({ ...open, status: "RESOLVED", allowed_actions: ["rate"] });
+    vi.mocked(ticketsApi.cancel).mockRejectedValue(new ApiClientError({ status: 409, detail: "Hồ sơ đã đóng, không hủy được." } as ProblemDetails));
+    render(<SubmittedTickets initialId="t-1" />);
+    fireEvent.click(await screen.findByTestId("ticket-cancel-button"));
+    fireEvent.click(screen.getByTestId("ticket-cancel-confirm"));
+    expect(await screen.findByText("Hồ sơ đã đóng, không hủy được.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("ticket-cancel-confirm")).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Giữ lại" }));
+    await waitFor(() => expect(screen.queryByTestId("ticket-cancel-button")).toBeNull());
   });
 
   it("refuses a file over 10 MB before sending it", async () => {

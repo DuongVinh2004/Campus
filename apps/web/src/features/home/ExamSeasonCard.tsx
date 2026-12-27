@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/shared/PageLink";
 import { GraduationCap, MapPin } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { scheduleApi, type ScheduleItem } from "../../lib/campus-ops-api";

@@ -183,6 +183,7 @@ def test_year_rules_and_self_approval(world):
     refused(lambda: w.preview("admin", "year.approve", id=year["id"], note="Tự duyệt kế hoạch"), 403, "FORBIDDEN")
     returned = w.do("bgh", "year.return", id=year["id"], note="Bổ sung đợt đăng ký")
     assert returned["year"]["status"] == "DRAFT" and w.notices("admin")[-1]["title"].endswith("bị trả lại")
+    assert w.notices("admin")[-1]["link"] == f"/training?tab=year&year={year['id']}", "opens the plan that came back, with the reason on it"
     # With the board account gone the admin is the only approver: self-approval is allowed and audited.
     w.accounts = [a for a in w.accounts if a["display_name"] != "BGH"]
     w.do("admin", "year.submit", id=year["id"])

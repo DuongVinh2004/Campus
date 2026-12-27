@@ -335,10 +335,36 @@ def test_the_queue_is_searched_without_tone_marks_and_lists_the_case_closed_last
     assert listed == [third["id"], second["id"], first["id"]]
 
 
+def test_a_file_sent_again_after_a_lost_answer_is_one_file(svc, student, officer, tmp_path):
+    files = attach_service(svc, tmp_path)
+    t = submit(svc, student)
+    first = asyncio.run(files.upload(student, t["id"], "a.pdf", PDF, "f-1"))
+    assert asyncio.run(files.upload(student, t["id"], "a.pdf", PDF, "f-1"))["id"] == first["id"]
+    assert len(files.list(student, t["id"])["items"]) == 1
+    with pytest.raises(OpsError) as e:
+        asyncio.run(files.upload(student, t["id"], "a.png", PNG, "f-1"))
+    assert e.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+
+def test_a_template_saved_again_after_a_lost_answer_is_one_template(svc, officer):
+    body = {"title": "Hẹn lịch", "body": "Chào {ho_ten}, mời bạn đến làm việc."}
+    assert len(svc.list_templates(officer)["items"]) == 3
+    made = svc.create_template(officer, body, "k-1")
+    assert svc.create_template(officer, body, "k-1")["id"] == made["id"]
+    assert len(svc.list_templates(officer)["items"]) == 4
+    assert svc.create_template(officer, body, "k-2")["id"] != made["id"]  # on purpose, another time
+    for key, title in (("k-1", "Mẫu khác"), ("k" * 121, "Hẹn lịch")):
+        with pytest.raises(OpsError):
+            svc.create_template(officer, {**body, "title": title}, key)
+
+
 def test_reply_templates_are_for_officers_and_archiving_hides_them(svc, student, officer):
     listed = svc.list_templates(officer)
     assert len(listed["items"]) == 3 and "{ho_ten}" in listed["placeholders"]
     made = svc.create_template(officer, {"title": "Hẹn lịch", "body": "Chào {ho_ten}, mời bạn đến làm việc."})
+    with pytest.raises(OpsError) as e:  # nothing would fill it in
+        svc.update_template(officer, made["id"], {"title": "Hẹn lịch", "body": "Chào {hoten}, mời bạn đến làm việc."})
+    assert e.value.status == 422 and "{hoten}" in str(e.value.detail)
     svc.update_template(officer, made["id"], {"title": "Hẹn lịch gặp", "body": "Chào {ho_ten}, mời bạn đến làm việc lúc 9 giờ."})
     assert any(i["title"] == "Hẹn lịch gặp" for i in svc.list_templates(officer)["items"])
     svc.archive_template(officer, made["id"])
@@ -415,6 +441,29 @@ def test_a_locked_account_gets_403_from_every_route(svc, student, admin):
     assert client.get("/v1/tickets").status_code == 200
     svc.set_account_lock(admin, {"subject_id": student.subject_id, "roles": ["STUDENT"]}, True, "Khóa để kiểm tra.")
     assert client.get("/v1/tickets").status_code == 403
+
+
+def test_an_account_is_found_by_its_name_typed_without_tone_marks(svc, admin):
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+
+    from campus247.presentation.campus_ops import create_campus_ops_router, register_ops_errors
+
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def as_admin(request: Request, call_next):
+        request.state.identity = admin
+        return await call_next(request)
+
+    people = [{"subject_id": "1", "display_name": "Trịnh Quang Thắng", "code": "SIM-1", "username": "sv.demo01", "roles": ["STUDENT"]},
+              {"subject_id": "2", "display_name": "Đỗ Tiến Tú", "code": "SIM-2", "username": "sv.demo02", "roles": ["STUDENT"]}]
+    app.include_router(create_campus_ops_router(svc, accounts=lambda: people))
+    register_ops_errors(app)
+    client = TestClient(app)
+    for typed, names in {"trinh quang": ["Trịnh Quang Thắng"], "do tien": ["Đỗ Tiến Tú"], "THẮNG": ["Trịnh Quang Thắng"], "sim-2": ["Đỗ Tiến Tú"],
+                         "": ["Trịnh Quang Thắng", "Đỗ Tiến Tú"], "khong co": []}.items():
+        assert [a["display_name"] for a in client.get("/v1/admin/accounts", params={"q": typed}).json()["items"]] == names, typed
 
 
 # ---------------------------------------------------------------- web push

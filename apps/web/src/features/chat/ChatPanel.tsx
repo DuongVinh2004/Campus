@@ -9,6 +9,7 @@ import { TopicIcon } from "../../components/brand/topics";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { FeatureGate } from "../../lib/features";
+import { roleGate, useShellActor } from "../../lib/shell-actor";
 import { ImageInput } from "../input/ImageInput";
 import { VoiceInput } from "../input/VoiceInput";
 import type { CitationSourceBinding } from "./CitationSource";
@@ -158,14 +159,17 @@ export function ChatPanel({
   onSendMessage,
   onStopStreaming,
   onRetry,
-  onHandover,
-  onPrepareCase,
+  onHandover: handover,
+  onPrepareCase: prepareCase,
   onCitationClick,
   onFeedbackSubmit,
   onClearMessages,
   historyContent, headerActions, hideHeader = false, chatContext, conversationId, onComposerTools, onComposerSettings, onOpenHistory, composerValue, initialDraft = "", onComposerChange, disabled = false, audience, initialSidebarOpen = true, notice, composerNotice,
 }: ChatPanelProps) {
   const t = useT();
+  // Only students send cases to the office; for anybody else the button would end on a page that turns them away.
+  const sendsCases = roleGate(useShellActor(), ["STUDENT"]) !== "deny";
+  const onHandover = sendsCases ? handover : undefined, onPrepareCase = sendsCases ? prepareCase : undefined;
   const operational = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true";
   const [input, setInput] = useState(initialDraft);
   const [composerReady, setComposerReady] = useState(false);
@@ -421,6 +425,7 @@ export function ChatPanel({
               <textarea
                 ref={textareaRef}
                 id="chat-input"
+                data-keeps-text
                 maxLength={10000}
                 value={composerValue ?? input}
                 disabled={!composerReady}

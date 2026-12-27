@@ -197,6 +197,21 @@ describe("WeekSchedule", () => {
     expect(screen.getByText("02/03 – 08/03/2026")).toBeInTheDocument();
   });
 
+  it("asks before typed words are closed away, and closes an untouched form at once", async () => {
+    render(<ConfirmProvider><WeekSchedule /></ConfirmProvider>);
+    fireEvent.click(await screen.findByTestId("add-event-button"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("event-dialog")).toBeNull());
+    fireEvent.click(screen.getByTestId("add-event-button"));
+    fireEvent.change(screen.getByLabelText(/Tên sự kiện/), { target: { value: "Ôn tập" } });
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Viết tiếp" }));
+    expect(screen.getByLabelText(/Tên sự kiện/)).toHaveValue("Ôn tập");
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Đóng, không lưu" }));
+    await waitFor(() => expect(screen.queryByTestId("event-dialog")).toBeNull());
+  });
+
   it("mở hộp thoại thêm sự kiện, kiểm tra giờ kết thúc > giờ bắt đầu và tạo thành công", async () => {
     const notifySpy = vi.spyOn(window, "dispatchEvent");
     render(<WeekSchedule />);

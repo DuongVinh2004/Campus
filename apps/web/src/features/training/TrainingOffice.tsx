@@ -16,6 +16,7 @@ import { RoundsTab } from "./office/RoundsTab";
 import { QueuesTab } from "./office/QueuesTab";
 import { PublishTab } from "./office/PublishTab";
 import { Field } from "@/components/shared/fields";
+import { leaveBy } from "@/components/shared/unsaved";
 import { OFFICE_TABS } from "@/lib/inner-pages";
 
 export type OfficeTab = (typeof OFFICE_TABS)[number]["key"];
@@ -73,10 +74,11 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
   }, [tab]);
 
   if (gate === "deny" || years.forbidden) return <Forbidden who="Phòng Đào tạo" />;
-  const openTab = (next: OfficeTab) => {
+  const show = (next: OfficeTab) => {
     setTab(next);
     window.history.replaceState(null, "", next === "overview" ? window.location.pathname : `?tab=${next}`);
   };
+  const openTab = (next: OfficeTab) => next === tab ? show(next) : void leaveBy(() => show(next)); // the panel goes, and with it a reason half written
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = OFFICE_TABS.findIndex(item => item.key === tab);
     const last = OFFICE_TABS.length - 1;
@@ -97,8 +99,8 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
       {(years.data || !years.error) && <div className="tr-context">
         <Field label="Năm học">
           <select value={yearId} onChange={event => {
-            setYearId(event.target.value); setTermId("");
-            if (event.target.value === NEW_YEAR) openTab("year");
+            const id = event.target.value;
+            void leaveBy(() => { setYearId(id); setTermId(""); if (id === NEW_YEAR) show("year"); });
           }}>
             {!yearList.length && !creating && <option value="">{years.data ? "Chưa có năm học" : "Đang tải…"}</option>}
             {yearList.map(y => <option key={y.id} value={y.id}>{yearText(y.code)} · {YEAR_STATUS_LABEL[y.status]}</option>)}
@@ -107,7 +109,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         </Field>
         {!creating && termList.length > 0 && (
           <Field label="Học kỳ">
-            <select value={termId} onChange={event => setTermId(event.target.value)}>
+            <select value={termId} onChange={event => { const id = event.target.value; if (tab === "year" || tab === "catalog") setTermId(id); else void leaveBy(() => setTermId(id)); }}>
               {termList.map(t => <option key={t.id} value={t.id}>{shortTerm(t.name || t.code)} · {TERM_STATUS_LABEL[t.status]}</option>)}
             </select>
           </Field>
@@ -123,14 +125,15 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
         {!years.data && !years.error ? <Loading label="Đang tải kế hoạch năm học…" /> : years.error ? <LoadError message={years.error} onRetry={years.reload} /> : (
           <>
             {tab === "overview" && <OverviewTab {...context} />}
-            {tab === "year" && <YearTab key={creating ? NEW_YEAR : "year"} {...context} />}
+            {tab === "year" && <YearTab key={creating ? NEW_YEAR : yearId} {...context} />}
             {tab === "catalog" && <CatalogTab />}
             {tab === "sections" && <SectionsTab {...context} />}
             {tab === "timetable" && <TimetableTab {...context} />}
             {tab === "exams" && <ExamsTab {...context} />}
-            {tab === "rounds" && <RoundsTab {...context} />}
-            {tab === "queues" && <QueuesTab {...context} />}
-            {tab === "publish" && <PublishTab {...context} />}
+            {/* A term of its own each time: a round being corrected, or what became of a term made final, says nothing about the next one. */}
+            {tab === "rounds" && <RoundsTab key={term?.id} {...context} />}
+            {tab === "queues" && <QueuesTab key={term?.id} {...context} />}
+            {tab === "publish" && <PublishTab key={term?.id} {...context} />}
           </>
         )}
       </div>

@@ -7,7 +7,7 @@ from campus247.application.campus_ops.service import CampusOpsService
 from campus247.application.records.overview import groups, people
 from records_helpers import refused
 
-CODE = "HS-2027-000001"
+CODE = "HS-2099-000001"  # a year the numbering of real cases does not reach
 
 
 def case(rw, who="sv001", course="608825", code=CODE, at=None):
@@ -29,7 +29,7 @@ def ap(rw):
 
 def listed(rw, who):
     """Without the case the store of every simulated campus starts with."""
-    return [x for x in rw.records.appeals.listed(rw[who])["items"] if x["ticket_code"].startswith("HS-2027")]
+    return [x for x in rw.records.appeals.listed(rw[who])["items"] if x["ticket_code"].startswith("HS-2099")]
 
 
 def ticket(rw):
@@ -42,6 +42,19 @@ def test_the_case_reaches_the_lecturer_of_the_class_and_the_office(ap):
     assert listed(ap, "gv_cnpm") == [] and len(listed(ap, "qldt")) == 1 and not listed(ap, "qldt")[0]["can_answer"]
     for who in ("sv001", "support", "bgh", "sysadmin"):
         assert refused(listed, ap, who) == (403, "FORBIDDEN")
+
+
+def test_whose_turn_it_is_is_said_on_the_page_of_today_and_once_as_a_message(ap):
+    from campus247.application.records.reminders import remind
+    todo = lambda who: [(x["kind"], x.get("section_code"), x["count"]) for x in ap.records.waiting.of(ap[who])["items"] if x["kind"].startswith("APPEALS")]  # noqa: E731
+    sent = lambda who: [n["link"] for n in ap.notices(who) if n["title"].startswith("Có đơn phúc khảo")]  # noqa: E731
+    # The store of every simulated campus starts with one case that names no class of these: the one-stop desk asks the student about it.
+    assert todo("gv_khmt") == [("APPEALS", "AI-01", 1)] and todo("gv_cnpm") == [] and todo("qldt") == []
+    remind(ap.records)
+    remind(ap.records)
+    assert len(sent("gv_khmt")) == 1 and "tab=grades" in sent("gv_khmt")[0] and sent("gv_cnpm") == []
+    ap.act("gv_khmt", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, điểm từng câu không đổi")
+    assert todo("gv_khmt") == [] and todo("qldt") == [("APPEALS_OFFICE", None, 1)]
 
 
 def test_keeping_the_mark_takes_two_people_and_answers_the_case(ap):
@@ -81,11 +94,11 @@ def test_a_new_mark_answers_the_case_when_it_is_applied(ap):
 
 
 def test_words_that_name_no_course_stay_with_the_office(ap):
-    case(ap, course="môn hôm thứ hai", code="HS-2027-000002")
-    case(ap, who="sv002", course="", code="HS-2027-000003")
+    case(ap, course="môn hôm thứ hai", code="HS-2099-000002")
+    case(ap, who="sv002", course="", code="HS-2099-000003")
     assert [x["ticket_code"] for x in listed(ap, "gv_khmt")] == [CODE]
     lost = [x for x in listed(ap, "qldt") if x["section_id"] is None]
-    assert len(lost) == 2 and refused(ap.ask, "gv_khmt", "grades.appeal_keep", ticket_code="HS-2027-000002", reason="Giữ nguyên điểm cũ") == (404, "NOT_FOUND")
+    assert len(lost) == 2 and refused(ap.ask, "gv_khmt", "grades.appeal_keep", ticket_code="HS-2099-000002", reason="Giữ nguyên điểm cũ") == (404, "NOT_FOUND")
 
 
 def test_a_case_that_closed_meanwhile_is_not_opened_again(ap):
@@ -160,6 +173,8 @@ def applied(rw, change, head):
 
 def test_a_correction_in_another_class_leaves_the_case_open(ap):
     ap.published(ap.web, lecturer="gv_cnpm", head="head_cnpm")
+    with ap.store.tx() as c:  # sent once both classes had their marks
+        c.execute("UPDATE ops_tickets SET created_at = ? WHERE code = ?", (ap.records.k.stamp(), CODE))
     change = ap.agree("gv_cnpm", propose(ap, "gv_cnpm", ap.web, origin="APPEAL", ticket_code=CODE))["id"]
     assert applied(ap, change, "head_cnpm") == [True, True]
     assert ticket(ap)["status"] == "SUBMITTED" and listed(ap, "gv_khmt")[0]["can_answer"]

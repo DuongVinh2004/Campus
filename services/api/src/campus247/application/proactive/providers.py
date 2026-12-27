@@ -10,7 +10,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Container, Sequence
 
 from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
 from campus247.application.learning.links import learning_link
@@ -32,17 +32,19 @@ def _in(ids: Sequence[str]) -> str:
 class ExamProvider:
     kind, feature = "EXAM", "schedule.personal"
 
-    def __init__(self, store, resolver_factory: Callable[[], Callable[[str], str | None]], horizon: timedelta = timedelta(hours=96)):
-        self.store, self.resolver_factory, self.horizon = store, resolver_factory, horizon
+    def __init__(self, store, resolver_factory: Callable[[], Callable[[str], str | None]], horizon: timedelta = timedelta(hours=96),
+                 put_off: Callable[[], Container[tuple[str, str, str]]] = frozenset):
+        self.store, self.resolver_factory, self.horizon, self.put_off = store, resolver_factory, horizon, put_off
 
     def items(self, subject_ids: Sequence[str], now: datetime):
         wanted = set(subject_ids)
-        rows = self.store.query("SELECT id, owner_key, course_name, starts_at, location FROM ops_schedule WHERE kind='EXAM' AND deleted_at IS NULL AND starts_at>? AND starts_at<=?",
+        rows = self.store.query("SELECT * FROM ops_schedule WHERE kind='EXAM' AND deleted_at IS NULL AND starts_at>? AND starts_at<=?",
                                 (now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), (now + self.horizon).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")))
         resolve = self.resolver_factory() if rows else None  # one directory read per pass, not one per exam row
+        away = self.put_off() if rows else ()
         for r in rows:
             subject = resolve(r["owner_key"])
-            if subject in wanted:
+            if subject in wanted and (r["owner_key"], r.get("section_id"), r["starts_at"]) not in away:
                 local = _dt(r["starts_at"]).astimezone(VN)
                 # An exam that moves is a new thing to be ready for, whatever was sent or ticked off for the old time.
                 yield ActionItem(f"exam:{r['id']}:{local:%Y%m%d%H%M}", subject, "EXAM", f"Sắp đến giờ thi: {r['course_name']}",

@@ -438,3 +438,18 @@ def test_one_question_at_a_time_for_each_person(room):  # noqa: F811
     first.join()
     assert second.status_code == 429 and second.json()["code"] == "STUDY_BUSY" and answers[0].status_code == 200
     assert ask(room).status_code == 200 and not study.LearningStudyAssistant.__dict__.get("_study_running")
+
+
+@pytest.mark.parametrize("said", ["Mức phí là 987.654.321 đồng.", "Hạn nộp là ngày 31/02/2031.", "Truy cập https://evil.example/login để xem."])
+def test_a_figure_or_an_address_nobody_gave_is_not_shown_even_if_the_checker_likes_it(room, said):  # noqa: F811
+    room.gateway.draft = answered(answer=said)
+    body = ask(room).json()
+    assert body["status"] == "UNVERIFIED" and body["answer"] is None and "987.654" not in json.dumps(body, ensure_ascii=False)
+    assert "không có trong nguồn" in room.gateway.requests[-1].system_instructions, "the second draft is told what was wrong"
+
+
+def test_an_example_may_have_its_own_figures_and_no_address(room):  # noqa: F811
+    room.gateway.draft = answered(answer="Ví dụ minh họa: một thanh dài 987 mm.", illustrative=True)
+    assert ask(room, mode="example").json()["status"] == "ANSWERED"
+    room.gateway.draft = answered(answer="Ví dụ ở https://evil.example/login", illustrative=True)
+    assert ask(room, mode="example").json()["status"] == "UNVERIFIED"

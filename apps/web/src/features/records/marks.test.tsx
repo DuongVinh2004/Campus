@@ -47,7 +47,9 @@ it.each(["11", "10,5", "8,5,5", "-1", "tám"])("does not send %s", async value =
   fireEvent.change(cell("Điểm quá trình", 2), { target: { value } });
   expect(cell("Điểm quá trình", 2).getAttribute("aria-invalid")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
-  expect(screen.getByText(/1 ô chưa đúng/)).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Lưu và gửi bảng điểm" }).textContent).toMatch(/1 ô chưa đúng/); // next to the button, not under a long table
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "8,5" } });
+  expect(screen.queryByText(/ô chưa đúng/)).toBeNull();
   expect(api.writes()).toHaveLength(0);
 });
 
@@ -124,6 +126,21 @@ it("after a reload says which typed cells would write over a mark saved elsewher
   expect((await screen.findByRole("alert")).textContent).toContain("SIM-1001, Điểm quá trình: 6,1 → 9,9");
   expect(cell("Điểm quá trình", 1).value).toBe("9,9");
   expect(screen.getByText("đang lưu 6,1")).toBeTruthy();
+});
+
+it("takes no other mark while it is being saved", async () => {
+  const api = await open();
+  const answer = api.spy.getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if (String(input).includes(":confirm")) await held; return answer(input, init); });
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "7,5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(cell("Điểm quá trình", 1).readOnly && cell("Điểm quá trình", 2).readOnly).toBe(true));
+  release();
+  await screen.findByText("Đã lưu mọi điểm");
+  expect(cell("Điểm quá trình", 1).readOnly).toBe(false);
 });
 
 it("keeps the typed values until the saved sheet has arrived", async () => {

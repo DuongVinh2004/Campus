@@ -2,6 +2,7 @@
 import { RefreshCw } from "lucide-react";
 import { Field } from "@/components/shared/fields";
 import { IconButton } from "@/components/shared/IconButton";
+import { fileSize } from "@/lib/file-size";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -161,7 +162,7 @@ function PageReview({ value, pageNo, nextPage, busy, onSource, onSave }: {
         candidate_sha256: value.candidate.sha256, review_confirmed: true, blocks: reviewed }, advance ? nextPage : undefined);
     } catch (error) { setError(errorMessage(error)); }
   }
-  return <form className="campus-form" onSubmit={submit}>
+  return <form className="campus-form" data-ask onSubmit={submit}>
     <p className="campus-note">{value.review ? "Đang sửa bản duyệt đã lưu." : "Đây là bản nháp chỉ giảng viên thấy. Hãy đối chiếu với ảnh gốc trước khi lưu."}
       {multiColumn && " Trang có thể có nhiều cột. Đối chiếu chữ theo từng cột và chỉnh thứ tự các khối theo ảnh gốc."}
       {blocks.length > 0 && " Nếu chưa đối chiếu được đầy đủ một khối, chọn loại “Chỉ dẫn đến ảnh gốc” cho khối đó."}</p>
@@ -335,6 +336,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
       const job = await write<LearningOcrJob>(listPath, { pages }, "POST", signal);
       if (!signal.aborted) {
         setSelection({ id: job.release_id, page: pages.includes(sourcePage) ? sourcePage : pages[0] });
+        setRange(String(sourcePage)); // sent: nothing is left here to be asked about
         setNotice("Đã gửi yêu cầu. Các trang xử lý xong sẽ hiện ở đây để bạn duyệt."); setRefresh(value => value + 1);
       }
     });
@@ -441,7 +443,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
           onClick={() => changeRelease(release, "WITHDRAW")}>Thu hồi bản chữ</button>}</div>}
     </section>}
     {worklist && <form className="campus-form" onSubmit={start}>
-      <div className="campus-fields"><Field label={worklist.releases.length ? "Nhận dạng chữ thêm trang" : "Trang cần nhận dạng chữ"} hint={`Từ 1 đến ${pageCount}, ví dụ 1-3, 5. Hôm nay còn ${worklist.daily_pages_remaining} trang, mỗi lần tối đa ${worklist.max_pages_per_job} trang; còn ${Math.floor(worklist.storage_available_bytes / (1024 * 1024))} MB để lưu bản chữ.`}>
+      <div className="campus-fields"><Field label={worklist.releases.length ? "Nhận dạng chữ thêm trang" : "Trang cần nhận dạng chữ"} hint={`Từ 1 đến ${pageCount}, ví dụ 1-3, 5. Hôm nay còn ${worklist.daily_pages_remaining} trang, mỗi lần tối đa ${worklist.max_pages_per_job} trang; còn ${fileSize(worklist.storage_available_bytes)} để lưu bản chữ.`}>
         <input value={range} maxLength={600} required onChange={event => setRange(event.target.value)} /></Field></div>
       <div className="campus-form-foot"><button className={worklist.releases.length ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy}>Nhận dạng chữ</button></div>
     </form>}

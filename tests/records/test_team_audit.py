@@ -98,6 +98,7 @@ def test_a_head_who_typed_the_marks_does_not_approve_them_after_giving_the_class
     rw.scheme(rw.ml)
     rw.marks("head_khmt", rw.ml, everyone)
     rw.do("qldt", "section.assign", section_id=rw.ml, lecturer_subject_id=rw["gv_khmt2"].subject_id, reason=WHY)
+    rw.begun(rw.ml)
     rw.act("gv_khmt2", "grades.submit", section_id=rw.ml)
     assert refused(rw.ask, "head_khmt", "grades.approve", section_id=rw.ml) == (403, "OWN_CLASS")
     assert rw.records.gradebook.sheet(rw["head_khmt"], rw.ml)["can"]["decide"] is False
@@ -210,6 +211,25 @@ def test_an_approved_leave_of_a_moved_session_has_a_way_out(rw):
         rw.mark("gv_khmt", rw.ai, 2, away)
     rw.mark("qldt", rw.ai, 2, away, reason="Buổi đã dời, sinh viên không đến buổi mới")
     assert rw.records.attendance.own(rw["sv001"], rw.ai)["items"][1]["state"] == "UNEXCUSED"
+
+
+def test_who_is_on_leave_is_told_that_the_leave_goes_with_a_moved_session(rw):
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_terms SET status = 'FINALIZED' WHERE id = ?", (rw.hk1,))
+    meeting, _, week = rw.key(rw.ai, 4).rpartition(":W")
+    asked = rw.act("sv001", "leave.create", section_id=rw.ai, meeting_keys=[rw.key(rw.ai, 4)], reason="Đi khám bệnh sáng thứ Hai")["id"]
+    rw.act("gv_khmt", "leave.decide", id=asked, approve=True)
+    rw.act("sv003", "leave.create", section_id=rw.ai, meeting_keys=[rw.key(rw.ai, 4)], reason="Nhà có việc sáng thứ Hai")
+    said = lambda who: [n["body"] for n in rw.notices(who) if n["title"].startswith("Điều chỉnh lịch")]
+    rw.do("qldt", "meeting.change", id=meeting, weeks=[int(week)], weekday=4, period_from=7, period_to=9, reason="Phòng học đang sửa")
+    assert "vẫn tính cho giờ mới" in said("sv001")[-1] and "vẫn tính" not in said("sv002")[-1]
+    assert "đang chờ trả lời và nay tính cho giờ mới" in said("sv003")[-1], "a request nobody answered yet goes along too"
+    assert said("gv_khmt")[-1].endswith("Lý do: Phòng học đang sửa. 1 sinh viên có đơn xin nghỉ buổi này đang chờ bạn trả lời; đơn nay tính cho giờ mới.")
+    waiting = lambda: [x["count"] for x in rw.records.waiting.of(rw["gv_khmt"])["items"] if x["kind"] == "LEAVE"]
+    assert waiting() == [1]
+    rw.do("qldt", "meeting.change", id=meeting, weeks=[int(week)], cancel=True, reason="Giảng viên đi công tác")
+    assert "vẫn tính" not in said("sv001")[-1] and "đơn" not in said("gv_khmt")[-1], "a session that is off needs no leave"
+    assert waiting() == [], "and no answer"
 
 
 def test_nobody_is_asked_to_record_a_session_nobody_was_in(rw):
@@ -388,6 +408,7 @@ def test_one_person_sends_only_a_few_files_a_minute():
 def two_officers_and_a_head_who_teaches(rw):
     rw.scheme(rw.ml)
     rw.marks("head_khmt", rw.ml, {"sv001": ("8", "8"), "sv002": ("7", "7")})
+    rw.begun(rw.ml)
     rw.act("head_khmt", "grades.submit", section_id=rw.ml)
     rw.act("qldt", "grades.approve", section_id=rw.ml)
     rw.act("qldt2", "grades.publish", section_id=rw.ml)

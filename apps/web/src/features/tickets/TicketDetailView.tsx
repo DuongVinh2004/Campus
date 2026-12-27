@@ -6,7 +6,8 @@ import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { ATTACHMENT_MAX_BYTES, problemMessage, ticketsApi, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
-import { useSameKey } from "@/lib/same-key";
+import { useDeskDrafts } from "@/features/staff/desk-drafts";
+import { ApiClientError } from "@/lib/api/client";
 import { fieldLabel } from "@/lib/ticket-labels";
 import { whenIn } from "@/lib/vn-date";
 import { CaseAttachments, type FileMessage } from "./CaseAttachments";
@@ -140,8 +141,9 @@ const changed = () => window.dispatchEvent(new Event("campus:notifications-chang
 function ReplyForm({ detail, onChange }: FormProps) {
   const t = useT();
   const confirm = useConfirm();
-  const keyOf = useSameKey();
-  const [text, setText] = useState("");
+  // Waits in this tab, under one's own account, while another case is looked at.
+  const [drafts, setDraft] = useDeskDrafts(), mine = `own:${detail.id}`, text = drafts[mine] ?? "";
+  const setText = (value: string) => setDraft(mine, value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: React.FormEvent) => {
@@ -151,7 +153,7 @@ function ReplyForm({ detail, onChange }: FormProps) {
     try {
       setBusy(true);
       setError(null);
-      onChange(await ticketsApi.reply(detail.id, text.trim(), keyOf(text.trim())));
+      onChange(await ticketsApi.reply(detail.id, text.trim()));
       setText("");
       changed();
     } catch (err) {
@@ -164,7 +166,7 @@ function ReplyForm({ detail, onChange }: FormProps) {
     <form className="campus-form case-reply" onSubmit={(event) => void submit(event)}>
       <div className="campus-field">
         <label htmlFor="ticket-reply-input">{t("stx.24")}</label>
-        <textarea id="ticket-reply-input" data-testid="ticket-reply-input" value={text} onChange={(event) => setText(event.target.value)} maxLength={MAX_TEXT} rows={3} placeholder={t("stx.26")} />
+        <textarea id="ticket-reply-input" data-keeps-text="reload" data-testid="ticket-reply-input" value={text} onChange={(event) => setText(event.target.value)} maxLength={MAX_TEXT} rows={3} placeholder={t("stx.26")} />
       </div>
       {error && <p role="alert" className="campus-field-error">{error}</p>}
       <div className="case-send">
@@ -265,7 +267,8 @@ function CancelCase({ detail, onChange }: FormProps) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const close = () => { setOpen(false); setError(null); };
+  const [moved, setMoved] = useState<TicketDetail | null>(null); // the case as it stands, when it could not be cancelled any more
+  const close = () => { setOpen(false); setError(null); if (moved) { onChange(moved); changed(); } };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
@@ -277,6 +280,7 @@ function CancelCase({ detail, onChange }: FormProps) {
       changed();
     } catch (err) {
       setError(problemMessage(err));
+      if (err instanceof ApiClientError && err.status === 409) setMoved(await ticketsApi.detail(detail.id).catch(() => null));
     } finally {
       setBusy(false);
     }
