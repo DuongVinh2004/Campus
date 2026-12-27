@@ -80,6 +80,21 @@ await Promise.all([
   part("CG-109", async () => { // a day without bookings: no room is called free, none is called taken
     const ctx = await person("sv.demo05"), page = await open(ctx, "/rooms"), box = page.locator("#date-input"); await box.fill("2027-01-01"); await page.getByTestId("rooms-day-closed").waitFor({ timeout: 10000 }); const text = await page.locator(".rooms-results").innerText();
     check("CG-109 a closed day", text.includes("Không nhận đặt") && !text.includes("Đang trống") && !text.includes("Đang bận hoặc bảo trì") && text.includes("Các phòng")); await ctx.close(); }),
+  part("CG-110", async () => { // a day that cannot be read, or is still on its way, is not a day of free rooms
+    const ctx = await person("sv.demo05"); let how = "fail"; await ctx.route("**/v1/rooms/availability*", async route => { if (how === "fail") return route.fulfill({ status: 500, contentType: "application/json", body: "{}" }); if (how === "slow") await new Promise(go => setTimeout(go, 2500)); return route.continue(); });
+    const page = await open(ctx, "/rooms"), books = page.locator("[data-testid^=room-book-]"), alert = page.getByTestId("rooms-day-unread"); await alert.waitFor({ timeout: 15000 });
+    check("CG-110 a day not read", await books.count() === 0 && !(await page.locator(".rooms-results").innerText()).includes("Đang trống")); how = "ok"; await alert.getByRole("button", { name: "Thử lại" }).click(); await books.first().waitFor({ timeout: 15000 });
+    how = "slow"; await page.locator("#date-input").fill("2027-01-01"); await page.waitForTimeout(600); const early = await books.evaluateAll(list => list.filter(b => !b.disabled).length); await page.getByTestId("rooms-day-closed").waitFor({ timeout: 15000 });
+    check("CG-110 a day on its way", early === 0 && await books.count() === 0, `${early} nút`); await ctx.close(); }),
+  part("CG-111", async () => { // a kind of thing this page has not heard of yet is passed over
+    const ctx = await person("gv.demo05"); await ctx.route("**/v1/classes/to-do", async route => { const answer = await route.fetch(), body = await answer.json(), key = Array.isArray(body) ? null : Object.keys(body).find(k => Array.isArray(body[k])), odd = { kind: "SOMETHING_NEW", count: 2 };
+      return route.fulfill({ response: answer, json: key ? { ...body, [key]: [odd, ...body[key]] } : [odd, ...body] }); });
+    const page = await open(ctx, "/"); await page.waitForLoadState("networkidle"); check("CG-111 a new kind of thing", !(await page.locator("body").innerText()).includes("Trang này gặp lỗi") && await page.locator("main h1").count() > 0); await ctx.close(); }),
+  part("CG-112", async () => { // typed on while the name of a bookmark is being saved
+    const ctx = await person("sv.demo01"); await ctx.route("**/v1/learning/me/bookmarks", async route => { if (route.request().method() !== "POST") return route.continue(); await new Promise(go => setTimeout(go, 1500)); return route.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+    const page = await open(ctx, "/learning"); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click(); await page.getByRole("button", { name: "Điều hướng tài liệu" }).first().click(); await page.getByRole("button", { name: "Đánh dấu", exact: true }).last().click();
+    const box = page.getByLabel("Nhãn đánh dấu"), save = page.getByRole("button", { name: "Lưu đánh dấu" }); await box.fill("Định nghĩa"); await save.click(); await box.pressSequentially(" thêm"); await page.waitForTimeout(3000); const after = await box.inputValue();
+    await box.fill("Chỉ một lần"); await save.click(); await page.waitForTimeout(3000); check("CG-112 what is typed while saving stays", after === "Định nghĩa thêm" && await box.inputValue() === "", after); await ctx.close(); }),
   part("D-32", async () => { // the first words typed while the page is still busy (a slow computer) stay in the box
     const ctx = await person("sv.demo01"), page = await open(ctx, "/learning"), box = page.locator("#lecture-tutor-question"), words = "Vì sao trang này quan trọng";
     await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 12 }); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();

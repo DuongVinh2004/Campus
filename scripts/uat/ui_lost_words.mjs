@@ -30,7 +30,7 @@ async function walk(user) {
   const BOX = "main :is(textarea, " + [200, 300, 500, 1000, 2000].map(n => `input[maxlength="${n}"]`).join(", ") + "):not([name=q])"; // a line for a sentence counts as well
   const boxes = () => page.locator(BOX).and(page.locator(":visible:enabled"));
   const buttons = () => page.locator("main button:visible:enabled").evaluateAll(list => list.map((b, at) => ({ at, name: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(), submit: b.type === "submit" })));
-  const lecture = async was => { if (!new URL(was).searchParams.has("version_id")) return false; await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); await unfold(); return true; }; // the lecture that was open
+  const lecture = async was => { if (!new URL(was).searchParams.has("version_id")) return false; await page.locator("main button:visible").filter({ hasText: /^\s*(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); await unfold(); return true; }; // the lecture that was open
   const asked = () => page.getByRole("dialog").getByRole("button", { name: "Ở lại" });
   const NOW = "main [aria-selected=true], main [aria-pressed=true], main [aria-current]"; let shown = []; // the names of the parts that are open: a list that was away is drawn anew
   const openNames = () => page.locator(NOW).evaluateAll(list => list.map(b => b.innerText.trim()).filter(Boolean)).catch(() => []);
@@ -40,7 +40,7 @@ async function walk(user) {
   const links = () => page.locator("a[href^='/']").evaluateAll(list => list.map(a => a.getAttribute("href")));
   while (queue.length && seen.size < 60) {
     const where = queue.shift(), kind = where.replace(/[0-9a-f-]{20,}|=[A-Z0-9][\w.-]*\d[\w.-]*/g, "#"); if (seen.has(kind) || /logout|\/login|^\/(api|v1)\//.test(where)) continue; seen.add(kind);
-    await open(where); for (const next of await links()) if (!PAGES && next && !next.includes("#")) queue.push(next);
+    await open(where); if (PAGES) await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {}); for (const next of await links()) if (!PAGES && next && !next.includes("#")) queue.push(next);
     // The forms of this page: the one on show, and those a button opens.
     const ways = []; for (let at = 0; at < Math.min(await boxes().count(), 4); at++) ways.push(at);
     const names = new Map(); for (const b of await buttons()) if (b.name && !b.submit && !SKIP.test(b.name) && !names.has(b.name.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"))) names.set(b.name.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"), b.name);
@@ -112,12 +112,13 @@ async function walk(user) {
           let back = await there(); for (const n of back ? [] : [...second].reverse()) { await page.locator(`main [data-was="${n}"]`).first().click({ timeout: 1500 }).catch(() => {}); await quiet(300); if ((back = await there())) break; }
           if (!back && typeof way === "string") { await page.locator("main").getByRole("button", { name: way, exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(250); back = await there(); }
           if (!back) back = await byName(there);
-          if (!back && await lecture(base + where)) back = await there();
+          if (!back && await lecture(base + where)) for (let i = 0; i < 8 && !(back = await there()); i++) { await unfold(); await page.waitForTimeout(500); } // the lecture is being fetched
           results.push({ ok: back, how: !back ? "LOST" : question ? "asked" : "comes back", what }); ready = back; if (back) { await tab().click({ timeout: 2500 }).catch(() => {}); await quiet(300); ready = !(await there()); }
         }
       }
     }
   }
+  if (PAGES && !forms) results.push({ ok: false, what: `${user} ${PAGES.join(" ")} | không thấy biểu mẫu nào` }); // a page that was too slow is not a page without forms
   console.log(`${user}: ${seen.size} trang, ${forms} biểu mẫu, ${tries} lần đổi phần`); await ctx.close();
 }
 const line = [...users]; await Promise.all(Array.from({ length: Number(process.env.UAT_TOGETHER || 3) }, async () => { while (line.length) { const user = line.shift(); await walk(user).catch(error => results.push({ ok: false, what: `${user} ${String(error).split("\n")[0]}` })); } }));
