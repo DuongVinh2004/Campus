@@ -323,7 +323,7 @@ class CampusOpsService:
         if minutes < MIN_MINUTES or minutes > MAX_MINUTES or t0.minute % STEP_MINUTES or t1.minute % STEP_MINUTES:
             raise OpsError(422, "INVALID_DURATION", f"Thời lượng từ {MIN_MINUTES} đến {MAX_MINUTES} phút, theo bước {STEP_MINUTES} phút.")
         if attendees < 1 or attendees > room["capacity"]:
-            raise OpsError(422, "CAPACITY_EXCEEDED", f"Số người phải từ 1 đến sức chứa của phòng ({room['capacity']}).")
+            raise OpsError(422, "CAPACITY_EXCEEDED", f"Phòng này có {room['capacity']} chỗ. Số người phải từ 1 đến {room['capacity']}, đông hơn thì chọn phòng lớn hơn.")
         starts = datetime.combine(d, t0, tzinfo=ICT).astimezone(timezone.utc)
         ends = datetime.combine(d, t1, tzinfo=ICT).astimezone(timezone.utc)
         now = datetime.now(timezone.utc)

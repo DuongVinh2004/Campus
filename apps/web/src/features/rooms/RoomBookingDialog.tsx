@@ -38,7 +38,8 @@ export function RoomBookingDialog({ room, slot, people, onClose, onPick, onBooke
     event.preventDefault();
     const text = purpose.trim();
     if (text.length < 3 || text.length > 200) { setError(t("rooms.28")); return; }
-    if (attendees < 1 || attendees > room.capacity) { setError(t("rooms3.1", { max: room.capacity })); return; }
+    if (!(attendees >= 1)) { setError(t("rooms3.few")); return; }
+    if (attendees > room.capacity) { setError(t("rooms3.1", { n: attendees, max: room.capacity })); return; }
     setBusy(true);
     changed();
     try {

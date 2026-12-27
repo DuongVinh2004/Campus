@@ -2,6 +2,7 @@
 import { RefreshCw } from "lucide-react";
 import { Field } from "@/components/shared/fields";
 import { IconButton } from "@/components/shared/IconButton";
+import { fileSize } from "@/lib/file-size";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -442,7 +443,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
           onClick={() => changeRelease(release, "WITHDRAW")}>Thu hồi bản chữ</button>}</div>}
     </section>}
     {worklist && <form className="campus-form" onSubmit={start}>
-      <div className="campus-fields"><Field label={worklist.releases.length ? "Nhận dạng chữ thêm trang" : "Trang cần nhận dạng chữ"} hint={`Từ 1 đến ${pageCount}, ví dụ 1-3, 5. Hôm nay còn ${worklist.daily_pages_remaining} trang, mỗi lần tối đa ${worklist.max_pages_per_job} trang; còn ${Math.floor(worklist.storage_available_bytes / (1024 * 1024))} MB để lưu bản chữ.`}>
+      <div className="campus-fields"><Field label={worklist.releases.length ? "Nhận dạng chữ thêm trang" : "Trang cần nhận dạng chữ"} hint={`Từ 1 đến ${pageCount}, ví dụ 1-3, 5. Hôm nay còn ${worklist.daily_pages_remaining} trang, mỗi lần tối đa ${worklist.max_pages_per_job} trang; còn ${fileSize(worklist.storage_available_bytes)} để lưu bản chữ.`}>
         <input value={range} maxLength={600} required onChange={event => setRange(event.target.value)} /></Field></div>
       <div className="campus-form-foot"><button className={worklist.releases.length ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy}>Nhận dạng chữ</button></div>
     </form>}

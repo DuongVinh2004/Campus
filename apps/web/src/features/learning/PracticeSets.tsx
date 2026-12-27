@@ -233,8 +233,8 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
         {editing === item.id ? <ItemForm set={set} item={item} onClose={() => setEditing(undefined)} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); setEditing(undefined); void reload(); }} /> : <>
           <span>{item.prompt}</span>
           <small>{t("psx.55", { a: item.kind === "short_answer" ? item.accepted.join("; ") : item.options.filter((option) => item.answer.includes(option.id)).map((option) => option.text).join("; "), p: item.citations.map((c) => c.page_no).join(", ") })}</small>
-          {set.status === "DRAFT" && <button type="button" className="campus-text-button" aria-label={t("psx.52", { q: item.prompt })} onClick={() => setEditing(item.id)}>{t("psx.56")}</button>}
-          {set.status === "DRAFT" && <button type="button" className="campus-text-button" disabled={busy} aria-label={t("psx.removeItem", { q: item.prompt })} onClick={() => void act(`/practice-items/${item.id}/removal`)}>{t("psx.remove")}</button>}
+          {set.status === "DRAFT" && <div className={styles.row}><button type="button" className="campus-text-button" aria-label={t("psx.52", { q: item.prompt })} onClick={() => setEditing(item.id)}>{t("psx.56")}</button>
+          <button type="button" className="campus-text-button" disabled={busy} aria-label={t("psx.removeItem", { q: item.prompt })} onClick={() => void act(`/practice-items/${item.id}/removal`)}>{t("psx.remove")}</button></div>}
         </>}
       </li>)}</ol>}
       {error && <p role="alert">{error}</p>}

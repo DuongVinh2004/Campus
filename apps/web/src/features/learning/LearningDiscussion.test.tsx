@@ -18,6 +18,19 @@ describe("learning discussion source and visibility",()=>{
     fireEvent.click(screen.getByRole("button",{name:"Gửi câu hỏi"}));
     await waitFor(()=>expect(methods.write).toHaveBeenCalledWith(`/versions/${version}/questions`,expect.objectContaining({page_no:2,anchor:{kind:"PAGE"},visibility:"PRIVATE_TO_INSTRUCTORS",body:"Tại sao kết quả này?"}),"POST",expect.any(String)));
   });
+  it("opens on the question the bell names, and says when that question is gone",async()=>{
+    const question="019a0000-0000-7000-8000-0000000000aa",at=(id:string)=>window.history.replaceState(null,"",`/learning?version_id=${version}&question_id=${id}`);
+    methods.list.mockImplementation(async(path:string)=>path.includes("questions")?[{id:question,page_no:2,body:"Câu hỏi thử",visibility:"CLASS",replies:[]}]:[]);
+    at(question);
+    const first=render(<LearningDiscussion versionId={version} selection={selection} canManage onAnnotationsChange={()=>{}}/>);
+    await waitFor(()=>expect(screen.getByRole("button",{name:/^Hỏi đáp/})).toHaveAttribute("aria-pressed","true"));
+    expect(screen.queryByText(/không còn ở đây/)).toBeNull();
+    first.unmount();
+    at("019a0000-0000-7000-8000-0000000000bb");
+    render(<LearningDiscussion versionId={version} selection={selection} canManage onAnnotationsChange={()=>{}}/>);
+    expect(await screen.findByText(/người hỏi đã rút lại hoặc câu hỏi đã bị gỡ/)).toBeVisible();
+    window.history.replaceState(null,"","/");
+  });
   it("does not offer a teacher endorsement action to a student",async()=>{
     methods.list.mockImplementation(async(path:string)=>path.includes("questions")?[{id:"q1",page_no:2,body:"Question",visibility:"CLASS",replies:[{id:"r1",body:"Reply",author_name:"Student",endorsed:false}]}]:[]);
     render(<LearningDiscussion versionId={version} selection={null} canManage={false} onAnnotationsChange={()=>{}}/>);

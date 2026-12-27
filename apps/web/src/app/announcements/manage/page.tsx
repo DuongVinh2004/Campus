@@ -55,7 +55,7 @@ function Content() {
       <div ref={written} hidden={shown !== "write"}>{lecturer
         ? <LecturerCompose key={form.count} draft={form.draft} onNew={() => void edit()} />
         : <AnnouncementCompose key={form.count} draft={form.draft} onNew={() => void edit()} />}</div>
-      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={!lecturer} onApprovals={setWaiting} onEdit={draft => void edit(draft)} /></div>
+      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={shellAllows(actor, STAFF_ROLES) === true} onApprovals={setWaiting} onEdit={draft => void edit(draft)} /></div>
     </div>
   );
 }

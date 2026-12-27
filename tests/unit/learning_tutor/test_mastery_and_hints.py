@@ -57,8 +57,15 @@ def test_class_map_hides_small_cells_and_never_carries_identity():
     result = {e["concept_id"]: e for e in class_map(data)}
     assert result["c1"]["students"] == "<5" and result["c1"]["bands"] is None and result["c1"]["needs_review_rate"] is None
     assert result["c2"]["students"] == 10 and result["c2"]["bands"]["NEEDS_REVIEW"] == 6 and result["c2"]["bands"]["MASTERED"] == "<5"
+    assert result["c2"]["needs_review_rate"] == 0.6
     assert "s0" not in str(class_map(data))
     assert class_map(data)[0]["concept_id"] == "c2"  # concepts with data first, highest "needs review" rate first
+
+
+def test_class_map_gives_no_rate_for_a_hidden_cell():
+    """A lecturer of six students read "< 5 need review" and "17%" on one line: one student."""
+    [row] = class_map([dict(r, student=f"s{i}") for i, r in enumerate(rows("c", 1, 0.3) + rows("c", 5, 0.5, attempts=1))])
+    assert row["bands"]["NEEDS_REVIEW"] == "<5" and row["needs_review_rate"] is None
 
 
 def test_option_rates_respect_k():

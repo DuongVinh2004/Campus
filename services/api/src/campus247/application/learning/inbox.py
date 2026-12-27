@@ -20,6 +20,11 @@ def _lecture_link(row: Mapping[str, Any]) -> str:
     return "/learning?" + urlencode({"version_id": row["version_id"], **more})
 
 
+def _question_link(row: Mapping[str, Any]) -> str:
+    """The page opens "Hỏi đáp" on this question, or says that it is gone."""
+    return _lecture_link(row) + (f"&question_id={row['question_id']}" if row.get("question_id") else "")
+
+
 def _message(state: Mapping[str, Any], row: Mapping[str, Any]) -> tuple[str, str, str] | None:
     event = row.get("event_type", "MATERIAL_PUBLISHED")
     lecture = (state["materials"].get(row["material_id"]) or {}).get("title") or row["title"]
@@ -32,11 +37,11 @@ def _message(state: Mapping[str, Any], row: Mapping[str, Any]) -> tuple[str, str
         teaches = any(m["offering_id"] == row["offering_id"] and m["actor_subject_id"] == row["actor_id"] and m["role"] == "INSTRUCTOR"
                       for m in state["members"].values())
         # A classmate's question is on the learning page; the bell of the whole class is not the place for it.
-        return ("Câu hỏi mới của lớp", f"{question.get('author_name') or 'Sinh viên'} hỏi về {where}.", _lecture_link(row)) if teaches else None
+        return ("Câu hỏi mới của lớp", f"{question.get('author_name') or 'Sinh viên'} hỏi về {where}.", _question_link(row)) if teaches else None
     if event == "QUESTION_REPLIED":
-        return ("Câu hỏi của bạn có trả lời" if asker else "Người hỏi vừa viết tiếp", f"Về {where}.", _lecture_link(row))
+        return ("Câu hỏi của bạn có trả lời" if asker else "Người hỏi vừa viết tiếp", f"Về {where}.", _question_link(row))
     if event == "REPLY_ENDORSED":
-        return "Giảng viên xác nhận câu trả lời của bạn", f"Về {where}.", _lecture_link(row)
+        return "Giảng viên xác nhận câu trả lời của bạn", f"Về {where}.", _question_link(row)
     if event in {"QUESTION_REMOVED", "REPLY_REMOVED"}:
         what = "câu hỏi" if event == "QUESTION_REMOVED" else "câu trả lời"
         return f"Giảng viên đã gỡ {what} của bạn", f"Về {where}." + (f" Lý do: {row['reason']}" if row.get("reason") else ""), _lecture_link(row)

@@ -219,7 +219,7 @@ export function LearningWorkspace() {
   const readerAddress = useOpened("version_id", (id, address) => {
     if (!id) { if (readerId) void run(closeReader); }
     else if (id !== readerId) { const link = readLink(`?${address}`); if (link) void run(() => openVersion(link.version_id, link.page_no ?? undefined, link.anchor_id ?? undefined, link.session_id ?? undefined)); }
-  }, { along: exitTicketId ? ["page_no", "anchor_id"] : ["page_no", "anchor_id", "session_id"] });
+  }, { along: exitTicketId ? ["page_no", "anchor_id", "question_id"] : ["page_no", "anchor_id", "session_id", "question_id"] });
   const exitAddress = useOpened("exit_ticket_id", (id, address) => {
     if (!id) { if (exitTicketId) setExitSelection(undefined); }
     else if (id !== exitTicketId && address.get("session_id") === sessionId) setExitSelection({ actorId, sessionId, id });
