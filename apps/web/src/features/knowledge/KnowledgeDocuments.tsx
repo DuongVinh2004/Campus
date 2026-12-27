@@ -68,6 +68,9 @@ const facts = (item: PipelineItem) => [item.flags.includes("NEW_VERSION_OF_SERVE
 // A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.
 const stepsOf = (item: PipelineItem): readonly string[] => item.mode === "DIRECT" && item.state !== "AWAITING_REVIEW" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
 
+/** The server's sentence ends with "press Try again"; who sent the document has no such button, the reviewer does. */
+const whatNow = (text: string, canRetry: boolean) => canRetry ? text : text.replace(/Bấm Thử lại[^.]*\./, "Người duyệt tài liệu cho chạy lại được, bạn không cần gửi lại.");
+
 export function KnowledgeDocuments() {
   const t = useT();
   const [listing, setListing] = useState<Listing | null>(null);
@@ -210,7 +213,7 @@ export function KnowledgeDocuments() {
           <ol className="kb-steps" aria-label="Các bước">{steps.map((step, i) => (
             <li key={step} aria-current={i === at ? "step" : undefined} data-done={i < at || undefined}>{STEP_LABELS[step]}{i < at && <span className="sr-only"> (xong)</span>}</li>))}</ol>
         )}
-        {problem && <p role="alert" className="campus-alert" data-tone="danger">{knowledgeErrorText(item.error_detail, item.error_code)}</p>}
+        {problem && <p role="alert" className="campus-alert" data-tone="danger">{whatNow(knowledgeErrorText(item.error_detail, item.error_code), item.can_retry)}</p>}
         <div className="campus-entry-actions">
           {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}

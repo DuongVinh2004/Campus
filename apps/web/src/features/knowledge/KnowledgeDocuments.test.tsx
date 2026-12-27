@@ -358,3 +358,16 @@ it("does not send the reason written to refuse a document with a plain approval 
   await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/approve"))).toBe(true));
   expect(JSON.parse(String(calls.find(c => c.url.endsWith("/v1/approve"))!.init!.body))).toEqual({ note: null });
 });
+
+it("tells who cannot run a document again who can, instead of naming a button that is not there", async () => {
+  const stopped = { state: "NEEDS_ATTENTION" as const, label: "Cần xử lý", error_code: "EMBEDDING_UNAVAILABLE", error_detail: "Dịch vụ tìm kiếm theo nghĩa đang tạm ngừng. Bấm Thử lại sau vài phút." };
+  listing = { items: [item({ ...stopped, can_retry: false })], can_publish_directly: false, generation: 1 };
+  render(<KnowledgeDocuments />);
+  const alert = await screen.findByText(/đang tạm ngừng/);
+  expect(alert.textContent).toContain("Người duyệt tài liệu cho chạy lại được");
+  expect(alert.textContent).not.toContain("Bấm Thử lại");
+  cleanup();
+  listing = { items: [item({ ...stopped, can_retry: true })], can_publish_directly: true, generation: 1 };
+  render(<KnowledgeDocuments />);
+  expect((await screen.findByText(/đang tạm ngừng/)).textContent).toContain("Bấm Thử lại sau vài phút");
+});

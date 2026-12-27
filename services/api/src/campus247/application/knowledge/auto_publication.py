@@ -556,7 +556,7 @@ class AutoPublicationService:
             checks = await self._auto_checks(conn, row)
             failed = [name for name, check in checks.items() if not check["ok"]]
             if failed:
-                await self._attention(conn, row, "CHECK_FAILED", "; ".join(CHECK_LABELS[n] + ": " + str(checks[n]["detail"]) for n in failed),
+                await self._attention(conn, row, "CHECK_FAILED", "; ".join(f"Chưa đạt “{CHECK_LABELS[n]}”: {checks[n]['detail']}" for n in failed),
                                       resume="PROCESSING", checks=checks)
             elif row["mode"] == "REVIEW" or checks["reading"].get("needs_person"):
                 done = await self.store.transition(conn, row["version_id"], "AWAITING_REVIEW", from_states={"PROCESSING"}, actor_id="system:auto-publisher",
