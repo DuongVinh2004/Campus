@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { pick } from "./pick.mjs";
 
 const { chromium } = createRequire(path.resolve("apps/web/package.json"))("@playwright/test");
 const [out, which] = process.argv.slice(2), base = "http://127.0.0.1:8015", rows = [];
@@ -26,7 +27,7 @@ const person = async (user) => {
 const admin = await person("qt.hoctap.demo"), office = await person("qldt.demo01");
 const people = { sinhvien: await person("sv.demo02"), giangvien: await person("gv.demo01"), canbo: await person("nv.demo01"), quantri: admin, daotao: office };
 const registry = await (await admin.request.get(base + "/v1/admin/features")).json();
-const list = registry.items.map((f) => ({ ...f, pages: f.entry_points.pages })).filter((f) => f.pages.length && !f.locked && !f.startup_wired && f.effective_for_all && (!which || new RegExp(which).test(f.key)));
+const list = registry.items.map((f) => ({ ...f, pages: f.entry_points.pages })).filter((f) => f.pages.length && !f.locked && !f.startup_wired && f.effective_for_all && (!which || pick(which).test(f.key)));
 if (!list.length) throw new Error("no switch to try");
 const turn = async (key, value) => {
   const { version } = await (await admin.request.get(base + "/v1/features")).json();

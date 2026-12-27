@@ -40,7 +40,7 @@ PLAIN = {
     422: "Yêu cầu chưa đúng. Hãy kiểm tra lại rồi thử lại.",
     503: "Hệ thống tạm gián đoạn. Hãy thử lại sau ít phút.",
 }
-VIETNAMESE = re.compile(r"[à-ỹÀ-ỸđĐ]")
+VIETNAMESE = re.compile(r"[À-ỹ]")
 
 
 def create_problem_details(

@@ -4,8 +4,9 @@
 // of their states, so that every button there can be pressed. Usage: node scripts/uat/ui_after_success.mjs <outdir> [regexp of "user page state"]
 // UAT_WEB=http://127.0.0.1:3415 takes the pages from another build.
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { createRequire } from "node:module";
+import { pick } from "./pick.mjs";
 const { chromium } = createRequire(path.resolve("apps/web/package.json"))("@playwright/test");
-const base = process.env.UAT_BASE || "http://127.0.0.1:8015", web = process.env.UAT_WEB, out = process.argv[2] || "var/e2e/after-success", only = process.argv[3] && new RegExp(process.argv[3]); fs.mkdirSync(out, { recursive: true });
+const base = process.env.UAT_BASE || "http://127.0.0.1:8015", web = process.env.UAT_WEB, out = process.argv[2] || "var/e2e/after-success", only = pick(process.argv[3]); fs.mkdirSync(out, { recursive: true });
 const local = "infra/local", found = new Map();
 for (const d of fs.readdirSync(local)) { if (d !== "knowledge-platform-20261023" && !d.startsWith("learning-materials-")) continue;
   for (const n of fs.readdirSync(path.join(local, d))) if (n.endsWith("credentials.json")) { const j = JSON.parse(fs.readFileSync(path.join(local, d, n), "utf8")); for (const a of j.accounts || [j]) if (a.username) found.set(a.username, a.password); } }

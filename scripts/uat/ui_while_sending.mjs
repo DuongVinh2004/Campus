@@ -5,6 +5,7 @@
 // Writes on the sheets and forms here never reach the server: this script answers them. UAT_PHONE=1: on a screen as wide as a phone.
 // Usage: node scripts/uat/ui_while_sending.mjs <outdir> [regexp of "name (way)"]
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
+import { pick } from "./pick.mjs";
 const { chromium } = createRequire(path.resolve("apps/web/package.json"))("@playwright/test");
 const base = process.env.UAT_BASE || "http://127.0.0.1:8015", out = process.argv[2] || "var/e2e/while-sending"; fs.mkdirSync(out, { recursive: true });
 const local = "infra/local", found = new Map();
@@ -12,7 +13,7 @@ for (const d of fs.readdirSync(local)) { if (d !== "knowledge-platform-20261023"
   for (const n of fs.readdirSync(path.join(local, d))) if (n.endsWith("credentials.json")) { const j = JSON.parse(fs.readFileSync(path.join(local, d, n), "utf8")); for (const a of j.accounts || [j]) if (a.username) found.set(a.username, a.password); } }
 process.on("uncaughtException", error => { console.log("LOI", String(error).split("\n")[0]); process.exit(2); }); // the whole error would print the request with its cookie
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
-const only = process.argv[3] && new RegExp(process.argv[3]), results = [], TAKES_MS = 3500, EACH = 3;
+const only = pick(process.argv[3]), results = [], TAKES_MS = 3500, EACH = 3;
 const preview = { preview_id: "01a2b4f0-0000-7000-8000-000000000001", confirmation_token: "gia", can_confirm: true, problems: [], effects: ["Kiểm thử, không ghi gì."], warnings: [], findings: [], summary: { total: 5, needs_approval: false }, expires_at: new Date(Date.now() + 6e5).toISOString() };
 
 /** Every control in use on the page: its name, its place among those of the same name, and what it says now. */

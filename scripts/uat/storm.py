@@ -415,7 +415,7 @@ class Storm:
             self.fault("slow", person, what, f"{seconds:.1f} s {path}")
         if 400 <= answer.status_code < 500:
             detail = str((answer.json() if text else {}).get("detail", ""))
-            if not re.search(r"[à-ỹđÀ-ỸĐ]", detail):
+            if not re.search(r"[À-ỹ]", detail):
                 self.fault("words", person, what, {"status": answer.status_code, "text": text[:300], "body": request.get("json")})
             if re.search(r"Traceback|sqlite3|psycopg|asyncpg|\.py\b|<class|NoneType", text):
                 self.fault("inside", person, what, text[:300])

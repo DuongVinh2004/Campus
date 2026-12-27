@@ -1,6 +1,7 @@
 // The faults the independent reviewer of 26/12/2026 found in the browser, done again as a person does them on the running copy (8015).
 // Reads mostly; writes nothing but one question to the assistant (fake gateway). Usage: node scripts/uat/ui_regressions.mjs <outdir>
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
+import { pick } from "./pick.mjs";
 const { chromium } = createRequire(path.resolve("apps/web/package.json"))("@playwright/test");
 const base = process.env.UAT_BASE || "http://127.0.0.1:8015", out = process.argv[2] || "var/e2e/regressions"; fs.mkdirSync(out, { recursive: true });
 const local = "infra/local", found = new Map();
@@ -12,7 +13,7 @@ const signIn = async (ctx, user) => { const r = await ctx.request.post(base + "/
 const person = async (user, options = {}) => { const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: "vi-VN", timezoneId: "Asia/Ho_Chi_Minh", ...options }); await signIn(ctx, user); return ctx; };
 const open = async (ctx, where) => { const page = await ctx.newPage(); await page.goto(base + where, { waitUntil: "domcontentloaded" }); await page.locator("h1").first().waitFor({ timeout: 20000 }); await page.waitForLoadState("networkidle").catch(() => {}); return page; };
 const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail });
-const only = process.argv[3] && new RegExp(process.argv[3]); // node … <outdir> "CG-3[89]"
+const only = pick(process.argv[3]); // node … <outdir> "CG-38|CG-39"
 // Eight people at a time: all of them at once is a load test of this computer, and a slow page then reads as a fault.
 let free = Number(process.env.UAT_TOGETHER || 8); const line = [];
 const part = async (name, run) => { if (only && !only.test(name)) return; if (free > 0) free--; else await new Promise(go => line.push(go));
