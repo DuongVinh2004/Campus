@@ -72,6 +72,14 @@ await Promise.all([
     for (let i = 0; i < Math.min(await notices.count(), 8) && !asked; i++) { await notices.nth(i).click(); await page.waitForTimeout(2500); asked = await dialog.count() > 0; if (!asked && !(await box.inputValue().catch(() => ""))) break; }
     check("D-31 a notice asks", asked); if (asked) await dialog.getByRole("button", { name: "Ở lại" }).click(); await page.waitForTimeout(400);
     check("D-31 staying keeps the words", (await box.inputValue()) === words && new URL(page.url()).searchParams.get("version_id") === where); await ctx.close(); }),
+  part("CG-108", async () => { // the name of a bookmark being typed: asked about, and still there after another part of the side panel
+    const ctx = await person("sv.demo01"), page = await open(ctx, "/learning"), dialog = page.getByRole("dialog"); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();
+    await page.getByRole("button", { name: "Điều hướng tài liệu" }).first().click(); await page.getByRole("button", { name: "Đánh dấu", exact: true }).last().click(); const box = page.getByLabel("Nhãn đánh dấu"); await box.fill("Công thức cần nhớ");
+    await page.getByRole("button", { name: "Mục lục", exact: true }).first().click().catch(() => {}); await page.locator('nav a[href="/schedule"]').first().click(); await dialog.waitFor({ timeout: 4000 }); await dialog.getByRole("button", { name: "Ở lại" }).click();
+    check("CG-108 a bookmark being named is asked about", (await box.inputValue()) === "Công thức cần nhớ"); await ctx.close(); }),
+  part("CG-109", async () => { // a day without bookings: no room is called free, none is called taken
+    const ctx = await person("sv.demo05"), page = await open(ctx, "/rooms"), box = page.locator("#date-input"); await box.fill("2027-01-01"); await page.getByTestId("rooms-day-closed").waitFor({ timeout: 10000 }); const text = await page.locator(".rooms-results").innerText();
+    check("CG-109 a closed day", text.includes("Không nhận đặt") && !text.includes("Đang trống") && !text.includes("Đang bận hoặc bảo trì") && text.includes("Các phòng")); await ctx.close(); }),
   part("D-32", async () => { // the first words typed while the page is still busy (a slow computer) stay in the box
     const ctx = await person("sv.demo01"), page = await open(ctx, "/learning"), box = page.locator("#lecture-tutor-question"), words = "Vì sao trang này quan trọng";
     await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 12 }); await page.getByRole("button", { name: "Đọc bài giảng" }).first().click();

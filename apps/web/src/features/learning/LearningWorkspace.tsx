@@ -222,6 +222,7 @@ export function LearningWorkspace() {
     if (!id) { if (exitTicketId) setExitSelection(undefined); }
     else if (id !== exitTicketId && address.get("session_id") === sessionId) setExitSelection({ actorId, sessionId, id });
   }, { along: readerId ? [] : ["offering_id", "session_id"] });
+  const labelDraft = useRef(""); // the name of a bookmark being typed: the reader is built anew for another page of the same document
   const hadReader = useRef(false), hadExit = useRef(false);
   useEffect(() => {
     if (readerId) readerAddress(readerId, { more: { session_id: readerSessionId } }); else if (hadReader.current) readerAddress(null);
@@ -470,7 +471,7 @@ export function LearningWorkspace() {
     setReaderSessionId(sourceSessionId);
     setIdeaCitation(citation);
     setReaderState(pageNo?{...initial,page_no:pageNo,offset_x:0,offset_y:0} as ReaderState:initial);
-    setBookmarks(marks); if(readerId!==versionId)setAnnotations([]); setSelection(null);setAnchorId(noteId);setPresentation(null);setReaderPage(pageNo||initial?.page_no||1); setReaderGeneration(++readerEpoch.current); setReader(metadata);
+    setBookmarks(marks); if(readerId!==versionId){setAnnotations([]);labelDraft.current="";} setSelection(null);setAnchorId(noteId);setPresentation(null);setReaderPage(pageNo||initial?.page_no||1); setReaderGeneration(++readerEpoch.current); setReader(metadata);
   }
   function beginIdea(selection: ReaderSelection) {
     setIdeaDraftRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection }));
@@ -731,7 +732,7 @@ export function LearningWorkspace() {
     onSelection={value=>{setAnchorId(undefined);setSelection(value);}} onIdeaSelection={reader.capabilities.idea_cards && has("learning.idea_cards") ? beginIdea : undefined}
     onAsk={canAsk ? value => { setStudyRequest(previous => ({ sequence: (previous?.sequence ?? 0) + 1, selection: value })); bringIntoView("lecture-tutor"); } : undefined}
     onAnnotationClick={note=>{setAnchorId(note.id);setSelection({version_id:reader.version_id||reader.id,page_no:note.page_no,anchor:note.anchor});}}
-    onBookmark={saveBookmark} onUnmark={removeBookmark}/>;
+    onBookmark={saveBookmark} onUnmark={removeBookmark} labelDraft={labelDraft}/>;
 
   // An open document or exit ticket gets the page to itself; a lecturer keeps the class tools below, because
   // an exit ticket or a shared explanation is written from the page being read.

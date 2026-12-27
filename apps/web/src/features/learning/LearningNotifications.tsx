@@ -14,6 +14,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
   const api=useMemo(()=>new LearningGateway(undefined,actorId),[actorId]);
   const [items,setItems]=useState<LearningUpdate[]>([]),[error,setError]=useState("");
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[all,setAll]=useState(false);
+  const latest=useRef(onOpen);latest.current=onOpen; // what is open may have changed while the notice was being marked as read
   const mounted=useRef(false),opening=useRef(false),request=useRef<AbortController|null>(null);
   async function reload(){
     if(!mounted.current)return;
@@ -40,7 +41,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
       if(!update.read_at)await api.write(`/me/notifications/${update.id}`,{read_at:new Date().toISOString(),revision:update.revision},"PATCH");
       if(!mounted.current)return;
       await reload();
-      if(mounted.current)onOpen(update);
+      if(mounted.current)latest.current(update);
     }catch(e){
       if(mounted.current)setError(e instanceof Error?e.message:t("lnx.openError"));
     }finally{

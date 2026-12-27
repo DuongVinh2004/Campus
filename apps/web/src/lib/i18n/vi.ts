@@ -1762,6 +1762,8 @@ export const vi = {
   "rooms5.reasonHint": "Ví dụ: phòng đang sửa điện",
   "rooms5.clashNote": "Không duyệt được vì trùng lịch",
   "rooms5.expired": "Hết hạn, chưa ai duyệt",
+  "rooms6.all": "Các phòng",
+  "rooms6.notToday": "Không nhận đặt",
   "rooms6.title": "Lượt đặt sắp tới",
   "rooms6.none": "Không có lượt đặt nào sắp tới.",
   "rooms6.maintenance": "Phòng đang bảo trì. Hỏi nơi quản lý phòng trước khi đến.",

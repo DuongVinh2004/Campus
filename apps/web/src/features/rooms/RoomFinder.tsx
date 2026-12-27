@@ -177,7 +177,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   const row = (room: Room, canBook: boolean) => {
     const reason = reasonFor(room);
     return (
-      <li key={room.id} data-testid={`room-card-${room.room_code}`} data-state={room.status === "MAINTENANCE" ? "maintenance" : reason ? "busy" : "free"} className="room-row">
+      <li key={room.id} data-testid={`room-card-${room.room_code}`} data-state={room.status === "MAINTENANCE" ? "maintenance" : reason ? "busy" : closedText ? "closed" : "free"} className="room-row">
         <div className="room-what">
           <h3>{room.display_name}</h3>
           <p className="room-meta">
@@ -197,7 +197,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
               <span className="sr-only"> {room.room_code}</span>
             </button>
           ) : (
-            <span className="room-reason" data-free={reason === null || undefined}>{reason ?? t("rooms5.empty")}</span>
+            <span className="room-reason" data-free={(reason === null && !closedText) || undefined}>{reason ?? t(closedText ? "rooms6.notToday" : "rooms5.empty")}</span>
           )}
           {mayApprove && <RoomStatusAction room={room} onChanged={() => void fetchRooms()} />}
         </div>
@@ -319,7 +319,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
             )}
             {taken.length > 0 && (
               <section className="campus-panel rooms-group">
-                <header><div><h2>{t("rooms5.takenTitle")} <small>{taken.length}</small></h2></div></header>
+                <header><div><h2>{t(closedText ? "rooms6.all" : "rooms5.takenTitle")} <small>{taken.length}</small></h2></div></header>
                 <ul className="room-rows">{taken.map((room) => row(room, false))}</ul>
               </section>
             )}

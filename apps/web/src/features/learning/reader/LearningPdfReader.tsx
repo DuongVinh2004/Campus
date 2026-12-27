@@ -56,6 +56,8 @@ export interface LearningPdfReaderProps {
   onPageChange?: (page: number) => void;
   accessAllowed?: boolean;
   onAccessDenied?: () => void;
+  /** The name of a bookmark being typed, kept while the reader is built anew for the same document. */
+  labelDraft?: { current: string };
   className?: string;
 }
 
@@ -114,7 +116,7 @@ function PageThumbnail({ doc, pageNo, selected, onSelect }: { doc: PDFDocumentPr
   return <button ref={button} type="button" className="learning-reader-thumbnail" aria-label={t("pdfx.61", { p: pageNo })} aria-current={selected ? "page" : undefined} onClick={onSelect}><canvas ref={canvas} aria-hidden="true" /><span>Trang {pageNo}</span></button>;
 }
 
-export function LearningPdfReader({ version, initialState, bookmarks = [], onStateChange, onBookmark, onUnmark, annotations = [], citation, navigation, focusedAnnotationId, onSelection, onIdeaSelection, onAsk, onAnnotationClick, presentation, onPageChange, accessAllowed=true, onAccessDenied, className = "" }: LearningPdfReaderProps) {
+export function LearningPdfReader({ version, initialState, bookmarks = [], onStateChange, onBookmark, onUnmark, annotations = [], citation, navigation, focusedAnnotationId, onSelection, onIdeaSelection, onAsk, onAnnotationClick, presentation, onPageChange, accessAllowed=true, onAccessDenied, labelDraft, className = "" }: LearningPdfReaderProps) {
   const t = useT();
   const shell = useRef<HTMLElement>(null), container = useRef<HTMLDivElement>(null), pages = useRef<HTMLDivElement>(null);
   const runtime = useRef<ReaderRuntime | null>(null);
@@ -132,8 +134,10 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
   const [current, setCurrent] = useState(1), [count, setCount] = useState(version.page_count ?? 0);
   const [mode, setMode] = useState<ReaderState["scroll_mode"]>("vertical"), [scale, setScale] = useState(1);
   const [query, setQuery] = useState(""), [matches, setMatches] = useState("");
-  const [sidebar, setSidebar] = useState<"pages" | "outline" | "bookmarks" | null>(null), [outline, setOutline] = useState<OutlineEntry[]>([]);
-  const [bookmarkLabel, setBookmarkLabel] = useState("");
+  const [sidebar, setSidebar] = useState<"pages" | "outline" | "bookmarks" | null>(() => labelDraft?.current ? "bookmarks" : null), [outline, setOutline] = useState<OutlineEntry[]>([]);
+  const [bookmarkLabel, showLabel] = useState(labelDraft?.current ?? "");
+  const setBookmarkLabel = (text: string) => { showLabel(text); if (labelDraft) labelDraft.current = text; };
+  const labelTyped = !!bookmarkLabel.trim(); // then its box stays on the page, also under another part of the side panel: leaving asks about it
   const [bookmarkSaving, setBookmarkSaving] = useState(false);
   const [focused, setFocused] = useState(false), [retry, setRetry] = useState(0);
   const [regionMode, setRegionMode] = useState(false), [selection, setSelection] = useState<ReaderSelection | null>(null);
@@ -467,7 +471,7 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
     {presentation && presentation.active !== false && presentation.presenting && <div className="learning-reader-selection" role="status"><span>{t("pdfx.presenting", { p: presentation.page_no })}</span></div>}
     {presentation && presentation.active !== false && !presentation.presenting && <div className="learning-reader-selection"><span>{presentation.version_id !== version.version_id ? t("pdfx.47") : following ? t("pdfx.66", { p: presentation.page_no }) : t("pdfx.67", { p: presentation.page_no })}</span><button type="button" disabled={!ready || presentation.version_id !== version.version_id} onClick={following ? stopFollowing : startFollowing}>{following ? t("pdfx.48") : personalPosition.current ? t("pdfx.49") : t("pdfx.50")}</button></div>}
     <div className="learning-reader-body">
-      {sidebar && <aside className="learning-reader-sidebar" aria-label={t("pdfx.51")}>
+      {(sidebar || labelTyped) && <aside className="learning-reader-sidebar" hidden={!sidebar} aria-label={t("pdfx.51")}>
         <div className="lpr-side-tabs">
           <IconButton label={t("pdfx.11")} pressed={sidebar === "pages"} onClick={() => openSidebar("pages")}><LayoutGrid size={17} aria-hidden="true" /></IconButton>
           <IconButton label={t("pdfx.12")} pressed={sidebar === "outline"} onClick={() => openSidebar("outline")}><ListTree size={17} aria-hidden="true" /></IconButton>
@@ -478,14 +482,14 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
         <div className="lpr-side-list">
           {sidebar === "pages" && doc && Array.from({ length: count }, (_, i) => <PageThumbnail key={i} doc={doc} pageNo={i + 1} selected={current === i + 1} onSelect={() => go(i + 1)} />)}
           {sidebar === "outline" && (outline.length ? outline.map((entry, i) => <button type="button" className="lpr-side-item" key={i} style={{ paddingInlineStart: `${10 + entry.depth * 14}px` }} onClick={() => { if (entry.dest) void runtime.current?.links.goToDestination(entry.dest); }}>{entry.title}</button>) : <p className="lpr-side-empty">{t("pdfx.53")}</p>)}
-          {sidebar === "bookmarks" && <>
+          {(sidebar === "bookmarks" || labelTyped) && <div className="lpr-side-marks" hidden={sidebar !== "bookmarks"}>
             {bookmarks.length ? bookmarks.map((mark, at) => <div className="lpr-side-mark" key={mark.id}><button type="button" className="lpr-side-item" onClick={() => go(mark.page_no)}><Bookmark size={14} aria-hidden="true" /> {mark.label || t("pdfx.69", { p: mark.page_no })}</button>
               {onUnmark && <IconButton label={t("pdfx.unmark", { name: mark.label || t("pdfx.69", { p: mark.page_no }) })} onClick={() => { unmarked.current = at; void onUnmark(mark.id); }}><X size={16} aria-hidden="true" /></IconButton>}</div>) : <p className="lpr-side-empty">{t("pdfx.54")}</p>}
-            {onBookmark && <form className="learning-reader-bookmark-form" onSubmit={event => { event.preventDefault(); void bookmark(bookmarkLabel); }}>
+            {onBookmark && <form className="learning-reader-bookmark-form" data-ask onSubmit={event => { event.preventDefault(); void bookmark(bookmarkLabel); }}>
               <label>{t("pdfx.55")}<input maxLength={500} value={bookmarkLabel} onChange={event => setBookmarkLabel(event.target.value)} /></label>
               <button type="submit" disabled={!ready || bookmarkSaving}>{t("pdfx.56")}</button>
             </form>}
-          </>}
+          </div>}
         </div>
       </aside>}
       <div ref={container} className={`learning-reader-viewport ${regionMode ? "learning-reader-region-mode" : ""}`} data-testid="learning-pdf-viewport" onMouseUp={captureTextSelection} onKeyUp={captureTextSelection} onPointerDown={regionStart} onPointerUp={regionEnd} onPointerCancel={() => { drag.current = null; }}><div ref={pages} className="pdfViewer" /></div>

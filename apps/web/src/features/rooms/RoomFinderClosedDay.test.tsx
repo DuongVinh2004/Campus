@@ -24,6 +24,9 @@ describe("RoomFinder closed day", () => {
     expect(await screen.findByTestId("rooms-day-closed")).toHaveTextContent(reason);
     expect(screen.getByTestId("room-card-H1-101")).toBeInTheDocument();
     expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
+    // Neither free nor taken: the day is closed.
+    expect(screen.getByTestId("room-card-H1-101")).toHaveTextContent("Không nhận đặt");
+    expect(screen.queryByText("Đang trống")).toBeNull(); expect(screen.getByRole("heading", { name: /Các phòng/ })).toBeInTheDocument();
     expect(screen.getByText("Ngày này không nhận đặt phòng. Hãy chọn ngày khác.")).toBeInTheDocument();
   });
 

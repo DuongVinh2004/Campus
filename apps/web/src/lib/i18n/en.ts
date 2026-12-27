@@ -1763,6 +1763,8 @@ export const en: Record<MessageKey, string> = {
   "rooms5.reasonHint": "E.g. electrical repairs",
   "rooms5.clashNote": "Cannot approve: it clashes",
   "rooms5.expired": "Expired without an answer",
+  "rooms6.all": "Rooms",
+  "rooms6.notToday": "No bookings",
   "rooms6.title": "Upcoming bookings",
   "rooms6.none": "There are no upcoming bookings.",
   "rooms6.maintenance": "This room is under maintenance. Ask the room office before you come.",
