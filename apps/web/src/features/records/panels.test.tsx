@@ -65,7 +65,7 @@ it("the home page leads to what waits in one's classes, and is quiet when nothin
   expect(screen.getByRole("link", { name: "1 đơn xin hoãn thi chờ trả lời" }).getAttribute("href")).toBe("/exams?tab=requests");
   expect(screen.getByRole("link", { name: /1 đơn phúc khảo chờ bạn trả lời/ }).getAttribute("href")).toBe("/classes?id=s1&tab=grades");
   expect(found).toHaveBeenCalled();
-  view.unmount(); found.mockClear(); items = [];
+  view.unmount(); found.mockClear(); items = [{ kind: "SOMETHING_NEWER_THAN_THIS_PAGE", count: 2 }]; // the server learned it after the page was opened: passed over
   const quiet = render(<WaitingPanel onFound={found} />);
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(quiet.container.innerHTML).toBe(""));

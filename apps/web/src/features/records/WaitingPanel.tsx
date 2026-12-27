@@ -45,10 +45,10 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
   const t = useT();
   const { share } = useNumbers();
   const [load, retry] = useLoaded(useCallback(() => classesApi.waiting(), []), true);
-  const some = load.state === "ready" && load.value.length > 0;
+  const items = load.state === "ready" ? load.value.filter(item => item.kind in ROWS) : []; // a page left open while the server learns a new kind of thing passes over it
+  const some = items.length > 0;
   useEffect(() => { if (some) onFound(); }, [some, onFound]);
-  if (load.state === "loading" || (load.state === "ready" && !load.value.length)) return null;
-  const items = load.state === "ready" ? load.value : [];
+  if (load.state === "loading" || (load.state === "ready" && !some)) return null;
   const mine = !items.length || items.some(item => item.section_id);
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-classes-title">

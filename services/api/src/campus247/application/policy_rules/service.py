@@ -259,11 +259,13 @@ class PolicyRulesService:
             raise OpsError(422, "RULE_DRAFT_INVALID", "Bản nháp luật không hợp lệ.")
         _check_draft_shape(body)
         draft_id = sent_id(actor.subject_id, "policy-rule-draft", key)
-        if key and (made := self.store.get_draft(draft_id)):  # sent again: its first answer was lost
+        now = _iso(self.clock())
+        try:
+            self.store.put_draft(draft_id, body["rule_id"], body, actor.subject_id, origin, now)
+        except Conflict:  # sent again: its first answer was lost, or both came at the same moment
+            made = self.store.get_draft(draft_id)
             same_sending(made["rule_id"] == body["rule_id"])
             return {"id": draft_id, "row_version": made["row_version"]}
-        now = _iso(self.clock())
-        self.store.put_draft(draft_id, body["rule_id"], body, actor.subject_id, origin, now)
         self.store.audit(now, actor.subject_id, "DRAFT_CREATED", body["rule_id"], None, {"draft_id": draft_id, "origin": origin})
         if origin == "MANUAL":  # candidates written by a script come in dozens; they wait in the list
             for subject in self.reviewers(actor.subject_id):

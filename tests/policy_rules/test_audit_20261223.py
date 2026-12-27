@@ -217,3 +217,12 @@ def test_a_revision_started_again_after_a_lost_answer_is_one_draft(svc):
     assert svc.create_draft(CONTRIB, revised(svc), key="k1") == first
     assert svc.create_draft(CONTRIB, revised(svc), key="k2")["id"] != first["id"]
     assert svc.create_draft(ADMIN, revised(svc), key="k1")["id"] != first["id"]  # a key is one person's
+
+
+def test_a_revision_sent_twice_at_the_same_moment_is_one_draft(svc):
+    from concurrent.futures import ThreadPoolExecutor
+
+    body, before = revised(svc), len(svc.store.list_drafts())
+    with ThreadPoolExecutor(8) as pool:
+        made = list(pool.map(lambda _: svc.create_draft(CONTRIB, body, key="same moment"), range(8)))
+    assert made == [made[0]] * 8 and len(svc.store.list_drafts()) == before + 1
