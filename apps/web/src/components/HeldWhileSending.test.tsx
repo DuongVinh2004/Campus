@@ -144,3 +144,38 @@ it("goes on holding the form for a second step that follows by itself, and not f
   expect(box("trong").readOnly).toBe(false);
   await answer();
 });
+
+it("holds what was checked while it is confirmed, whatever was started between, and nothing of what was started before", async () => {
+  const reply = (body: unknown) => act(async () => { replies.shift()!(Response.json(body)); await vi.advanceTimersByTimeAsync(200); }), replies: ((response: Response) => void)[] = [];
+  stop(); window.fetch = vi.fn(() => new Promise<Response>(done => { replies.push(done); })) as typeof fetch; stop = installMutationObserver(() => {});
+  render(<><HeldWhileSending /><button type="button">Trang khác</button>
+    <section data-one-save><textarea aria-label="nháp" /><button type="button" onClick={() => send("/v1/announcements/drafts", { title: "Nháp" })}>Lưu nháp</button></section>
+    <form onSubmit={event => { event.preventDefault(); send("/v1/training/terms/t1/sections", { note: "Lớp" }); }}><textarea aria-label="lớp" /><button type="submit">Mở lớp</button></form>
+    <div role="dialog"><section data-one-save><input type="checkbox" aria-label="quan trọng" /><button type="button" onClick={() => send("/v1/announcements/a1:revision-preview", { body: "Sửa" })}>Lưu bản sửa</button></section>
+      <button type="button" onClick={() => send("/v1/training/previews/p7:confirm", {})}>Đồng ý</button></div></>);
+  const shut = () => [box("nháp").readOnly, box("lớp").readOnly, !fireEvent.click(screen.getByLabelText("quan trọng"))];
+  // The draft is still on its way when a dialog of something else is opened and sent.
+  fireEvent.click(screen.getByText("Lưu nháp")); fireEvent.click(screen.getByText("Trang khác")); fireEvent.click(screen.getByText("Lưu bản sửa"));
+  expect(shut()).toEqual([true, false, true]);
+  await reply({});
+  expect(shut()).toEqual([false, false, true]);
+  await reply({});
+  // Another button was pressed while the class was checked; the confirmation is still for the class.
+  fireEvent.click(screen.getByText("Mở lớp")); fireEvent.click(screen.getByText("Trang khác"));
+  await reply({ preview_id: "p7" });
+  expect(shut()).toEqual([false, false, false]);
+  fireEvent.click(screen.getByText("Đồng ý"));
+  expect(shut()).toEqual([false, true, false]);
+  await reply({});
+  expect(shut()).toEqual([false, false, false]);
+});
+
+it("does not take a short text for a part of other words that go out", async () => {
+  page("/v1/me", { phone: "0901 234 511", address: "Số 12 phố Thử" });
+  for (const [text, held] of [["1", false], ["0901 234 51", false], ["phố Thử", true]] as const) {
+    type("ngoài", text);
+    fireEvent.click(screen.getByText("Lưu"));
+    expect([text, box("ngoài").readOnly]).toEqual([text, held]);
+    await answer();
+  }
+});

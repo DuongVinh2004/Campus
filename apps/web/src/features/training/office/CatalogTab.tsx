@@ -193,32 +193,33 @@ function Curricula() {
   };
   const [form, setForm] = useState({ catalog_id: "", program_code: "", cohort: "", degree: "" });
   const [importing, setImporting] = useState(false);
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [preview, setPreview] = useState<(ImportPreview & { name: string; document: string }) | null>(null); // named by what was read
+  const fill = (patch: Partial<typeof form>) => { setForm({ ...form, ...patch }); setPreview(null); }; // what was read is not for this any more
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const read = async () => {
     setBusy(true); setError(null); setNotice(null); setPreview(null);
+    const program_code = form.program_code.trim().toUpperCase(), cohort = form.cohort.trim().toUpperCase();
     try {
-      setPreview(await trainingApi.importCurriculumPreview({ catalog_id: form.catalog_id.trim(), program_code: form.program_code.trim().toUpperCase(),
-        cohort: form.cohort.trim().toUpperCase(), ...(form.degree ? { degree: form.degree } : {}) }));
+      const found = await trainingApi.importCurriculumPreview({ catalog_id: form.catalog_id.trim(), program_code, cohort, ...(form.degree ? { degree: form.degree } : {}) });
+      setPreview({ ...found, name: `${program_code} ${cohort}`, document: documentName(form.catalog_id) });
     } catch (caught) { setError(trainingErrorMessage(caught, "Không đọc được văn bản kế hoạch giảng dạy.")); }
     finally { setBusy(false); }
   };
   const save = async () => {
     if (!preview) return;
-    const name = `${form.program_code.trim().toUpperCase()} ${form.cohort.trim().toUpperCase()}`;
     const accepted = await confirm({
       title: "Nhập chương trình đào tạo?", confirmLabel: "Nhập",
       description: <ul className="confirm-effects">{preview.effects.map((line, index) => <li key={index}>{line}</li>)}</ul>,
-      details: [{ label: "Ngành, khóa", value: name }, { label: "Văn bản", value: documentName(form.catalog_id) }],
+      details: [{ label: "Ngành, khóa", value: preview.name }, { label: "Văn bản", value: preview.document }],
     });
     if (!accepted) return;
     setBusy(true); setError(null);
     try {
       await trainingApi.importCurriculum(preview.preview_id, newIdempotencyKey());
-      setNotice(`Đã nhập chương trình ${name}.`); setPreview(null); setImporting(false); list.reload();
+      setNotice(`Đã nhập chương trình ${preview.name}.`); setPreview(null); setImporting(false); list.reload();
     } catch (caught) { setError(trainingErrorMessage(caught)); }
     finally { setBusy(false); }
   };
@@ -235,7 +236,7 @@ function Curricula() {
               <Field label="Kế hoạch giảng dạy" hint="Văn bản trong kho tài liệu, theo ngành và khóa." wide>
                 <select required value={form.catalog_id} onChange={e => {
                   const cohort = documents.find(d => d.id === e.target.value)?.cohort ?? "";
-                  setForm({ ...form, catalog_id: e.target.value, cohort: /^K\d+$/.test(cohort) ? cohort : form.cohort });
+                  fill({ catalog_id: e.target.value, cohort: /^K\d+$/.test(cohort) ? cohort : form.cohort });
                 }}>
                   <option value="">Chọn văn bản</option>
                   {[...new Set(documents.map(d => cohortText(d.cohort)))].map(cohort => (
@@ -244,10 +245,10 @@ function Curricula() {
                     </optgroup>
                   ))}
                 </select></Field>
-            ) : <Field label="Mã văn bản trong kho tài liệu"><input required value={form.catalog_id} onChange={e => setForm({ ...form, catalog_id: e.target.value })} /></Field>}
-            <Field label="Mã ngành"><input required value={form.program_code} placeholder="KHMT" autoCapitalize="characters" onChange={e => setForm({ ...form, program_code: e.target.value })} /></Field>
-            <Field label="Khóa"><input required value={form.cohort} placeholder="K71" autoCapitalize="characters" onChange={e => setForm({ ...form, cohort: e.target.value })} /></Field>
-            <Field label="Văn bằng"><select value={form.degree} onChange={e => setForm({ ...form, degree: e.target.value })}>
+            ) : <Field label="Mã văn bản trong kho tài liệu"><input required value={form.catalog_id} onChange={e => fill({ catalog_id: e.target.value })} /></Field>}
+            <Field label="Mã ngành"><input required value={form.program_code} placeholder="KHMT" autoCapitalize="characters" onChange={e => fill({ program_code: e.target.value })} /></Field>
+            <Field label="Khóa"><input required value={form.cohort} placeholder="K71" autoCapitalize="characters" onChange={e => fill({ cohort: e.target.value })} /></Field>
+            <Field label="Văn bằng"><select value={form.degree} onChange={e => fill({ degree: e.target.value })}>
               <option value="">Theo tài liệu</option>
               {Object.entries(DEGREE_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></Field>
           </CheckedForm>

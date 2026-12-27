@@ -241,7 +241,8 @@ let installed: ((outcome: MutationOutcome) => void) | null = null;
 type Went = (text: string) => boolean;
 const savedListeners = new Set<(went: Went) => void>();
 /** What each preview sent, with the numbers it was answered with: the confirmation carries only such a number. */
-let previewed: { sent: string; ids: string[] }[] = [];
+interface Preview { sent: string; values: Set<string>; ids: string[]; by: object }
+let previewed: Preview[] = [];
 
 /** Told of every write that went through, with a way to ask whether a text was part of it. */
 export function onSaved(listener: (went: Went) => void): () => void {
@@ -258,6 +259,15 @@ function strings(value: unknown): string[] {
   if (value instanceof FormData || value instanceof URLSearchParams) return [...value.values()].flatMap(strings);
   return value && typeof value === "object" && !(value instanceof Blob) ? Object.values(value).flatMap(strings) : [];
 }
+const valuesOf = (body: unknown) => new Set(strings(body).flatMap(value => value.split("\n")).map(flat));
+const LETTER = /[\p{L}\p{N}]/u;
+/** Whether a line went out, whole and not as a part of other words; one as short as "1" only when it was a value of its own. */
+function holds(one: Pick<Preview, "sent" | "values">, line: string): boolean {
+  if (line.length < 4) return one.values.has(line) || line.split(" ").every(word => one.values.has(word));
+  for (let at = one.sent.indexOf(line); at >= 0; at = one.sent.indexOf(line, at + 1))
+    if (!LETTER.test(one.sent[at - 1] ?? "") && !LETTER.test(one.sent[at + line.length] ?? "")) return true;
+  return false;
+}
 /** Silent writes that keep what was typed all the same: a draft, an answer; the other silent ones only look at it. */
 const KEEPS_QUIETLY = /\/drafts?$|:publish-confirm$|\/student-preparations\/save$|\/rooms\/book$|\/exit-tickets\/|\/attempts$|\/replies\/[^/]+$|\/snooze$/;
 
@@ -267,9 +277,9 @@ function numbers(answer: unknown): string[] {
   return Object.entries(answer).flatMap(([key, value]) => typeof value === "string" ? (/^preview_id$|(^|_)token$/.test(key) ? [value] : []) : numbers(value));
 }
 
-function tellSaved(url: string, body: unknown, silent: boolean, response: Response) {
+function tellSaved(url: string, body: unknown, silent: boolean, response: Response, by: object) {
   if (silent && !KEEPS_QUIETLY.test(pathOf(url))) {
-    const seen = { sent: flat(strings(body).join("\n")), ids: [] as string[] };
+    const seen: Preview = { sent: flat(strings(body).join("\n")), values: valuesOf(body), ids: [], by };
     previewed = [...previewed.slice(-19), seen];
     if (response.headers.get("content-type")?.includes("json"))
       void response.clone().json().then(answer => { seen.ids = numbers(answer); }, () => {});
@@ -285,14 +295,18 @@ function carries(url: string, body: unknown): { went: Went; mine: typeof preview
   const sent = flat(strings(body).join("\n"));
   // Only the preview this confirmation is for: one that was closed again wrote nothing.
   const said = `${url}\n${sent}`, mine = previewed.filter(one => one.ids.some(id => said.includes(id)));
-  const all = [...mine.map(one => one.sent), sent];
+  const all = [...mine, { sent, values: valuesOf(body) }];
   // A box of several lines may go out as a list, one entry a line.
-  return { mine, went: text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => one.includes(line))) };
+  return { mine, went: text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => holds(one, line))) };
 }
 
-const sendingListeners = new Set<(went: Went) => () => void>();
-/** Told when something that keeps what was typed is on its way, with the same way to ask; what the listener gives back is called once the answer is there. */
-export function onSending(listener: (went: Went) => () => void): () => void {
+type OnSending = (went: Went, sending: object, confirms: object[]) => () => void;
+const sendingListeners = new Set<OnSending>();
+/**
+ * Told when something that keeps what was typed is on its way, with the same way to ask, a mark of its own and the marks of the previews it
+ * confirms; what the listener gives back is called once the answer is there.
+ */
+export function onSending(listener: OnSending): () => void {
   sendingListeners.add(listener);
   return () => { sendingListeners.delete(listener); };
 }
@@ -329,13 +343,13 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
     const write = WRITE.has(method) && sameOriginApi(url);
     if (write) init = { ...init, headers: asThisActor(init?.headers ?? (input instanceof Request ? input.headers : undefined)) };
     if (!write) return original(input, init);
-    const silent = isSilent(method, url), sending = keeps(url, silent) && sendingListeners.size ? carries(url, init?.body).went : null;
-    const letGo = sending ? [...sendingListeners].map(listener => listener(sending)) : [];
+    const silent = isSilent(method, url), mark = {}, sending = keeps(url, silent) && sendingListeners.size ? carries(url, init?.body) : null;
+    const letGo = sending ? [...sendingListeners].map(listener => listener(sending.went, mark, sending.mine.map(one => one.by))) : [];
     const answered = () => letGo.forEach(go => go());
     if (silent) {
       try {
         const response = await original(input, init);
-        if (response.ok) tellSaved(url, init?.body, true, response);
+        if (response.ok) tellSaved(url, init?.body, true, response, mark);
         return response;
       } finally { answered(); }
     }
@@ -343,7 +357,7 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
     if (word) word.done = successMessage(method, url) ?? "";
     try {
       const response = await original(input, init);
-      if (response.ok) tellSaved(url, init?.body, false, response);
+      if (response.ok) tellSaved(url, init?.body, false, response, mark);
       const report = installed;
       if (word) { if (!response.ok) word.outcome = errorMessage(response).then(message => ({ kind: "error", message })); }
       else if (report) {

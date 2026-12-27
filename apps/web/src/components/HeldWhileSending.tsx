@@ -20,20 +20,20 @@ const CHOICE = "select, input[type=checkbox], input[type=radio], input[type=file
 export function HeldWhileSending() {
   useEffect(() => {
     let parts: Element[] = [], pressed = false; // the part of the page that is about to go out, and whether the last thing done was to press a button
-    const asking = new Set<Element>(); // the parts sent off since the page last stood still: the question before they are saved may still come
+    const asking = new Set<Element>(); // the part that was sent off last: the question before it is saved may still come
+    const checked = new WeakMap<object, Element[]>(); // what was on its way with each check: a confirmation names the check it is for
     const going = new Set<Sending>();
     const asksFor = (at: Element | null) => { const card = at?.closest("[role=dialog], [role=alertdialog]"); return card ? [...asking].filter(part => !card.contains(part)) : []; };
     const press = (event: Event) => {
       const at = event.target instanceof Element ? event.target : null, before = asksFor(at), button = at?.closest("button, [role=button]");
-      if (before.length) { parts = before; pressed = true; return; } // still the same sending, whatever was pressed or typed since
-      if (button && !going.size) asking.clear();
+      if (before.length) { parts = before; pressed = true; return; } // still the same sending
       const part = button?.closest("[data-one-save]");
       parts = part ? [part] : []; pressed = !!button;
-      if (part) asking.add(part);
+      if (button) { asking.clear(); parts.forEach(one => asking.add(one)); }
     };
     const submit = (event: Event) => {
       const form = event.target instanceof Element ? event.target : null, before = asksFor(form);
-      if (!before.length && !going.size) asking.clear();
+      if (!before.length) asking.clear();
       parts = form ? [form, ...before] : before; pressed = true;
       if (form) asking.add(form);
     };
@@ -65,12 +65,12 @@ export function HeldWhileSending() {
       if (!shut.delete(box)) box.readOnly = false;
       if (!held.size) watch.disconnect();
     };
-    const letGo = onSending(went => {
+    const letGo = onSending((went, mark, confirms) => {
       // The next step of something that was just answered is part of it, also when the person clicked elsewhere meanwhile.
-      const step = [...going].filter(one => one.answered);
-      if (!pressed && !step.length) return () => {};
-      const sent = [...new Set([...(pressed ? parts : []), ...step.flatMap(one => one.parts)])], sending: Sending = { parts: sent, boxes: new Set(), lists: new Map(), answered: false };
-      going.add(sending);
+      const step = [...going].filter(one => one.answered), before = confirms.flatMap(check => checked.get(check) ?? []);
+      if (!pressed && !step.length && !before.length) return () => {};
+      const sent = [...new Set([...(pressed ? parts : []), ...step.flatMap(one => one.parts), ...before])], sending: Sending = { parts: sent, boxes: new Set(), lists: new Map(), answered: false };
+      going.add(sending); checked.set(mark, sent);
       for (const box of document.querySelectorAll<Box>(TEXT)) if (sent.some(part => part.contains(box)) || (!!box.value.trim() && went(box.value))) hold(box, sending);
       for (const list of sent.flatMap(part => [...part.querySelectorAll("select")])) sending.lists.set(list, list.value);
       return () => { sending.answered = true; window.setTimeout(() => { going.delete(sending); sending.boxes.forEach(release); }, SETTLES_MS); };

@@ -749,6 +749,24 @@ describe("KHGD import preview rows", () => {
     expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ catalog_id: "doc-khmt-k71", program_code: "KHMT", cohort: "K71" });
   });
 
+  it("confirms only what was read: another programme or cohort chosen afterwards has to be read again", async () => {
+    fakeApi(base({
+      "GET /v1/training/curricula": () => ({ items: [], documents: [{ id: "doc-khmt-k71", major: "Khoa học máy tính", cohort: "K71" }] }),
+      "POST /v1/training/curricula:import-preview": () => preview({ preview_id: "pv-read", effects: ["Nhập 48 học phần."] }),
+    }));
+    show("catalog");
+    fireEvent.click(await screen.findByRole("button", { name: /Nhập chương trình/ }));
+    fireEvent.change(screen.getByLabelText(/Kế hoạch giảng dạy/), { target: { value: "doc-khmt-k71" } });
+    for (const [label, value] of [[/Mã ngành/, "KHMT2"], [/^Khóa/, "K72"], [/Văn bằng/, "ENGINEER"], [/Kế hoạch giảng dạy/, ""]] as const) {
+      fireEvent.change(screen.getByLabelText(/Kế hoạch giảng dạy/), { target: { value: "doc-khmt-k71" } });
+      fireEvent.change(screen.getByLabelText(/Mã ngành/), { target: { value: "khmt" } });
+      fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
+      expect(await screen.findByRole("button", { name: "Xác nhận nhập" })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      expect(screen.queryByRole("button", { name: "Xác nhận nhập" })).toBeNull();
+    }
+  });
+
   it("lists the rows with the source page and marks the non-accumulating course before the confirmation", async () => {
     fakeApi(base({
       "GET /v1/training/curricula": () => [],

@@ -84,6 +84,22 @@ it.each([
   if (asks) fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
 });
 
+it("still asks about a short text when other words that happen to have it in them were saved", async () => {
+  open(<Form />);
+  const original = window.fetch;
+  window.fetch = vi.fn(async () => Response.json({})) as typeof fetch;
+  const stop = installMutationObserver(() => {});
+  write("1A");
+  await act(async () => { await window.fetch("/v1/me", { method: "PUT", body: JSON.stringify({ address: "Số 21A phố Thử" }) }); });
+  leave();
+  expect(followed).not.toHaveBeenCalled();
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+  await act(async () => { await window.fetch("/v1/me", { method: "PUT", body: JSON.stringify({ address: "1A" }) }); });
+  stop(); window.fetch = original;
+  leave();
+  expect(followed).toHaveBeenCalledTimes(1);
+});
+
 it("asks about a text whose tab is not the one on show", async () => {
   open(<div hidden><Form /></div>);
   fireEvent.input(screen.getByLabelText("Nội dung"), { target: { value: "Thông báo còn soạn dở" } });

@@ -51,9 +51,9 @@ async function attempt(name, way, user, where, { prepare, press, edit = null, mu
     const tried = [], took = [], idle = []; await page.waitForTimeout(250);
     for (const kind of ["text", "radio", "checkbox", "select", "pressed"]) for (const one of (await controls(page)).filter(one => one.kind === kind && one.free && mine.has(one.key) && !(kind === "radio" && one.value === "true")).slice(-EACH)) {
       if (Date.now() - sent > TAKES_MS - 350) break; const node = page.locator(`[data-uat=${JSON.stringify(one.key)}]`).first();
-      if (kind === "text") { await node.focus({ timeout: 300 }).catch(() => {}); await page.keyboard.press("End"); await page.keyboard.type("9"); }
+      if (kind === "text") { await node.focus({ timeout: 300 }).catch(() => {}); if (!(await node.evaluate(el => /^(date|time|datetime)/.test(el.type)).catch(() => true))) await page.keyboard.press("End"); /* there it scrolls the page away */ await page.keyboard.type("9"); }
       else if (kind === "select") { await node.focus({ timeout: 300 }).catch(() => {}); await page.keyboard.press("ArrowDown"); }
-      else { const box = await node.evaluate(el => { const at = el.closest("label") ?? el; at.scrollIntoView({ block: "center" }); const b = at.getBoundingClientRect(); return [b.x + Math.min(b.width / 2, 40), b.y + b.height / 2]; }).catch(() => null); if (box) await page.mouse.click(...box); }
+      else { const box = await node.evaluate(el => { const at = el.closest("label") ?? el; at.scrollIntoView({ block: "center", behavior: "instant" }); const b = at.getBoundingClientRect(); return [b.x + Math.min(b.width / 2, 40), b.y + b.height / 2]; }).catch(() => null); if (box) await page.mouse.click(...box); }
       const now = (await controls(page)).find(other => other.key === one.key); tried.push(one.key); if (must && (!now?.open || (now.value === one.value && !/^text: (Hết hạn|Lúc)/.test(one.key)))) idle.push(one.key); /* half a date is no value yet */ if (now && now.value !== one.value) took.push({ key: one.key, value: now.value });
     }
     const early = !answered; for (const now of await controls(page)) for (const one of took) if (one.key === now.key) one.value = now.value; // a later choice may have changed it
