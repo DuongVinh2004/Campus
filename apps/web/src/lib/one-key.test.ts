@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { scheduleApi, staffApi, ticketsApi } from "./campus-ops-api";
-import { installMutationObserver } from "./mutation-feedback";
+import { installMutationObserver, type MutationOutcome } from "./mutation-feedback";
 import { LearningGateway } from "./data/api/learning-gateway";
 import { takeAway, underOneKey, useSaveOver } from "./one-key";
 
@@ -47,15 +47,15 @@ describe("writes that make something new", () => {
   afterEach(() => { stop(); window.fetch = original; });
   const event = { title: "Họp nhóm", starts_at: "2026-12-28T08:00:00+07:00", ends_at: "2026-12-28T09:00:00+07:00" };
   /** The keys the writes went out with, when these are the answers. */
-  const keysSent = async (answers: ("lost" | "ok")[], send: () => Promise<unknown>) => {
+  const keysSent = async (answers: ("lost" | "ok")[], send: (keys: (string | null)[]) => Promise<unknown>) => {
     const keys: (string | null)[] = [];
     window.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       keys.push(new Headers(init?.headers).get("Idempotency-Key"));
       if (answers[keys.length - 1] === "lost") throw new TypeError("Failed to fetch");
-      return new Response("{}", { headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ id: `made ${keys.at(-1)}` }), { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
     stop = installMutationObserver(() => {});
-    for (const _ of answers) await send().catch(() => undefined);
+    for (const _ of answers) await send(keys).catch(() => undefined);
     return keys;
   };
 
@@ -70,27 +70,58 @@ describe("writes that make something new", () => {
     expect(onPurpose).not.toBe(lost);
   });
 
-  it("takes a new key once something was deleted: what is written again is meant to be there", async () => {
+  it("makes a new one once the one of the lost sending was deleted: what is written again is meant to be there", async () => {
     let n = 0;
-    const keys = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? scheduleApi.remove("e1") : scheduleApi.create(event)));
-    expect(keys[2]).toBeTruthy();
-    expect(keys[2]).not.toBe(keys[0]);
+    const [lost, , again, anew] = await keysSent(["lost", "ok", "ok", "ok"], keys => (n++ === 1 ? scheduleApi.remove(`made ${keys[0]}`) : n > 3 ? Promise.resolve() : scheduleApi.create(event)));
+    expect(again).toBe(lost); // the server still knows the first one, and it is the one that was deleted
+    expect(anew).toBeTruthy();
+    expect(anew).not.toBe(lost);
   });
 
-  it("keeps the key of something of another kind", async () => {
+  it("keeps the key when something else was deleted, of the same kind or another", async () => {
     let n = 0;
-    const [lost, , again] = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? staffApi.archiveTemplate("m1") : staffApi.note("t1", "Đã gọi điện.")));
+    const [lost, , again, after] = await keysSent(["lost", "ok", "ok", "ok"], () => (n++ === 1 ? scheduleApi.remove("another") : scheduleApi.create(event)));
     expect(again).toBe(lost);
+    expect(after).not.toBe(lost);
+    stop(); n = 0;
+    const [note, , found] = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? staffApi.archiveTemplate("m1") : staffApi.note("t1", "Đã gọi điện.")));
+    expect(found).toBe(note);
   });
 
-  it("knows a note that was put away from a question that was not, on a lecture", async () => {
+  it("does the same on a lecture, where things are put away by a write", async () => {
     const lecture = new LearningGateway(undefined, "sv1"); let n = 0;
-    const away = () => lecture.write("/me/annotations/a1", { status: "ARCHIVED", revision: 1 }, "PATCH");
-    const note = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? away() : lecture.write("/me/annotations", { body: "x" })));
-    expect(note[2]).not.toBe(note[0]);
-    stop(); n = 0;
-    const question = await keysSent(["lost", "ok", "ok"], () => (n++ === 1 ? away() : lecture.write("/versions/v1/questions", { body: "x" })));
-    expect(question[2]).toBe(question[0]);
+    const [lost, , again, anew] = await keysSent(["lost", "ok", "ok", "ok"], keys => (n++ === 1 ? lecture.write(`/me/annotations/made ${keys[0]}`, { status: "ARCHIVED", revision: 1 }, "PATCH")
+      : n > 3 ? Promise.resolve() : lecture.write("/me/annotations", { body: "x" })));
+    expect(again).toBe(lost);
+    expect(anew).not.toBe(lost);
+  });
+});
+
+describe("what is said when something is taken away", () => {
+  const original = window.fetch;
+  let stop = () => {};
+  afterEach(() => { stop(); window.fetch = original; });
+  const told = async (answers: (number | "lost")[], look?: () => Promise<string>) => {
+    const said: MutationOutcome[] = [];
+    window.fetch = vi.fn(async () => {
+      const answer = answers.shift()!;
+      if (answer === "lost") throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify({ detail: "Hồ sơ đã đóng, không hủy được." }), { status: answer });
+    }) as typeof fetch;
+    stop = installMutationObserver(outcome => said.push(outcome));
+    const send = async () => { const answer = await window.fetch("/v1/tickets/c 1/cancel".replace(" ", "%20"), { method: "POST" }); if (!answer.ok) throw failure(answer.status); return "ok"; };
+    for (const _ of [...answers]) await takeAway("case", "c 1", send, look).catch(() => undefined);
+    await new Promise(done => setTimeout(done, 0));
+    return said.map(outcome => `${outcome.kind}: ${outcome.message}`);
+  };
+
+  it("tells a refusal that means done as done, and a real one in the words of the server", async () => {
+    const [lost, done] = await told(["lost", 409], async () => "CANCELLED");
+    expect(lost).toMatch(/^error: /);
+    expect(done).toBe("success: Đã hủy hồ sơ.");
+    expect(await told([409], async () => "CANCELLED")).toEqual(["error: Hồ sơ đã đóng, không hủy được."]);
+    expect((await told(["lost", 409], async () => { throw failure(409); }))[1]).toBe("error: Hồ sơ đã đóng, không hủy được.");
+    expect(await told([200])).toEqual(["success: Đã hủy hồ sơ."]);
   });
 });
 
@@ -124,6 +155,18 @@ describe("saving over a save that was never answered", () => {
     expect(second).not.toHaveBeenCalled();
     await expect(save("d1", "two", second)).resolves.toBe(5);
     expect(second).toHaveBeenCalledWith(undefined);
+  });
+
+  it("still goes on from the first ones when the new words are turned away, and knows whether one was never answered", async () => {
+    const save = saver(), first = vi.fn<(before?: number) => Promise<number>>().mockRejectedValueOnce(failure(0)).mockResolvedValue(2);
+    expect(save.waits("d1")).toBe(false);
+    await save("d1", "one", first).catch(() => undefined);
+    expect(save.waits("d1")).toBe(true);
+    await expect(save("d1", "not a date", () => Promise.reject(failure(422)))).rejects.toMatchObject({ status: 422 });
+    const right = vi.fn(async (before?: number) => (before ?? 0) + 1);
+    await expect(save("d1", "a date", right)).resolves.toBe(3);
+    expect(right).toHaveBeenCalledTimes(1);
+    expect(save.waits("d1")).toBe(false);
   });
 });
 

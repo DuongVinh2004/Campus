@@ -267,20 +267,48 @@ function numbers(answer: unknown): string[] {
 }
 
 function tellSaved(url: string, body: unknown, silent: boolean, response: Response) {
-  const sent = flat(strings(body).join("\n"));
   if (silent && !KEEPS_QUIETLY.test(pathOf(url))) {
-    const seen = { sent, ids: [] as string[] };
+    const seen = { sent: flat(strings(body).join("\n")), ids: [] as string[] };
     previewed = [...previewed.slice(-19), seen];
     if (response.headers.get("content-type")?.includes("json"))
       void response.clone().json().then(answer => { seen.ids = numbers(answer); }, () => {});
     return;
   }
+  const { went, mine } = carries(url, body);
+  previewed = previewed.filter(one => !mine.includes(one));
+  savedListeners.forEach(listener => listener(went));
+}
+
+/** What this write carries of what stands on the page: its own words, and those of the preview it confirms. */
+function carries(url: string, body: unknown): { went: Went; mine: typeof previewed } {
+  const sent = flat(strings(body).join("\n"));
   // Only the preview this confirmation is for: one that was closed again wrote nothing.
   const said = `${url}\n${sent}`, mine = previewed.filter(one => one.ids.some(id => said.includes(id)));
-  previewed = previewed.filter(one => !mine.includes(one));
   const all = [...mine.map(one => one.sent), sent];
   // A box of several lines may go out as a list, one entry a line.
-  savedListeners.forEach(listener => listener(text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => one.includes(line)))));
+  return { mine, went: text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => one.includes(line))) };
+}
+
+const sendingListeners = new Set<(went: Went) => () => void>();
+/** Told when something that keeps what was typed is on its way, with the same way to ask; what the listener gives back is called once the answer is there. */
+export function onSending(listener: (went: Went) => () => void): () => void {
+  sendingListeners.add(listener);
+  return () => { sendingListeners.delete(listener); };
+}
+const keeps = (url: string, silent: boolean) => !silent || KEEPS_QUIETLY.test(pathOf(url)) || /preview/.test(pathOf(url));
+
+const words = new Set<{ id: string; done: string; outcome?: Promise<MutationOutcome> }>();
+/**
+ * Keeps the toast for one thing back until its caller knows what the answer means. The function it gives is called with that: `true` tells of
+ * the thing as done, `false` tells what the server said.
+ */
+export function wordOn(id: string): (done: boolean) => void {
+  const word: { id: string; done: string; outcome?: Promise<MutationOutcome> } = { id: encodeURIComponent(id), done: "" };
+  words.add(word);
+  return done => {
+    words.delete(word);
+    if (done) { if (word.done) installed?.({ kind: "success", message: word.done }); } else void word.outcome?.then(outcome => installed?.(outcome));
+  };
 }
 
 /** Watches writes to the campus API and reports each outcome. Returns a function that stops watching. */
@@ -295,25 +323,36 @@ export function installMutationObserver(report: (outcome: MutationOutcome) => vo
     const write = WRITE.has(method) && sameOriginApi(url);
     if (write) init = { ...init, headers: asThisActor(init?.headers ?? (input instanceof Request ? input.headers : undefined)) };
     if (!write) return original(input, init);
-    if (isSilent(method, url)) {
-      const response = await original(input, init);
-      if (response.ok) tellSaved(url, init?.body, true, response);
-      return response;
+    const silent = isSilent(method, url), sending = keeps(url, silent) && sendingListeners.size ? carries(url, init?.body).went : null;
+    const letGo = sending ? [...sendingListeners].map(listener => listener(sending)) : [];
+    const answered = () => letGo.forEach(go => go());
+    if (silent) {
+      try {
+        const response = await original(input, init);
+        if (response.ok) tellSaved(url, init?.body, true, response);
+        return response;
+      } finally { answered(); }
     }
+    const word = [...words].find(one => pathOf(url).includes(one.id));
+    if (word) word.done = successMessage(method, url) ?? "";
     try {
       const response = await original(input, init);
       if (response.ok) tellSaved(url, init?.body, false, response);
       const report = installed;
-      if (report) {
+      if (word) { if (!response.ok) word.outcome = errorMessage(response).then(message => ({ kind: "error", message })); }
+      else if (report) {
         if (response.ok && CONFIRMATION.test(pathOf(url))) void outcomeMessage(method, url, response).then(message => report({ kind: "success", message }));
         else if (response.ok) report({ kind: "success", message: successMessage(method, url) as string });
         else void errorMessage(response).then(message => report({ kind: "error", message }));
       }
       return response;
     } catch (error) {
-      if ((error as { name?: string })?.name !== "AbortError") installed?.({ kind: "error", message: isTimeout(error) ? unanswered(method) : noConnection() });
+      if ((error as { name?: string })?.name !== "AbortError") {
+        const outcome: MutationOutcome = { kind: "error", message: isTimeout(error) ? unanswered(method) : noConnection() };
+        if (word) word.outcome = Promise.resolve(outcome); else installed?.(outcome);
+      }
       throw error;
-    }
+    } finally { answered(); }
   };
   (observed as { __campusObserved?: boolean }).__campusObserved = true;
   window.fetch = observed;

@@ -2733,6 +2733,8 @@ export const en: Record<MessageKey, string> = {
   "asg.fileRule": "Up to {n} files of {size} each: PDF, Word, Excel, PowerPoint, ZIP or images. Files are scanned for malware first.",
   "asg.scanning": "Sending and scanning {name}…",
   "asg.tooLarge": "{name} is larger than {size}.",
+  "asg.arrived": "Attempt {n} did arrive although the connection was lost. There is no need to hand it in again.",
+  "asg.filesGone": "No longer kept: {names} (removed or handed in elsewhere, or older than 24 hours). Add it again if it belongs to your work.",
   "asg.empty": "Write your answer or add at least one file.",
   "asg.nothingLeft": "Every mark is saved and returned.",
   "exm.lead": "Candidate numbers, rooms and requests to sit an exam later",

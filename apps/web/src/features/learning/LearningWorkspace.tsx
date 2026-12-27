@@ -565,7 +565,10 @@ export function LearningWorkspace() {
     const mark = bookmarks.find(one => one.id === id);
     if (!mark || !readerId) return;
     try {
-      await gateway.write(`/me/bookmarks/${id}`, { status: "ARCHIVED", revision: mark.revision }, "PATCH");
+      try { await gateway.write(`/me/bookmarks/${id}`, { status: "ARCHIVED", revision: mark.revision }, "PATCH"); } catch (refused) {
+        const marks = await gateway.list<Bookmark>(`/me/bookmarks?version_id=${readerId}`); // taken off in another window: done all the same
+        if (marks.some(one => one.id === id)) { if (readerEpoch.current === readerGeneration) setBookmarks(marks); throw refused; }
+      }
       if (readerEpoch.current !== readerGeneration) return;
       setBookmarks(current => current.filter(one => one.id !== id));
       setError(""); setNotice(t("lwx.unmarked"));

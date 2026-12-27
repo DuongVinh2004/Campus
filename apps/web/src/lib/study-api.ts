@@ -94,7 +94,8 @@ export const assignmentsApi = {
   submissions: (id: string) => get<Submissions>(`${one(id)}/submissions`),
   addFile: (id: string, file: File) => underOneKey(["handed-file", id, file.name, file.size, file.lastModified], async (key): Promise<HandedFile> =>
     (await fileRequest("POST", `${one(id)}/files`, file, { "X-File-Name": encodeURIComponent(file.name), "Idempotency-Key": key })).json()),
-  removeFile: (id: string) => takeAway("handed-file", id, () => trainingRequest<{ removed: boolean }>("DELETE", `/v1/assignments/files/${encodeURIComponent(id)}`)),
+  // A kind of its own: the server lets go of the file altogether, so the same one sent again is kept anew under the key it had.
+  removeFile: (id: string) => takeAway("dropped-file", id, () => trainingRequest<{ removed: boolean }>("DELETE", `/v1/assignments/files/${encodeURIComponent(id)}`)),
   save: (form: AssignmentForm) => work("save", form),
   cancel: (id: string, reason: string) => work("cancel", { id, ...(reason ? { reason } : {}) }),
   submit: (assignment_id: string, body: string, file_ids: string[]) => work("submit", { assignment_id, body, file_ids }),

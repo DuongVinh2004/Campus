@@ -1,6 +1,6 @@
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
-import { forgetUnanswered, takeAway, underOneKey } from "./one-key";
+import { takeAway, tookAway, underOneKey } from "./one-key";
 
 export type AnnouncementPriority = "NORMAL" | "IMPORTANT" | "URGENT";
 
@@ -76,5 +76,5 @@ export const announcementsApi = {
   withdrawPreview: (id: string, reason: string) => client().post<WithdrawPreview>(`/v1/announcements/${encodeURIComponent(id)}:withdraw-preview`, { reason }),
   withdrawConfirm: (previewId: string, token: string, key: string) =>
     client().post<{ id: string; status: string }>("/v1/announcements:withdraw-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key })
-      .then(answer => { forgetUnanswered(what => what[0] === "announcement"); return answer; }),
+      .then(answer => { tookAway("announcement", answer.id); return answer; }),
 };

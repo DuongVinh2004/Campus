@@ -2732,6 +2732,8 @@ export const vi = {
   "asg.fileRule": "Tối đa {n} tệp, mỗi tệp {size}: PDF, Word, Excel, PowerPoint, ZIP hoặc ảnh. Tệp được quét mã độc trước khi nhận.",
   "asg.scanning": "Đang gửi và quét {name}…",
   "asg.tooLarge": "{name} lớn hơn {size}.",
+  "asg.arrived": "Bài nộp lần {n} đã tới nơi, dù lúc nãy mất kết nối. Không cần nộp lại.",
+  "asg.filesGone": "Không còn giữ tệp {names} (đã bỏ hoặc nộp ở nơi khác, hoặc quá 24 giờ). Thêm lại nếu bạn cần nộp kèm.",
   "asg.empty": "Gõ bài làm hoặc thêm ít nhất một tệp.",
   "asg.nothingLeft": "Mọi điểm đã lưu và đã trả bài.",
   "exm.lead": "Số báo danh, phòng thi và đơn xin hoãn thi",

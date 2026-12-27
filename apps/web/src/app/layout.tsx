@@ -4,6 +4,7 @@ import { PwaRegister } from "@/components/PwaRegister";
 import { ThemeProvider } from "@/lib/theme";
 import { LanguageProvider } from "@/lib/i18n";
 import { ToastProvider } from "@/components/Toast";
+import { HeldWhileSending } from "@/components/HeldWhileSending";
 import { MutationToaster } from "@/components/MutationToaster";
 import { FormValidationVi } from "@/components/FormValidationVi";
 import { FIRST_REQUEST_SCRIPT } from "@/lib/first-request";
@@ -56,6 +57,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ToastProvider>
         <ConfirmProvider>
         <MutationToaster />
+        <HeldWhileSending />
         <FormValidationVi />
         <Shell>{children}</Shell>
         </ConfirmProvider>

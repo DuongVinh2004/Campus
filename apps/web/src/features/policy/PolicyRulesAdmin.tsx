@@ -145,7 +145,10 @@ function DraftPanel({ draftId, name, onChanged }: { draftId: string; name: strin
           onSubmit={() => {
             let body: Record<string, unknown>;
             try { body = JSON.parse(text); } catch { setStatus(null); setError("Nội dung không phải JSON hợp lệ."); return; }
-            void run(() => saveOver(draft.id, body, before => policyRulesApi.updateDraft(draft.id, body, before?.row_version ?? base.current.version)), "Đã lưu bản nháp.");
+            void run(async () => {
+              const row = await saveOver(draft.id, body, before => policyRulesApi.updateDraft(draft.id, body, before?.row_version ?? base.current.version));
+              base.current = { text, version: row.row_version }; // what is typed from here on starts from this one, also when it cannot be read again now
+            }, "Đã lưu bản nháp.");
           }}>
           <Field label="Nội dung luật (JSON)" wide><textarea className="kb-code" value={text} rows={14} spellCheck={false} onChange={e => put(e.target.value)} /></Field>
         </CheckedForm></details>

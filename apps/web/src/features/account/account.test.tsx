@@ -121,7 +121,7 @@ it("goes on from a save whose answer never came", async () => {
   fireEvent.change(screen.getByLabelText("Địa chỉ"), { target: { value: "Số 1" } });
   fireEvent.submit(form());
   await waitFor(() => expect(screen.queryByRole("form", { name: "Thông tin liên hệ" })).toBeNull());
-  expect(api.writes().map(call => call.body)).toEqual([{ revision: 3, changes: { phone: "0900000000" } }, { revision: 3, changes: { phone: "0900000000" } }, { revision: 4, changes: { phone: "0900000000", address: "Số 1" } }]);
+  expect(api.writes().map(call => call.body)).toEqual([{ revision: 3, changes: { phone: "0900000000" } }, { revision: 3, changes: { phone: "0900000000" } }, { revision: 4, changes: { address: "Số 1" } }]);
 });
 
 it("takes what was saved elsewhere into the boxes not touched, and keeps the words typed here", async () => {
@@ -137,4 +137,19 @@ it("takes what was saved elsewhere into the boxes not touched, and keeps the wor
   fireEvent.submit(screen.getByRole("form", { name: "Thông tin liên hệ" }));
   await waitFor(() => expect(api.writes()).toHaveLength(2));
   expect(api.writes()[1].body).toEqual({ revision: 4, changes: { address: "Số 1" } });
+});
+
+it("puts the old words back after a save that was never answered, instead of closing the form over the new ones", async () => {
+  let now = profile(), lost = true;
+  const api = open({ "GET /v1/account/profile": () => now, "PATCH /v1/account/profile": body => { if (lost) { lost = false; throw new TypeError("Failed to fetch"); } const phone = (body!.changes as { phone: string }).phone; now = profile({ revision: phone ? 4 : 5, contact: { ...profile().contact, phone } }); return now; } });
+  fireEvent.click(await screen.findByRole("button", { name: "Sửa Thông tin liên hệ" }));
+  const form = () => screen.getByRole("form", { name: "Thông tin liên hệ" });
+  fireEvent.change(screen.getByLabelText("Số điện thoại"), { target: { value: "0900000000" } });
+  fireEvent.submit(form());
+  await screen.findByRole("alert");
+  fireEvent.change(screen.getByLabelText("Số điện thoại"), { target: { value: "" } });
+  fireEvent.submit(form());
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Thông tin liên hệ" })).toBeNull());
+  expect(api.writes().at(-1)!.body).toEqual({ revision: 4, changes: { phone: "" } });
+  expect(now.contact.phone).toBe("");
 });

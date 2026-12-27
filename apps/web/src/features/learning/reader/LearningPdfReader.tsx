@@ -10,6 +10,7 @@ import "./learning-reader.css";
 import { rectFromClient, rotateAnchorRect, type ReaderAnnotation, type ReaderSelection } from "./reader-anchors";
 import { authenticatedPdfRange } from "./authenticated-range";
 import { AccessibleDialog } from "../../../components/shared/AccessibleDialog";
+import { focusLost } from "../../../components/shared/focus";
 import styles from "../learning.module.css";
 export type { ReaderAnnotation, ReaderSelection, ReaderAnchor } from "./reader-anchors";
 
@@ -378,6 +379,14 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
   const changeMode = (next: ReaderState["scroll_mode"]) => { setMode(next); if (runtime.current) runtime.current.viewer.scrollMode = scrollModes[next]; };
   const search = (previous = false) => { runtime.current?.bus.dispatch("find", { source: shell.current, type: "again", query, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: previous, matchDiacritics: false }); };
   const fullscreen = async () => { setFocused(v => !v); try { if (document.fullscreenElement) await document.exitFullscreen(); else await shell.current?.requestFullscreen?.(); } catch { /* Focus layout remains available when native fullscreen is denied. */ } };
+  const unmarked = useRef(-1); // which mark was taken off: the next one takes the focus its button had
+  useEffect(() => {
+    const at = unmarked.current, side = shell.current?.querySelector(".lpr-side-list");
+    unmarked.current = -1;
+    if (at < 0 || !focusLost() || !side) return;
+    const left = side.querySelectorAll<HTMLElement>(".lpr-side-mark button:last-child");
+    (left[Math.min(at, left.length - 1)] ?? side.querySelector<HTMLElement>("input"))?.focus();
+  }, [bookmarks]);
   async function bookmark(label?: string) {
     setBookmarkSaving(true);
     try {
@@ -470,8 +479,8 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
           {sidebar === "pages" && doc && Array.from({ length: count }, (_, i) => <PageThumbnail key={i} doc={doc} pageNo={i + 1} selected={current === i + 1} onSelect={() => go(i + 1)} />)}
           {sidebar === "outline" && (outline.length ? outline.map((entry, i) => <button type="button" className="lpr-side-item" key={i} style={{ paddingInlineStart: `${10 + entry.depth * 14}px` }} onClick={() => { if (entry.dest) void runtime.current?.links.goToDestination(entry.dest); }}>{entry.title}</button>) : <p className="lpr-side-empty">{t("pdfx.53")}</p>)}
           {sidebar === "bookmarks" && <>
-            {bookmarks.length ? bookmarks.map(mark => <div className="lpr-side-mark" key={mark.id}><button type="button" className="lpr-side-item" onClick={() => go(mark.page_no)}><Bookmark size={14} aria-hidden="true" /> {mark.label || t("pdfx.69", { p: mark.page_no })}</button>
-              {onUnmark && <IconButton label={t("pdfx.unmark", { name: mark.label || t("pdfx.69", { p: mark.page_no }) })} onClick={() => void onUnmark(mark.id)}><X size={16} aria-hidden="true" /></IconButton>}</div>) : <p className="lpr-side-empty">{t("pdfx.54")}</p>}
+            {bookmarks.length ? bookmarks.map((mark, at) => <div className="lpr-side-mark" key={mark.id}><button type="button" className="lpr-side-item" onClick={() => go(mark.page_no)}><Bookmark size={14} aria-hidden="true" /> {mark.label || t("pdfx.69", { p: mark.page_no })}</button>
+              {onUnmark && <IconButton label={t("pdfx.unmark", { name: mark.label || t("pdfx.69", { p: mark.page_no }) })} onClick={() => { unmarked.current = at; void onUnmark(mark.id); }}><X size={16} aria-hidden="true" /></IconButton>}</div>) : <p className="lpr-side-empty">{t("pdfx.54")}</p>}
             {onBookmark && <form className="learning-reader-bookmark-form" onSubmit={event => { event.preventDefault(); void bookmark(bookmarkLabel); }}>
               <label>{t("pdfx.55")}<input maxLength={500} value={bookmarkLabel} onChange={event => setBookmarkLabel(event.target.value)} /></label>
               <button type="submit" disabled={!ready || bookmarkSaving}>{t("pdfx.56")}</button>

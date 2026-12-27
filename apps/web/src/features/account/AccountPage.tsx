@@ -157,10 +157,17 @@ function Details({ me, title, note, fields, onSaved, onStale }: { me: AccountPro
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget, data = new FormData(form);
-    const changes = Object.fromEntries(fields.map(f => [f.name, String(data.get(f.name) ?? "").trim()]).filter(([name, value]) => value !== from[name as FieldName]));
-    if (!Object.keys(changes).length) { close(); return; }
+    const typed = Object.fromEntries(fields.map(f => [f.name, String(data.get(f.name) ?? "").trim()])) as Record<FieldName, string>;
+    const since = (was: Record<FieldName, string>) => Object.fromEntries(Object.entries(typed).filter(([name, value]) => value !== was[name as FieldName]));
+    if (!Object.keys(since(from)).length && !saveOver.waits("me")) { close(); return; }
     setBusy(true); setError(""); setWrong(null);
-    try { onSaved(await saveOver("me", changes, before => accountApi.update((before ?? me).revision, changes))); close(); } catch (caught) {
+    try { 
+      onSaved(await saveOver("me", typed, async before => {
+        const changes = since(before ? { ...before.contact, ...before.emergency } as Record<FieldName, string> : from); // the words of before may be what the lost save has changed
+        return before && !Object.keys(changes).length ? before : accountApi.update((before ?? me).revision, changes);
+      }));
+      close();
+    } catch (caught) {
       setStale(caught instanceof TrainingApiError && caught.code === "STALE_PROFILE");
       const message = trainingErrorMessage(caught, t("me.saveFailed"));
       const named = message.startsWith("Liên hệ khẩn cấp") ? (String(data.get("emergency_name") ?? "").trim() ? "emergency_phone" : "emergency_name")

@@ -1,14 +1,14 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { ApiClientError } from "./api/client";
 import { say } from "./api/page-language";
+import { wordOn } from "./mutation-feedback";
 import { newIdempotencyKey } from "./training-api";
 
 const waiting = new Map<string, string>(); // what was sent and never answered, with the key it went under
+const gone = new Set<string>(); // what was taken away here since: its kind and its id
 
-/** Things of this kind were taken away since: what is written now is meant to be there, also when it reads like something sent before. */
-export function forgetUnanswered(ofKind: (what: unknown[]) => boolean) {
-  for (const stamp of [...waiting.keys()]) if (ofKind(JSON.parse(stamp) as unknown[])) waiting.delete(stamp);
-}
+/** This thing was taken away. What an unanswered sending had made is not there any more, so the same words are meant to make another. */
+export const tookAway = (kind: string, id: string) => { gone.add(`${kind} ${id}`); };
 
 const statusOf = (error: unknown) => Number((error as { status?: unknown } | null)?.status ?? 0);
 /** No word on whether it was done: no answer at all, or the server failed on the way. */
@@ -20,33 +20,36 @@ const isOpen = (error: unknown) => !(statusOf(error) >= 400 && statusOf(error) <
  */
 export async function underOneKey<T>(what: unknown[], send: (key: string) => Promise<T>): Promise<T> {
   const stamp = JSON.stringify(what), lost = waiting.get(stamp), key = lost ?? newIdempotencyKey();
+  let answer: T;
   try {
-    const answer = await send(key);
+    answer = await send(key);
     waiting.delete(stamp);
-    return answer;
   } catch (error) {
     // Turned away now (signed out, too many requests) says nothing about the sending that was never answered.
     if (isOpen(error) || (lost && !/^IDEMPOTENCY/.test(String((error as { code?: unknown }).code)))) waiting.set(stamp, key); else waiting.delete(stamp);
     throw error;
   }
+  return lost && gone.has(`${what[0]} ${(answer as { id?: unknown } | null)?.id}`) ? underOneKey(what, send) : answer;
 }
 
 const goneUnanswered = new Set<string>(); // what was being taken away when no answer came
 
 /**
  * Takes something away. Not found any more means that it is done, by an earlier try whose answer was lost or in another window. Where the
- * thing stays with another state, `look` reads it again after a lost answer, and gives back the refusal when it is not that state.
+ * thing stays with another state, `look` reads it again after a lost answer, and gives back the refusal when it is not that state. The
+ * toast waits for this: a refusal that means "done" is told as done.
  */
 export async function takeAway<T, L = undefined>(kind: string, id: string, send: () => Promise<T>, look?: (refused: unknown) => Promise<L>): Promise<T | L> {
-  const stamp = `${kind} ${id}`, lost = goneUnanswered.has(stamp);
+  const stamp = `${kind} ${id}`, lost = goneUnanswered.has(stamp), tell = wordOn(id);
   let answer: T | L;
   try { answer = await send(); } catch (error) {
     if (isOpen(error)) goneUnanswered.add(stamp);
-    if (look ? !lost || statusOf(error) !== 409 : statusOf(error) !== 404) throw error;
-    answer = look ? await look(error) : undefined as L;
+    const done = look ? lost && statusOf(error) === 409 : statusOf(error) === 404;
+    try { if (!done) throw error; answer = look ? await look(error) : undefined as L; } catch (refused) { tell(false); throw refused; }
   }
+  tell(true);
   goneUnanswered.delete(stamp);
-  forgetUnanswered(what => what[0] === kind);
+  tookAway(kind, id);
   return answer;
 }
 
@@ -55,9 +58,9 @@ export async function takeAway<T, L = undefined>(kind: string, id: string, send:
  * away as if somebody else had changed the thing. So that one is sent again first: the server knows it, and answers with what to go on
  * from. `send` takes that answer, or nothing when there is none.
  */
-export function useSaveOver<T>(): (id: string, what: unknown, send: (before?: T) => Promise<T>) => Promise<T> {
+export function useSaveOver<T>() {
   const unanswered = useRef(new Map<string, { stamp: string; again: () => Promise<T> }>());
-  return async (id, what, send) => {
+  const save = async (id: string, what: unknown, send: (before?: T) => Promise<T>): Promise<T> => {
     const stamp = JSON.stringify(what), lost = unanswered.current.get(id);
     let before: T | undefined;
     if (lost) {
@@ -65,12 +68,15 @@ export function useSaveOver<T>(): (id: string, what: unknown, send: (before?: T)
       unanswered.current.delete(id);
       if (before !== undefined && lost.stamp === stamp) return before;
     }
-    const again = () => send(before);
+    const again = () => send(before), known = before;
     try { return await again(); } catch (error) {
       if (isOpen(error)) unanswered.current.set(id, { stamp, again });
+      // These words were turned away, the ones before them were not: the next try still goes on from those.
+      else if (lost && known !== undefined && statusOf(error) !== 409) unanswered.current.set(id, { stamp: lost.stamp, again: async () => known });
       throw error;
     }
   };
+  return useMemo(() => Object.assign(save, { /** A save of this one was never answered: what stands there now is not known. */ waits: (id: string) => unanswered.current.has(id) }), []); // eslint-disable-line react-hooks/exhaustive-deps -- reads the ref only
 }
 
 /**

@@ -183,7 +183,10 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
     if (!run) return;
     if (!(await ask({ title: t("proc.stopAsk"), description: t("proc.stopNote"),
       details: [{ label: t("proc.procedure"), value: info?.title ?? "" }], confirmLabel: t("proc.stop"), cancelLabel: t("proc.keep"), destructive: true }))) return;
-    await act(async () => { setRun(await proceduresApi.cancel(run.id)); });
+    await act(async () => {
+      try { setRun(await proceduresApi.cancel(run.id)); }
+      catch (refused) { if (refused instanceof ApiClientError && refused.status === 409) await proceduresApi.get(run.id).then(setRun, () => {}); throw refused; }
+    });
   };
 
   if (error && !run) return <div role="alert" className="campus-panel campus-empty-state"><p>{error}</p><a className="fluent-btn-secondary" href="/services/procedures">{t("proc.other")}</a></div>;

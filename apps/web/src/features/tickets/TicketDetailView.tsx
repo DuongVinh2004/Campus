@@ -7,6 +7,7 @@ import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { ATTACHMENT_MAX_BYTES, problemMessage, ticketsApi, uploadTicketAttachment, type TicketDetail } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
 import { useDeskDrafts } from "@/features/staff/desk-drafts";
+import { ApiClientError } from "@/lib/api/client";
 import { fieldLabel } from "@/lib/ticket-labels";
 import { whenIn } from "@/lib/vn-date";
 import { CaseAttachments, type FileMessage } from "./CaseAttachments";
@@ -266,7 +267,8 @@ function CancelCase({ detail, onChange }: FormProps) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const close = () => { setOpen(false); setError(null); };
+  const [moved, setMoved] = useState<TicketDetail | null>(null); // the case as it stands, when it could not be cancelled any more
+  const close = () => { setOpen(false); setError(null); if (moved) { onChange(moved); changed(); } };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     try {
@@ -278,6 +280,7 @@ function CancelCase({ detail, onChange }: FormProps) {
       changed();
     } catch (err) {
       setError(problemMessage(err));
+      if (err instanceof ApiClientError && err.status === 409) setMoved(await ticketsApi.detail(detail.id).catch(() => null));
     } finally {
       setBusy(false);
     }

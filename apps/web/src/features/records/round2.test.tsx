@@ -264,5 +264,22 @@ it("lets go of a file that is gone, by the cross or by handing in, and keeps the
   fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
   expect(await screen.findByText("Có tệp không còn trên hệ thống.")).toBeTruthy();
   await waitFor(() => expect(screen.queryByText("f2.pdf")).toBeNull());
+  expect(screen.getByText(/Không còn giữ tệp f2.pdf/)).toBeTruthy();
   expect(screen.getByLabelText("Bài làm")).toHaveValue("Lời giải dài");
+});
+
+it("finds the attempt that arrived although nobody answered, and does not hand it in again without its file", async () => {
+  const file = { id: "f1", filename: "bai.pdf", media_type: "application/pdf", byte_size: 9, created_at: "", download_url: "" };
+  let arrived = false;
+  const api = fakeApi({ "GET /v1/assignments/a1": () => task(arrived ? { submissions: [{ attempt: 1, body: "Lời giải", submitted_at: "2026-12-27T01:00:00+00:00", late: false, files: [file] }] } : { waiting_files: [file] }),
+    "POST /v1/assignments/previews": () => recordPreview(), "POST /v1/assignments/previews/pv-1:confirm": () => { arrived = true; throw new TypeError("Failed to fetch"); } });
+  show(<AssignmentsPanel section={student} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Bài làm"), { target: { value: " Lời giải " } });
+  fireEvent.click(screen.getByRole("button", { name: "Nộp bài" }));
+  await confirm("Nộp bài");
+  expect(await screen.findByText(/Bài nộp lần 1 đã tới nơi/)).toBeTruthy();
+  expect(await screen.findByRole("region", { name: "Bài đã nộp" })).toBeTruthy();
+  expect(screen.getByLabelText("Bài làm")).toHaveValue("");
+  expect(screen.queryByText(/chưa rõ đã ghi/)).toBeNull();
+  expect(api.calls.filter(c => c.path === "/v1/assignments/previews")).toHaveLength(1);
 });

@@ -140,6 +140,21 @@ describe("PolicyRulesAdmin", () => {
     await waitFor(() => expect(screen.queryByText(/chưa tính phần bạn đang sửa/)).toBeNull());
   });
 
+  it("goes on from the version it has just saved, also when more was typed meanwhile or it could not be read again", async () => {
+    render(<PolicyRulesAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
+    const box = (await screen.findAllByLabelText("Nội dung luật (JSON)"))[0], body = (n: number) => ({ rule_id: "attendance-requirement", description: `lần ${n}` });
+    api.updateDraft.mockImplementation(async (_id: string, _body: unknown, version: number) => ({ id: "d1", row_version: version + 1 }));
+    api.draft.mockRejectedValue(new Error("mất mạng"));
+    for (const n of [1, 2]) {
+      fireEvent.change(box, { target: { value: JSON.stringify(body(n)) } });
+      fireEvent.click(screen.getByRole("button", { name: "Lưu bản nháp" }));
+      await waitFor(() => expect(api.updateDraft).toHaveBeenCalledTimes(n));
+      expect(api.updateDraft).toHaveBeenLastCalledWith("d1", body(n), n);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Lưu bản nháp" })).toBeEnabled());
+    }
+  });
+
   it("refuses a draft body that is not JSON without calling the API", async () => {
     render(<PolicyRulesAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Mở để duyệt" }));
