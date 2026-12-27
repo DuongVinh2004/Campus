@@ -106,6 +106,7 @@ export function StaffCase({ detail, news, draft, onDraft, onReload, onReplaced, 
             <div><dt>Sinh viên</dt><dd>{detail.owner_display}<small>{detail.owner_code}</small></dd></div>
             <div><dt>Người xử lý</dt><dd>{detail.assignee_display ?? "Chưa có ai nhận"}</dd></div>
             {detail.unit_label && <div><dt>Đơn vị</dt><dd>{detail.unit_label}</dd></div>}
+            {detail.rating && <div><dt>Sinh viên đánh giá</dt><dd>{detail.rating.score}/5 sao{detail.rating.comment && <small>{detail.rating.comment}</small>}</dd></div>}
             {open && detail.due_at && (
               <div>
                 <dt>Hạn xử lý</dt>
