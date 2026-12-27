@@ -45,6 +45,7 @@ const RULES: Rule[] = [
   { test: /\/staff\/tickets\/[^/]+\/note$/, message: "Đã lưu ghi chú nội bộ." },
   { test: /\/staff\/tickets\/[^/]+\/status$/, message: "Đã cập nhật trạng thái hồ sơ." },
   { test: /\/staff\/tickets\/[^/]+\/transfer$/, message: "Đã chuyển hồ sơ sang đơn vị khác." },
+  { method: "DELETE", test: /\/staff\/reply-templates/, message: "Đã lưu trữ mẫu trả lời." },
   { test: /\/staff\/reply-templates/, message: "Đã lưu mẫu trả lời." },
   { test: /\/tickets\/[^/]+\/cancel$/, message: "Đã hủy hồ sơ." },
   { test: /\/tickets\/[^/]+\/reopen$/, message: "Đã mở lại hồ sơ." },

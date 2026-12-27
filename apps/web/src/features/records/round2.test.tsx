@@ -130,6 +130,25 @@ it("saves marks with the attempt that was read, and keeps what was typed when th
   expect((screen.getByLabelText("Điểm của Sinh viên 1") as HTMLInputElement).value).toBe("8.5");
 });
 
+it("keeps what was typed for another student while the marks were being saved", async () => {
+  let stored = submissions(), go = () => {};
+  const api = fakeApi({ "GET /v1/assignments/a1": () => task({ can: { manage: true, submit: false } }), "GET /v1/assignments/a1/submissions": () => stored, "GET /v1/grades/sections/s1": () => markSheet(),
+    "POST /v1/assignments/previews": () => recordPreview(), "POST /v1/assignments/previews/pv-1:confirm": () => { stored = submissions({ revision: 4, items: stored.items.map((row, n) => n ? row : { ...row, score_x10: 80, counted_x10: 80 }) }); return { message: "" }; } });
+  const answered = api.spy.getMockImplementation()!, held = new Promise<void>(resolve => { go = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if (String(input).includes(":confirm")) await held; return answered(input, init); });
+  show(<AssignmentsPanel section={teacher} open="a1" />);
+  fireEvent.change(await screen.findByLabelText("Điểm của Sinh viên 1"), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Cả lớp/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(api.spy.mock.calls.some(([input]) => String(input).includes(":confirm"))).toBe(true));
+  fireEvent.change(screen.getByLabelText("Nhận xét cho Sinh viên 2"), { target: { value: "Nhắc nộp bài" } });
+  go();
+  await screen.findByText("1 điểm hoặc nhận xét chưa lưu.");
+  expect((screen.getByLabelText("Nhận xét cho Sinh viên 2") as HTMLTextAreaElement).value).toBe("Nhắc nộp bài");
+  expect((screen.getByLabelText("Điểm của Sinh viên 1") as HTMLInputElement).value).toBe("8,0");
+});
+
 it("takes over what somebody else saved, except what was typed here, and never moves a mark to another attempt", async () => {
   const fresh = submissions();
   const [first, ...rest] = fresh.items;

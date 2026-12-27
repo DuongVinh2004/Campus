@@ -82,6 +82,10 @@ describe("installMutationObserver", () => {
     expect(outcomes).toEqual([{ kind: "error", message: "Không đúng thời gian." }]);
   });
 
+  it("does not call a template that was put away a saved one", () => {
+    expect([successMessage("DELETE", "/v1/staff/reply-templates/t1"), successMessage("PUT", "/v1/staff/reply-templates/t1")]).toEqual(["Đã lưu trữ mẫu trả lời.", "Đã lưu mẫu trả lời."]);
+  });
+
   it("ignores reads, previews and other sites", async () => {
     await window.fetch("/v1/staff/tickets");
     await window.fetch("/v1/rooms/book/preview", { method: "POST" });

@@ -27,6 +27,7 @@ import { ChangeDetails, VersionChangeBanner, VersionChangeEditor, olderPublished
 import { useOpened } from "@/lib/use-opened";
 import { useFeatureSwitch } from "@/lib/features";
 import { leaveBy } from "@/components/shared/unsaved";
+import { wordOn } from "@/lib/mutation-feedback";
 import { dayMonth, shortWeekday } from "@/lib/vn-date";
 import { ExitTicketDetail } from "./ExitTicketDetail";
 import { ExitTicketPreviewDetails, SessionExitTickets } from "./ExitTickets";
@@ -564,15 +565,17 @@ export function LearningWorkspace() {
   async function removeBookmark(id: string) {
     const mark = bookmarks.find(one => one.id === id);
     if (!mark || !readerId) return;
+    const tell = wordOn(id);
     try {
       try { await gateway.write(`/me/bookmarks/${id}`, { status: "ARCHIVED", revision: mark.revision }, "PATCH"); } catch (refused) {
         const marks = await gateway.list<Bookmark>(`/me/bookmarks?version_id=${readerId}`); // taken off in another window: done all the same
         if (marks.some(one => one.id === id)) { if (readerEpoch.current === readerGeneration) setBookmarks(marks); throw refused; }
       }
+      tell(true);
       if (readerEpoch.current !== readerGeneration) return;
       setBookmarks(current => current.filter(one => one.id !== id));
       setError(""); setNotice(t("lwx.unmarked"));
-    } catch (caught) { setError(errorText(caught)); }
+    } catch (caught) { tell(false); setError(errorText(caught)); }
   }
   async function resolveReaderConflict(useLocal: boolean) {
     const sync = readerId ? readerSync.current.get(readerId) : undefined;

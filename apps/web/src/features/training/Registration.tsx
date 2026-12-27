@@ -145,7 +145,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const save = async () => {
     // The server's own preview names every class and the credits after saving, so the card adds nothing to it.
     const done = await write.run(registrationApi.enrol(basket), { title: "Lưu đăng ký?", confirmLabel: "Lưu đăng ký" });
-    if (done) { setBasket([]); onChanged(); }
+    if (done) { setBasket(now => now.filter(id => !basket.includes(id))); onChanged(); } // a class chosen meanwhile stays chosen
   };
   const cancel = async (e: RegistrationEnrolment) => {
     const done = await write.run(registrationApi.cancel(e.id), {

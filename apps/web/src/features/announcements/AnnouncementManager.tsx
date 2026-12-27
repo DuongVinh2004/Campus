@@ -93,7 +93,7 @@ function Withdraw({ item, onDone }: { item: AuthoredItem; onDone: () => void }) 
   return (
     <details className="campus-more">
       <summary>Thu hồi thông báo</summary>
-      <div className="campus-form">
+      <div className="campus-form" data-one-save>
         <div className="campus-field">
           <label htmlFor="withdraw-reason">Lý do thu hồi</label>
           <input id="withdraw-reason" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} aria-describedby="withdraw-hint" />
@@ -138,7 +138,7 @@ function Revise({ item, onDone }: { item: AuthoredItem; onDone: () => void }) {
   return (
     <details className="campus-more">
       <summary>Sửa thông báo đã gửi</summary>
-      <div className="campus-form">
+      <div className="campus-form" data-one-save>
         <div className="campus-field"><label htmlFor="revise-title">Tiêu đề</label><input id="revise-title" value={title} maxLength={200} onChange={e => setTitle(e.target.value)} /></div>
         <div className="campus-field"><label htmlFor="revise-body">Nội dung</label><textarea id="revise-body" value={body} rows={7} onChange={e => setBody(e.target.value)} /></div>
         <div className="campus-field">

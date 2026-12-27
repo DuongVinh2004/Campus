@@ -42,8 +42,9 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
   const chosen = coming.filter(x => picked.has(x.exam_id));
   const toBuild = chosen.filter(x => !x.status || (x.status === "DRAFT" && x.stale!.length > 0)), toPublish = chosen.filter(x => x.status === "DRAFT" && !x.stale!.length);
   const flip = (id: string) => { write.clear(); setPicked(old => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; }); };
-  const build = async () => { if (await write.run(examsApi.build({ exam_ids: toBuild.map(x => x.exam_id), sort }), { title: `Lập danh sách cho ${toBuild.length} kỳ thi?`, confirmLabel: "Lập danh sách" })) { setPicked(new Set()); onDone(); } };
-  const publish = async () => { if (await write.run(examsApi.publish(toPublish.map(x => x.exam_id)), { title: `Công bố ${toPublish.length} danh sách?`, confirmLabel: "Công bố" })) { setPicked(new Set()); onDone(); } };
+  const sent = () => { setPicked(now => new Set([...now].filter(id => !picked.has(id)))); onDone(); }; // what was ticked meanwhile stays
+  const build = async () => { if (await write.run(examsApi.build({ exam_ids: toBuild.map(x => x.exam_id), sort }), { title: `Lập danh sách cho ${toBuild.length} kỳ thi?`, confirmLabel: "Lập danh sách" })) sent(); };
+  const publish = async () => { if (await write.run(examsApi.publish(toPublish.map(x => x.exam_id)), { title: `Công bố ${toPublish.length} danh sách?`, confirmLabel: "Công bố" })) sent(); };
   const chip = (key: Filter, label: string) => { const n = rows.filter(is[key]).length; return (n > 0 || key === "all" || key === filter) && <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <small>{n}</small></button>; };
   return (
     <section className="campus-panel rec-panel" aria-label="Danh sách dự thi">

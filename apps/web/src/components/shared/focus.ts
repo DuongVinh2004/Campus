@@ -27,6 +27,22 @@ export function placeOf(node: Element | null): Place | null {
   return { element: node, around };
 }
 
+let last: Place | null = null;
+if (typeof window !== "undefined") window.addEventListener("focusin", event => { last = placeOf(event.target as Element); }, true);
+/** The control in use now. A button that was pressed and waits for the answer is disabled, so the browser says that nothing is in use. */
+export const placeInUse = () => focusLost() && last?.element.matches(":disabled") ? last : placeOf(document.activeElement);
+
+/** As `focusBack`, for a dialog that closes: the button that asked is free again a moment after a "no". */
+export function focusBackSoon(place: Place | null, forMs = 300) {
+  if (!place?.element.isConnected || !place.element.matches(":disabled")) { focusBack(place); return; }
+  const until = Date.now() + forMs;
+  const look = () => {
+    if (typeof document === "undefined" || !focusLost()) return;
+    if (usable(place.element) || Date.now() >= until) focusBack(place); else setTimeout(look, 20);
+  };
+  setTimeout(look, 0);
+}
+
 /** A panel that was drawn anew under the same name stands for the one that is gone. */
 const standing = (part: HTMLElement) => {
   const name = part.getAttribute("aria-label");

@@ -629,6 +629,46 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(screen.getAllByRole("rowheader")).toHaveLength(2);
   });
 
+  it("opens no class in a term whose lists are final, also when the form was open in another term", async () => {
+    fakeApi(base({ "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I", status: "FINALIZED" })], "GET /v1/training/terms/t0/sections": () => [section({ id: "s0" })], "GET /v1/training/courses": () => [] }));
+    show("sections");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở lớp" }));
+    fireEvent.change(screen.getByLabelText("Mã lớp"), { target: { value: "IT3090-07" } });
+    fireEvent.change(screen.getByLabelText("Học kỳ"), { target: { value: "t0" } });
+    expect(await screen.findByText(/^Học kỳ đã chốt/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Mở lớp học phần" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Học kỳ"), { target: { value: "t1" } });
+    expect(await screen.findByLabelText("Mã lớp")).toHaveValue("IT3090-07");
+  });
+
+  it("goes on to another year after the class lists of a term were made final", async () => {
+    let status = "PUBLISHED";
+    fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED", terms: [term({ status })] }), year({ id: "y0", code: "2025-2026", status: "APPROVED", terms: undefined })],
+      "GET /v1/training/years/y1/terms": () => [term({ status })], "GET /v1/training/years/y0/terms": () => [term({ id: "t8", year_id: "y0", name: "Học kỳ hè", status: "PUBLISHED" })],
+      "POST /v1/training/terms/t1:finalize": () => preview({ preview_id: "pv-fin" }),
+      "POST /v1/training/previews/pv-fin:confirm": () => { status = "FINALIZED"; return { id: "t1", action: "term.finalize", outbox: { materialized: 1, notified: 3, retry: 0 } }; },
+    }));
+    show("publish");
+    fireEvent.click(await screen.findByRole("button", { name: "Chốt danh sách lớp" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Chốt danh sách" }));
+    expect(await screen.findByText(/^Đã chốt/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Năm học"), { target: { value: "y0" } });
+    expect(await screen.findByRole("heading", { name: /Công bố và chốt Học kỳ hè/ })).toBeInTheDocument();
+  });
+
+  it("does not carry the form of a round over to another term", async () => {
+    const round = { id: "r1", term_id: "t1", kind: "WITHDRAW", planned_from: "2027-02-01", planned_to: "2027-02-10", settings: {}, opened_at: null, closed_at: null, status: "PLANNED" };
+    fakeApi(base({ "GET /v1/training/years": () => [year({ status: "DRAFT" })], "GET /v1/training/years/y1/terms": () => [term(), term({ id: "t0", code: "HK1", name: "Học kỳ I" })],
+      "GET /v1/training/terms/t1/rounds": () => [round], "GET /v1/training/terms/t0/rounds": () => [], "GET /v1/training/terms/t0/sections": () => [] }));
+    show("rounds");
+    fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
+    expect(screen.getByRole("form", { name: "Sửa đợt" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Học kỳ"), { target: { value: "t0" } });
+    expect(await screen.findByRole("heading", { name: "Các đợt của Học kỳ I" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Sửa đợt" })).toBeNull();
+  });
+
   it("corrects a class, and never under the number of students it has", async () => {
     const api = fakeApi(base({ "PUT /v1/training/sections/s1": () => preview({ preview_id: "pv-s" }), "POST /v1/training/previews/pv-s:confirm": () => ({ id: "s1" }) }));
     show("sections");

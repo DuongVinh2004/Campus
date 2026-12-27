@@ -77,7 +77,10 @@ function Marks({ data, onDone }: { data: Submissions; onDone: () => void }) {
   const set = (row: SubmissionRow, part: Partial<Typed>) => { write.clear(); setTyped(now => ({ ...now, [row.student_code]: { ...now[row.student_code], ...part, attempt: row.submission?.attempt ?? 0 } })); };
   const save = async () => {
     const marks = changed.map(row => { const now = mine(row); return { student_code: row.student_code, value: now.value.trim(), feedback: now.feedback, attempt: now.attempt }; });
-    if (await write.run(assignmentsApi.mark(data.id, data.revision, marks), { title: `Lưu điểm của ${marks.length} sinh viên?`, confirmLabel: "Lưu điểm" })) { setTyped({}); onDone(); }
+    if (await write.run(assignmentsApi.mark(data.id, data.revision, marks), { title: `Lưu điểm của ${marks.length} sinh viên?`, confirmLabel: "Lưu điểm" })) {
+      setTyped(now => Object.fromEntries(Object.entries(now).filter(([code, one]) => one !== typed[code]))); // what was typed for others meanwhile stays
+      onDone();
+    }
   };
   const giveBack = async () => { if (await write.run(assignmentsApi.giveBack(data.id, data.revision), { title: `Trả bài cho ${unreturned} sinh viên?`, confirmLabel: "Trả bài" })) onDone(); };
   const count = { mark: waiting, all: data.items.length, none: data.items.filter(row => !row.submission).length };

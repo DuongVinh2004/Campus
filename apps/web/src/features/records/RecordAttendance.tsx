@@ -2,7 +2,7 @@
 
 // One session's attendance, made for a phone held in one hand in front of a class: everybody starts as present (or excused, with an
 // approved request), so the lecturer touches only the ones who are not there, then saves.
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, MessageSquarePlus } from "lucide-react";
@@ -42,6 +42,8 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
   // Only what the person changed, with what the server had then: the other rows always follow the server, also after a reload.
   const [mine, setMine] = useState<Record<string, { draft: Draft; base: Draft }>>({});
   const [sent, setSent] = useState(false);
+  const [leaving, leave] = useTransition();
+  const still = write.busy || leaving; // from "Lưu" until the list of sessions is there: a change made now would go nowhere
   const drafts = Object.fromEntries(data.items.filter(row => row.joined).map(row => [row.enrolment_id, mine[row.enrolment_id]?.draft ?? draftOf(row)]));
   const [noting, setNoting] = useState<Record<string, boolean>>({});
   const [words, setWords] = useState("");
@@ -53,6 +55,7 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
   useUnsaved(!sent && Object.keys(mine).length > 0);
 
   const change = (id: string, part: Partial<Draft>) => {
+    if (still) return;
     const server = draftOf(data.items.find(row => row.enrolment_id === id)!);
     setSent(false);
     setMine(all => {
@@ -76,7 +79,7 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
     if (!done) return;
     setSent(true);
     onSaved();
-    router.push(back);
+    leave(() => router.push(back));
   };
 
   const rows = data.items.filter(row => matches(words, row.student_code, row.display_name));
@@ -132,7 +135,7 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
           {data.reason_needed && (
             <section className="campus-panel rec-panel" aria-label="Lý do">
               <Field label={`Lý do ghi hoặc sửa (ít nhất ${NOTE_MIN} ký tự)`} hint="Buổi học đã qua hơn 7 ngày, hoặc bạn sửa thay giảng viên. Lý do được giữ cùng lịch sử điểm danh.">
-                <textarea ref={reasonBox} rows={2} maxLength={REASON_MAX} value={reason} aria-invalid={needReason || undefined} onChange={event => { setReason(event.target.value); setNeedReason(false); }} />
+                <textarea ref={reasonBox} rows={2} maxLength={REASON_MAX} value={reason} readOnly={still} aria-invalid={needReason || undefined} onChange={event => { setReason(event.target.value); setNeedReason(false); }} />
               </Field>
               {needReason && <p role="alert" className="campus-field-error">Ghi lý do, ít nhất {NOTE_MIN} ký tự.</p>}
             </section>
@@ -143,7 +146,7 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
           {over.length > 0 && <div role="alert" className="campus-alert" data-tone="warning"><p><strong>Nơi khác vừa lưu, lưu tiếp sẽ ghi đè.</strong> {overText}.</p></div>}
           <div className="reg-bar rec-bar" role="group" aria-label="Lưu điểm danh">
             <p aria-live="polite"><strong>{counts.PRESENT} có mặt</strong><span>{[counts.UNEXCUSED && `${counts.UNEXCUSED} vắng`, counts.EXCUSED && `${counts.EXCUSED} có phép`, counts.LATE && `${counts.LATE} muộn`].filter(Boolean).join(", ") || "Không ai vắng"}</span></p>
-            <button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm danh"}</button>
+            <button type="button" className="fluent-btn-primary" disabled={still} onClick={() => void save()}>{write.busy ? "Đang lưu…" : "Lưu điểm danh"}</button>
           </div>
         </>
       )}

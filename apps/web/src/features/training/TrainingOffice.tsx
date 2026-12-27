@@ -130,9 +130,10 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
             {tab === "sections" && <SectionsTab {...context} />}
             {tab === "timetable" && <TimetableTab {...context} />}
             {tab === "exams" && <ExamsTab {...context} />}
-            {tab === "rounds" && <RoundsTab {...context} />}
-            {tab === "queues" && <QueuesTab {...context} />}
-            {tab === "publish" && <PublishTab {...context} />}
+            {/* A term of its own each time: a round being corrected, or what became of a term made final, says nothing about the next one. */}
+            {tab === "rounds" && <RoundsTab key={term?.id} {...context} />}
+            {tab === "queues" && <QueuesTab key={term?.id} {...context} />}
+            {tab === "publish" && <PublishTab key={term?.id} {...context} />}
           </>
         )}
       </div>

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AccessibleDialog } from "./AccessibleDialog";
 
 // jsdom lays nothing out: without a box every button counts as hidden.
@@ -50,6 +50,23 @@ function Opener({ gone }: { gone?: boolean }) {
 }
 
 describe("focus after a dialog closes", () => {
+  it("goes back to a button that was disabled while it prepared the question, once that is free again", async () => {
+    function Asks() {
+      const [step, setStep] = useState<"" | "busy" | "asked">("");
+      return <main><section aria-label="Soạn"><button type="button" disabled={step !== ""} onClick={() => { setStep("busy"); setTimeout(() => setStep("asked"), 20); }}>Gửi</button></section>
+        {step === "asked" && <AccessibleDialog open onClose={() => setTimeout(() => setStep(""), 0)} labelledBy="t"><h2 id="t">Gửi?</h2><button type="button">Quay lại</button></AccessibleDialog>}</main>;
+    }
+    render(<Asks />);
+    const button = screen.getByRole("button", { name: "Gửi" });
+    button.focus();
+    fireEvent.click(button);
+    button.blur(); // what a browser does to a button that becomes disabled; jsdom does not
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
   it.each([false, true])("goes to the opener, or to the part around it when the opener has gone (%s)", gone => {
     render(<Opener gone={gone} />);
     const button = screen.getByRole("button", { name: "Mở" });

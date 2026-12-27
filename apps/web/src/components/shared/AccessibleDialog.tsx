@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { focusBack, placeOf, type Place } from "./focus";
+import { focusBackSoon, placeInUse, placeOf, type Place } from "./focus";
 
 interface AccessibleDialogProps {
   open: boolean;
@@ -69,7 +69,7 @@ export function AccessibleDialog({
   // Read while the dialog is first drawn: children that take focus by themselves do it before any effect here runs.
   const openerRef = useRef<Place | null | undefined>(undefined);
   if (!open) openerRef.current = undefined;
-  else if (openerRef.current === undefined && typeof document !== "undefined") openerRef.current = placeOf(document.activeElement);
+  else if (openerRef.current === undefined && typeof document !== "undefined") openerRef.current = placeInUse();
   const openedAt = useRef(-Infinity);
   const opening = () => press.again && press.at - openedAt.current < DOUBLE_TAP_MS;
   const onCloseRef = useRef(onClose);
@@ -144,7 +144,7 @@ export function AccessibleDialog({
       openDialogs.splice(openDialogs.indexOf(dialog), 1);
       background.forEach(({ element, wasInert }) => { element.inert = wasInert; });
       document.body.style.overflow = previousOverflow;
-      focusBack(opener);
+      focusBackSoon(opener);
       swallowSecondTap();
     };
   }, [open]);

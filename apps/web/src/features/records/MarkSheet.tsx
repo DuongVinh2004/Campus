@@ -147,7 +147,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
   const [standBases, setStandBases] = useState<Record<string, Stand>>({});
   // The sheet a save was made from: the typed values stay until the new one has arrived.
   const [sent, setSent] = useState<Sheet | null>(null);
-  const waiting = sent !== null;
+  const waiting = sent !== null, still = waiting || write.busy; // while it is saved the sheet takes nothing: all of it is read again after that
   const forget = () => { setDrafts({}); setStands({}); setBases({}); setStandBases({}); setSent(null); };
   useEffect(() => { if (sent && sheet !== sent) forget(); }, [sheet, sent]);
   const [words, setWords] = useState("");
@@ -202,7 +202,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
     const block = event.clipboardData.getData("text").replace(/\r/g, "").replace(/\n$/, "").split("\n").map(line => line.split("\t"));
     if (block.length === 1 && block[0].length === 1) return;
     event.preventDefault();
-    if (waiting) return;
+    if (still) return;
     const from = rows.indexOf(row), column = components.findIndex(c => c.key === key), filled: Record<string, string> = {}, had: Record<string, string> = {};
     block.forEach((line, down) => line.forEach((value, right) => {
       const target = rows[from + down], component = components[column + right];
@@ -264,12 +264,12 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                     const bad = (value.trim() !== "" && !MARK.test(value.trim())) || problems.some(p => p.component_key === c.key);
                     const elsewhere = over.find(o => o.key === key);
                     return <td key={c.key} data-label={`${c.label} (${c.weight_pct}%)`} data-num>{can.edit && !fixed
-                      ? <input inputMode="decimal" autoComplete="off" maxLength={24} value={value} readOnly={waiting} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
+                      ? <input inputMode="decimal" autoComplete="off" maxLength={24} value={value} readOnly={still} aria-label={`${c.label}, ${name}`} aria-invalid={bad || undefined} data-column={c.key} data-row={row.enrolment_id}
                           onChange={event => { setSaid(""); keepBases({ [key]: typed(row.marks?.[c.key]) }); setDrafts(now => ({ ...now, [key]: event.target.value })); }} onKeyDown={move} onPaste={event => paste(event, row, c.key)} onFocus={event => event.currentTarget.select()} />
                       : markText(row.marks?.[c.key])}{elsewhere && <small className="campus-warn">đang lưu {elsewhere.now}</small>}</td>;
                   })}
                   <td data-label="Tình trạng" className="rec-stand">{can.edit && !fixed
-                    ? <select aria-label={`Tình trạng điểm, ${name}`} disabled={waiting} value={stand.standing} onChange={event => set({ standing: event.target.value as Standing })}>
+                    ? <select aria-label={`Tình trạng điểm, ${name}`} disabled={still} value={stand.standing} onChange={event => set({ standing: event.target.value as Standing })}>
                         {(Object.keys(standings) as Standing[]).filter(key => key !== "RECOGNISED" && (key !== "ABSENCE_F" || !row.absence || row.absence.level === OVER || row.standing === "ABSENCE_F")).map(key => <option key={key} value={key}>{standings[key]}</option>)}</select>
                     : <span>{row.standing === "NORMAL" ? "Tính theo điểm" : standings[row.standing!]}</span>}
                     {heldElsewhere && <small className="campus-warn">đang lưu {heldElsewhere.now}</small>}
@@ -277,7 +277,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                     {row.exam_room === "ABSENT" && <span className="campus-pill" data-tone="warning">Phòng thi ghi vắng</span>}
                     {row.exam_later && <span className="campus-pill" data-tone="info">Được hoãn thi</span>}
                     {asks && (can.edit
-                      ? <Field label="Vắng quá 20%: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} readOnly={waiting} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
+                      ? <Field label="Vắng quá 20%: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} readOnly={still} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
                       : row.waiver && <small>Không áp dụng điểm F: {row.waiver}</small>)}</td>
                   <td data-label="Điểm học phần" data-num>{dirty ? <small>{waiting ? "đang tải lại" : "chưa lưu"}</small> : <strong>{markText(row.score_x10)}</strong>}</td>
                   <td data-label="Điểm chữ">{dirty ? "" : <strong>{row.letter ?? "–"}</strong>}{(row.version ?? 1) > 1 && <small> đã sửa</small>}</td>

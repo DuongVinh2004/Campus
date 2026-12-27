@@ -51,3 +51,46 @@ it("holds nothing for a question to the assistant, or a draft kept while one typ
   expect(box("trong").readOnly).toBe(false);
   await answer(200);
 });
+
+it("holds the choices of the form too, a list the phone opens by itself, and a line added meanwhile", async () => {
+  const body = { note: "Đã gọi điện" };
+  const view = (more: boolean) => <><HeldWhileSending /><form onSubmit={event => { event.preventDefault(); send("/v1/exam-lists/previews/p1:confirm", body); }}>
+    <input type="checkbox" aria-label="vắng" /><input type="radio" name="r" aria-label="muộn" /><select aria-label="phòng" defaultValue="a"><option value="a">A</option><option value="b">B</option></select>
+    {more && <input aria-label="dòng mới" />}<button type="submit">Gửi</button></form><input type="checkbox" aria-label="nơi khác" /></>;
+  const { rerender } = render(view(false));
+  const ticked = (name: string) => (screen.getByLabelText(name) as HTMLInputElement).checked, list = () => screen.getByLabelText("phòng") as HTMLSelectElement;
+  fireEvent.click(screen.getByText("Gửi"));
+  for (const name of ["vắng", "muộn", "nơi khác"]) fireEvent.click(screen.getByLabelText(name));
+  expect([ticked("vắng"), ticked("muộn"), ticked("nơi khác")]).toEqual([false, false, true]);
+  expect(fireEvent.mouseDown(list())).toBe(false);
+  fireEvent.change(list(), { target: { value: "b" } });
+  expect(list().value).toBe("a");
+  rerender(view(true));
+  act(() => screen.getByLabelText("dòng mới").focus());
+  expect(box("dòng mới").readOnly).toBe(true);
+  await answer(200);
+  fireEvent.click(screen.getByLabelText("vắng")); fireEvent.change(list(), { target: { value: "b" } });
+  expect([ticked("vắng"), list().value, box("dòng mới").readOnly]).toEqual([true, "b", false]);
+});
+
+it("holds all of a part that is saved as one, also the boxes that are still empty and through its question", async () => {
+  render(<><HeldWhileSending /><section data-one-save><textarea aria-label="nội dung" /><input aria-label="giờ" /><button type="button" onClick={() => send("/v1/announcements/a1/publish-preview", {})}>Gửi</button></section>
+    <div role="dialog"><button type="button" onClick={() => send("/v1/announcements/a1/publish-confirm", {})}>Đồng ý</button></div><input aria-label="tìm" /></>);
+  for (const step of ["Gửi", "Đồng ý"]) {
+    fireEvent.click(screen.getByText(step));
+    expect([box("nội dung").readOnly, box("giờ").readOnly, box("tìm").readOnly]).toEqual([true, true, false]);
+    await answer(200);
+    expect(box("giờ").readOnly).toBe(false);
+  }
+});
+
+it("leaves a box shut that the page itself has shut meanwhile, and opens it when the page does", async () => {
+  const view = (locked: boolean) => <><HeldWhileSending /><form onSubmit={event => { event.preventDefault(); send("/v1/learning/exit-tickets/t1/attempts", {}); }}><textarea aria-label="câu trả lời" readOnly={locked} /><button type="submit">Nộp</button></form></>;
+  const { rerender } = render(view(false));
+  fireEvent.click(screen.getByText("Nộp"));
+  rerender(view(true));
+  await answer(503);
+  expect([box("câu trả lời").readOnly, box("câu trả lời").hasAttribute("data-held")]).toEqual([true, false]);
+  rerender(view(false));
+  expect(box("câu trả lời").readOnly).toBe(false);
+});

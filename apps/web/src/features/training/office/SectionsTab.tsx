@@ -59,7 +59,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
     const body = { ...form, course_code: form.course_code.trim().toUpperCase(), section_code: form.section_code.trim(), target_classes: codes(form.target_classes) };
     const done = await write.run(trainingApi.createSection(term.id, body), {
       title: "Mở lớp học phần?", confirmLabel: "Mở lớp",
-      details: [{ label: "Lớp", value: sectionName(body) }, { label: "Sĩ số tối đa", value: String(body.capacity) },
+      details: [{ label: "Học kỳ", value: term.name }, { label: "Lớp", value: sectionName(body) }, { label: "Sĩ số tối đa", value: String(body.capacity) },
         { label: "Lớp sinh viên", value: body.target_classes.join(", ") || "Không giới hạn" }],
     });
     if (done) { setForm(f => ({ ...f, section_code: "", target_classes: "" })); setAdding(false); list.reload(); }
@@ -101,7 +101,7 @@ export function SectionsTab({ term, year, onOpenTab }: OfficeContext) {
       </div>
       {!editable && <p className="campus-note">Học kỳ đã chốt nên không mở, sửa, hủy hay ghi danh thêm lớp.</p>}
       {!acting && <WriteOutcome error={write.error} findings={write.findings} />}
-      {adding && (
+      {adding && editable && (
         <CheckedForm label="Mở lớp học phần" title="Mở lớp học phần" submit="Mở lớp" busy={write.busy} onSubmit={add} onClose={() => setAdding(false)}>
           <Field label="Mã học phần" hint={courseName}><input required list="section-courses" value={form.course_code} autoCapitalize="characters" onChange={e => setForm({ ...form, course_code: e.target.value })} /></Field>
           <datalist id="section-courses">{(courses.data ?? []).map(c => <option key={c.id} value={c.code}>{c.name}</option>)}</datalist>

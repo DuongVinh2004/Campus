@@ -128,6 +128,21 @@ it("after a reload says which typed cells would write over a mark saved elsewher
   expect(screen.getByText("đang lưu 6,1")).toBeTruthy();
 });
 
+it("takes no other mark while it is being saved", async () => {
+  const api = await open();
+  const answer = api.spy.getMockImplementation()!;
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  api.spy.mockImplementation(async (input, init) => { if (String(input).includes(":confirm")) await held; return answer(input, init); });
+  fireEvent.change(cell("Điểm quá trình", 2), { target: { value: "7,5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu điểm" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lưu điểm" }));
+  await waitFor(() => expect(cell("Điểm quá trình", 1).readOnly && cell("Điểm quá trình", 2).readOnly).toBe(true));
+  release();
+  await screen.findByText("Đã lưu mọi điểm");
+  expect(cell("Điểm quá trình", 1).readOnly).toBe(false);
+});
+
 it("keeps the typed values until the saved sheet has arrived", async () => {
   const api = await open();
   const answer = api.spy.getMockImplementation()!;

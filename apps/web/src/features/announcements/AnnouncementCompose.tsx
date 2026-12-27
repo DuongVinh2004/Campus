@@ -140,7 +140,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
   };
 
   return (
-    <section className="compose" aria-label={t("annw.heading")}>
+    <section className="compose" data-one-save aria-label={t("annw.heading")}>
       <div className="campus-panel campus-form">
         {base && saved && (
           <div className="compose-draft">
