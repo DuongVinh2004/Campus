@@ -169,7 +169,7 @@ class Leave:
         return Plan(effects=effects, warnings=warnings, expect={"request": row["revision"], "marks": len(marks), "came": len(came)},
                     data={"row": row, "info": info, "approve": approve, "note": note, "marks": marks},
                     notices=[{"to": to, "kind": NOTIFY, "title": f"Đơn xin nghỉ {'được duyệt' if approve else 'không được duyệt'}: {info['course_name']}",
-                              "body": f"Giảng viên đã trả lời đơn xin nghỉ {len(keys)} buổi của lớp {info['section_code']}.",
+                              "body": f"Giảng viên đã trả lời đơn xin nghỉ {len(keys)} buổi của lớp {info['section_code']}." + ("" if approve else f" Lý do: {note}"),
                               "link": self.k.class_link(info, "leave")}])
 
     def _decide(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:

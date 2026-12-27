@@ -364,7 +364,7 @@ def test_only_an_approved_request_lets_somebody_off(ex):
     off = lambda: {s["student_code"] for code in ("H3-201", "H3-202") for s in room(ex, "qldt", code)["items"] if s["deferred"]}
     assert off() == set() and any("Đơn hoãn thi mới" in n["title"] for n in ex.notices("qldt"))
     ex.act("qldt", "exam_request.decide", id=second, approve=False, note="Không có giấy tờ kèm theo")
-    assert off() == set() and any("không được duyệt" in n["title"] for n in ex.notices("sv002"))
+    assert off() == set() and any("không được duyệt" in n["title"] and n["body"].endswith("Lý do: Không có giấy tờ kèm theo") for n in ex.notices("sv002"))
     ex.act("qldt", "exam_request.decide", id=first, approve=True)
     assert off() == {"22710001"} and any("được duyệt" in n["title"] for n in ex.notices("sv001"))
     assert refused(ask, ex) == (409, "ALREADY_ASKED"), "one that was approved stands"

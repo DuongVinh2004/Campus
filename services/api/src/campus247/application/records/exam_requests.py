@@ -180,7 +180,7 @@ class ExamRequests:
         if approve and self._sent(r, info["id"]):
             plan.warnings.append("Bảng điểm của lớp đã gửi duyệt. Muốn ghi “hoãn thi” thì phải trả lại bảng điểm hoặc sửa điểm sau công bố.")
         plan.notices = [{"to": row["subject_id"], "kind": NOTIFY, "title": f"Đơn hoãn thi {'được duyệt' if approve else 'không được duyệt'}: {info['course_name']}",
-                         "body": "Phòng Đào tạo đã trả lời đơn hoãn thi của bạn." + (" Buổi thi này không còn trong lịch của bạn; lịch thi lại sẽ được thông báo sau." if approve else ""), "link": "/exams?tab=requests"}]
+                         "body": "Phòng Đào tạo đã trả lời đơn hoãn thi của bạn." + (" Buổi thi này không còn trong lịch của bạn; lịch thi lại sẽ được thông báo sau." if approve else f" Lý do: {plan.data['note']}"), "link": "/exams?tab=requests"}]
         if info["lecturer_subject_id"] and (approve or row["status"] == APPROVED):
             plan.notices.append({"to": info["lecturer_subject_id"], "kind": NOTIFY, "title": f"Hoãn thi: {info['section_code']}",
                                  "body": f"Sinh viên {row['student_code']} {'được hoãn' if approve else 'không còn được hoãn'} thi. Xem lại bảng điểm của lớp.",

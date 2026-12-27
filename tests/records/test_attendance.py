@@ -237,6 +237,7 @@ def test_a_refusal_needs_a_reason_and_changes_nothing(rw):
     request = ask_leave(rw, weeks=(1,))
     assert refused(rw.ask, "gv_khmt", "leave.decide", id=request, approve=False) == (422, "REASON_REQUIRED")
     rw.act("gv_khmt", "leave.decide", id=request, approve=False, note="Chưa có giấy tờ kèm theo")
+    assert rw.notices("sv001")[-1]["body"].endswith("Lý do: Chưa có giấy tờ kèm theo")
     assert absence(rw, "sv001", rw.ai).missed == 140
     seen = rw.records.leave.requests(rw["sv001"])["items"][0]
     assert (seen["status"], seen["note"]) == ("REJECTED", "Chưa có giấy tờ kèm theo")

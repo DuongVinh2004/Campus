@@ -17,6 +17,7 @@ import {
 } from "@/lib/campus-ops-api";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { usePageHash } from "@/lib/use-page-hash";
 import { addDays, dayName, hhmm, minutesOf, vnToday } from "@/lib/vn-date";
 import { RoomBookingDialog, type Slot } from "./RoomBookingDialog";
 import { MyBookings } from "./MyBookings";
@@ -63,17 +64,13 @@ export function RoomFinder(props: { approvals?: Approvals }) {
 }
 
 const TAB_OF: Record<string, Tab> = { "#my-bookings": "mine", "#approve": "approve" };
-const askedTab = (): Tab | null => TAB_OF[window.location.hash] ?? null;
+const askedTab = (hash: string): Tab | null => TAB_OF[hash] ?? null;
 
 function Finder({ approvals }: { approvals?: Approvals }) {
   const t = useT();
   // Notifications link to /rooms#my-bookings or, for approvers, /rooms#approve: the page opens on that list, also when it is already open.
-  const [picked, setPicked] = useState<Tab | null>(askedTab);
-  useEffect(() => {
-    const follow = () => { const asked = askedTab(); if (asked) setPicked(asked); };
-    window.addEventListener("hashchange", follow);
-    return () => window.removeEventListener("hashchange", follow);
-  }, []);
+  const [picked, setPicked] = useState<Tab | null>(() => askedTab(window.location.hash));
+  usePageHash((hash) => { const asked = askedTab(hash); if (asked) setPicked(asked); });
   const [roomList, setRoomList] = useState<RoomList | null>(null);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState<string | null>(null);
