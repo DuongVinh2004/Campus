@@ -837,7 +837,7 @@ class TrainingService:
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"] and year["submitted_by"] != identity.subject_id:
             self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} đã được duyệt",
-                              p["note"].strip(), "/training")
+                              p["note"].strip(), f"/training?tab=year&year={year['id']}")
         return {"id": year["id"], "year": self._year_view(r, year["id"]), "_audit": {"self_approval": plan.extra["own"]}}
 
     def _plan_year_return(self, r, identity, p) -> Plan:
@@ -852,7 +852,7 @@ class TrainingService:
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"]:
             self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} bị trả lại",
-                              p["note"].strip(), "/training")
+                              p["note"].strip(), f"/training?tab=year&year={year['id']}")
         return {"id": year["id"], "year": self._year_view(r, year["id"])}
 
     def _plan_year_amend(self, r, identity, p) -> Plan:
