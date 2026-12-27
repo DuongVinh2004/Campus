@@ -158,6 +158,7 @@ def test_shorter_than_the_session_it_replaces(tw):
     r = ask(tw, makeup=FRIDAY | {"period_to": 1})
     said = tw.preview("qldt", "teaching.decide", id=r, approve=True)
     assert said["can_confirm"] and "MAKEUP_SHORTER" in {f["code"] for f in said["findings"]}
+    assert "Buổi bù có 1 tiết, ngắn hơn" in next(f["message"] for f in said["findings"] if f["code"] == "MAKEUP_SHORTER")
 
 
 def test_longer_than_the_session_it_replaces_is_pointed_out(tw):

@@ -10,10 +10,20 @@ import { useOpened } from "../../lib/use-opened";
 import { useShellRole } from "../../lib/shell-actor";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyField, type PolicyForm, type PolicyResult, type PolicyTopic, type ProofNode } from "../../lib/policy-api";
 
+/**
+ * A rule's conclusion asked and answered in plain words. Most labels are statements themselves ("Không bị điểm F…", "Bị cảnh báo…", "Thuộc
+ * diện…"): "không thuộc diện “Không bị…”" is a double negative and "thuộc diện “Thuộc diện…”" says it twice.
+ */
+export function plainRule(label: string, who: string) {
+  const lower = label.charAt(0).toLowerCase() + label.slice(1);
+  const denied = label.startsWith("Không "), state = denied ? label.slice("Không ".length) : /^(Bị|Đủ|Đạt|Được|Thuộc|Phải) /.test(label) ? lower : null;
+  const yes = state ? `Có, ${who} ${state}` : `Có, ${who} thuộc diện này`, no = state ? `Không, ${who} không ${state}` : `Không, ${who} không thuộc diện này`;
+  return { ask: state ? `có ${state} không?` : `có thuộc diện “${label}” không?`, holds: denied ? no : yes, fails: denied ? yes : no };
+}
 // The conclusion may be bad news ("Bị cảnh báo học tập"), so the verdict says whether it applies to the person
 // instead of "Đạt điều kiện", which read as a success; for the same reason a "yes" is not drawn in green.
-const outcomeText = (outcome: PolicyResult["outcome"], who: string) => ({
-  SATISFIED: `Có, ${who} thuộc diện này`, NOT_SATISFIED: `Không, ${who} không thuộc diện này`,
+const outcomeText = (outcome: PolicyResult["outcome"], who: string, label: string) => ({
+  SATISFIED: plainRule(label, who).holds, NOT_SATISFIED: plainRule(label, who).fails,
   UNDETERMINED: "Chưa đủ thông tin để kết luận",
 })[outcome];
 const OUTCOME_ICON = { SATISFIED: CircleCheck, NOT_SATISFIED: CircleMinus, UNDETERMINED: CircleHelp };
@@ -262,7 +272,7 @@ export function PolicySimulator() {
             if (wrong) wrong.focus(); else void run(values);
           }} aria-label={`Biểu mẫu: ${form.conclusion}`}>
             <div>
-              <h2 className="rule-ask">{sentence(who)} có thuộc diện “{form.conclusion}” không?</h2>
+              <h2 className="rule-ask">{sentence(who)} {plainRule(form.conclusion, who).ask}</h2>
               <p>Điền những gì {who === "bạn" ? "bạn biết" : "có trong hồ sơ"}. Ô để trống được hiểu là chưa biết, hệ thống không đoán thay.</p>
             </div>
             {form.needs_cohort && (
@@ -284,7 +294,7 @@ export function PolicySimulator() {
               <div className="rule-verdict" data-outcome={result.outcome}>
                 <Icon size={26} aria-hidden="true" />
                 <div>
-                  <h2 data-testid="policy-outcome">{outcomeText(result.outcome, who)}</h2>
+                  <h2 data-testid="policy-outcome">{outcomeText(result.outcome, who, result.conclusion?.label ?? form.conclusion)}</h2>
                   {result.conclusion && <p>Điều được kiểm tra: “{result.conclusion.label}”</p>}
                 </div>
               </div>

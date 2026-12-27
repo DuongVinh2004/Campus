@@ -84,10 +84,6 @@ def mentions(question: str, name: str) -> bool:
     return False
 
 
-def slot(period_from: int, period_to: int) -> str:
-    return f"tiết {period_from}" if period_from == period_to else f"tiết {period_from}–{period_to}"
-
-
 def day_label(value: date) -> str:
     return f"{WEEKDAYS[value.weekday()]}, {value:%d/%m/%Y}"
 

@@ -61,7 +61,8 @@ def review_order(due_items: list[dict], mastery_by_concept: dict[str, Mastery]) 
 def class_map(rows: list[dict], *, k: int = K_ANONYMITY) -> list[dict]:
     """rows: {concept_id, label, student, p_known, attempts}. Per concept: counts per band; any cell under k hides its number.
 
-    No student identifier leaves this function. A concept with fewer than k students shows no rates at all.
+    No student identifier leaves this function. A concept with fewer than k students shows no rates at all, and a hidden cell
+    hides its rate too: 17% of six students says "one" as plainly as the number does.
     """
     by_concept: dict[str, dict] = {}
     for r in rows:
@@ -78,7 +79,7 @@ def class_map(rows: list[dict], *, k: int = K_ANONYMITY) -> list[dict]:
         else:
             shown = {b: (c if c >= k else f"<{k}") for b, c in counts.items()}
             out.append({"concept_id": cid, "label": entry["label"], "students": n, "bands": shown,
-                        "needs_review_rate": round(counts[NEEDS_REVIEW] / n, 3)})
+                        "needs_review_rate": round(counts[NEEDS_REVIEW] / n, 3) if counts[NEEDS_REVIEW] >= k else None})
     out.sort(key=lambda e: (e["needs_review_rate"] is None, -(e["needs_review_rate"] or 0), e["label"]))
     return out
 

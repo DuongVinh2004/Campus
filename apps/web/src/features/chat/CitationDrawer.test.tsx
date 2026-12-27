@@ -24,6 +24,11 @@ describe("CitationDrawer Component (TASK-WEB-CITE-002)", () => {
     },
   ];
 
+  it("writes the dates of a checked card the way people read them", () => {
+    render(<CitationDrawer isOpen citations={[{ ...mockCitations[0], quote: "Ngày hiệu lực đã đối chiếu 2023-11-06." }]} onClose={vi.fn()} />);
+    expect(screen.getByText("Ngày hiệu lực đã đối chiếu 06/11/2023.")).toBeDefined();
+  });
+
   it("renders verifiable citation details without numeric confidence percentage", () => {
     const handleClose = vi.fn();
     render(

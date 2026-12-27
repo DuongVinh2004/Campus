@@ -68,7 +68,7 @@ export function OwnerLogin() {
                   : typeof detail === "string" && detail.startsWith("Mật khẩu tạm đã hết hạn") ? say(detail, "The temporary password has expired. Please ask the administrator for a new one.") : t("login.badCredentials"));
               }
               if (!response.ok) throw new Error(response.status === 401
-                ? t("login.badCredentials")
+                ? t(/^\s|\s$/.test(String(data.get("password") ?? "")) ? "login.spaceInPassword" : "login.badCredentials")
                 : response.status === 429 ? t("login.rateLimited")
                 : t("login.unavailable"));
               const result = await response.json();

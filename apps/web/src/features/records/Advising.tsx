@@ -92,7 +92,7 @@ function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: Advis
       <div className="campus-entry-what">
         <strong><Link href={classHref(class_code)}>Lớp {class_code}</Link></strong>
         <span>{item.students} sinh viên{item.cohort && ` · khóa ${item.cohort}`}{item.program_code && ` · ngành ${item.program_code}`}</span>
-        {canAssign && <span>{advisor ? `Cố vấn: ${advisor.display_name ?? "tài khoản không còn"}` : "Chưa có cố vấn"}</span>}
+        {canAssign && <span>{advisor ? `Cố vấn: ${advisor.display_name ?? "không rõ tên"}` : "Chưa có cố vấn"}</span>}
       </div>
       {advisor && !advisor.active && <span className="campus-pill" data-tone="warning">Tài khoản đang khóa, cần phân công lại</span>}
       {canAssign && !form && (

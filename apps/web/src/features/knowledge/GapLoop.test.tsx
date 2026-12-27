@@ -93,6 +93,21 @@ describe("student reports close the loop", () => {
     expect(JSON.parse(post[1].body)).toEqual({ ids: [3, 2], action: "OUT_OF_SCOPE", note: "Thuộc phòng tài chính, đã chuyển", release_ref: "" });
   });
 
+  it("does not send the release looked up for another decision", async () => {
+    fetchMock.mockResolvedValueOnce(json(200, reports([{ question: "Q?", count: 1, ids: [1], last_at: "2026-11-20T03:00:00Z", decision: null, open: true }])));
+    render(<StudentGapReports />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ghi nhận xử lý" }));
+    fireEvent.change(screen.getByLabelText("Quyết định"), { target: { value: "RESOLVED" } });
+    fireEvent.change(screen.getByLabelText(/Bản phát hành đã trả lời được/), { target: { value: "r-1" } });
+    fireEvent.change(screen.getByLabelText("Quyết định"), { target: { value: "NEEDS_SOURCE" } });
+    fireEvent.change(screen.getByLabelText(/Ghi chú/), { target: { value: "Xin nội quy" } });
+    fetchMock.mockResolvedValueOnce(json(200, { decided: 1, action: "NEEDS_SOURCE" }));
+    fetchMock.mockResolvedValue(json(200, reports([])));
+    fireEvent.click(screen.getByRole("button", { name: "Ghi nhận" }));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(1));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ids: [1], action: "NEEDS_SOURCE", note: "Xin nội quy", release_ref: "" });
+  });
+
   it("says when every reported question is handled", async () => {
     fetchMock.mockResolvedValue(json(200, reports([{ question: "Q", count: 3, ids: [3, 2, 1], last_at: "2026-12-14T03:00:00Z", open: false,
       decision: { at: "2026-12-15T05:00:00Z", action: "RESOLVED", note: "n", release_ref: "r" } }])));

@@ -96,7 +96,7 @@ export function YearTab({ year, terms, reload, onYearCreated, onYearDeleted }: O
             <Field label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Ban Giám hiệu đọc lý do này khi duyệt lại." wide><textarea required data-min={NOTE_MIN} rows={2} value={reason} onChange={e => setReason(e.target.value)} /></Field>
           </CheckedForm>
         )}
-        <WeekStrip year={{ week1_monday: year.week1_monday }} terms={terms} daysOff={calendar.days} />
+        <WeekStrip year={{ week1_monday: year.week1_monday }} terms={terms} daysOff={calendar.days} undeclared={calendar.undeclared} />
         {editable && !open && terms.length > 0 && (
           <div className="campus-form-foot"><button type="button" className="fluent-btn-primary" disabled={write.busy} onClick={submit}>Trình Ban Giám hiệu</button></div>
         )}

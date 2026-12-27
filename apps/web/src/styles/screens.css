@@ -1140,6 +1140,7 @@ html [data-campus-ui] .desk-templates select { width: auto; max-width: 230px; mi
 .desk-brief h4 svg { color: var(--color-primary); }
 .desk-brief h5 { margin: 6px 0 0; font-size: 15px; font-weight: 650; }
 .desk-brief ul { margin: 0; padding-left: 20px; list-style: disc; }
+.desk-brief ol { margin: 0; padding-left: 20px; list-style: decimal; color: var(--text-secondary); }
 .desk-brief p { margin: 0; white-space: pre-line; }
 .desk-brief blockquote { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-card); white-space: pre-line; }
 .desk-brief > small { font-size: 14px; color: var(--text-secondary); }

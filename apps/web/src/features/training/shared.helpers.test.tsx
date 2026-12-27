@@ -55,7 +55,7 @@ describe("CheckedForm", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Tên lớp" }), { target: { value: "IT3090-01" } });
     fireEvent.change(screen.getByRole("textbox", { name: /Lý do/ }), { target: { value: "ngắn" } });
     fireEvent.click(save);
-    expect(screen.getByRole("alert")).toHaveTextContent("Cần điền: Lý do (ít nhất 8 ký tự).");
+    expect(screen.getByRole("alert")).toHaveTextContent("Còn ngắn: Lý do (ít nhất 8 ký tự).");
     expect(onSubmit).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("textbox", { name: /Lý do/ }), { target: { value: "Phòng đang sửa chữa" } });
     fireEvent.click(save);

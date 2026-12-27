@@ -6,7 +6,7 @@ export default async function TrainingAssignmentsPage({ searchParams }: { search
   const { term } = await searchParams;
   return (
     <TrainingPage activeNav="trainingAssignments" title="Phân công giảng dạy" feature="training.office"
-      description="Chọn giảng viên của bộ môn cho từng lớp học phần; xem lịch bận và số tiết trong kỳ của từng người.">
+      description="Chọn giảng viên của bộ môn cho từng lớp học phần; xem lịch bận và số giờ dạy trong kỳ của từng người.">
       <TeachingAssignments termId={typeof term === "string" && term ? term : undefined} />
     </TrainingPage>
   );

@@ -72,7 +72,7 @@ function Check({ finding }: { finding: Finding }) {
 }
 
 const AGENT_LABEL: Record<string, string> = {
-  planner: "Hỏi kèm nhờ làm thủ tục", rules: "Kiểm điều kiện theo quy tắc", timetable: "Lịch học, lịch thi", staff_brief: "Tóm tắt hồ sơ cho cán bộ",
+  planner: "Hỏi kèm nhờ làm thủ tục", rules: "Kiểm điều kiện theo quy tắc", timetable: "Lịch học, lịch thi", records: "Hỏi về hồ sơ học tập của mình", staff_brief: "Tóm tắt hồ sơ cho cán bộ",
   knowledge_ops: "Rà soát tài liệu mới", policy_explainer: "Nhắc quy định thay đổi",
 };
 
@@ -95,7 +95,7 @@ function AgentTable({ agents }: { agents: Record<string, OpsAgent> }) {
                   <td data-label="Có đóng góp">{agent.used}</td>
                   <td data-label="Dự phòng">{agent.fallback}</td>
                   <td data-label="Lỗi">{agent.errors}</td>
-                  <td data-label="95% xong trong">{agent.p95_s_le === null ? "Chưa đo được" : `${agent.p95_s_le} giây`}</td>
+                  <td data-label="95% xong trong">{agent.p95_s_le === null ? "Chưa đo được" : `${String(agent.p95_s_le).replace(".", ",")} giây`}</td>
                 </tr>
               ))}
             </tbody>

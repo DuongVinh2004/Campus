@@ -295,7 +295,10 @@ export function WeekSchedule() {
   };
 
   // Quản lý Dialog
+  /** The words the form was opened with; what differs from them was typed here and is not saved yet. */
+  const openedWith = useRef("");
   const openCreateDialog = (day?: string, minutes = 8 * 60) => {
+    openedWith.current = JSON.stringify(["", "", ""]);
     setEditingItem(null);
     setFormTitle("");
     // The week on screen is the one being planned: today when it is this week, otherwise its Monday.
@@ -310,6 +313,7 @@ export function WeekSchedule() {
   };
 
   const openEditDialog = (item: ScheduleItem) => {
+    openedWith.current = JSON.stringify([item.course_name, item.location_label || "", item.note || ""]);
     setOpenItem(null);
     setEditingItem(item);
     setFormTitle(item.course_name);
@@ -329,6 +333,12 @@ export function WeekSchedule() {
     setTimeError(null);
     setFormError(null);
   }, []);
+  /** Esc and the close buttons: typed words are not thrown away without a question. */
+  const leaveDialog = async () => {
+    if (JSON.stringify([formTitle, formLocation, formNote]) !== openedWith.current
+      && !await confirm({ title: t("week.closeTitle"), description: t("rec.leaveText"), confirmLabel: t("week.closeYes"), cancelLabel: t("week.closeStay"), destructive: true })) return;
+    closeDialog();
+  };
 
   const handleStartTimeChange = (val: string) => {
     setFormStartTime(val);
@@ -664,10 +674,10 @@ export function WeekSchedule() {
         )}
       </AccessibleDialog>
 
-      <AccessibleDialog closeOnBackdrop={false} open={isDialogOpen} onClose={closeDialog} labelledBy="event-dialog-title" className="campus-sheet" testId="event-dialog">
+      <AccessibleDialog closeOnBackdrop={false} open={isDialogOpen} onClose={() => void leaveDialog()} labelledBy="event-dialog-title" className="campus-sheet" testId="event-dialog">
         <div className="campus-sheet-head">
           <h2 id="event-dialog-title">{editingItem ? t("week.43") : t("week.44")}</h2>
-          <IconButton label={t("week.45")} icon={<X size={20} />} onClick={closeDialog} />
+          <IconButton label={t("week.45")} icon={<X size={20} />} onClick={() => void leaveDialog()} />
         </div>
         <form noValidate onSubmit={(e) => void handleSaveEvent(e)} className="campus-form">
           <div className="campus-field">
@@ -699,7 +709,7 @@ export function WeekSchedule() {
           </div>
           {formError && <p role="alert" className="campus-field-error">{formError}</p>}
           <div className="campus-sheet-foot">
-            <button type="button" onClick={closeDialog} className="fluent-btn-secondary">{t("week.20")}</button>
+            <button type="button" onClick={() => void leaveDialog()} className="fluent-btn-secondary">{t("week.20")}</button>
             <button type="submit" data-testid="event-save-button" disabled={isSaving} className="fluent-btn-primary">{isSaving ? t("week.49") : editingItem ? t("week.50") : t("week.51")}</button>
           </div>
         </form>

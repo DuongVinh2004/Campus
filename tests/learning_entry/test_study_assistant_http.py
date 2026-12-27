@@ -167,6 +167,18 @@ def test_not_in_the_material_and_out_of_scope_are_said_plainly(room):
     assert len([r for r in room.gateway.requests if r.route_id == "learning_study_verification"]) == 0
 
 
+def test_every_reply_carries_the_same_lists(room):
+    """A refusal without "quiz" took the lecture page down in the browser (found by a student walk on the deployed site, 27/12/2026)."""
+    seen = {}
+    for draft in ({"status": "NOT_IN_MATERIAL"}, {"status": "OUT_OF_SCOPE"}, {"status": "HOMEWORK"}, {"status": "nonsense"},
+                  {"status": "CLARIFY", "follow_ups": ["Dầm chịu uốn là gì?", "Thanh chịu kéo là gì?"]}, answered()):
+        room.gateway.draft = draft
+        body = ask(room).json()
+        seen[body["status"]] = {k: isinstance(body.get(k), list) for k in ("citations", "follow_ups", "quiz")}
+    assert set(seen) == {"NOT_IN_MATERIAL", "OUT_OF_SCOPE", "HOMEWORK", "UNVERIFIED", "CLARIFY", "ANSWERED"}
+    assert all(all(lists.values()) for lists in seen.values()), seen
+
+
 def test_contact_details_never_reach_the_model(room):
     ask(room, question="Gọi 0987654321 hay gửi sv.a@gmail.com?", quote="gv.nguyen@huce.edu.vn")
     raw = json.dumps([r.input_items for r in room.gateway.requests], ensure_ascii=False)

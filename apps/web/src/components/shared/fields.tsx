@@ -57,9 +57,9 @@ export function FilePick({ label, name, accept, hint, required, file, onFile }: 
   );
 }
 
-/** What is wrong with a control's answer: nothing typed, something in the wrong shape, or a value outside its limits. */
-type Problem = "missing" | "format" | "range";
-const SAYS: Record<Problem, string> = { missing: "Cần điền", format: "Chưa đúng dạng", range: "Ngoài khoảng cho phép" };
+/** What is wrong with a control's answer: nothing typed, too few characters, something in the wrong shape, or a value outside its limits. */
+type Problem = "missing" | "brief" | "format" | "range";
+const SAYS: Record<Problem, string> = { missing: "Cần điền", brief: "Còn ngắn", format: "Chưa đúng dạng", range: "Ngoài khoảng cho phép" };
 
 /** The limits of a number or date field in words: "từ 1 đến 500", "từ 01/06/2027". */
 function limits(control: Control): string | undefined {
@@ -82,10 +82,10 @@ function unanswered(form: HTMLFormElement, messageId: string): { control: Contro
     if (described.length) control.setAttribute("aria-describedby", described.join(" ")); else control.removeAttribute("aria-describedby");
     if (!bad) return [];
     const { valueMissing, rangeUnderflow, rangeOverflow } = control.validity;
-    const problem: Problem = short || file || valueMissing ? "missing" : rangeUnderflow || rangeOverflow ? "range" : "format";
-    const hint = problem === "missing" ? undefined : control.dataset.hint ?? (problem === "range" ? limits(control) : undefined);
+    const problem: Problem = short && control.value.trim() ? "brief" : short || file || valueMissing ? "missing" : rangeUnderflow || rangeOverflow ? "range" : "format";
+    const hint = problem === "missing" ? undefined : control.dataset.hint ?? (problem === "range" ? limits(control) : problem === "brief" ? `ít nhất ${control.dataset.min} ký tự` : undefined);
     const name = control.dataset.need ?? control.labels?.[0]?.textContent?.trim() ?? "ô còn trống";
-    return [{ control, problem, text: hint ? `${name} (${hint})` : name }];
+    return [{ control, problem, text: hint && !name.includes("ít nhất") ? `${name} (${hint})` : name }];
   });
 }
 

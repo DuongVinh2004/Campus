@@ -268,6 +268,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             "capabilities": {"read": member is not None, "manage": role == "INSTRUCTOR",
                 "exit_tickets": member is not None and offering["id"] in self.exit_ticket_offerings,
                 "practice": member is not None and offering["id"] in self.practice_offerings,
+                "idea_cards": member is not None and offering["id"] in self.idea_card_offerings,
                 "page_feedback": role == "INSTRUCTOR" and offering["id"] in self.page_feedback_offerings,
                 "page_explanations": self.page_explanations_available and member is not None
                     and offering["id"] in self.page_feedback_offerings},

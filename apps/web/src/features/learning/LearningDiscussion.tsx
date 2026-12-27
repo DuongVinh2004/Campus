@@ -75,6 +75,16 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     return [...items.filter(item=>item.status!=="ARCHIVED"),...threads,...threads.flatMap(thread=>thread.replies)].map(one=>one.id);
   }
   const lastScope = useRef(`${actorId || ""}:${versionId}`);
+  /** The bell names a question: show that one, or say that it was withdrawn, once for each visit. */
+  const shownQuestion = useRef("");
+  function showNamedQuestion(found: string[]) {
+    const address = new URLSearchParams(window.location.search), id = address.get("question_id");
+    if (!asking || !id || address.get("version_id") !== versionId || shownQuestion.current === id) return;
+    shownQuestion.current = id;
+    setTab("questions");
+    if (!found.includes(id)) setNotice(t("ldx.goneQuestion"));
+    requestAnimationFrame(() => document.getElementById(found.includes(id) ? `question-${id}` : "learning-discussion")?.scrollIntoView?.({ block: "center" }));
+  }
   async function writeDraft(path: string, payload: unknown, method = "POST") {
     const fingerprint = JSON.stringify([path, method, payload]);
     const previous = writeKeys[path];
@@ -84,7 +94,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     setWriteKeys(current => { if (current[path] !== pending) return current; const { [path]: saved, ...remaining } = current; return remaining; });
     return value;
   }
-  useEffect(()=>{const controller=new AbortController();const scope=`${actorId || ""}:${versionId}`;if(lastScope.current!==scope){setNotes([]);setQuestions([]);if(!owner.enabled||!owner.scope){setEditor({active:null,drafts:{}});setQuestionDraft(emptyQuestion);setReplyDrafts({});setSharing(null);setConfirmed(false);setError("");}lastScope.current=scope;}void load(controller.signal).catch(e=>{if(!controller.signal.aborted)setError(message(e, t));});return()=>controller.abort();},[actorId,versionId,readRevision]);
+  useEffect(()=>{const controller=new AbortController();const scope=`${actorId || ""}:${versionId}`;if(lastScope.current!==scope){setNotes([]);setQuestions([]);if(!owner.enabled||!owner.scope){setEditor({active:null,drafts:{}});setQuestionDraft(emptyQuestion);setReplyDrafts({});setSharing(null);setConfirmed(false);setError("");}lastScope.current=scope;}void load(controller.signal).then(found=>{if(!controller.signal.aborted)showNamedQuestion(found);}).catch(e=>{if(!controller.signal.aborted)setError(message(e, t));});return()=>controller.abort();},[actorId,versionId,readRevision]);
   async function run(work:()=>Promise<void>) {if(busy)return;setBusy(true);setError("");setNotice("");try{await work();if(mounted.current&&currentVersion.current===scopeKey)await load();}catch(e){setError(message(e, t));}finally{setBusy(false);if(!mounted.current||currentVersion.current!==scopeKey)setReadRevision(value=>value+1);}}
   function saveNote(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();const form=event.currentTarget;const body=String(new FormData(form).get("body")||"").trim();
@@ -148,7 +158,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
   const mayRemove = (author?: string) => canManage || (!!actorId && actorId === author);
   if (owner.enabled && !owner.scope) return <p role="status">{t("ldx.8")}</p>;
   const liveNotes = notes.filter(note => note.status !== "ARCHIVED");
-  return <section className={`${styles.panel} ${styles.stack}`} aria-label={t("ldx.9")}>
+  return <section id="learning-discussion" className={`${styles.panel} ${styles.stack}`} aria-label={t("ldx.9")}>
     <div className={styles.row}>
       <h2 className="sr-only">{t("ldx.10")}</h2>
       <div className="campus-segments" role="group" aria-label={t("ldx.10")}>
@@ -171,7 +181,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
     <section className={styles.stack} hidden={tab!=="questions"} aria-label={t("ldx.57")}>
     {closed?<p className={styles.muted}>{t("ldx.closed")}</p>:<details open={!questions.length||!!questionDraft.text||undefined}><summary>{t("ldx.22")}</summary><form className={styles.stack} onSubmit={ask}><label>{t("ldx.23")}<textarea name="body" value={questionDraft.text} onChange={event=>{const text=event.target.value;setQuestionDraft(current=>({...current,text}));}} required maxLength={5000}/></label><label>{t("ldx.24")}<select aria-label={t("ldx.24")} name="visibility" value={questionDraft.visibility} onChange={event=>{const visibility=event.target.value as Scope;setQuestionDraft(current=>({...current,visibility}));}}><option value="PRIVATE_TO_INSTRUCTORS">{t("ldx.25")}</option><option value="CLASS">{t("ldx.26")}</option></select></label><div className={styles.row}><button disabled={busy||!selection}>{t("ldx.27")}</button></div></form></details>}
     {!questions.length&&<p className={styles.muted}>{t("ldx.28")}</p>}
-    <ul className={styles.list}>{questions.map(question=><li className={styles.material} key={question.id}>
+    <ul className={styles.list}>{questions.map(question=><li id={`question-${question.id}`} className={styles.material} key={question.id}>
       <div className={styles.row}><span className={styles.asker}><h3>{t("ldx.53", { p: question.page_no })} · {question.author_name||t("ldx.29")}</h3>
       <small>{question.visibility==="CLASS"?t("ldx.30"):t("ldx.31")}</small></span>
         {onSource&&<IconButton label={t("ldx.54", { p: question.page_no })} icon={<ArrowUpRight size={16} />} disabled={busy} onClick={()=>onSource(question.page_no)} />}

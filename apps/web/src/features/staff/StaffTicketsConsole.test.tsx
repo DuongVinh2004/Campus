@@ -214,6 +214,13 @@ describe("StaffTicketsConsole", () => {
     expect(document.getElementById("staff-reply-input")).toBeVisible();
   });
 
+  // The notice about a rating links to the case, so the case has to show it.
+  it("shows how the student rated the closed case", async () => {
+    vi.mocked(staffApi.detail).mockResolvedValueOnce({ ...sampleDetail1, status: "RESOLVED", allowed_actions: ["note"], rating: { score: 4, comment: "Trả lời nhanh", created_at: "2026-12-27T15:21:06Z" } });
+    render(<StaffTicketsConsole initialId="t-1" />);
+    expect(await screen.findByText(/4\/5 sao/)).toHaveTextContent("Trả lời nhanh");
+  });
+
   it("requires confirmation when reply status is RESOLVED and submits on confirm", async () => {
     vi.mocked(staffApi.reply).mockResolvedValueOnce({
       ...sampleDetail1,

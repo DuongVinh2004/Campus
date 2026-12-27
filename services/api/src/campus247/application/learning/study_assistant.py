@@ -420,12 +420,12 @@ class LearningStudyAssistant:
 
     @staticmethod
     def _study_shown(result, veil):
-        """The answer as the student reads it: the signs the model saw are turned back into what the lecture says."""
+        """The answer as the student reads it: the signs the model saw are turned back into what the lecture says. Every reply has
+        the same lists, empty or not: a refusal without "quiz" took the whole lecture page down in the browser."""
         shown = result | {"answer": veil.restore(result["answer"]) if result.get("answer") else result.get("answer"),
                           "citations": [c | {"quote": veil.restore(c["quote"])} for c in result["citations"]],
-                          "follow_ups": [veil.restore(f) for f in result["follow_ups"]]}
-        if "quiz" in result:
-            shown["quiz"] = [q | {"question": veil.restore(q["question"])} for q in result["quiz"]]
+                          "follow_ups": [veil.restore(f) for f in result["follow_ups"]],
+                          "quiz": [q | {"question": veil.restore(q["question"])} for q in result.get("quiz", [])]}
         return shown
 
     def _study_input(self, payload):

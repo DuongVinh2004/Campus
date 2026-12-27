@@ -62,7 +62,8 @@ export function ClassDetail({ id, tab: asked, session, assignment }: { id: strin
 
 function ClassHead({ data }: { data: Detail }) {
   const t = useT();
-  const learning = useNavEnabled(NAV_FEATURE)("learning") && data.learning_offering_id;
+  // The lectures open for the people of the class only; a head of department or the office would meet a refusal there.
+  const learning = useNavEnabled(NAV_FEATURE)("learning") && data.relations.some(r => r === "TEACHES" || r === "STUDIES") && data.learning_offering_id;
   return (
     <section className="campus-panel rec-head" aria-label={data.course_name}>
       <CourseMark name={data.course_name} large />

@@ -27,6 +27,13 @@ describe("MyProcedures", () => {
     expect(screen.getByRole("link", { name: "Xem hồ sơ" }).getAttribute("href")).toBe("/tickets?id=t");
   });
 
+  it("says where a sent case stands now, not that it was sent", async () => {
+    api.list.mockResolvedValue({ items: ["CANCELLED", "NEED_INFO", "RESOLVED"].map(status => run(status, "SUBMITTED", { ticket: { id: status, code: status, status } })) });
+    render(<MyProcedures />);
+    const items = await screen.findAllByRole("listitem");
+    expect(items.map(item => item.querySelector(".campus-pill")?.textContent)).toEqual(["Đã hủy", "Cần bổ sung thông tin", "Đã giải quyết"]);
+  });
+
   it("does not offer to continue the procedure that is open on the page", async () => {
     api.list.mockResolvedValue({ items: [run("r2", "COLLECTING")] });
     render(<MyProcedures currentRunId="r2" />);

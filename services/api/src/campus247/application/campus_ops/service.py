@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, timezone
@@ -66,6 +67,7 @@ UNITS = {"MOT_CUA": "Bộ phận Một cửa", "DAO_TAO": "Phòng Đào tạo", 
 DEFAULT_UNIT = "MOT_CUA"
 NUDGE_EVERY = timedelta(hours=24)
 RATING_KINDS = ("RESOLVED", "REJECTED")
+TEMPLATE_BLANKS = {"{ho_ten}": "Họ tên sinh viên", "{ma_ho_so}": "Mã hồ sơ", "{loai_thu_tuc}": "Loại thủ tục"}  # filled by the web from the case
 TEMPLATE_LIMIT = 100
 STAFF_QUEUE_LIMIT = 500
 DEFAULT_TEMPLATES = (
@@ -323,7 +325,7 @@ class CampusOpsService:
         if minutes < MIN_MINUTES or minutes > MAX_MINUTES or t0.minute % STEP_MINUTES or t1.minute % STEP_MINUTES:
             raise OpsError(422, "INVALID_DURATION", f"Thời lượng từ {MIN_MINUTES} đến {MAX_MINUTES} phút, theo bước {STEP_MINUTES} phút.")
         if attendees < 1 or attendees > room["capacity"]:
-            raise OpsError(422, "CAPACITY_EXCEEDED", f"Số người phải từ 1 đến sức chứa của phòng ({room['capacity']}).")
+            raise OpsError(422, "CAPACITY_EXCEEDED", f"Phòng này có {room['capacity']} chỗ. Số người phải từ 1 đến {room['capacity']}, đông hơn thì chọn phòng lớn hơn.")
         starts = datetime.combine(d, t0, tzinfo=ICT).astimezone(timezone.utc)
         ends = datetime.combine(d, t1, tzinfo=ICT).astimezone(timezone.utc)
         now = datetime.now(timezone.utc)
@@ -1402,6 +1404,9 @@ class CampusOpsService:
         title, text = str(body.get("title", "")).strip(), str(body.get("body", "")).strip()
         if not 3 <= len(title) <= 80 or not 10 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_TEMPLATE", "Tên mẫu từ 3 đến 80 ký tự, nội dung từ 10 đến 2000 ký tự.")
+        unknown = sorted(set(re.findall(r"\{[^{}]*\}", text)) - set(TEMPLATE_BLANKS))
+        if unknown:  # nothing fills it: the student would read it as it stands
+            raise OpsError(422, "INVALID_TEMPLATE", f"Không có chỗ trống {', '.join(unknown)}. Chỉ dùng được {', '.join(TEMPLATE_BLANKS)}.")
         return title, text
 
     def list_templates(self, identity: IdentityContext) -> dict[str, Any]:
@@ -1409,7 +1414,7 @@ class CampusOpsService:
         self._seed_templates()
         rows = self.store.query("SELECT * FROM ops_reply_templates WHERE archived_at IS NULL ORDER BY title")
         return {"items": [self._template_view(r) for r in rows],
-                "placeholders": {"{ho_ten}": "Họ tên sinh viên", "{ma_ho_so}": "Mã hồ sơ", "{loai_thu_tuc}": "Loại thủ tục"}}
+                "placeholders": dict(TEMPLATE_BLANKS)}
 
     def create_template(self, identity: IdentityContext, body: dict[str, Any], key: str = "") -> dict[str, Any]:
         require_staff(identity)

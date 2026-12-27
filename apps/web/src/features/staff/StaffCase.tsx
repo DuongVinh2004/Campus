@@ -16,6 +16,8 @@ import { TransferUnitForm } from "./TransferUnitForm";
 import { dueText } from "./due-text";
 
 const MAX_TEXT = 2000;
+/** The blank a template leaves for the officer: dots that stand alone, not those that end a word. */
+const UNFILLED = /(^|\s)(\.{3,}|…)(?=\s|$)/;
 type Outcome = "" | "NEED_INFO" | "RESOLVED" | "REJECTED";
 const OUTCOMES: { value: Outcome; label: string; send: string }[] = [
   { value: "", label: "Giữ nguyên trạng thái", send: "Gửi trả lời" },
@@ -104,6 +106,7 @@ export function StaffCase({ detail, news, draft, onDraft, onReload, onReplaced, 
             <div><dt>Sinh viên</dt><dd>{detail.owner_display}<small>{detail.owner_code}</small></dd></div>
             <div><dt>Người xử lý</dt><dd>{detail.assignee_display ?? "Chưa có ai nhận"}</dd></div>
             {detail.unit_label && <div><dt>Đơn vị</dt><dd>{detail.unit_label}</dd></div>}
+            {detail.rating && <div><dt>Sinh viên đánh giá</dt><dd>{detail.rating.score}/5 sao{detail.rating.comment && <small>{detail.rating.comment}</small>}</dd></div>}
             {open && detail.due_at && (
               <div>
                 <dt>Hạn xử lý</dt>
@@ -236,6 +239,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
     event.preventDefault();
     const text = draft.trim();
     if (!text) { setError("Viết nội dung trả lời trước khi gửi."); return; }
+    if (UNFILLED.test(text)) { setError("Mẫu trả lời còn chỗ “...” chưa điền. Điền hoặc xóa chỗ đó rồi gửi."); return; }
     const closing = outcome === "RESOLVED" || outcome === "REJECTED";
     const lastEvent = detail.events[detail.events.length - 1]?.id; // what was on screen when the officer decided
     const ok = await confirm({

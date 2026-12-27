@@ -286,7 +286,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     fireEvent.click(await within(form).findByRole("radio", { name: /H3-301/ }));
     fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "ngắn" } });
     fireEvent.click(submit);
-    expect(within(form).getByRole("alert")).toHaveTextContent("Cần điền: Lý do");
+    expect(within(form).getByRole("alert")).toHaveTextContent("Còn ngắn: Lý do (ít nhất 8 ký tự).");
     expect(api.writes()).toHaveLength(0);
     fireEvent.change(within(form).getByRole("textbox", { name: /Lý do/ }), { target: { value: "Phòng H3-204 sửa máy chiếu" } });
     fireEvent.click(submit);

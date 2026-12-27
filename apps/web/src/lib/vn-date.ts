@@ -34,7 +34,7 @@ export function addDays(date: string, days: number): string {
 
 /** "Thứ Ba 22/12" for a calendar date (2026-12-22) or an instant. */
 export function dayName(date: string, t: Translate): string {
-  const iso = date.includes("T") ? date : `${date}T12:00:00+07:00`;
+  const iso = date.length > 10 ? date : `${date}T12:00:00+07:00`;
   return valid(iso) ? `${t(WEEKDAY_KEYS[vn(iso).getUTCDay()])} ${dayMonth(iso)}` : date;
 }
 

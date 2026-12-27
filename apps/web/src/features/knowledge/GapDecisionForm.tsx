@@ -24,7 +24,7 @@ export function GapDecisionForm({ defaultAction = "NEEDS_SOURCE", onSave, onCanc
   async function save() {
     setBusy(true); setError(null);
     try {
-      await onSave({ action, note: note.trim(), release_ref: release.trim() });
+      await onSave({ action, note: note.trim(), release_ref: action === "RESOLVED" ? release.trim() : "" });
     } catch (caught) {
       setError(caught instanceof ApiClientError ? caught.message : "Không ghi nhận được. Hãy thử lại.");
       setBusy(false);
@@ -55,7 +55,7 @@ export function GapDecisionForm({ defaultAction = "NEEDS_SOURCE", onSave, onCanc
             <button type="button" className="campus-text-button" disabled={finding} onClick={() => void useServingRelease()}>{finding ? "Đang đọc…" : "Dùng bản đang chạy"}</button>
           </div>
         )}
-        <Field label="Ghi chú" wide><textarea value={note} required data-min={1} onChange={event => setNote(event.target.value)} rows={2} maxLength={500} /></Field>
+        <Field label="Ghi chú" wide hint="Chỉ quản trị tri thức đọc được. Người báo chỉ thấy quyết định."><textarea value={note} required data-min={1} onChange={event => setNote(event.target.value)} rows={2} maxLength={500} /></Field>
       </CheckedForm>
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
     </div>

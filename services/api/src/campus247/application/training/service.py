@@ -837,7 +837,7 @@ class TrainingService:
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"] and year["submitted_by"] != identity.subject_id:
             self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} đã được duyệt",
-                              p["note"].strip(), "/training")
+                              p["note"].strip(), f"/training?tab=year&year={year['id']}")
         return {"id": year["id"], "year": self._year_view(r, year["id"]), "_audit": {"self_approval": plan.extra["own"]}}
 
     def _plan_year_return(self, r, identity, p) -> Plan:
@@ -852,7 +852,7 @@ class TrainingService:
                                                   "decision_note": p["note"].strip()})
         if year["submitted_by"]:
             self.store.notify(c, year["submitted_by"], "TRAINING_PLAN", f"Kế hoạch năm học {rules.year_text(year['code'])} bị trả lại",
-                              p["note"].strip(), "/training")
+                              p["note"].strip(), f"/training?tab=year&year={year['id']}")
         return {"id": year["id"], "year": self._year_view(r, year["id"])}
 
     def _plan_year_amend(self, r, identity, p) -> Plan:
@@ -1763,9 +1763,10 @@ class TrainingService:
         self._not_past(exam, "Giờ thi mới đã qua; hãy chọn một thời điểm sắp tới.")
         findings = self._diff(r, term.id, lambda s: replace(s, exams=tuple(exam if e.id == row["id"] else e for e in s.exams)))
         name = EXAM_LABELS[row["kind"]].lower()
-        plan = Plan(findings, [f"Sửa {name} lớp {section['section_code']}: " + _changed(fields)], _rev("trn_exams", row), fields)
         if exam == old:
-            return plan
+            raise _conflict("NOTHING_CHANGED", "Chưa có gì thay đổi: lịch thi đã đúng như vậy.")
+        differs = [key for key in fields if getattr(exam, key) != getattr(old, key)]  # the form sends every box
+        plan = Plan(findings, [f"Sửa {name} lớp {section['section_code']}: " + _changed(differs)], _rev("trn_exams", row), fields)
         body = f"Ghi chú: {exam.note or 'đã bỏ ghi chú cũ'}." if replace(exam, note=old.note) == old else f"Trước: {_sitting(old)}. Nay: {_sitting(exam)}."
         self._tell_watch(r, plan, section, row["id"], f"Đổi lịch {name} bạn coi: {section['section_code']}", body, old, exam)
         return self._announce(r, plan, section, term_row, f"Đổi lịch {name} lớp {self._named(r, section)}", body)
@@ -2569,7 +2570,11 @@ class TrainingService:
         _, _, term = self._term(self.store, term_id)
         days = [{"date": d.isoformat(), "name": name, "week": (d - term.week1_monday).days // 7 + 1, "weekday": d.weekday()}
                 for d, name in sorted(self.days_off.items()) if term.starts_on <= d <= term.ends_on]
+        # New Year's Day is known ahead of every other; a year with nothing else has not had its calendar announced yet
+        known = max((d.year for d in self.days_off if (d.month, d.day) != (1, 1)), default=0)
+        unknown = [y for y in range(term.starts_on.year, term.ends_on.year + 1) if y > known]
         return {"term_id": term_id, "starts_on": term.starts_on.isoformat(), "ends_on": term.ends_on.isoformat(), "items": days,
+                "undeclared_years": unknown,
                 "source": "Lịch nghiệp vụ (config/ops/business-calendar.json); sửa ở tệp lịch, không sửa ở đây."}
 
     def list_rounds(self, identity: IdentityContext, term_id: str) -> list[dict[str, Any]]:

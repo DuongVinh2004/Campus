@@ -21,8 +21,8 @@ const ANNOUNCE: Entry = { href: "/announcements/manage", title: both("Gửi thô
     "Write it, choose who receives it, preview, then send or schedule it. A wide announcement needs a second person to approve.") };
 
 const PROFILE: Entry = { href: "/account", feature: "account.profile", title: both("Thông tin cá nhân và mật khẩu", "Your details and password"),
-  text: both("Xem mã của bạn, sửa email và số điện thoại, đổi mật khẩu và đăng xuất thiết bị lạ. Mở từ ảnh đại diện ở góc trên.",
-    "See your code, edit your e-mail and phone, change your password and sign out unknown devices. Open it from your picture in the top corner.") };
+  text: both("Xem mã của bạn, sửa email và số điện thoại, đổi mật khẩu và đăng xuất thiết bị lạ. Mở từ tên của bạn ở cuối menu.",
+    "See your code, edit your e-mail and phone, change your password and sign out unknown devices. Open it from your name at the bottom of the menu.") };
 
 /** What each kind of account does most, in the order it is needed. */
 export const BY_ROLE: Record<string, Entry[]> = {

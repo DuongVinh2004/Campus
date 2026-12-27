@@ -48,7 +48,8 @@ describe("UpcomingBookings", () => {
     render(<ConfirmProvider><UpcomingBookings /></ConfirmProvider>);
     open();
     const row = await screen.findByTestId("upcoming-BK-261224-AA11");
-    fireEvent.click(within(row).getByRole("button", { name: "Hủy đặt" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Hủy đặt BK-261224-AA11" }));
+    expect(within(row).getByLabelText("Lý do hủy")).toHaveAccessibleDescription(/Ít nhất 5 ký tự/); // the button below is off until then
     const send = within(row).getByRole("button", { name: "Hủy đặt" });
     fireEvent.change(within(row).getByLabelText("Lý do hủy"), { target: { value: "hỏng" } });
     expect(send).toBeDisabled();

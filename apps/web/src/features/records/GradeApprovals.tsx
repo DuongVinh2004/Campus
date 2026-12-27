@@ -118,7 +118,7 @@ function Change({ change, onDone }: { change: GradeChange; onDone: () => void })
   const decide = async (approve: boolean, note = "") => {
     if (await write.run(gradesApi.decideChange(change.id, approve, note), approve
       ? { title: "Duyệt đề nghị sửa điểm?", confirmLabel: "Duyệt đề nghị", details: facts }
-      : { title: "Không duyệt đề nghị sửa điểm?", confirmLabel: "Không duyệt", destructive: true, details: [...facts, { label: "Lý do", value: note }] })) onDone();
+      : { title: "Không duyệt đề nghị sửa điểm?", confirmLabel: "Không duyệt", destructive: true, details: [...facts, { label: "Lý do", value: note }] })) { setRefusing(false); onDone(); }
   };
   const apply = async () => { if (await write.run(gradesApi.applyChange(change.id), { title: "Áp dụng điểm đã sửa?", confirmLabel: "Áp dụng", details: facts })) onDone(); };
   return (

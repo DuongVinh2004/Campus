@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.responses import JSONResponse, Response
 
 from campus247.application.campus_ops.service import ACCOUNT_LOCKABLE_ROLES, NOTICES_SHOWN, CampusOpsService
+from campus247.domain.shared.plain_text import plain
 from campus247.ports.campus_ops import OpsError
 from campus247.presentation.errors import refusal
 from campus247.presentation.fields import MAX_STORED_INT
@@ -408,8 +409,9 @@ def create_campus_ops_router(service: CampusOpsService, *, attachments: Any = No
         from campus247.application.campus_ops.service import require_admin
         require_admin(identity)
         locks = service.account_locks()
+        words = plain(q)
         rows = [a for a in _accounts() if (not role or role in a["roles"])
-                and (not q or q.casefold() in f"{a['display_name']} {a.get('code', '')} {a.get('username', '')}".casefold())]
+                and words in plain(f"{a['display_name']} {a.get('code', '')} {a.get('username', '')}")]
         items = [{**a, "locked": a["subject_id"] in locks, "lock_reason": locks.get(a["subject_id"], {}).get("reason"),
                   "lockable": set(a["roles"]) <= ACCOUNT_LOCKABLE_ROLES and a["subject_id"] != identity.subject_id}
                  for a in rows[:500]]

@@ -39,7 +39,7 @@ function Ask({ exams, onDone }: { exams: ExamToDefer[]; onDone: () => void }) {
     <section className="campus-panel rec-panel" aria-label={t("exm.ask")}>
       <CheckedForm label={t("exm.ask")} title={t("exm.ask")} note={t("exm.askNote")} submit={t("lv.send")} busy={write.busy} closeLabel={t("lv.close")} onEdit={write.clear} onClose={() => setOpen(false)} onSubmit={form => void send(form)}>
         <Field wide label={t("exm.which")}><select name="exam" required>{exams.map(x => <option key={x.exam_id} value={x.exam_id}>{x.course_name}, {slotText(x.starts_at, x.starts_at, t).replace(/ – .*$/, "")}</option>)}</select></Field>
-        <Field wide label={t("lv.why", { n: NOTE_MIN })} hint={t("lv.whyHint")}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need={t("lv.reason")} /></Field><KeepTyped />
+        <Field wide label={t("lv.why", { n: NOTE_MIN })} hint={t("exm.whyHint")}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need={t("lv.reason")} /></Field><KeepTyped />
       </CheckedForm>
       <RecordOutcome write={write} />
     </section>
@@ -66,8 +66,8 @@ function Request({ item, staff, onDone }: { item: ExamRequest; staff: boolean; o
       </div>
       <span className="campus-pill" data-tone={STATUS[item.status].tone}>{t(STATUS[item.status].label)}</span>
       {staff && !refusing && (item.status === "PENDING" || item.status === "APPROVED") && <span className="rec-actions">
-        {item.status === "PENDING" && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void decide(true)}>Cho hoãn<span className="sr-only"> thi, {item.display_name}</span></button>}
-        <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => setRefusing(true)}>{item.status === "PENDING" ? "Không cho" : "Rút lại"}<span className="sr-only"> hoãn thi, {item.display_name}</span></button></span>}
+        {item.status === "PENDING" && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void decide(true)}>Cho hoãn<span className="sr-only"> thi {item.course_name}, {item.display_name}</span></button>}
+        <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => setRefusing(true)}>{item.status === "PENDING" ? "Không cho" : "Rút lại"}<span className="sr-only"> hoãn thi {item.course_name}, {item.display_name}</span></button></span>}
       {!staff && item.status === "PENDING" && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => void cancel()}>{t("lv.cancel")}</button>}
       {refusing && <div className="campus-entry-form"><CheckedForm label="Không cho hoãn thi" submit="Không cho hoãn" danger busy={write.busy} onClose={() => setRefusing(false)} onSubmit={form => void decide(false, String(form.get("note")).trim())}>
         <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Sinh viên đọc được lý do này."><textarea name="note" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field><KeepTyped /></CheckedForm></div>}

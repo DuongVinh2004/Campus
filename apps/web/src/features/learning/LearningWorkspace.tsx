@@ -123,6 +123,8 @@ export function LearningWorkspace() {
   const [offerings, setOfferings] = useState<LearningOffering[]>([]);
   const [offeringId, setOfferingId] = useState("");
   const [sessions, setSessions] = useState<LearningSession[]>([]);
+  /** The class whose sessions have been read: until then "no sessions yet" would be a guess. */
+  const [sessionsRead, setSessionsRead] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [linkCandidates,setLinkCandidates]=useState<LearningMaterial[]>([]);
@@ -217,7 +219,7 @@ export function LearningWorkspace() {
   const readerAddress = useOpened("version_id", (id, address) => {
     if (!id) { if (readerId) void run(closeReader); }
     else if (id !== readerId) { const link = readLink(`?${address}`); if (link) void run(() => openVersion(link.version_id, link.page_no ?? undefined, link.anchor_id ?? undefined, link.session_id ?? undefined)); }
-  }, { along: exitTicketId ? ["page_no", "anchor_id"] : ["page_no", "anchor_id", "session_id"] });
+  }, { along: exitTicketId ? ["page_no", "anchor_id", "question_id"] : ["page_no", "anchor_id", "session_id", "question_id"] });
   const exitAddress = useOpened("exit_ticket_id", (id, address) => {
     if (!id) { if (exitTicketId) setExitSelection(undefined); }
     else if (id !== exitTicketId && address.get("session_id") === sessionId) setExitSelection({ actorId, sessionId, id });
@@ -321,7 +323,8 @@ export function LearningWorkspace() {
           else {pendingNavigation.current=null;void run(()=>openVersion(destination.version_id,destination.page_no,destination.anchor_id,destination.sourceSessionId,destination.citation));}
         }
       }
-    }).catch(caught => { if (!controller.signal.aborted) setError(errorText(caught)); });
+    }).catch(caught => { if (!controller.signal.aborted) setError(errorText(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setSessionsRead(offeringId); });
     return () => controller.abort();
   }, [offeringId, offering?.capabilities.read, revisionTick]);
 
@@ -823,7 +826,7 @@ export function LearningWorkspace() {
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
-        {!sessions.length ? <p className={styles.muted}>{t("lwx.36")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
+        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
           <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>
           {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}{!!item.assisted_count && has("learning.study_assistant") && <> <em className={styles.aiMark}><Sparkles size={13} aria-hidden="true" /> {t("sta.badgeShort")}</em></>}</button>;})}</nav>}
         {manageable && <details className={styles.addSession}><summary>Thêm buổi học</summary><LearningMetadataForm actorId={actorId} draftId={`new-session:${offeringId}`} className={styles.stack} disabled={busy}
@@ -1026,7 +1029,7 @@ export function LearningWorkspace() {
         confirmWrite={reviewedWrite} />}
       </div>}
       {actorId && capabilities?.idea_cards === true && has("learning.idea_cards") && <div hidden={!!exitTicketId && !reader}><IdeaCards
-        key={`ideas:${actorId}`} actorId={actorId} canCreate={role === "student" || offering?.member_role === "STUDENT"} sourceRequest={ideaDraftRequest}
+        key={`ideas:${actorId}`} actorId={actorId} offered={offerings.some(row => row.capabilities.idea_cards)} canCreate={role === "student" || offering?.member_role === "STUDENT"} sourceRequest={ideaDraftRequest}
         onOpen={source => source.offering_id === offeringId ? openDocument(source.version_id, () => openIdeaSource(source)) : turnTo(() => openIdeaSource(source))}
         onShare={(cardId, revision, recipientIds) => reviewedWrite(`/me/idea-cards/${cardId}/shares`,
           { revision, recipient_ids: recipientIds }, "idea-share-create", t("lwx.shareIdea"))}

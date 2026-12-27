@@ -80,7 +80,7 @@ def test_where_and_when_a_section_meets_with_the_students_own_status(w):
     assert a.kind == "SECTION" and a.term_ids == (w.hk1,)
     starts, _ = period(w, 1)
     _, ends = period(w, 3)
-    assert a.facts["meetings"] == [{"weekday": 0, "period_from": 1, "period_to": 3, "starts": starts, "ends": ends, "room": "H3-201",
+    assert a.facts["meetings"] == [{"weekday": 0, "period_from": 1, "period_to": 3, "slot": "tiết 1–3", "starts": starts, "ends": ends, "room": "H3-201",
                                     "weeks": list(range(1, 16)), "kind": "LT", "first_day": WEEK1.isoformat(),
                                     "last_day": (WEEK1 + timedelta(weeks=14)).isoformat(), "changed_weeks": []}]
     assert a.facts["exams"] == [{"kind": "FINAL", "starts_at": "2027-11-16T08:00:00+07:00", "ends_at": "2027-11-16T09:30:00+07:00",

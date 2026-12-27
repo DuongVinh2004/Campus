@@ -267,8 +267,36 @@ def _grid(var, v):
     return round(round(v / step) * step, 6)
 
 
+def _bounds(var):
+    lo = var.min if var.min is not None else 0.0
+    return lo, var.max if var.max is not None else lo + 1000
+
+
+def _crossing(at, limit: float, var) -> list[float]:
+    """The two neighbouring values of `var` between which `at` passes `limit`; [] when both ends are on the same side of it."""
+    lo, hi = _bounds(var)
+    step = var.grid_step
+    i, j = math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9)
+    if at(i * step) is None:  # a share of nothing: a total of 0 has no ratio
+        i += 1
+    first, last = at(i * step), at(j * step)
+    if first is None or last is None or (first < limit) == (last < limit):
+        return []
+    while j - i > 1:
+        middle = (i + j) // 2
+        value = at(middle * step)
+        if value is None:
+            return []
+        if (value < limit) == (first < limit):
+            i = middle
+        else:
+            j = middle
+    return [i * step, j * step]
+
+
 def _breakpoints(vocab: Vocabulary, rec: dict, key: str, values: dict, inputs: dict):
-    """Solve a*x+b = c for each predicate involving `key` (directly or via a derived variable)."""
+    """Where each predicate involving `key` (directly or via a derived variable) changes: a*x+b = c is solved, and what is not linear in
+    `key` (the total under a ratio) is searched for the place it passes the limit."""
     pts = []
     for node in predicates(rec["body"]["when"]):
         p = node["pred"]
@@ -285,13 +313,18 @@ def _breakpoints(vocab: Vocabulary, rec: dict, key: str, values: dict, inputs: d
         base = {dep: values.get(dep) for dep in expr.variables()}
         if any(v is None for k, v in base.items() if k != key):
             continue
-        try:
-            f = lambda x: expr.evaluate({**base, key: x})  # noqa: E731
-            f0, f1, f2, f3 = f(0.0), f(1.0), f(2.0), f(3.0)
-        except ArithmeticError:
-            continue
+
+        def at(x, expr=expr, base=base):
+            try:
+                return expr.evaluate({**base, key: x})
+            except ArithmeticError:
+                return None
+
+        f0, f1, f2, f3 = at(0.0), at(1.0), at(2.0), at(3.0)
         if None in (f0, f1, f2, f3) or abs((f2 - f1) - (f1 - f0)) > 1e-9 or abs((f3 - f2) - (f2 - f1)) > 1e-9:
-            continue  # not linear in this variable: do not guess
+            for c in consts:
+                pts += _crossing(at, float(c), vocab.get(key))
+            continue
         a = f1 - f0
         if abs(a) < 1e-12:
             continue
@@ -310,8 +343,7 @@ def find_thresholds(vocab: Vocabulary, records: list[dict], rec: dict, values: d
                 keys.append(b)
     for key in keys:
         var = vocab.get(key)
-        lo = var.min if var.min is not None else 0.0
-        hi = var.max if var.max is not None else lo + 1000
+        lo, hi = _bounds(var)
         step = var.grid_step
         bps = _breakpoints(vocab, rec, key, values, inputs)
         tests = {_grid(var, lo), _grid(var, hi)}
@@ -334,6 +366,8 @@ def find_thresholds(vocab: Vocabulary, records: list[dict], rec: dict, values: d
             a, b = outs[i], outs[i + 1]
             if a == b or U in (a, b):
                 continue
+            if pts[i + 1] - pts[i] > step * 1.5:
+                continue  # it changes somewhere in between, and where is not known: no figure rather than a wrong one
             label = var.label
             sym = UNIT_SYMBOL.get(var.unit or "", "")
             if a == T:  # satisfied up to pts[i]

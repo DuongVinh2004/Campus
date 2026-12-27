@@ -117,6 +117,7 @@ class LocalCampusIdentityAdapter:
         names.update(self.directory.usernames() if self.directory is not None else ())
         names.update(x.directory()["username"] for x in (self.owner, self.staff, self.student)
                      if x is not None and (x is self.owner or x.path.is_file()))
+        names.update(one["username"] for one in self.owner.directory().get("contributors", ()))
         if typed in names:
             return typed
         meant = [n for n in names if n.casefold() == typed.strip().casefold()]

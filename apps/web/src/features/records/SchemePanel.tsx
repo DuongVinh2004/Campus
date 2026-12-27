@@ -38,7 +38,7 @@ export function SchemePanel({ course, office }: { course?: string | null; office
               {item.scheme ? <span>{item.scheme.components.map(c => `${c.label} ${c.weight_pct}%`).join(", ")}{item.scheme.grading === "PASS" && " (đạt hoặc không đạt)"}</span> : <span className="campus-pill" data-tone="warning">Chưa có cơ cấu điểm</span>}</div>
             {open !== item.course_code && (item.has_marks && !office
               ? <small>Đã có điểm nên chỉ Phòng Đào tạo mở lại được.</small>
-              : <button type="button" className="fluent-btn-secondary" autoFocus={step.current.closed === item.course_code} onClick={() => void leaveBy(() => { step.current = { opened: item.course_code }; setOpen(item.course_code); })}>{item.scheme ? "Sửa" : "Đặt cơ cấu"}<span className="sr-only"> điểm của {item.course_name}</span></button>)}
+              : <button type="button" className="fluent-btn-secondary" autoFocus={step.current.closed === item.course_code} onClick={() => void leaveBy(() => { step.current = { opened: item.course_code }; setOpen(item.course_code); })}>{item.scheme ? "Sửa" : "Đặt cơ cấu"}<span className="sr-only">{item.scheme && " cơ cấu"} điểm của {item.course_name}</span></button>)}
             {open === item.course_code && !(item.has_marks && !office) && <div className="campus-entry-form"><SchemeForm key={data.term_id} item={item} data={data} focus={step.current.opened === item.course_code} onClose={shut} onDone={() => { shut(); list.reload(); }} /></div>}
           </li>
         ))}</ul>

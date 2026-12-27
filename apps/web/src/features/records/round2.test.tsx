@@ -246,6 +246,16 @@ it("asks for a session off with a make-up session of the same length", async () 
   await waitFor(() => expect(api.calls.find(c => c.method === "POST" && c.path.endsWith("/teaching-requests"))!.body).toEqual({ meeting_id: "m1", week: 5, reason: "Đi hội thảo khoa học", makeup: { day: "2030-01-12", period_from: 1, period_to: 3 } }));
 });
 
+it("calls the four long slots of a day \"Ca\", as the timetable does", async () => {
+  here.roles = ["LECTURER"];
+  const long = [{ ...terms[0], periods: [{ no: 1, starts: "07:00", ends: "09:25" }, { no: 2, starts: "09:35", ends: "11:55" }] }];
+  fakeApi({ "GET /v1/training/teaching-requests": () => ({ items: [], to_make_up: [], made_up: [], mine: [taught], can_decide: false, can_ask: true, terms: long }) });
+  show(<TeachingChanges />);
+  fireEvent.click(await screen.findByRole("button", { name: "Xin nghỉ dạy một buổi" }));
+  fireEvent.change(screen.getByLabelText("Buổi xin nghỉ"), { target: { value: "m1|5" } });
+  expect(within(screen.getByLabelText("Từ")).getAllByRole("option").map(o => o.textContent)).toEqual(["Ca 1 (07:00)", "Ca 2 (09:35)"]);
+});
+
 it("does not say there is nothing to teach when every session has a request waiting", async () => {
   here.roles = ["LECTURER"];
   const waiting = { ...taught, id: "r1", ask_reason: "Đi hội thảo khoa học", status: "PENDING", status_label: "Chờ trả lời", note: "", created_at: "2030-01-02T00:00:00+00:00", decided_at: null, mine: true, lecturer_changed: false, proposed: null };
