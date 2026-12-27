@@ -61,6 +61,7 @@ export const en: Record<MessageKey, string> = {
   "login.submit": "Sign in",
   "login.busy": "Signing in…",
   "login.badCredentials": "The account or password is not correct.",
+  "login.spaceInPassword": "The account or password is not correct. The password you entered starts or ends with a space, often copied by mistake: remove it and try again.",
   "login.rateLimited": "Too many sign-in attempts. Please wait a few minutes and try again.",
   "login.unavailable": "Sign-in is busy right now. Please try again in a few minutes.",
   "login.openChat": "Open the academic assistant",

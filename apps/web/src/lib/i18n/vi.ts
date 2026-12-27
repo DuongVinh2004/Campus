@@ -60,6 +60,7 @@ export const vi = {
   "login.submit": "Đăng nhập",
   "login.busy": "Đang đăng nhập…",
   "login.badCredentials": "Tài khoản hoặc mật khẩu không đúng.",
+  "login.spaceInPassword": "Tài khoản hoặc mật khẩu không đúng. Mật khẩu bạn nhập có khoảng trắng ở đầu hoặc cuối, thường do chép thừa: hãy xóa rồi thử lại.",
   "login.rateLimited": "Bạn đã thử đăng nhập quá nhiều lần. Hãy đợi vài phút rồi thử lại.",
   "login.unavailable": "Chưa đăng nhập được vì hệ thống đang bận. Hãy thử lại sau ít phút.",
   "login.openChat": "Mở trợ lý học vụ",

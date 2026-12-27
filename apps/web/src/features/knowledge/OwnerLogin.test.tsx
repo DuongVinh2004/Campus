@@ -14,6 +14,15 @@ describe("cookie session login", () => {
     expect(alert.textContent).toContain(status === 401 || status === 403 ? "mật khẩu không đúng"
       : status === 429 ? "quá nhiều lần" : "hệ thống đang bận");
   });
+  it("says when a refused password was copied with a space, and sends it as typed", async () => {
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 401 }));
+    render(<OwnerLogin />);
+    fireEvent.change(screen.getByLabelText("Tài khoản"), { target: { value: " fixture-user " } });
+    fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "fixture-password " } });
+    fireEvent.submit(screen.getByRole("button", { name: "Đăng nhập" }).closest("form")!);
+    expect((await screen.findByRole("alert")).textContent).toContain("khoảng trắng ở đầu hoặc cuối");
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ username: "fixture-user", password: "fixture-password " });
+  });
   it.each([
     ["STUDENT", "", "/"],
     ["KNOWLEDGE_ADMIN", "", "/knowledge/sources"],
