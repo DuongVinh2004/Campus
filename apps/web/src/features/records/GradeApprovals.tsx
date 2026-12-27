@@ -99,7 +99,7 @@ function ToPublish({ rows, onDone }: { rows: SheetLine[]; onDone: () => void }) 
 function Lines({ title, rows, pick, children }: { title: string; rows: SheetLine[]; pick?: (row: SheetLine) => React.ReactNode; children?: React.ReactNode }) {
   const t = useT();
   return (
-    <section className="campus-panel rec-panel" aria-label={title}>
+    <section className="campus-panel rec-panel" data-one-save={pick && ""} aria-label={title}>
       <h2>{title}</h2>
       <ul className="rec-sessions">{rows.map(row => (
         <li key={row.id} className={pick && "rec-pick"}>{pick?.(row)}<Link plain href={sheetHref(row.id)} className="rec-session">

@@ -133,7 +133,7 @@ function ToSheet({ data, section }: { data: Submissions; section: ClassDetail })
     if (await write.run(assignmentsApi.toMarkSheet(section.id, part.key, sheet.data!.revision, zero), { title: `Đưa điểm vào cột ${part.label}?`, confirmLabel: "Đưa vào bảng điểm" })) { setDone(true); sheet.reload(); }
   };
   return (
-    <section className="campus-panel rec-panel" aria-label="Đưa vào bảng điểm">
+    <section className="campus-panel rec-panel" data-one-save aria-label="Đưa vào bảng điểm">
       <h2>Đưa vào bảng điểm</h2>
       <p>Cột “{part.label}” nhận trung bình có hệ số của mọi bài đã trả gắn với cột này. Điểm sửa sau đó không tự chuyển sang, bạn đưa lại lần nữa.</p>
       <div className="rec-checks"><label><input type="checkbox" checked={zero} onChange={event => { setZero(event.target.checked); write.clear(); }} /> Tính 0 điểm cho người không nộp bài đã hết hạn</label></div>

@@ -100,6 +100,24 @@ it("still asks about a short text when other words that happen to have it in the
   expect(followed).toHaveBeenCalledTimes(1);
 });
 
+it("knows a rule typed as JSON that went out as what it says", async () => {
+  open(<Form />);
+  const original = window.fetch;
+  window.fetch = vi.fn(async () => Response.json({})) as typeof fetch;
+  const stop = installMutationObserver(() => {});
+  const rule = { id: "r1", limits: [{ max: 25 }], text: "Tối đa" };
+  write(JSON.stringify(rule, null, 2));
+  const save = (body: object) => act(async () => { await window.fetch("/v1/policy-rules/drafts/d1", { method: "PUT", body: JSON.stringify({ body, row_version: 1 }) }); });
+  await save({ ...rule, limits: [{ max: 24 }] });
+  leave();
+  expect(followed).not.toHaveBeenCalled();
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ở lại" }));
+  await save(rule);
+  stop(); window.fetch = original;
+  leave();
+  expect(followed).toHaveBeenCalledTimes(1);
+});
+
 it("asks about a text whose tab is not the one on show", async () => {
   open(<div hidden><Form /></div>);
   fireEvent.input(screen.getByLabelText("Nội dung"), { target: { value: "Thông báo còn soạn dở" } });

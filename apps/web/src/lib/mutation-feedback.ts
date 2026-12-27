@@ -241,7 +241,8 @@ let installed: ((outcome: MutationOutcome) => void) | null = null;
 type Went = (text: string) => boolean;
 const savedListeners = new Set<(went: Went) => void>();
 /** What each preview sent, with the numbers it was answered with: the confirmation carries only such a number. */
-interface Preview { sent: string; values: Set<string>; ids: string[]; by: object }
+interface Sent { sent: string; values: Set<string>; json: string }
+interface Preview extends Sent { ids: string[]; by: object }
 let previewed: Preview[] = [];
 
 /** Told of every write that went through, with a way to ask whether a text was part of it. */
@@ -259,10 +260,15 @@ function strings(value: unknown): string[] {
   if (value instanceof FormData || value instanceof URLSearchParams) return [...value.values()].flatMap(strings);
   return value && typeof value === "object" && !(value instanceof Blob) ? Object.values(value).flatMap(strings) : [];
 }
-const valuesOf = (body: unknown) => new Set(strings(body).flatMap(value => value.split("\n")).map(flat));
+/** A rule is typed as JSON and goes out as what it says: compared without its line breaks. */
+function asJson(text: unknown): string {
+  if (typeof text === "string" && /^\s*[[{]/.test(text)) try { return JSON.stringify(JSON.parse(text)); } catch { /* words that begin with a bracket */ }
+  return "";
+}
+const sentBy = (body: unknown): Sent => { const all = strings(body); return { sent: flat(all.join("\n")), values: new Set(all.flatMap(value => value.split("\n")).map(flat)), json: asJson(body) }; };
 const LETTER = /[\p{L}\p{N}]/u;
 /** Whether a line went out, whole and not as a part of other words; one as short as "1" only when it was a value of its own. */
-function holds(one: Pick<Preview, "sent" | "values">, line: string): boolean {
+function holds(one: Sent, line: string): boolean {
   if (line.length < 4) return one.values.has(line) || line.split(" ").every(word => one.values.has(word));
   for (let at = one.sent.indexOf(line); at >= 0; at = one.sent.indexOf(line, at + 1))
     if (!LETTER.test(one.sent[at - 1] ?? "") && !LETTER.test(one.sent[at + line.length] ?? "")) return true;
@@ -279,7 +285,7 @@ function numbers(answer: unknown): string[] {
 
 function tellSaved(url: string, body: unknown, silent: boolean, response: Response, by: object) {
   if (silent && !KEEPS_QUIETLY.test(pathOf(url))) {
-    const seen: Preview = { sent: flat(strings(body).join("\n")), values: valuesOf(body), ids: [], by };
+    const seen: Preview = { ...sentBy(body), ids: [], by };
     previewed = [...previewed.slice(-19), seen];
     if (response.headers.get("content-type")?.includes("json"))
       void response.clone().json().then(answer => { seen.ids = numbers(answer); }, () => {});
@@ -292,12 +298,12 @@ function tellSaved(url: string, body: unknown, silent: boolean, response: Respon
 
 /** What this write carries of what stands on the page: its own words, and those of the preview it confirms. */
 function carries(url: string, body: unknown): { went: Went; mine: typeof previewed } {
-  const sent = flat(strings(body).join("\n"));
+  const own = sentBy(body);
   // Only the preview this confirmation is for: one that was closed again wrote nothing.
-  const said = `${url}\n${sent}`, mine = previewed.filter(one => one.ids.some(id => said.includes(id)));
-  const all = [...mine, { sent, values: valuesOf(body) }];
+  const said = `${url}\n${own.sent}`, mine = previewed.filter(one => one.ids.some(id => said.includes(id)));
+  const all = [...mine, own], whole = (json: string) => !!json && all.some(one => one.json.includes(json));
   // A box of several lines may go out as a list, one entry a line.
-  return { mine, went: text => text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => holds(one, line))) };
+  return { mine, went: text => whole(asJson(text)) || text.split("\n").map(flat).filter(Boolean).every(line => all.some(one => holds(one, line))) };
 }
 
 type OnSending = (went: Went, sending: object, confirms: object[]) => () => void;
