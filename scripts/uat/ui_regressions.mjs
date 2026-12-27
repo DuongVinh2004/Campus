@@ -69,7 +69,7 @@ await Promise.all([
     const box = page.locator("#lecture-tutor-question"), words = "Vì sao trang này quan trọng"; await box.waitFor({ timeout: 15000 }); const where = new URL(page.url()).searchParams.get("version_id");
     await page.locator("main details").evaluateAll(list => list.forEach(d => { d.open = true; })); await box.fill(words);
     const notices = page.getByRole("button", { name: /^Mở (trang câu hỏi|bài giảng|lời giải chung)$/ }); let asked = false; // the first notice about another document
-    for (let i = 0; i < Math.min(await notices.count(), 8) && !asked; i++) { await notices.nth(i).click(); await page.waitForTimeout(2500); asked = await dialog.count() > 0; if (!asked && !(await box.inputValue().catch(() => ""))) break; }
+    for (let i = 0; i < Math.min(await notices.count(), 8) && !asked; i++) { await notices.nth(i).click(); await page.waitForTimeout(400); await dialog.or(page.getByRole("button", { name: /^Mở (trang câu hỏi|bài giảng|lời giải chung)$/, disabled: false })).first().waitFor({ timeout: 20000 }); /* marked as read first */ await page.waitForTimeout(1500); asked = await dialog.count() > 0; if (!asked && !(await box.inputValue().catch(() => ""))) break; }
     check("D-31 a notice asks", asked); if (asked) await dialog.getByRole("button", { name: "Ở lại" }).click(); await page.waitForTimeout(400);
     check("D-31 staying keeps the words", (await box.inputValue()) === words && new URL(page.url()).searchParams.get("version_id") === where); await ctx.close(); }),
   part("CG-108", async () => { // the name of a bookmark being typed: asked about, and still there after another part of the side panel

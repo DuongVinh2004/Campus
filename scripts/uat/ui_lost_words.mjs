@@ -33,7 +33,7 @@ async function walk(user) {
   const lecture = async was => { if (!new URL(was).searchParams.has("version_id")) return false; await page.locator("main button").filter({ hasText: /^(Đọc|Mở|Học) / }).first().click({ timeout: 2500 }).catch(() => {}); await quiet(700); await unfold(); return true; }; // the lecture that was open
   const asked = () => page.getByRole("dialog").getByRole("button", { name: "Ở lại" });
   const NOW = "main [aria-selected=true], main [aria-pressed=true], main [aria-current]"; let shown = []; // the names of the parts that are open: a list that was away is drawn anew
-  const names = () => page.locator(NOW).evaluateAll(list => list.map(b => b.innerText.trim()).filter(Boolean)).catch(() => []);
+  const openNames = () => page.locator(NOW).evaluateAll(list => list.map(b => b.innerText.trim()).filter(Boolean)).catch(() => []);
   const byName = async there => { for (const name of [...shown].reverse()) { if (await page.locator("main button, main [role=tab]").evaluateAll((list, text) => { const b = list.find(x => x.offsetParent && x.innerText.trim() === text); b?.click(); return !!b; }, name).catch(() => false)) { await quiet(700); await unfold(); if (await there()) return true; } } return false; };
 
   const seen = new Set(), queue = PAGES ? [...PAGES] : ["/", ...(TABS[user.split(".")[0]] ?? [])]; let forms = 0, tries = 0;
@@ -71,7 +71,7 @@ async function walk(user) {
           if (el.matches("[aria-selected=true], [aria-pressed=true], [aria-current=page]")) continue;
           list.push({ at, tag: el.tagName, text }); }
         const names = new Set(); return list.filter(x => { const key = x.tag + x.text.replace(/[A-Z]{2}[\w-]*\d[\w-]*|\d+/g, "#"); if (names.has(key)) return false; names.add(key); return true; }).slice(0, every ? 30 : 14); }, { every: EVERY, leave: LEAVE.source });
-      shown = await names(); let fresh = true; const hides = []; // the parts that hide the words and give them back
+      shown = await openNames(); let fresh = true; const hides = []; // the parts that hide the words and give them back
       for (const turn of turns) {
         if (!fresh) { await start(); if (!(await type())) break; }
         const said = native, url = page.url(), was = await page.locator("main [aria-selected=true], main [aria-pressed=true], main [aria-current]").evaluateAll(list => list.map((b, n) => { b.dataset.was = n; return n; })).catch(() => []); // the parts that are open now
