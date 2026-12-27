@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { fileSize } from "@/lib/file-size";
+import { tellDone } from "@/lib/mutation-feedback";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type Assignment, type AssignmentItem, type Attempt, type HandedFile } from "@/lib/study-api";
@@ -156,7 +157,7 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: (said: string) => 
     // Nobody could tell whether it was handed in: the attempts can. Handing it in once more would count as another, without the files of this one.
     const mine = now.submissions!.find(one => one.attempt > data.submissions!.length && one.body === text.replace(/\r\n/g, "\n").trim()
       && one.files.length === files.length && files.every(file => one.files.some(x => x.id === file.id)));
-    if (mine) { setText(""); onDone(t("asg.arrived", { n: mine.attempt })); return; }
+    if (mine) { const said = t("asg.arrived", { n: mine.attempt }); setText(""); tellDone(said); onDone(said); return; }
     // A file can be gone meanwhile (dropped or handed in from another window, or kept for a day only): it leaves the list, and it is said. The words stay.
     const missing = files.filter(file => !now.waiting_files!.some(one => one.id === file.id));
     if (missing.length) { setFiles(left => left.filter(file => !missing.includes(file))); setProblem(t("asg.filesGone", { names: missing.map(file => file.filename).join(", ") })); }

@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MutationToaster } from "./MutationToaster";
 import { ToastProvider } from "./Toast";
+import { tellDone } from "@/lib/mutation-feedback";
 
 const original = window.fetch;
 beforeEach(() => { vi.useFakeTimers(); });
@@ -57,4 +58,18 @@ it("does not add a second story when the form has just told of a lost connection
   rerender(view("Mất kết nối nên chưa rõ đã ghi hay chưa."));
   await act(async () => { await vi.advanceTimersByTimeAsync(400); });
   expect(screen.getAllByRole("alert")).toHaveLength(1);
+});
+
+it("takes an error toast away when the page tells in its own words that it went through", async () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 10, bottom: 40, height: 30 } as DOMRect);
+  const view = (note?: string) => <ToastProvider><MutationToaster />{note && <p role="status" data-tone="success">{note}</p>}</ToastProvider>;
+  answer([409, "Phòng vừa có người đặt."]);
+  const { rerender } = render(view());
+  await save();
+  expect(screen.getByRole("alert")).toHaveTextContent("Phòng vừa có người đặt.");
+  act(() => tellDone("Đã tới nơi."));
+  rerender(view("Đã tới nơi."));
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByText("Đã tới nơi.")).toHaveLength(1);
 });

@@ -22,12 +22,15 @@ interface ToastContextType {
   toasts: Toast[];
   addToast: (message: string, type?: ToastType, duration?: number) => void;
   removeToast: (id: string) => void;
+  /** It went through after all: what was said about it going wrong does not hold any more. */
+  dropErrors: () => void;
 }
 
 const ToastContext = createContext<ToastContextType>({
   toasts: [],
   addToast: () => {},
   removeToast: () => {},
+  dropErrors: () => {},
 });
 
 export function useToast() {
@@ -48,6 +51,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const dropErrors = useCallback(() => setToasts((prev) => prev.filter((t) => t.type !== "error")), []);
+
   const addToast = useCallback(
     (message: string, type: ToastType = "success", duration = 4000) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -64,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
+    <ToastContext.Provider value={{ toasts, addToast, removeToast, dropErrors }}>
       {children}
 
       {/* Toast Container */}

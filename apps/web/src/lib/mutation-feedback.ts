@@ -297,6 +297,9 @@ export function onSending(listener: (went: Went) => () => void): () => void {
 }
 const keeps = (url: string, silent: boolean) => !silent || KEEPS_QUIETLY.test(pathOf(url)) || /preview/.test(pathOf(url));
 
+/** For a page that found out by itself that something went through although no answer came. */
+export const tellDone = (message: string) => installed?.({ kind: "success", message });
+
 const words = new Set<{ id: string; done: string; outcome?: Promise<MutationOutcome> }>();
 /**
  * Keeps the toast for one thing back until its caller knows what the answer means. The function it gives is called with that: `true` tells of
