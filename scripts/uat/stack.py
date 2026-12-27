@@ -59,6 +59,8 @@ def owners() -> dict[int, int]:
 
 def alive(pid: int) -> bool:
     """Whether a program without a port of its own (the worker) is still there."""
+    if not pid:  # never started; on Windows 0 is the system's own idle process
+        return False
     if os.name != "nt":
         return Path(f"/proc/{pid}").exists()
     return f" {pid} " in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, check=False).stdout
