@@ -443,6 +443,29 @@ def test_a_locked_account_gets_403_from_every_route(svc, student, admin):
     assert client.get("/v1/tickets").status_code == 403
 
 
+def test_an_account_is_found_by_its_name_typed_without_tone_marks(svc, admin):
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+
+    from campus247.presentation.campus_ops import create_campus_ops_router, register_ops_errors
+
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def as_admin(request: Request, call_next):
+        request.state.identity = admin
+        return await call_next(request)
+
+    people = [{"subject_id": "1", "display_name": "Trịnh Quang Thắng", "code": "SIM-1", "username": "sv.demo01", "roles": ["STUDENT"]},
+              {"subject_id": "2", "display_name": "Đỗ Tiến Tú", "code": "SIM-2", "username": "sv.demo02", "roles": ["STUDENT"]}]
+    app.include_router(create_campus_ops_router(svc, accounts=lambda: people))
+    register_ops_errors(app)
+    client = TestClient(app)
+    for typed, names in {"trinh quang": ["Trịnh Quang Thắng"], "do tien": ["Đỗ Tiến Tú"], "THẮNG": ["Trịnh Quang Thắng"], "sim-2": ["Đỗ Tiến Tú"],
+                         "": ["Trịnh Quang Thắng", "Đỗ Tiến Tú"], "khong co": []}.items():
+        assert [a["display_name"] for a in client.get("/v1/admin/accounts", params={"q": typed}).json()["items"]] == names, typed
+
+
 # ---------------------------------------------------------------- web push
 def _receiver():
     from cryptography.hazmat.primitives import serialization
