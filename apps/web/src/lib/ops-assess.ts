@@ -43,6 +43,14 @@ function worst(levels: Level[]): Level {
   return "unknown";
 }
 
+const MEASURES: Record<string, string> = { fused_top8: "Câu có đúng nguồn", survive: "Câu giữ được nguồn sau khi xếp hạng lại" };
+/** The nightly check writes its findings for its log, in English (evals/runners/nightly_retrieval.py). */
+function regressionText(found?: string): string | undefined {
+  if (found?.startsWith("the baseline was measured with other retrieval settings")) return "Mốc so sánh được đo với cài đặt tra cứu cũ. Hãy lấy lần kiểm này hoặc lần sau làm mốc mới.";
+  const drop = found?.match(/^(\w+) fell ([\d.]+) points \(baseline ([\d.]+)%, now ([\d.]+)%/);
+  return drop ? `${MEASURES[drop[1]] ?? drop[1]}: giảm từ ${drop[3]}% xuống ${drop[4]}%.`.replace(/(\d)\.(\d)/g, "$1,$2") : found;
+}
+
 /** Turns the status document into the tiles of the operations page. Pure: same input, same tiles. */
 export function assessStatus(status: OpsStatus): Finding[] {
   const five = status.turns.last_5m;
@@ -90,7 +98,7 @@ export function assessStatus(status: OpsStatus): Finding[] {
     const callsUsed = today.call_cap ? today.calls / today.call_cap : 0;
     const used = Math.max(Number.isFinite(usdUsed) ? usdUsed : 0, callsUsed);
     gatewayLevel = today.cap_reached ? "crit" : used >= THRESHOLDS.capNearFraction ? "warn" : "ok";
-    gatewayValue = `${today.calls}/${today.call_cap || "∞"} lần gọi, $${today.usd}/${Number(today.usd_cap) ? today.usd_cap : "∞"}`;
+    gatewayValue = `${today.calls}/${today.call_cap || "∞"} lần gọi, $${Number(today.usd).toFixed(2)}/${Number(today.usd_cap) ? today.usd_cap : "∞"}`;
     gatewayDetail = today.cap_reached ? "Đã chạm trần trong ngày: lượt mới bị từ chối." : undefined;
   }
   findings.push({ id: "gateway", label: "Mô hình trả phí hôm nay", value: gatewayValue, level: gatewayLevel, detail: gatewayDetail });
@@ -104,7 +112,7 @@ export function assessStatus(status: OpsStatus): Finding[] {
       label: "Chất lượng tra cứu, lần kiểm gần nhất",
       value: !quality.ran ? "Chưa chạy lần nào" : quality.skipped ? "Bị bỏ qua" : metrics ? `${pct(metrics.fused_top8)} câu có đúng nguồn` : "Chưa có số liệu",
       level: !quality.ran || quality.skipped || !quality.ok ? "unknown" : regressions.length ? "warn" : "ok",
-      detail: regressions[0] ?? (quality.skipped === "models_down" ? "Mô hình tra cứu không chạy nên không kiểm được." : quality.ran && !quality.has_baseline ? "Chưa có mốc so sánh." : undefined),
+      detail: regressionText(regressions[0]) ?? (quality.skipped === "models_down" ? "Mô hình tra cứu không chạy nên không kiểm được." : quality.ran && !quality.has_baseline ? "Chưa có mốc so sánh." : undefined),
     });
   }
 
@@ -120,7 +128,7 @@ export function assessStatus(status: OpsStatus): Finding[] {
     const lastLevel: Level = !backup.last ? "warn" : !backup.last.ok || (backup.last.age_hours ?? Infinity) > THRESHOLDS.backupMaxAgeHours ? "warn" : "ok";
     const failed = records.some((record) => !record.ok);
     findings.push({ id: "backup", label: "Sao lưu", level: worst([lastLevel, failed ? "warn" : "ok"]),
-      value: backup.last ? `${backup.last.age_hours ?? "?"} giờ trước${backup.last.ok ? "" : " (lỗi)"}` : "Chưa có bản nào",
+      value: backup.last ? `${String(backup.last.age_hours ?? "?").replace(".", ",")} giờ trước${backup.last.ok ? "" : " (lỗi)"}` : "Chưa có bản nào",
       detail: !backup.offsite ? "Chưa có bản sao ngoài máy."
         : backup.offsite_check && !backup.offsite_check.ok ? "Bản sao ngoài máy không đọc lại được." : undefined });
   }

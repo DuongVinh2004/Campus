@@ -965,6 +965,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         sole_approver=lambda actor: ops_service.sole_approver("policy.review", actor),
         reviewers=lambda asker: ops_service.approvers("policy.review", asker),
         notify=lambda subject, title, body, link: ops_service.tell(subject, "POLICY_RULE", title, body, link))
+    app.state.auto_publication.reviewers = lambda asker: ops_service.approvers("knowledge.publish", asker)
+    app.state.auto_publication.notify = lambda subject, title, body, link: ops_service.tell(subject, "KNOWLEDGE_DOCUMENT", title, body, link)
     policy_rules.seed_from_directory(ROOT / "config/policy/rules", ROOT / "config/policy/gold")
     app.include_router(create_policy_rules_router(policy_rules))
     register_policy_rule_errors(app)

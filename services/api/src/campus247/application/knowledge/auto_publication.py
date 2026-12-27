@@ -95,6 +95,8 @@ class AutoPublicationService:
         self._reviewed = set()  # versions that have their report: not read again on every tick
         self._review_task, self._review_pause = None, 0.0  # reviews run beside the pipeline: a slow model must not hold up a release
         self._reviews_today = (None, 0)
+        # Set by the web process: `reviewers(asker)`: who may decide on a document; `notify(subject, title, body, link)`.
+        self.reviewers, self.notify = (lambda asker: []), None
         self._review_later = {}  # version of which every model call failed -> (how often, not before): it does not hold up the others
 
     # ------------------------------------------------------------------ identities
@@ -145,6 +147,7 @@ class AutoPublicationService:
                 await file.seek(0)
             result = await self.platform.upload(actor, bound, file, key, artifact=artifact, requested=requested)
             flags.append("NEW_VERSION_OF_SERVED" if existing["serving"] else "NEW_VERSION")
+            metadata = bound
         mode = "DIRECT" if publish_directly else "REVIEW"
         attestation = None
         async with self.repo.transaction() as conn:
@@ -156,9 +159,12 @@ class AutoPublicationService:
                 attestation = {"text": ATTEST_TEXT, "by": actor.subject_id, "role": [r.value for r in actor.roles],
                                "at": datetime.now(UTC).isoformat(), "original_sha256": result["original_sha256"],
                                "metadata_sha256": bound}
-            await self.store.create(conn, version_id=result["version_id"], source_id=result["source_id"], mode=mode,
+            new = await self.store.create(conn, version_id=result["version_id"], source_id=result["source_id"], mode=mode,
                 state="PROCESSING", author_id=actor.subject_id, author_role=",".join(r.value for r in actor.roles),
                 attestation=attestation, flags=flags)
+        if new and mode == "REVIEW":  # not again when the same sending comes twice
+            await self._tell(self.reviewers(actor.subject_id), "Tài liệu chờ duyệt: " + spaced_title(metadata.title),
+                             "Hãy đối chiếu với văn bản gốc rồi duyệt hoặc từ chối.")
         return {**result, "mode": mode, "pipeline_state": "PROCESSING", "pipeline_label": STATE_LABELS["PROCESSING"]}
 
     async def _registered_source(self, uri):
@@ -189,6 +195,19 @@ class AutoPublicationService:
         no second person."""
         return row["mode"] == "DIRECT" or self.platform.sole_approver(actor)
 
+    async def _tell(self, subjects, title, body):
+        """What was decided is already stored: a notification that cannot be written must not turn it into an error."""
+        for subject in subjects if self.notify else ():
+            try:
+                await asyncio.to_thread(self.notify, str(subject), title, body, "/knowledge/documents")
+            except Exception as error:  # noqa: BLE001
+                self._warn("auto_publication_step_failed", "notify", type(error).__name__)
+
+    async def _tell_author(self, actor, row, title, body):
+        """A document from the crawler has no person waiting for the answer; whoever decides on their own document knows it."""
+        if row["origin"] != "CRAWL" and str(row["author_id"]) != actor.subject_id:
+            await self._tell([row["author_id"]], title, body)
+
     async def approve(self, actor, version_id, note=None):
         self.platform.admin(actor)
         await self.store.ensure()
@@ -216,6 +235,7 @@ class AutoPublicationService:
         await self.platform.review(actor, version_id, ReviewInput(expected_revision=version["revision"], verdict="APPROVED", note=note))
         async with self.repo.transaction() as conn:
             self._changed(await self._after_acceptance(conn, row, {"AWAITING_REVIEW"}, actor_id=actor.subject_id, reviewer_id=actor.subject_id, review_note=note))
+        await self._tell_author(actor, row, "Tài liệu đã được duyệt: " + spaced_title(version["title"]), note)
         return {"version_id": version_id, "pipeline_state": "READY_TO_PUBLISH"}
 
     @staticmethod
@@ -272,6 +292,7 @@ class AutoPublicationService:
             # REJECTED: the worker saw the verdict above before this line and has already moved the document.
             self._changed(await self.store.transition(conn, version_id, "REJECTED", from_states=REJECTABLE | {"REJECTED"}, actor_id=actor.subject_id,
                 detail={"note": note}, reviewer_id=actor.subject_id, review_note=note))
+        await self._tell_author(actor, row, "Tài liệu bị từ chối: " + spaced_title(version["title"]), note)
         return {"version_id": version_id, "pipeline_state": "REJECTED"}
 
     async def revoke(self, actor, version_id, note):
@@ -287,7 +308,8 @@ class AutoPublicationService:
             pointer = await self.repo.pointer(conn)
             if not row or row["state"] not in SERVED:
                 raise PlatformError(409, "NOT_REVOCABLE", "Chỉ thu hồi được tài liệu đã phát hành.")
-            withdrawn = (await self.repo.version(conn, version_id))["revoked_at"]  # on the page Nguồn tri thức, or just before a crash
+            version = await self.repo.version(conn, version_id)
+            withdrawn = version["revoked_at"]  # on the page Nguồn tri thức, or just before a crash
         if not withdrawn:
             system = await self.system_actor("auto-publisher")
             preview = await self.platform.preview(system, PreviewInput(operation="revoke", target_id=version_id, expected_generation=pointer["generation"]))
@@ -297,6 +319,7 @@ class AutoPublicationService:
             await self.store.transition(conn, version_id, "REVOKED", from_states=SERVED | {"SUPERSEDED", "REVOKED"}, actor_id=actor.subject_id,
                                         detail={"requested_by": actor.subject_id, "note": note}, review_note=note)
             await self.repo.audit(conn, actor.subject_id, "knowledge.auto_publication.revoke", version_id, {"note": note})
+        await self._tell_author(actor, row, "Tài liệu đã bị thu hồi: " + spaced_title(version["title"]), note)
         return {"version_id": version_id, "pipeline_state": "REVOKED"}
 
     async def retry(self, actor, version_id):
