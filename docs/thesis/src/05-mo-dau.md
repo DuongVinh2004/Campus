@@ -55,7 +55,7 @@ Mục tiêu chung là xây dựng và triển khai một nền tảng trợ lý 
 - **Phát triển lặp:** mỗi thay đổi đi kèm kiểm thử tự động; mã nguồn quản lý bằng Git; quy trình tích hợp liên tục chạy kiểm thử và quét bảo mật cho mỗi yêu cầu hợp nhất.
 - **Thực nghiệm định lượng:** đo truy hồi, chất lượng câu trả lời, độ trễ và khả năng chịu tải; so sánh trước và sau mỗi thay đổi trên cùng bộ câu hỏi.
 
-**Công cụ.** Máy chủ viết bằng Python, giao diện viết bằng TypeScript; danh sách công nghệ và lý do chọn ở mục 2.8. Công cụ lập trình có AI hỗ trợ (Claude Code) được dùng khi viết mã, viết kiểm thử và soát lỗi; các thay đổi có công cụ này tham gia được ghi trong lịch sử của kho mã. Mô hình ngôn ngữ cũng được dùng để viết câu hỏi đánh giá, với đáp án được mã đối chiếu với văn bản gốc (mục 6.1).
+**Công cụ.** Máy chủ viết bằng Python, giao diện viết bằng TypeScript; danh sách công nghệ và lý do chọn ở mục 2.8. Công cụ lập trình có AI hỗ trợ (Claude Code) được dùng khi viết mã, viết kiểm thử, soát lỗi và thao tác thử hệ thống (mục 6.2.4); các thay đổi có công cụ này tham gia được ghi trong lịch sử của kho mã. Mô hình ngôn ngữ cũng được dùng để viết câu hỏi đánh giá, với đáp án được mã đối chiếu với văn bản gốc (mục 6.1).
 
 ## Đóng góp của đồ án
 

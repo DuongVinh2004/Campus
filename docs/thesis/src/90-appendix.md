@@ -28,7 +28,7 @@ Bảng: Một số mã lỗi API {#tbl:error-codes widths=34,10,56}
 
 | Mã lỗi | HTTP | Tình huống |
 |---|---|---|
-| IDEMPOTENCY_KEY_REUSED | 422 | Gửi hồ sơ với khóa chống trùng đã dùng cho một nội dung khác |
+| IDEMPOTENCY_KEY_REUSED | 422 | Gửi hồ sơ với khóa chống trùng đã dùng cho một nội dung khác; các thao tác ghi nhỏ như phản hồi hay tệp đính kèm trả 409 |
 | TICKET_LIMIT | 409 | Sinh viên đã có 10 hồ sơ đang mở |
 | INVALID_CONTENT | 422 | Nội dung hồ sơ ngoài khoảng 10–4000 ký tự hoặc tiêu đề quá 150 ký tự |
 | PREVIEW_NOT_FOUND | 404 | Bản xem trước của bản nháp giấy xác nhận không tồn tại hoặc không thuộc người gửi |
@@ -39,6 +39,8 @@ Bảng: Một số mã lỗi API {#tbl:error-codes widths=34,10,56}
 | UNKNOWN_RELEASE | 422 | Quyết định "đã giải quyết" nêu một bản phát hành không tồn tại hoặc chưa từng được phục vụ |
 | RELEASE_TOO_OLD | 422 | Bản phát hành được dựng trước báo cáo mới nhất trong nhóm |
 | ORIGIN_REJECTED | 403 | Yêu cầu ghi tới từ một Origin khác trang web của hệ thống |
+| ACCOUNT_CHANGED | 409 | Trang đang mở thuộc một tài khoản, nhưng trình duyệt đã đăng nhập tài khoản khác ở thẻ khác |
+| CLASS_NOT_STARTED | 409 | Gửi duyệt bảng điểm khi lớp chưa học buổi nào |
 
 # PHỤ LỤC B. MA TRẬN TRUY VẾT YÊU CẦU
 
@@ -100,7 +102,7 @@ Bảng: Truy vết yêu cầu của học liệu và trợ giảng (HL) {#tbl:tr
 | HL-02 | UC8 | `application/learning/service.py`, `features/learning/` | `tests/learning_entry/test_reader_state_postgres.py` |
 | HL-03 | UC9 | `application/learning/study_assistant.py`, `features/learning/LectureTutorSettings.tsx` | `tests/learning_entry/test_study_assistant_http.py` |
 | HL-04 | UC8 | `application/learning/study_assistant.py` | `tests/learning_entry/test_study_assistant_http.py`, `features/learning/LectureTutor.test.tsx` |
-| HL-05 | UC8 | `application/learning/study_assistant.py`, `lecture_index.py` | `tests/learning_entry/test_study_assistant_http.py` |
+| HL-05 | UC8 | `application/learning/study_assistant.py`, `lecture_index.py`, `domain/learning/figures.py` | `tests/learning_entry/test_study_assistant_http.py`, `tests/unit/learning_tutor/test_sums.py` |
 | HL-06 | UC8 | `application/learning/study_assistant.py` | `tests/learning_entry/test_study_assistant_http.py` |
 | HL-07 | UC8 | `application/learning/study_assistant.py` | `tests/learning_entry/test_study_assistant_postgres.py` |
 | HL-08 | UC9 | `application/learning/study_assistant.py` (thống kê HMAC) | `tests/learning_entry/test_study_assistant_postgres.py` |
@@ -283,6 +285,15 @@ pnpm --filter web exec tsc --noEmit
 pnpm --filter web test
 ```
 
+Kiểm thử đầu cuối trên một bản sao tại máy (mục 6.2.4), gồm dựng bản sao, chạy các luồng nghiệp vụ, thử lại các lỗi đã sửa trên trình duyệt rồi dừng:
+
+```bash
+python scripts/uat/stack.py up --worker
+python scripts/uat/run_flows.py --out <thư-mục>
+node scripts/uat/ui_regressions.mjs <thư-mục>
+python scripts/uat/stack.py down
+```
+
 Cổng chất lượng RAG chạy trên hệ thống đang hoạt động và có gọi mô hình thật:
 
 ```bash
@@ -344,6 +355,6 @@ This thesis builds Campus 24/7, an academic assistant platform simulated on the 
 
 The server is written with FastAPI in a layered architecture, the web client with Next.js, and conversations are orchestrated with LangGraph. Retrieval combines BM25 with bge-m3 vectors. Every statement in an answer passes a deterministic check of numbers, codes, dates and negations, then a semantic check by a model; the assistant declines when no source supports an answer. The model only reads questions and drafts text. Access control, grade calculation and every write are performed by deterministic code, and a write runs only after a preview and an explicit confirmation by the user. The system runs on Google Cloud with simulated user data.
 
-On two sets of 300 questions written for evaluation, the first runs got 257 and 266 right; after the faults were fixed and the same 600 questions were asked again, 579 were answered or declined correctly and 2 were answered wrongly. On a sealed set of 64 questions about long lectures, 98.1% of the tutor's citations fell on the correct page. In continuous integration, 10,611 server tests and 1,835 web tests pass. With a simulated model provider and 1,000 concurrent users asking different questions, an 8-vCPU machine was not sufficient, while an experimental 16-vCPU configuration reached a 95th-percentile answer time of 5.9 seconds; the server in use has 4 vCPUs and handles about 300 concurrent users with repeated questions. The evaluation questions were written by a language model and their answers were checked by code against the source documents. Usefulness for real users has not been measured.
+On two sets of 300 questions written for evaluation, the first runs got 257 and 266 right; after the faults were fixed and the same 600 questions were asked again, 579 were answered or declined correctly and 2 were answered wrongly. On a sealed set of 64 questions about long lectures, 98.1% of the tutor's citations fell on the correct page. In continuous integration, 10,820 server tests and 1,981 web tests pass. With a simulated model provider and 1,000 concurrent users asking different questions, an 8-vCPU machine was not sufficient, while an experimental 16-vCPU configuration reached a 95th-percentile answer time of 5.9 seconds; the server in use has 4 vCPUs and handles about 300 concurrent users with repeated questions. The evaluation questions were written by a language model and their answers were checked by code against the source documents. Usefulness for real users has not been measured.
 
 **Keywords:** academic assistant, retrieval-augmented generation, citation verification, LangGraph, knowledge management, academic administration.

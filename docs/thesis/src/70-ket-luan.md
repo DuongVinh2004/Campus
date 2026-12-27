@@ -20,13 +20,13 @@
 
 Quanh bốn tính năng này là nhóm nghiệp vụ đào tạo: kế hoạch năm học, thời khóa biểu, đăng ký học phần, điểm danh, điểm và phúc khảo, tiến độ học tập, cố vấn học tập, lịch thi. Mọi con số và kết luận ở đây do mã tính theo quy chế, có ghi điều khoản căn cứ. Giao diện có 43 trang cho chín vai trò.
 
-**Về chất lượng kỹ thuật.** Mã nguồn có kiến trúc phân tầng với quy tắc phụ thuộc được kiểm tự động. Quy trình tích hợp liên tục chạy đạt 10.611 kiểm thử máy chủ và 1.835 kiểm thử web, không ca nào hỏng. Máy chủ có sao lưu mã hóa ngoài máy, giám sát độc lập và diễn tập khôi phục.
+**Về chất lượng kỹ thuật.** Mã nguồn có kiến trúc phân tầng với quy tắc phụ thuộc được kiểm tự động. Quy trình tích hợp liên tục chạy đạt 10.820 kiểm thử máy chủ và 1.981 kiểm thử web, không ca nào hỏng. Đợt kiểm thử đầu cuối ngày 26–27/12/2026 tìm ra 142 lỗi, sau đó hệ thống được dùng thử trên máy chủ triển khai với đủ chín vai trò; các lỗi tìm được đã sửa. Máy chủ có sao lưu mã hóa ngoài máy, giám sát độc lập và diễn tập khôi phục.
 
 ## Hạn chế
 
 1. **Chưa đánh giá với người dùng thật.** Mọi phép đo dùng tài khoản và câu hỏi mô phỏng. Mức hài lòng, khả năng học cách dùng và tác động tới khối lượng công việc của cán bộ chưa được đo.
 2. **Dữ liệu đánh giá do mô hình viết.** Đáp án chuẩn được mã kiểm nguồn, nhưng phân bố câu hỏi có thể khác câu hỏi thật. Một phần các bộ câu hỏi đã được dùng để tìm lỗi nên không còn độc lập.
-3. **Chưa qua nghiệm thu đầy đủ.** Đợt nghiệm thu ngày 24/12/2026 dừng khi tám trong chín vai trò chưa được kiểm trên máy chủ triển khai. Hai lỗi nghiêm trọng tìm được đã sửa, chín lỗi nhẹ hơn mới sửa một phần, và đợt này chưa được chạy lại.
+3. **Chưa qua nghiệm thu đầy đủ.** Chín vai trò đã được dùng thử trên máy chủ triển khai, nhưng người thao tác là công cụ AI chứ không phải người dùng cuối. Lượt đối chiếu của hai tài khoản giảng viên chưa làm xong; điện thoại thật và trình đọc màn hình chưa được thử (mục 6.2.4).
 4. **Sức tải của máy đang chạy còn thấp.** Máy 4 vCPU phục vụ khoảng 300 người đồng thời với câu hỏi lặp lại. Mốc 1.000 người với câu hỏi khác nhau chỉ đạt trên một cấu hình thử nghiệm 16 vCPU, có phần mã chưa gộp vào nhánh chính.
 5. **Chưa đo nhà cung cấp mô hình dưới tải.** Kiểm thử tải dùng nhà cung cấp giả. Giới hạn số lời gọi mỗi phút của tài khoản DeepSeek có thể là giới hạn thật của hệ thống.
 6. **Một máy chủ duy nhất.** Một phần dữ liệu còn ở tệp SQLite trên máy nên chưa chạy được hai máy song song. Một máy hỏng là toàn hệ thống ngừng; sao lưu và quy trình dựng lại máy chỉ bù được một phần.

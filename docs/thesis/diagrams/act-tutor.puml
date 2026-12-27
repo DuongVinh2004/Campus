@@ -22,7 +22,7 @@ case ([không có\ntrong bài,\nngoài môn,\nlàm hộ bài,\nchưa rõ])
 case ([hỏng])
   :Soạn lại một\nlần; vẫn hỏng\nthì UNVERIFIED;
 case ([đã trả lời])
-  :Đối chiếu\ntrích dẫn với\nđúng trang;
+  :Đối chiếu trích\ndẫn với đúng\ntrang, con số\nvới nguồn;
   |Mô hình ngôn ngữ|
   :Kiểm chứng\ncâu trả lời;
   |Hệ thống|

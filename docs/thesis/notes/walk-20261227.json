@@ -1,0 +1,29 @@
+{
+ "_note": "Lượt dùng thử trên máy chủ triển khai ngày 27/12/2026, dùng ở mục 6.2.4. Tóm tắt từ sổ theo dõi trên máy tác giả (không đưa vào kho mã vì có tên tài khoản và nội dung thử); sha256 để đối chiếu. Các chỗ đã sửa đếm từ nội dung commit của PR 157.",
+ "log_sha256": "e7733dead3fe69c5e2c7092b927288d4072f54d87834437ee6eb154537542ca4",
+ "roles_signed_in": 9,
+ "who": "Tác giả đăng nhập từng tài khoản mô phỏng; công cụ AI thao tác trên trình duyệt trong phiên đó.",
+ "marked_items": 34,
+ "assignment_submissions": 1,
+ "checked_back_as_student": {
+  "marked_items": ["01", "02", "03", "04", "06", "07", "08", "09", "10", "12", "14", "16", "17", "19", "20", "21", "22", "24", "25", "27", "28", "29"],
+  "assignment_submissions": 1,
+  "total": 23,
+  "as_expected": 23
+ },
+ "return_round_done": ["sinh viên", "cán bộ phòng ban", "chuyên viên Phòng Quản lý đào tạo"],
+ "return_round_left": {"roles": ["giảng viên", "trưởng bộ môn"], "marked_items": ["15", "16", "19", "21", "28", "29"]},
+ "faults_fixed": {
+  "total": 40,
+  "by_commit": {
+   "77e56b82": 7, "51bb3183": 3, "6626a1b3": 4, "0ef6dfca": 5, "7a2d9ad9": 4, "5a9119a8": 1, "9a9265ee": 1,
+   "c31ebef1": 2, "c88f59ba": 2, "604ddf7f": 5, "a029d796": 2, "e09152fe": 2, "bfe75507": 1, "59dd286d": 1
+  }
+ },
+ "deploy": {
+  "commit": "93f459d4",
+  "installed_at": "2026-12-27T23:31+07:00",
+  "probe": "hai địa chỉ được thăm mỗi 4-5 giây từ bên ngoài; chỉ hai lần thăm lúc 23:30:39 và 23:30:53 không có trả lời đầy đủ",
+  "probe_log_sha256": "110777522f262a75d5180a1f2c2a77ffd80c37760b8913e0c57ef59ea8379c37"
+ }
+}
