@@ -94,3 +94,21 @@ it("leaves a box shut that the page itself has shut meanwhile, and opens it when
   rerender(view(false));
   expect(box("câu trả lời").readOnly).toBe(false);
 });
+
+it("holds nothing while the page only looks something up, and leaves the keys that change nothing alone", async () => {
+  page("/v1/announcements:audience-preview", { body: "Đã gọi" });
+  type("trong", "Đã gọi"); fireEvent.click(screen.getByText("Gửi"));
+  expect(box("trong").readOnly).toBe(false);
+  await answer();
+  cleanup();
+  render(<><HeldWhileSending /><form onSubmit={event => { event.preventDefault(); send("/v1/exam-lists/previews/p1:confirm", {}); }}>
+    <select aria-label="danh sách"><option>một</option><option>hai</option></select><input type="checkbox" aria-label="dấu" /><button type="submit">Gửi</button></form></>);
+  fireEvent.click(screen.getByText("Gửi"));
+  const passes = (name: string, init: object) => fireEvent.keyDown(screen.getByLabelText(name), init); // false: it was stopped
+  expect(["F5", "Tab", "Escape", "Shift"].map(key => passes("danh sách", { key }))).toEqual([true, true, true, true]);
+  expect(passes("danh sách", { key: "f", ctrlKey: true })).toBe(true);
+  expect(["ArrowDown", "h", " ", "PageDown"].map(key => passes("danh sách", { key }))).toEqual([false, false, false, false]);
+  expect([" ", "PageDown", "h"].map(key => passes("dấu", { key }))).toEqual([false, true, true]);
+  await answer();
+  expect(passes("danh sách", { key: "ArrowDown" })).toBe(true);
+});

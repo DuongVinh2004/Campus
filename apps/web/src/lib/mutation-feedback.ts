@@ -296,7 +296,9 @@ export function onSending(listener: (went: Went) => () => void): () => void {
   sendingListeners.add(listener);
   return () => { sendingListeners.delete(listener); };
 }
-const keeps = (url: string, silent: boolean) => !silent || KEEPS_QUIETLY.test(pathOf(url)) || /preview/.test(pathOf(url));
+/** The first of two steps sends what is on the form as well; counting the people reached and trying a search only look something up. */
+const FIRST_STEP = /^(?!.*(:audience-preview|\/search-preview)$).*preview/;
+const keeps = (url: string, silent: boolean) => !silent || KEEPS_QUIETLY.test(pathOf(url)) || FIRST_STEP.test(pathOf(url));
 
 /** For a page that found out by itself that something went through although no answer came. */
 export const tellDone = (message: string) => installed?.({ kind: "success", message });

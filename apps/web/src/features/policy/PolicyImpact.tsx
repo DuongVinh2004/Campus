@@ -62,7 +62,7 @@ function ImpactReport() {
     setBusy(true); setDrafted(false);
     try {
       await client().post("/v1/policy-impact/announcement-draft", { release: report.new_release, unit_ids: chosen });
-      setDrafted(true); setChosen([]); setError(null);
+      setDrafted(true); setChosen(now => now.filter(id => !chosen.includes(id))); setError(null); // ticked meanwhile: for the next one
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
   const items = [...(report?.items ?? [])].sort((a, b) => RANK.indexOf(a.severity) - RANK.indexOf(b.severity));

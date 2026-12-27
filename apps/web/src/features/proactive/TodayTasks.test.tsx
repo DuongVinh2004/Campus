@@ -97,6 +97,30 @@ describe("TodayTasks", () => {
     expect((screen.getByRole("switch", { name: "Lịch thi" }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it("two switches turned one after the other each show what the server has of them", async () => {
+    const answers: { ok: (value: { preferences: Record<string, boolean> }) => void; fail: (error: Error) => void }[] = [];
+    api.setPreferences.mockImplementation(() => new Promise((ok, fail) => { answers.push({ ok, fail }); }));
+    render(<NudgePreferences />);
+    const practice = await screen.findByRole("switch", { name: "Câu ôn tập đến hạn" }), exam = screen.getByRole("switch", { name: "Lịch thi" });
+    fireEvent.click(practice); fireEvent.click(exam);
+    expect([practice, exam].map(one => (one as HTMLInputElement).checked)).toEqual([true, false]);
+    await waitFor(() => expect(answers).toHaveLength(1)); // one at a time: the last one turned is the last one kept
+    answers[0].fail(new Error("mạng"));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1].ok({ preferences: { EXAM: false, PRACTICE_DUE: false, DIGEST: false } });
+    await waitFor(() => expect(practice).not.toBeChecked());
+    expect(exam).not.toBeChecked();
+    expect(screen.getByRole("alert")).toBeInTheDocument(); // one of them was not saved: the page does not say "saved"
+    expect(screen.queryByText("Đã lưu.")).toBeNull();
+    // Turned on and off again at once: the first answer does not turn it back.
+    fireEvent.click(practice); fireEvent.click(practice);
+    await waitFor(() => expect(answers).toHaveLength(3)); answers[2].ok({ preferences: { EXAM: false, PRACTICE_DUE: true } });
+    await waitFor(() => expect(answers).toHaveLength(4)); expect(practice).not.toBeChecked();
+    answers[3].ok({ preferences: { EXAM: false, PRACTICE_DUE: false } });
+    expect(await screen.findByText("Đã lưu.")).toBeInTheDocument();
+    expect(practice).not.toBeChecked();
+  });
+
   it("quiet (chat welcome) shows nothing without tasks or on failure, and the list when there are tasks", async () => {
     api.today.mockResolvedValueOnce({ items: [] });
     const { container } = render(<TodayTasks quiet />);

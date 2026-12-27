@@ -7,6 +7,8 @@ type Box = HTMLInputElement | HTMLTextAreaElement;
 interface Sending { area: Element | null; boxes: Set<Box>; lists: Map<HTMLSelectElement, string> }
 const SETTLES_MS = 150; // the page empties its box right after the answer
 const TEXT = "textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])";
+/** The keys that change a list, and those that change a tick; the others (Tab, Escape, F5, Ctrl+F) do what they always do. */
+const TURNS_LIST = /^(.|Enter|Arrow.*|Home|End|Page.*)$/u, TURNS_TICK = /^( |Enter|Arrow.*)$/;
 const CHOICE = "select, input[type=checkbox], input[type=radio], input[type=file], [aria-pressed], [role=radio], [role=checkbox], [role=switch], [role=option]";
 
 /**
@@ -66,7 +68,8 @@ export function HeldWhileSending() {
     /** A choice takes no click and no key; a list that the phone opens by itself gets its old choice back. */
     const choose = (event: Event) => {
       const at = event.target instanceof Element ? event.target.closest(CHOICE) : null, by = at ? holding(at) : [];
-      if (!by.length || (event instanceof KeyboardEvent && ["Tab", "Escape"].includes(event.key))) return;
+      if (!by.length) return;
+      if (event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey || !(at instanceof HTMLSelectElement ? TURNS_LIST : TURNS_TICK).test(event.key))) return;
       if (event.type === "mousedown" && !(at instanceof HTMLSelectElement)) return;
       if (at instanceof HTMLSelectElement) { const was = by.map(one => one.lists.get(at)).find(value => value !== undefined); if (was !== undefined) at.value = was; }
       event.preventDefault(); event.stopImmediatePropagation();

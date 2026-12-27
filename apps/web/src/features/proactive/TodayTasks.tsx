@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/shared/PageLink";
 import { CircleCheck, Clock3, EyeOff } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
@@ -34,20 +34,21 @@ export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?:
   const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const server = useRef<Record<string, boolean>>({}), turns = useRef<Record<string, number>>({}), line = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    nudgesApi.preferences().then(r => setPrefs(r.preferences)).catch(e => setError(problemMessage(e, t("remind.loadFailed"))));
+    nudgesApi.preferences().then(r => { server.current = r.preferences; setPrefs(r.preferences); }).catch(e => setError(problemMessage(e, t("remind.loadFailed"))));
   }, [t]);
-  const change = async (kind: string, enabled: boolean) => {
-    if (!prefs) return;
-    const before = prefs;
-    setPrefs({ ...prefs, [kind]: enabled }); setSaved(false);
-    try {
-      const r = await nudgesApi.setPreferences({ [kind]: enabled });
-      setPrefs(r.preferences); setError(null); setSaved(true);
-    } catch (e) {
-      setPrefs(before);  // keep what the server has
-      setError(problemMessage(e, t("remind.saveFailed")));
-    }
+  // Saved one at a time, in the order they were turned; an answer speaks for its own switch only, as another may have been turned meanwhile.
+  const change = (kind: string, enabled: boolean) => {
+    const turn = turns.current[kind] = (turns.current[kind] ?? 0) + 1;
+    setPrefs(now => now && { ...now, [kind]: enabled }); setSaved(false); setError(null);
+    line.current = line.current.then(async () => {
+      try {
+        const r = await nudgesApi.setPreferences({ [kind]: enabled });
+        server.current = { ...server.current, [kind]: r.preferences[kind] ?? enabled }; setSaved(true);
+      } catch (e) { setError(problemMessage(e, t("remind.saveFailed"))); }
+      if (turns.current[kind] === turn) setPrefs(now => now && { ...now, [kind]: server.current[kind] });
+    });
   };
   const kinds = [...nudgeKindsFor(roles), ...(digestOn ? ["DIGEST"] : [])];
   const body = <>
@@ -57,12 +58,12 @@ export function NudgePreferences({ defaultOpen = false, roles }: { defaultOpen?:
         {kinds.map(kind => (
           <li key={kind}>
             <label htmlFor={`nudge-${kind}`}><strong>{t(kind === "DIGEST" ? "remind.digest" : KIND_KEY[kind])}</strong>{kind === "DIGEST" && <small id="nudge-digest-help">{t("remind.digestHelp")}</small>}</label>
-            <input id={`nudge-${kind}`} type="checkbox" role="switch" className="campus-switch" checked={Boolean(prefs[kind])} aria-describedby={kind === "DIGEST" ? "nudge-digest-help" : undefined} onChange={e => void change(kind, e.target.checked)} />
+            <input id={`nudge-${kind}`} type="checkbox" role="switch" className="campus-switch" checked={Boolean(prefs[kind])} aria-describedby={kind === "DIGEST" ? "nudge-digest-help" : undefined} onChange={e => change(kind, e.target.checked)} />
           </li>
         ))}
       </ul>
     )}
-    {saved && <p role="status" className="case-ok">{t("remind.saved")}</p>}
+    {saved && !error && <p role="status" className="case-ok">{t("remind.saved")}</p>}
   </>;
   // In the settings sheet the switches stand open under their own heading; on the home page they stay folded.
   if (defaultOpen) return <section className="switches" aria-labelledby="nudge-heading"><h3 id="nudge-heading">{t("remind.title")}</h3><p>{t("remind.lead")}</p>{body}</section>;
