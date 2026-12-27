@@ -2,6 +2,7 @@
 department heads reading approved years/terms with a default term, the lecturer's whole load, SPECIAL_SCHEDULE by
 section code, free rooms for a week pattern, and the read-only days off of a term."""
 import sqlite3
+from datetime import date
 
 import pytest
 from campus247.ports.campus_ops import OpsError
@@ -98,6 +99,10 @@ def test_days_off_inside_a_term_read_only(world):
     view = w.service.term_days_off(w["head_khmt"], w.hk1)
     assert {"date": "2027-09-02", "name": view["items"][0]["name"], "week": 5, "weekday": 3} in view["items"]
     assert all(view["starts_on"] <= d["date"] <= view["ends_on"] for d in view["items"])
+    # the calendar holds 2027 only: a part of the term in 2028 has holidays nobody has entered, and the answer says so
+    assert view["undeclared_years"] == [y for y in (2028,) if view["ends_on"] >= "2028"]
+    w.service.days_off = {date(2028, 1, 1): "Tết Dương lịch"}  # New Year's Day alone is no calendar of a year
+    assert w.service.term_days_off(w["qldt"], w.hk1)["undeclared_years"][0] == 2027
     with pytest.raises(OpsError) as refused:
         w.service.term_days_off(w["sv001"], w.hk1)
     assert refused.value.status == 403

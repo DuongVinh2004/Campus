@@ -2570,7 +2570,11 @@ class TrainingService:
         _, _, term = self._term(self.store, term_id)
         days = [{"date": d.isoformat(), "name": name, "week": (d - term.week1_monday).days // 7 + 1, "weekday": d.weekday()}
                 for d, name in sorted(self.days_off.items()) if term.starts_on <= d <= term.ends_on]
+        # New Year's Day is known ahead of every other; a year with nothing else has not had its calendar announced yet
+        known = max((d.year for d in self.days_off if (d.month, d.day) != (1, 1)), default=0)
+        unknown = [y for y in range(term.starts_on.year, term.ends_on.year + 1) if y > known]
         return {"term_id": term_id, "starts_on": term.starts_on.isoformat(), "ends_on": term.ends_on.isoformat(), "items": days,
+                "undeclared_years": unknown,
                 "source": "Lịch nghiệp vụ (config/ops/business-calendar.json); sửa ở tệp lịch, không sửa ở đây."}
 
     def list_rounds(self, identity: IdentityContext, term_id: str) -> list[dict[str, Any]]:

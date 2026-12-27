@@ -56,7 +56,7 @@ function ApprovedPlan({ year }: { year: TrainingYear }) {
       <div className="campus-panel-head"><h2>{year.name || year.code}</h2><span className="campus-pill" data-tone="success">{YEAR_STATUS_LABEL[year.status]}</span></div>
       {year.decided_at && <p className="campus-note">Duyệt lúc {viDateTime(year.decided_at)}.</p>}
       {year.decision_note && <p className="campus-quote"><strong>Ghi chú khi duyệt:</strong> {year.decision_note}</p>}
-      <WeekStrip year={year} terms={terms} daysOff={calendar.days} />
+      <WeekStrip year={year} terms={terms} daysOff={calendar.days} undeclared={calendar.undeclared} />
     </section>
   );
 }
@@ -104,7 +104,7 @@ function PlanCard({ year, onDone }: { year: TrainingYear; onDone: () => void }) 
           </tr>
         ))}</tbody>
       </table>
-      <WeekStrip year={year} terms={terms} daysOff={calendar.days} />
+      <WeekStrip year={year} terms={terms} daysOff={calendar.days} undeclared={calendar.undeclared} />
       <FindingList findings={year.findings ?? []} title="Kết quả kiểm theo quy chế" />
       {waiting.length > 0 && (
         <section className="tr-decision" aria-label="Quyết định học kỳ phụ">
