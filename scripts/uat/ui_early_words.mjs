@@ -22,14 +22,16 @@ async function walk(user) {
   const slow = rate => cdp.send("Emulation.setCPUThrottlingRate", { rate }), boxes = () => page.locator(BOX);
   const go = where => page.goto(base + where, { waitUntil: "commit" }).catch(() => {});
   const calm = async () => { await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(400); };
-  const kept = () => page.locator("main :is(textarea, input)").evaluateAll((list, words) => list.some(b => b.value.includes(words)), WORDS).catch(() => false);
+  const kept = words => page.locator("main :is(textarea, input)").evaluateAll((list, words) => list.some(b => b.value.includes(words)), words).catch(() => false);
   const seen = new Set(), queue = PAGES ? [...PAGES] : ["/", ...(TABS[user.split(".")[0]] ?? [])]; let typed = 0;
   /** Types at once, then waits for everything that was still on its way. */
-  const early = async (what, box) => {
+  const early = async (what, first) => {
+    await first.evaluate(b => { b.dataset.early = ""; }).catch(() => {}); const box = page.locator("[data-early]"); // the page is still being drawn: the same box from here on, not the same place
     const about = await box.evaluate(b => (b.getAttribute("aria-label") || b.closest("label")?.innerText || document.querySelector(`label[for="${b.id}"]`)?.innerText || b.placeholder || b.name || b.id).replace(/\s+/g, " ").trim().slice(0, 50)).catch(() => "?");
     await box.click({ timeout: 4000 }).catch(() => {}); if (!(await box.evaluate(b => b === document.activeElement).catch(() => false))) return; // covered, or gone again: nobody could type here
-    await page.keyboard.type(WORDS); typed++; await page.waitForTimeout(1500); await calm(); const ok = await kept();
-    results.push({ ok, what: `${user} ${what} | ${about}` }); if (!ok) { console.log("LOI", results.at(-1).what); await page.screenshot({ path: path.join(out, `loi-${results.length}.png`) }).catch(() => {}); } };
+    const number = await box.evaluate(b => /numeric|decimal/.test(b.inputMode)).catch(() => false), words = number ? "7" : WORDS; // a box for a mark takes no letters
+    await page.keyboard.type(words); typed++; await page.waitForTimeout(1500); await calm(); const ok = await kept(words);
+    results.push({ ok, what: `${user} ${what} | ${about}` }); if (!ok) { console.log("LOI", results.at(-1).what, "|", await page.evaluate(() => `focus: ${document.activeElement?.tagName}#${document.activeElement?.id} | ${[...document.querySelectorAll("main :is(textarea, input)")].map(b => b.value).filter(v => /Chữ|gõ|sớm/.test(v)).join(" ; ")}`).catch(() => "")); await page.screenshot({ path: path.join(out, `loi-${results.length}.png`) }).catch(() => {}); } };
   while (queue.length && seen.size < 60) {
     const where = queue.shift(), kind = where.replace(/[0-9a-f-]{20,}|=[A-Z0-9][\w.-]*\d[\w.-]*/g, "#"); if (seen.has(kind) || /logout|\/login|^\/(api|v1)\//.test(where)) continue; seen.add(kind);
     await slow(1); await go(where); await calm(); if (!PAGES) for (const next of await page.locator("a[href^='/']").evaluateAll(list => list.map(a => a.getAttribute("href"))).catch(() => [])) if (next && !next.includes("#")) queue.push(next);
