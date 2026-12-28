@@ -412,7 +412,7 @@ def test_the_accounts_to_lock_before_older_code_runs_again(aw):
 
 
 def test_the_profile_names_the_field_and_not_its_code():
-    for curriculum, field in (("Chương trình Công nghệ thông tin K66 (dữ liệu mô phỏng)", "Công nghệ thông tin"), ("Kỹ sư ngành Khoa học máy tính, K71", "Khoa học máy tính"),
+    for curriculum, field in (("Chương trình Công nghệ thông tin K66 (mô phỏng, chỉ HK1 và HK2)", "Công nghệ thông tin"), ("Kỹ sư ngành Khoa học máy tính, K71", "Khoa học máy tính"),
                               ("Chương trình đào tạo kỹ sư Kỹ thuật xây dựng khóa K70", "Kỹ thuật xây dựng"), ("Kiến trúc", "Kiến trúc"), ("K71", "")):
         assert field_of_study(curriculum) == field
 

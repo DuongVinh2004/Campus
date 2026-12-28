@@ -15,6 +15,7 @@ from campus247.domain.records import exam_rooms as x
 from campus247.domain.records import grading as g
 from campus247.domain.training.model import ICT
 from campus247.domain.training.timetable import iso
+from campus247.infrastructure.repositories.demo_semester import FACULTIES, FIELDS
 
 IMPORTED, COHORT = "IMPORTED_DEMO", "K66"
 ONLY_TWO = ", chỉ HK1 và HK2"  # what the first import wrote into the name of a programme of two semesters
@@ -29,7 +30,12 @@ def trn(s: Any, c: Any, table: str, **values: Any) -> str:
 
 
 def programmes(s: Any, c: Any) -> None:
-    """Semesters 3 to 9. Only a programme that still is the one of two semesters is extended, so a real one is never touched."""
+    """Semesters 3 to 9. Only a programme that still is the one of two semesters is extended, so a real one is never touched. One that the
+    first import named after its faculty gets the name of a field."""
+    for row in s.r.query("SELECT id, program_code, name FROM trn_curricula WHERE cohort = ? AND simulated = 1 AND source = ? AND deleted_at IS NULL", (COHORT, IMPORTED)):
+        faculty, field = FACULTIES.get(row["program_code"], ""), FIELDS.get(row["program_code"], "")
+        if faculty and faculty in row["name"]:
+            s.k.update(c, "trn_curricula", row["id"], {"name": row["name"].replace(faculty, field)})
     listed = json.loads(PROGRAMMES.read_text(encoding="utf-8"))
     for row in s.r.query("SELECT * FROM trn_curricula WHERE cohort = ? AND simulated = 1 AND source = ? AND semesters = 2 AND deleted_at IS NULL", (COHORT, IMPORTED)):
         added = 0

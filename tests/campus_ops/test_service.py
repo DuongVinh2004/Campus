@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 
@@ -80,6 +80,26 @@ def test_booking_conflict_and_rules(svc, student):
         with pytest.raises(OpsError) as e:
             slot(svc, other, **kwargs)
         assert e.value.code == code
+
+
+def test_the_last_day_offered_can_be_booked_at_any_hour(svc, student, monkeypatch):
+    """The page offers 14 days of the calendar; early in the morning the evening of the last one was refused."""
+    from campus247.application.campus_ops import service
+    last = date.fromisoformat(future_day(service.HORIZON_DAYS))
+    monkeypatch.setattr(svc, "_room_closure", lambda day: None)
+    early = datetime.combine(last - timedelta(days=service.HORIZON_DAYS), time(0, 30), tzinfo=service.ICT)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return early.astimezone(tz)
+    monkeypatch.setattr(service, "datetime", Clock)
+    found = svc._room(room(svc, "A1-M01")["id"])
+    with pytest.raises(OpsError) as told:
+        svc._validate_slot(found, (last + timedelta(days=1)).isoformat(), "07:00", "08:00", 1)
+    assert told.value.code == "TOO_FAR"
+    starts, _ = svc._validate_slot(found, last.isoformat(), "20:00", "21:00", 1)
+    assert starts.astimezone(service.ICT).date() == last
 
 
 def test_class_occupancy_blocks_booking(svc, student):

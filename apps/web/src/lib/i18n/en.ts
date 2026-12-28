@@ -1876,6 +1876,7 @@ export const en: Record<MessageKey, string> = {
   "proc.missing": "Still missing: {fields}.",
   "proc.previewNote": "This is exactly what staff receive. You cannot edit it after sending, but you can add replies to the case.",
   "proc.mine": "My procedures",
+  "proc.closed": "A procedure that is closed",
   "proc.none": "You have not started any procedure.",
   "proc.noneOpen": "No open or sent procedures.",
   "proc.ended": "{n} stopped or expired procedures",

@@ -1875,6 +1875,7 @@ export const vi = {
   "proc.missing": "Còn thiếu: {fields}.",
   "proc.previewNote": "Đây đúng là nội dung cán bộ sẽ nhận. Sau khi gửi, bạn không sửa được nhưng có thể trả lời thêm trong hồ sơ.",
   "proc.mine": "Thủ tục của tôi",
+  "proc.closed": "Thủ tục đã ngừng nhận",
   "proc.none": "Bạn chưa bắt đầu thủ tục nào.",
   "proc.noneOpen": "Không có thủ tục đang làm hoặc đã gửi.",
   "proc.ended": "{n} thủ tục đã bỏ hoặc hết hạn",

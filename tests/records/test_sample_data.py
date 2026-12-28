@@ -56,6 +56,22 @@ def test_the_sample_adds_up_and_a_second_run_writes_nothing(sw):
     assert {r["advisor_subject_id"] for r in before["rec_advisors"]} <= teaching, "nobody without a class of their own"
 
 
+def test_a_sample_programme_named_after_its_faculty_gets_a_field_and_a_real_one_keeps_its_name(sw):
+    from campus247.domain.accounts.people import field_of_study
+    from campus247.domain.shared.values import generate_uuid7
+    names = {"CNTT": "Chương trình Khoa Công nghệ thông tin K66 (mô phỏng)", "KT": "Chương trình Khoa Kiến trúc và Quy hoạch K66 (mô phỏng)"}
+    with sw.store.tx() as c:
+        for n, (code, simulated) in enumerate((("CNTT", 1), ("KT", 1), ("XD", 0))):
+            c.execute("""INSERT INTO trn_curricula(id, program_code, cohort, name, degree, semesters, total_credits, simulated, created_at, updated_at, source)
+                         VALUES(?,?,'K66',?,'KY_SU',9,150,?,'2027-01-01T00:00:00+00:00','2027-01-01T00:00:00+00:00','IMPORTED_DEMO')""",
+                      (generate_uuid7(), code, names.get(code, "Chương trình Khoa Xây dựng Dân dụng và Công nghiệp K66"), simulated))
+    sw.seed(MIDDLE)
+    sw.seed(MIDDLE)
+    named = {r["program_code"]: r["name"] for r in sw.store.query("SELECT program_code, name FROM trn_curricula WHERE cohort='K66' AND source='IMPORTED_DEMO' AND semesters = 9")}
+    assert named == {"CNTT": "Chương trình Công nghệ thông tin K66 (mô phỏng)", "KT": "Chương trình Kiến trúc K66 (mô phỏng)", "XD": "Chương trình Khoa Xây dựng Dân dụng và Công nghiệp K66"}
+    assert field_of_study(named["CNTT"]) == "Công nghệ thông tin"
+
+
 def test_later_runs_add_what_has_happened_since_and_leave_a_persons_work_alone(sw):
     sw.seed(MIDDLE)
     sheet = sw.store.one("SELECT id FROM rec_grade_sheets WHERE section_id = ?", (sw.web,))["id"]

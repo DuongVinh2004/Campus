@@ -13,7 +13,9 @@ from pathlib import Path
 from campus247.infrastructure.knowledge.rag_v2_units import RagV2Units
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVED = ROOT / "data" / "rag_v2_index"
+# The index the server is started with (infra/cloud/render_units.py), else the one kept for tests.
+NAMED = re.search(r'^INDEX = "([^"]+)"', (ROOT / "infra/cloud/render_units.py").read_text(encoding="utf-8"), re.M)
+SERVED = next((p for p in (ROOT / NAMED[1] if NAMED else ROOT, ROOT / "data" / "rag_v2_index") if (p / "units.jsonl").is_file()), ROOT / "data" / "rag_v2_index")
 HAS_INDEX = (SERVED / "units.jsonl").is_file()
 
 
