@@ -23,6 +23,8 @@ repeat while (Đồng ý?) is ([không]) not ([có])
 :Xem kết quả;
 if (Xin phúc khảo\ntrong 10 ngày\nlàm việc?) then ([có])
   :Gửi hồ sơ\nphúc khảo;
+  |Trưởng bộ môn|
+  :Phân công người\nchấm khác;
   |Giảng viên|
   :Chấm lại, đề nghị\nsửa điểm hoặc\ngiữ nguyên;
   |Trưởng bộ môn|

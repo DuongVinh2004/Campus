@@ -17,8 +17,9 @@ import flows_records  # noqa: E402, F401
 import flows_training  # noqa: E402, F401
 from campus247.domain import access_matrix as matrix  # noqa: E402
 from campus247.domain.training import rules as training  # noqa: E402
+from campus247.features import registry  # noqa: E402
 
-SCHEMA = json.loads(pathlib.Path("notes/schema-20261228.json").read_text(encoding="utf8"))
+SCHEMA = json.loads(pathlib.Path("notes/schema-20261229.json").read_text(encoding="utf8"))
 CONTRACT = json.loads(pathlib.Path("../../contracts/openapi/v1/runtime.json").read_text(encoding="utf8"))
 out: list[str] = []
 
@@ -29,7 +30,13 @@ def same(name: str, real, written) -> None:
         sys.exit(f"{name}: missing {sorted(real - written)}, unknown {sorted(written - real)}")
 
 
-# ---------------------------------------------------------------------------------------------------- the 42 rules
+def said(text: str) -> str:
+    text = re.sub(r"Phòng (?:QLĐT|Đào tạo)", "Phòng Quản lý đào tạo", text).replace("“", "\"").replace("”", "\"")
+    text = re.sub(r"\b(\d{3}) dạng problem\+json", r"\1 dạng problem+json", text)
+    return text.replace("|", "\\|")
+
+
+# ---------------------------------------------------------------------------------------------------- the 44 rules
 RULE_GROUPS = {
     "Kế hoạch năm học và học kỳ": {
         "TWO_MAIN_TERMS": "Một năm học có đúng hai học kỳ chính",
@@ -45,6 +52,7 @@ RULE_GROUPS = {
         "SPECIAL_NEEDS_DECISION": "Lớp học tập trung có buổi thực hành, thí nghiệm hoặc là học phần đặc thù mà chưa có quyết định lịch học của Hiệu trưởng",
         "ONLINE_SHARE": "Tín chỉ học trực tuyến vượt 30% tổng khối lượng của chương trình",
         "ON_DAY_OFF": "Buổi học hoặc buổi thi rơi vào ngày nghỉ",
+        "OUTSIDE_TEACHING_HOURS": "Lớp có buổi ngoài khung giờ giảng dạy, từ 6:30 đến 20:30, thứ Hai đến thứ Bảy",
     },
     "Phòng và giảng viên": {
         "ROOM_CLASH": "Hai buổi học, buổi thi hoặc lượt đặt phòng cùng phòng, chồng giờ",
@@ -59,6 +67,7 @@ RULE_GROUPS = {
         "ROUND_CLOSED": "Không có đợt đăng ký loại tương ứng đang mở; đợt nguyện vọng chỉ nhận lớp mở theo nguyện vọng",
         "SECTION_NOT_OFFERED": "Lớp không mở cho chương trình hoặc lớp hành chính của sinh viên",
         "SECTION_FULL": "Lớp đã đủ sĩ số tối đa",
+        "TUITION_HOLD": "Phòng Quản lý đào tạo đang dừng đăng ký học tập của sinh viên trong học kỳ vì nộp học phí muộn",
         "STUDENT_CLASH": "Lớp định đăng ký chồng giờ với lớp đã đăng ký",
         "DUPLICATE_COURSE": "Đã đăng ký một lớp khác của cùng học phần trong học kỳ",
         "CREDITS_ABOVE_MAX": "Tổng tín chỉ vượt 3/2 khối lượng trung bình một học kỳ của chương trình",
@@ -103,7 +112,7 @@ out += ["# PHỤ LỤC G. DANH MỤC QUY TẮC XẾP THỜI KHÓA BIỂU VÀ Đ�
         f"cho Phòng Quản lý đào tạo xem ({levels['Liệt kê']} quy tắc). Cột căn cứ ghi điều của quy chế đào tạo ban hành theo Quyết định 1486 [@qd1486] hoặc trang của sổ tay "
         f"sinh viên [@sotay2026]. Có {grounded} quy tắc có căn cứ văn bản; {len(written) - grounded} quy tắc còn lại ghi dấu \"–\", là yêu cầu kỹ thuật hoặc tổ chức mà "
         "tài liệu công khai của Trường không nêu, và hệ thống cũng hiện rõ điều đó cho người dùng.", "",
-        "Bảng: Danh mục 42 quy tắc của phân hệ đào tạo {#tbl:rules widths=28,41,13,18}", "", "| Mã quy tắc | Nội dung | Mức | Căn cứ |", "|---|---|---|---|"]
+        f"Bảng: Danh mục {len(written)} quy tắc của phân hệ đào tạo {{#tbl:rules widths=28,41,13,18}}", "", "| Mã quy tắc | Nội dung | Mức | Căn cứ |", "|---|---|---|---|"]
 for group, rows in RULE_GROUPS.items():
     out.append(f"| **{group}** | | | |")
     for code, text in rows.items():
@@ -111,7 +120,7 @@ for group, rows in RULE_GROUPS.items():
         out.append(f"| {code} | {text} | {LEVEL[level]} | {basis(base)} |")
 out += ["", "Một số quy tắc đổi mức theo tình huống, như đã ghi trong cột nội dung. Mức trong bảng là mức mặc định khai báo ở mã nguồn.", ""]
 
-# ---------------------------------------------------------------------------------------------------- 66 permissions
+# ---------------------------------------------------------------------------------------------------- 68 permissions
 SCOPES = {"ALL": "✔", "OWN": "M", "MEMBER": "L", "REQUEST": "Y", "OTHERS": "K"}
 COLUMNS = [("STUDENT", "SV"), ("LECTURER", "GV"), ("DEPARTMENT_HEAD", "BM"), ("TRAINING_OFFICER", "ĐT"), ("ACADEMIC_BOARD", "BGH"),
            ("SUPPORT_OFFICER", "CB"), ("KNOWLEDGE_CONTRIBUTOR", "CTV"), ("KNOWLEDGE_ADMIN", "QTT"), ("SYSTEM_ADMIN", "QTHT")]
@@ -121,7 +130,7 @@ areas = collections.OrderedDict()
 for p in matrix.MATRIX:
     areas.setdefault(p.area, []).append(p)
 notes = [p for p in matrix.MATRIX if p.note]
-out += ["# PHỤ LỤC H. MA TRẬN PHÂN QUYỀN ĐẦY ĐỦ", "",
+out += ["# PHỤ LỤC H. MA TRẬN PHÂN QUYỀN VÀ TÍNH NĂNG ĐANG BẬT", "", "## H.1 Ma trận phân quyền đầy đủ", "",
         f"@tbl:uam-full là toàn bộ {len(matrix.MATRIX)} quyền trong `domain/access_matrix.py`, bảng quyền gốc của hệ thống. Máy chủ kiểm quyền theo bảng này, hoặc theo tập vai trò được kiểm thử giữ khớp với bảng. Tên cột và ký hiệu giống "
         "@tbl:uam ở mục 3.5: **✔** toàn bộ; **M** của mình; **L** lớp hoặc bộ môn mình; **Y** có điều kiện; **K** chỉ của người khác, không tự duyệt; **–** không có quyền. "
         "Cột BM ghi phần quyền thêm của trưởng bộ môn so với giảng viên.", "",
@@ -190,18 +199,22 @@ NOTICES = {
     "ann_approvals": "Quyết định duyệt hoặc trả lại thông báo",
     "ann_previews": "Bản xem trước trước khi gửi, sửa hoặc thu hồi",
     "ann_idempotency": "Kết quả của thao tác đã làm theo khóa chống trùng",
+    "ann_duty": "Người trực được gửi ngay thông báo khẩn: từ ngày, đến ngày, ai phân công, ai gỡ",
+    "ann_first_sends": "Thông báo khẩn đã gửi trước khi có người thứ hai: ai gửi, lý do, người xem lại và kết luận",
     "ann_requests": "Nội dung yêu cầu của mỗi khóa chống trùng, để phát hiện khóa bị dùng cho nội dung khác",
 }
 ACCOUNTS = {
     "acc_people": "Người dùng: tên đăng nhập, vai trò, mã sinh viên hoặc mã cán bộ, lớp, chương trình, bộ môn",
     "acc_credentials": "Mật khẩu đã băm bằng scrypt kèm muối riêng, hạn của mật khẩu tạm, mốc vô hiệu các phiên cũ",
     "acc_sessions": "Phiên đăng nhập đang mở: giá trị băm của mã phiên, thiết bị, địa chỉ mạng rút gọn",
+    "acc_second_step": "Xác thực hai bước: khóa đã mã hóa, giá trị băm của các mã dự phòng, số thứ tự của mã dùng gần nhất, số lần nhập sai",
     "acc_profiles": "Thông tin liên hệ do người dùng tự khai",
     "acc_previews": "Bản xem trước của thao tác quản lý tài khoản",
     "acc_stamp": "Số phiên bản của danh bạ, để các tiến trình biết khi nào phải đọc lại",
     "ops_account_locks": "Tài khoản đang bị khóa và lý do",
     "ops_privacy_requests": "Yêu cầu nhận bản sao, sửa hoặc xóa dữ liệu cá nhân và kết quả xử lý",
     "ops_audit": "Nhật ký kiểm toán: ai làm gì, trên đối tượng nào, lúc nào",
+    "ops_layout_history": "Các lần nâng phiên bản lược đồ: phân hệ, số phiên bản, thời điểm",
     "ops_meta": "Phiên bản lược đồ và dấu mốc các lần chuyển đổi dữ liệu",
 }
 TRAINING = {
@@ -222,6 +235,8 @@ TRAINING = {
     "trn_wishes": "Nguyện vọng mở lớp của sinh viên",
     "trn_withdrawals": "Yêu cầu rút bớt học phần và quyết định",
     "trn_teaching_requests": "Đề nghị nghỉ dạy kèm buổi dạy bù và quyết định",
+    "trn_waitlist": "Hàng chờ chỗ của lớp đã đủ sĩ số: thứ tự vào hàng và kết quả (đang chờ, được xếp, bị bỏ qua, tự rời, đóng đợt)",
+    "trn_holds": "Sinh viên đang bị dừng đăng ký học tập trong một học kỳ, lý do và người ghi",
     "trn_previews": "Bản xem trước của thao tác đào tạo, các quy tắc bị vi phạm và kết quả sau khi xác nhận",
     "trn_outbox": "Hàng chờ các việc phải làm sau khi công bố: dựng lịch cá nhân, đồng bộ lớp học liệu, gửi thông báo",
     "trn_learning_links": "Đối chiếu học kỳ, học phần, lớp của phân hệ đào tạo với bản ghi tương ứng ở kho học liệu",
@@ -240,6 +255,7 @@ RECORDS = {
     "rec_grade_changes": "Đề nghị sửa điểm sau công bố, người đề nghị, người duyệt, người áp dụng",
     "rec_term_settings": "Hạn nhập điểm của học kỳ",
     "rec_appeal_answers": "Câu trả lời giữ nguyên điểm cho hồ sơ phúc khảo, chờ người thứ hai xác nhận",
+    "rec_appeal_examiners": "Giảng viên được phân công chấm lại một đơn phúc khảo; đổi người thì giữ dòng cũ",
     "rec_advisors": "Phân công cố vấn học tập theo lớp hành chính, có ngày bắt đầu và kết thúc",
     "rec_assignments": "Bài tập của lớp: hạn nộp, nộp trễ, số lần nộp, dạng bài nhận",
     "rec_submissions": "Từng lần nộp bài của sinh viên",
@@ -423,7 +439,7 @@ DETAIL = {
     "acc_people": ("tbl:col-people", "Các cột của bảng người dùng", {
         "id": "Mã người dùng, dùng ở mọi bảng khác", "origin": "FILE nếu khai báo ở tệp trên máy chủ, APP nếu tạo trên trang quản trị", "username": "Tên đăng nhập, không phân biệt hoa thường",
         "role": "Vai trò", "display_name": "Họ tên", "student_code": "Mã sinh viên", "staff_code": "Mã cán bộ", "class_code": "Lớp hành chính", "program_code": "Mã ngành", "cohort": "Khóa",
-        "department_code": "Bộ môn", "heads_department": "Là trưởng bộ môn"}),
+        "department_code": "Bộ môn", "heads_department": "Là trưởng bộ môn", "service_unit": "Đơn vị xử lý hồ sơ của cán bộ; để trống nếu là Bộ phận Một cửa"}),
 }
 UNIQUE = {"ops_tickets": {"code": "Duy nhất", "owner_subject_id": "Cùng idempotency_key là duy nhất"},
           "trn_sections": {"section_code": "Duy nhất trong học kỳ", "term_id": "FK trn_terms", "course_id": "FK trn_courses", "capacity": "> 0"},
@@ -435,9 +451,42 @@ UNIQUE = {"ops_tickets": {"code": "Duy nhất", "owner_subject_id": "Cùng idemp
 TYPES = {"TEXT": "Chuỗi", "INTEGER": "Số nguyên", "REAL": "Số thực"}
 
 sqlite_total = sum(len(t) for t in SCHEMA["sqlite"].values())
+
+# ------------------------------------------------------------------------------------------- the switches on the server
+AREAS = {
+    "Lõi, không tắt được": "core", "Trợ lý học vụ": "chat agent input output", "Trợ lý cá nhân, nhắc việc": "assistant proactive reminders",
+    "Hồ sơ thủ tục": "services tickets", "Phòng, lịch": "rooms schedule", "Thông báo": "announcements notifications",
+    "Học liệu và trợ giảng": "learning", "Kho tri thức": "knowledge", "Quy chế thành luật": "policy", "Đào tạo và đăng ký": "training",
+    "Lớp học, điểm, thi": "classes grades advising exams", "Tài khoản, giao diện": "account identity web", "Vận hành": "admin ops",
+}
+STATES = json.loads(pathlib.Path("notes/features-20261229.json").read_text(encoding="utf8"))
+state = {**STATES["client"], **STATES["inside"], **{f.key: True for f in registry.FEATURES if f.locked}}
+same("features", [f.key for f in registry.FEATURES], state)
+same("feature areas", [f.area for f in registry.FEATURES], " ".join(AREAS.values()).split())
+for f in registry.FEATURES:  # a switch that is on opens nothing when the application has none of its routes
+    if f.api_prefixes and not any(path.startswith(f.api_prefixes) for path in CONTRACT["paths"]):
+        state[f.key] = "absent"
+off = [f for f in registry.FEATURES if state[f.key] is not True]
+TOLD = {"shadow": " (chạy ngầm, chỉ ghi nhật ký)", "absent": " (không lắp)"}
+
+
+def named(items) -> str:
+    return "; ".join(said(f.title) + TOLD.get(state[f.key], "") for f in items) or "–"
+
+
+out += ["## H.2 Tính năng đang bật trên máy chủ", "",
+        f"@tbl:switches liệt kê {len(registry.FEATURES)} công tắc tính năng khai báo trong `features/registry.py` và trạng thái trên máy chủ sau lần cài ngày 29/12/2026: "
+        f"{len(registry.FEATURES) - len(off)} công tắc mở một tính năng đang dùng được; {len(off)} công tắc còn lại đang tắt, chạy ngầm hoặc thuộc phần không lắp. \"Không lắp\" nghĩa là mã có trong kho "
+        "nhưng bản đang chạy không có đường dẫn nào của phần đó, nên bật công tắc cũng không mở được gì (mục 5.2).", "",
+        "Bảng: Công tắc tính năng và trạng thái trên máy chủ, ngày 29/12/2026 {#tbl:switches widths=18,52,30}", "", "| Nhóm | Đang dùng được | Tắt, chạy ngầm hoặc không lắp |", "|---|---|---|"]
+for name, areas in AREAS.items():
+    mine = [f for f in registry.FEATURES if f.area in areas.split()]
+    out.append(f"| {name} | {named(f for f in mine if state[f.key] is True)} | {named(f for f in mine if state[f.key] is not True)} |")
+out.append("")
+
 out += ["# PHỤ LỤC I. TỪ ĐIỂN DỮ LIỆU", "",
         f"Phụ lục này mô tả các bảng dữ liệu của hệ thống ở phiên bản mã được báo cáo. Phần SQLite gồm {sqlite_total} bảng trong {len(SCHEMA['sqlite'])} tệp, đọc từ lược đồ của bản "
-        f"sao chạy tại máy; phần PostgreSQL gồm {len(PG)} bảng, đọc từ các tệp di chuyển lược đồ và mã khởi tạo bảng (`docs/thesis/notes/schema-20261228.json`). "
+        f"sao chạy tại máy; phần PostgreSQL gồm {len(PG)} bảng, đọc từ các tệp di chuyển lược đồ và mã khởi tạo bảng (`docs/thesis/notes/schema-20261229.json`). "
         "Tên cột in đậm là khóa chính của bảng SQLite. Thời gian lưu theo UTC. Cột kiểu chuỗi có ghi chú JSON giữ danh sách hoặc cấu trúc nhỏ không cần truy vấn riêng.", "",
         "## I.1 Kho nghiệp vụ campus-ops (SQLite)", "",
         f"Tệp `campus-ops` có {len(OPS)} bảng, chia theo sáu nhóm: hồ sơ thủ tục (@tbl:dd-service), phòng, lịch và nhắc việc (@tbl:dd-rooms), thông báo (@tbl:dd-notices), tài khoản và nhật ký "
@@ -501,12 +550,6 @@ SCENARIOS = {
 }
 
 
-def said(text: str) -> str:
-    text = re.sub(r"Phòng (?:QLĐT|Đào tạo)", "Phòng Quản lý đào tạo", text).replace("“", "\"").replace("”", "\"")
-    text = re.sub(r"\b(\d{3}) dạng problem\+json", r"\1 dạng problem+json", text)
-    return text.replace("|", "\\|")
-
-
 chosen = []
 for group, picks in SCENARIOS.items():
     ids = [f"{part.split()[0]}-NV-{int(n):03d}" for part in picks.split(";") for n in part.split()[1:]]
@@ -514,14 +557,14 @@ for group, picks in SCENARIOS.items():
     if missing:
         sys.exit(f"scenarios not in the catalogue: {missing}")
     chosen.append((group, ids))
-flow_run = json.loads(pathlib.Path("notes/flows-20261227.json").read_text(encoding="utf8"))
+flow_run = json.loads(pathlib.Path("notes/flows-20261229.json").read_text(encoding="utf8"))
 if len(flows.CASES) != flow_run["total"] or flow_run["failed"]:
     sys.exit("the catalogue of flows and the recorded run differ")
 picked = sum(len(ids) for _, ids in chosen)
 out += ["# PHỤ LỤC J. KỊCH BẢN KIỂM THỬ CHÍNH", "",
         f"@tbl:scenarios trích {picked} kịch bản tiêu biểu trong {len(flows.CASES):,} ca của 22 nhóm luồng nghiệp vụ (mục 6.2.5).".replace(",", ".", 1) +
         " Mã, nội dung và kết quả mong đợi lấy từ danh mục khai báo trong `scripts/uat/`, trước khi chạy; số ba chữ số là mã trạng thái HTTP, chữ in hoa là mã lỗi của ứng dụng. "
-        f"Lần chạy lại lúc 23 giờ ngày 27/12/2026 cho kết quả đạt ở cả {picked} kịch bản này.", "",
+        f"Lần chạy ngày 29/12/2026 cho kết quả đạt ở cả {picked} kịch bản này.", "",
         "Bảng: Các kịch bản kiểm thử tiêu biểu {#tbl:scenarios widths=23,40,37}", "", "| Mã | Kịch bản | Kết quả mong đợi |", "|---|---|---|"]
 for group, ids in chosen:
     out.append(f"| **{group}** | | |")
@@ -540,13 +583,13 @@ API = {
     "Hồ sơ thủ tục, phía cán bộ": ("staff/tickets staff/reply-templates staff/handovers", "Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, mẫu trả lời, tóm tắt AI"),
     "Học liệu và trợ giảng": ("learning/", "Lớp, buổi học, học liệu, tải lên, đọc, ghi chú, hỏi đáp, luyện tập, trợ giảng"),
     "Đào tạo": ("training/", "Năm học, học kỳ, lớp học phần, buổi học, lịch thi, chương trình, dạy bù"),
-    "Đăng ký học phần": ("registration", "Xem đợt, đăng ký, hủy, nguyện vọng, rút bớt"),
+    "Đăng ký học phần": ("registration", "Xem đợt, đăng ký, đổi lớp, chờ chỗ, hủy, nguyện vọng, rút bớt"),
     "Lớp học, điểm danh": ("classes", "Danh sách lớp, điểm danh, đơn nghỉ, xuất tệp"),
     "Điểm, tiến độ, cố vấn": ("grades programme advising student-records overview", "Bảng điểm, công bố, sửa điểm, tiến độ chương trình, lớp cố vấn, số liệu tuần"),
     "Bài tập, danh sách dự thi": ("assignments exam-lists", "Giao, nộp, chấm bài; phòng thi, số báo danh, giám thị, hoãn thi"),
     "Phòng và lịch": ("rooms students", "Đặt phòng, duyệt yêu cầu; lịch cá nhân, xuất iCalendar"),
     "Thông báo và nhắc việc": ("announcements announcements:audience-preview announcements:publish-confirm announcements:revision-confirm announcements:withdraw-confirm notifications nudges", "Soạn, duyệt, gửi, sửa, thu hồi; hộp thư; nhắc việc; thông báo đẩy"),
-    "Đăng nhập và tài khoản cá nhân": ("auth logout users account privacy features", "Đăng nhập, phiên, mật khẩu, liên hệ, dữ liệu cá nhân, tính năng đang bật"),
+    "Đăng nhập và tài khoản cá nhân": ("auth logout users account privacy features", "Đăng nhập, phiên, mật khẩu, xác thực hai bước, liên hệ, dữ liệu cá nhân, tính năng đang bật"),
     "Quản trị": ("admin/", "Tài khoản, tính năng, nhật ký, tổng quan vận hành, xóa mềm và khôi phục"),
     "Hệ thống": ("/health/live /health/ready /mcp operations", "Kiểm tra sức khỏe, cổng công cụ chỉ đọc, tra trạng thái một thao tác"),
 }

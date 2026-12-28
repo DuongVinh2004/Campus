@@ -43,7 +43,8 @@ Mục tiêu chung là xây dựng và triển khai một nền tảng trợ lý 
 
 - kết nối với hệ thống quản lý đào tạo thật của nhà trường; hệ thống dùng bộ điều hợp (adapter) với dữ liệu mô phỏng;
 - ra quyết định thay con người: trợ lý không duyệt hồ sơ, không nhập hay sửa điểm, không quyết định ngoại lệ;
-- tư vấn tâm lý hoặc y tế; ở tình huống nhạy cảm, trợ lý dừng trả lời và chỉ tới đầu mối hỗ trợ;
+- tư vấn tâm lý hoặc y tế; khi người hỏi có dấu hiệu gặp nguy hiểm, trợ lý dừng trả lời, đưa số cấp cứu 115 và số của Trạm Y tế trường;
+- đồ án tốt nghiệp, đồ án môn học, thực tập và điểm rèn luyện: trợ lý trả lời được theo văn bản, nhưng hệ thống chưa có phân hệ quản lý các việc này;
 - huấn luyện hay tinh chỉnh LLM; đồ án dùng mô hình qua API.
 
 ## Phương pháp và công cụ thực hiện

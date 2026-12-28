@@ -161,17 +161,17 @@ Bảng: Số thao tác API theo nhóm chức năng {#tbl:api-groups widths=25,10
 | Hồ sơ thủ tục, phía sinh viên | 26 | 10 | 18 | 28 | Gửi, theo dõi, bổ sung, mở lại hồ sơ; làm thủ tục từng bước; bản nháp |
 | Hồ sơ thủ tục, phía cán bộ | 12 | 4 | 10 | 14 | Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, mẫu trả lời, tóm tắt AI |
 | Học liệu và trợ giảng | 103 | 59 | 74 | 133 | Lớp, buổi học, học liệu, tải lên, đọc, ghi chú, hỏi đáp, luyện tập, trợ giảng |
-| Đào tạo | 52 | 20 | 47 | 67 | Năm học, học kỳ, lớp học phần, buổi học, lịch thi, chương trình, dạy bù |
-| Đăng ký học phần | 8 | 3 | 7 | 10 | Xem đợt, đăng ký, hủy, nguyện vọng, rút bớt |
+| Đào tạo | 54 | 21 | 49 | 70 | Năm học, học kỳ, lớp học phần, buổi học, lịch thi, chương trình, dạy bù |
+| Đăng ký học phần | 11 | 3 | 10 | 13 | Xem đợt, đăng ký, đổi lớp, chờ chỗ, hủy, nguyện vọng, rút bớt |
 | Lớp học, điểm danh | 13 | 11 | 2 | 13 | Danh sách lớp, điểm danh, đơn nghỉ, xuất tệp |
 | Điểm, tiến độ, cố vấn | 21 | 16 | 5 | 21 | Bảng điểm, công bố, sửa điểm, tiến độ chương trình, lớp cố vấn, số liệu tuần |
 | Bài tập, danh sách dự thi | 17 | 9 | 9 | 18 | Giao, nộp, chấm bài; phòng thi, số báo danh, giám thị, hoãn thi |
 | Phòng và lịch | 14 | 7 | 8 | 15 | Đặt phòng, duyệt yêu cầu; lịch cá nhân, xuất iCalendar |
-| Thông báo và nhắc việc | 35 | 13 | 25 | 38 | Soạn, duyệt, gửi, sửa, thu hồi; hộp thư; nhắc việc; thông báo đẩy |
-| Đăng nhập và tài khoản cá nhân | 18 | 11 | 11 | 22 | Đăng nhập, phiên, mật khẩu, liên hệ, dữ liệu cá nhân, tính năng đang bật |
+| Thông báo và nhắc việc | 37 | 14 | 27 | 41 | Soạn, duyệt, gửi, sửa, thu hồi; hộp thư; nhắc việc; thông báo đẩy |
+| Đăng nhập và tài khoản cá nhân | 24 | 12 | 16 | 28 | Đăng nhập, phiên, mật khẩu, xác thực hai bước, liên hệ, dữ liệu cá nhân, tính năng đang bật |
 | Quản trị | 19 | 11 | 8 | 19 | Tài khoản, tính năng, nhật ký, tổng quan vận hành, xóa mềm và khôi phục |
 | Hệ thống | 4 | 3 | 1 | 4 | Kiểm tra sức khỏe, cổng công cụ chỉ đọc, tra trạng thái một thao tác |
-| **Tổng** | 444 | 225 | 286 | 511 | |
+| **Tổng** | 457 | 228 | 298 | 526 | |
 
 Một thao tác dùng phương thức POST chưa chắc làm thay đổi dữ liệu: bước xem trước và một số thao tác tra cứu cũng dùng POST để không đưa nội dung vào địa chỉ. Các bảng tiếp theo liệt kê điểm cuối chính của từng tính năng: trợ lý học vụ (@tbl:api-tl), hồ sơ thủ tục (@tbl:api-hs), vòng khép kín tri thức (@tbl:api-tt), trợ giảng (@tbl:api-hl), nghiệp vụ đào tạo, lớp học và điểm (@tbl:api-lh). Trừ hai điểm kiểm tra sức khỏe và cổng công cụ `/mcp`, mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
 

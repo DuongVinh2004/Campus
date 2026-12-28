@@ -1,8 +1,8 @@
 # PHỤ LỤC G. DANH MỤC QUY TẮC XẾP THỜI KHÓA BIỂU VÀ ĐĂNG KÝ HỌC PHẦN
 
-@tbl:rules liệt kê đủ 42 quy tắc của phân hệ đào tạo, lấy từ `domain/training/rules.py`. Mức xử lý có ba loại: **chặn** thì không xác nhận được thao tác (27 quy tắc), **cảnh báo** thì vẫn xác nhận được sau khi đọc (14 quy tắc), **liệt kê** thì ghi vào danh sách cho Phòng Quản lý đào tạo xem (1 quy tắc). Cột căn cứ ghi điều của quy chế đào tạo ban hành theo Quyết định 1486 [@qd1486] hoặc trang của sổ tay sinh viên [@sotay2026]. Có 24 quy tắc có căn cứ văn bản; 18 quy tắc còn lại ghi dấu "–", là yêu cầu kỹ thuật hoặc tổ chức mà tài liệu công khai của Trường không nêu, và hệ thống cũng hiện rõ điều đó cho người dùng.
+@tbl:rules liệt kê đủ 44 quy tắc của phân hệ đào tạo, lấy từ `domain/training/rules.py`. Mức xử lý có ba loại: **chặn** thì không xác nhận được thao tác (28 quy tắc), **cảnh báo** thì vẫn xác nhận được sau khi đọc (15 quy tắc), **liệt kê** thì ghi vào danh sách cho Phòng Quản lý đào tạo xem (1 quy tắc). Cột căn cứ ghi điều của quy chế đào tạo ban hành theo Quyết định 1486 [@qd1486] hoặc trang của sổ tay sinh viên [@sotay2026]. Có 26 quy tắc có căn cứ văn bản; 18 quy tắc còn lại ghi dấu "–", là yêu cầu kỹ thuật hoặc tổ chức mà tài liệu công khai của Trường không nêu, và hệ thống cũng hiện rõ điều đó cho người dùng.
 
-Bảng: Danh mục 42 quy tắc của phân hệ đào tạo {#tbl:rules widths=28,41,13,18}
+Bảng: Danh mục 44 quy tắc của phân hệ đào tạo {#tbl:rules widths=28,41,13,18}
 
 | Mã quy tắc | Nội dung | Mức | Căn cứ |
 |---|---|---|---|
@@ -19,6 +19,7 @@ Bảng: Danh mục 42 quy tắc của phân hệ đào tạo {#tbl:rules widths=
 | SPECIAL_NEEDS_DECISION | Lớp học tập trung có buổi thực hành, thí nghiệm hoặc là học phần đặc thù mà chưa có quyết định lịch học của Hiệu trưởng | Chặn | Điều 6.4 |
 | ONLINE_SHARE | Tín chỉ học trực tuyến vượt 30% tổng khối lượng của chương trình | Cảnh báo | Điều 8.2b |
 | ON_DAY_OFF | Buổi học hoặc buổi thi rơi vào ngày nghỉ | Chặn | – |
+| OUTSIDE_TEACHING_HOURS | Lớp có buổi ngoài khung giờ giảng dạy, từ 6:30 đến 20:30, thứ Hai đến thứ Bảy | Cảnh báo | Điều 4.1b |
 | **Phòng và giảng viên** | | | |
 | ROOM_CLASH | Hai buổi học, buổi thi hoặc lượt đặt phòng cùng phòng, chồng giờ | Chặn | – |
 | ROOM_TOO_SMALL | Số chỗ của phòng ít hơn sĩ số tối đa; các lớp học chung hoặc thi chung thì cộng lại | Chặn | – |
@@ -31,11 +32,12 @@ Bảng: Danh mục 42 quy tắc của phân hệ đào tạo {#tbl:rules widths=
 | ROUND_CLOSED | Không có đợt đăng ký loại tương ứng đang mở; đợt nguyện vọng chỉ nhận lớp mở theo nguyện vọng | Chặn | Điều 7.1; Sổ tay tr. 27 |
 | SECTION_NOT_OFFERED | Lớp không mở cho chương trình hoặc lớp hành chính của sinh viên | Chặn | – |
 | SECTION_FULL | Lớp đã đủ sĩ số tối đa | Chặn | – |
+| TUITION_HOLD | Phòng Quản lý đào tạo đang dừng đăng ký học tập của sinh viên trong học kỳ vì nộp học phí muộn | Chặn | Điều 19.4 |
 | STUDENT_CLASH | Lớp định đăng ký chồng giờ với lớp đã đăng ký | Chặn | – |
 | DUPLICATE_COURSE | Đã đăng ký một lớp khác của cùng học phần trong học kỳ | Chặn | Điều 7.2 |
 | CREDITS_ABOVE_MAX | Tổng tín chỉ vượt 3/2 khối lượng trung bình một học kỳ của chương trình | Chặn | Điều 7.3b |
 | CREDITS_BELOW_MIN | Tổng tín chỉ thấp hơn 2/3 khối lượng trung bình; cảnh báo khi đang đăng ký, vào danh sách khi đóng đợt | Cảnh báo | Điều 7.3a |
-| NOT_REGISTERED | Sinh viên không đăng ký học phần nào khi đóng đợt | Liệt kê | Điều 7.5 |
+| NOT_REGISTERED | Sinh viên không đăng ký học phần nào khi đóng đợt | Liệt kê | Điều 19.5 |
 | PREREQUISITE_MISSING | Chưa học và đạt học phần tiên quyết | Chặn | Điều 3.2b |
 | PREREQUISITE_PENDING | Đã học học phần tiên quyết nhưng điểm chưa công bố | Cảnh báo | Điều 3.2b |
 | PRIOR_MISSING | Chưa học học phần học trước (không cần đạt) | Chặn | Điều 3.2b |
@@ -57,11 +59,13 @@ Bảng: Danh mục 42 quy tắc của phân hệ đào tạo {#tbl:rules widths=
 
 Một số quy tắc đổi mức theo tình huống, như đã ghi trong cột nội dung. Mức trong bảng là mức mặc định khai báo ở mã nguồn.
 
-# PHỤ LỤC H. MA TRẬN PHÂN QUYỀN ĐẦY ĐỦ
+# PHỤ LỤC H. MA TRẬN PHÂN QUYỀN VÀ TÍNH NĂNG ĐANG BẬT
 
-@tbl:uam-full là toàn bộ 66 quyền trong `domain/access_matrix.py`, bảng quyền gốc của hệ thống. Máy chủ kiểm quyền theo bảng này, hoặc theo tập vai trò được kiểm thử giữ khớp với bảng. Tên cột và ký hiệu giống @tbl:uam ở mục 3.5: **✔** toàn bộ; **M** của mình; **L** lớp hoặc bộ môn mình; **Y** có điều kiện; **K** chỉ của người khác, không tự duyệt; **–** không có quyền. Cột BM ghi phần quyền thêm của trưởng bộ môn so với giảng viên.
+## H.1 Ma trận phân quyền đầy đủ
 
-Bảng: Ma trận phân quyền đầy đủ, 66 quyền {#tbl:uam-full widths=30,6.5,6.5,6.5,6.5,8,6.5,8.5,8.5,10.5}
+@tbl:uam-full là toàn bộ 68 quyền trong `domain/access_matrix.py`, bảng quyền gốc của hệ thống. Máy chủ kiểm quyền theo bảng này, hoặc theo tập vai trò được kiểm thử giữ khớp với bảng. Tên cột và ký hiệu giống @tbl:uam ở mục 3.5: **✔** toàn bộ; **M** của mình; **L** lớp hoặc bộ môn mình; **Y** có điều kiện; **K** chỉ của người khác, không tự duyệt; **–** không có quyền. Cột BM ghi phần quyền thêm của trưởng bộ môn so với giảng viên.
+
+Bảng: Ma trận phân quyền đầy đủ, 68 quyền {#tbl:uam-full widths=30,6.5,6.5,6.5,6.5,8,6.5,8.5,8.5,10.5}
 
 | Quyền | SV | GV | BM | ĐT | BGH | CB | CTV | QTT | QTHT |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -111,7 +115,7 @@ Bảng: Ma trận phân quyền đầy đủ, 66 quyền {#tbl:uam-full widths=3
 | **Điểm** | | | | | | | | | |
 | Đặt cơ cấu điểm của học phần trong học kỳ (`grades.scheme`) | – | – | L | ✔ | – | – | – | – | – |
 | Nhập điểm, gửi duyệt, đề nghị sửa điểm của lớp mình dạy (`grades.enter`) | – | L | – | – | – | – | – | – | – |
-| Duyệt hoặc trả lại bảng điểm và đề nghị sửa điểm của bộ môn mình (`grades.approve`) | – | – | K | – | – | – | – | – | – |
+| Duyệt hoặc trả lại bảng điểm và đề nghị sửa điểm, phân công người chấm phúc khảo của bộ môn mình (`grades.approve`) | – | – | K | – | – | – | – | – | – |
 | Công bố điểm, áp dụng sửa điểm, đặt hạn nhập điểm (`grades.publish`) | – | – | – | ✔ | – | – | – | – | – |
 | Xem bảng điểm của mình (`grades.view_own`) | M | – | – | – | – | – | – | – | – |
 | **Hồ sơ sinh viên** | | | | | | | | | |
@@ -130,11 +134,13 @@ Bảng: Ma trận phân quyền đầy đủ, 66 quyền {#tbl:uam-full widths=3
 | **Tài khoản** | | | | | | | | | |
 | Xem thông tin cá nhân, sửa liên hệ, xem và đóng phiên đăng nhập (`account.profile`) | M | M | – | M | M | M | M | M | M |
 | Tự đổi mật khẩu (`account.password`) | M | M | – | M | M | M | M | – | – |
-| Tạo, sửa tài khoản, cấp mật khẩu tạm (`account.manage`) | – | – | – | – | – | – | – | – | ✔ |
+| Bật, đổi, tắt xác thực hai bước của mình (`account.second_step`) | M | M | – | M | M | M | M | M | M |
+| Tạo, sửa tài khoản, cấp mật khẩu tạm, gỡ xác thực hai bước khi mất điện thoại (`account.manage`) | – | – | – | – | – | – | – | – | ✔ |
 | **Thông báo** | | | | | | | | | |
 | Đọc thông báo gửi tới mình (`announcement.read`) | M | M | – | M | M | M | M | M | M |
 | Soạn và gửi thông báo (có xem trước, xác nhận) (`announcement.compose`) | – | M | – | – | – | M | – | ✔ | ✔ |
 | Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn) (`announcement.approve`) | – | – | – | – | – | K | – | K | K |
+| Phân công người trực được gửi ngay thông báo khẩn (`announcement.duty`) | – | – | – | – | – | – | – | ✔ | ✔ |
 | **Tri thức** | | | | | | | | | |
 | Thêm tài liệu nguồn cho trợ lý (`knowledge.add_document`) | – | – | – | – | – | – | Y | ✔ | ✔ |
 | Duyệt, công bố, gỡ tài liệu nguồn; quản lý nguồn thu thập (`knowledge.publish`) | – | – | – | – | – | – | – | K | K |
@@ -150,13 +156,14 @@ Bảng: Ma trận phân quyền đầy đủ, 66 quyền {#tbl:uam-full widths=3
 | Tổng quan vận hành, nhật ký kiểm toán, khóa tài khoản (`admin.overview`) | – | – | – | – | – | – | – | ✔ | ✔ |
 | Xóa mềm và khôi phục bản ghi nghiệp vụ (`admin.records`) | – | – | – | – | – | – | – | – | ✔ |
 
-Có 29 quyền kèm điều kiện hoặc ngoại lệ. @tbl:uam-notes chép lại phần ghi chú của các quyền này từ mã nguồn.
+Có 33 quyền kèm điều kiện hoặc ngoại lệ. @tbl:uam-notes chép lại phần ghi chú của các quyền này từ mã nguồn.
 
 Bảng: Điều kiện và ngoại lệ của từng quyền {#tbl:uam-notes widths=30,70}
 
 | Quyền | Điều kiện, ngoại lệ |
 |---|---|
 | `chat.ask` | Giảng viên và cán bộ đọc cùng nguồn viết cho sinh viên, để tư vấn đúng quy định sinh viên được áp dụng. Danh sách lịch sử hội thoại hiện chỉ có cho sinh viên; tài khoản khác hỏi được nhưng chưa xem lại hội thoại cũ. |
+| `service.handle` | Cán bộ của Bộ phận Một cửa làm trên mọi hồ sơ. Cán bộ được gắn với một phòng chỉ thấy hồ sơ đang ở phòng đó và hồ sơ mình đang giữ. |
 | `schedule.view` | Sinh viên thấy lịch lớp mình học; giảng viên thấy các buổi mình dạy. Cùng một nguồn lịch học kỳ. |
 | `room.request_teaching` | Sinh viên không đặt được các loại phòng này; cần mượn thì nhờ giảng viên hoặc đơn vị gửi yêu cầu. |
 | `room.cancel` | Cán bộ hủy lượt của người khác phải ghi lý do; người đặt được báo. |
@@ -170,6 +177,7 @@ Bảng: Điều kiện và ngoại lệ của từng quyền {#tbl:uam-notes wid
 | `attendance.record` | Sửa tự do trong 7 ngày sau buổi học; sau đó phải ghi lý do; đã gửi duyệt điểm thì chỉ Phòng Quản lý đào tạo sửa. |
 | `attendance.correct` | Phòng Quản lý đào tạo sửa thay giảng viên cả trước khi gửi duyệt, lần nào cũng phải ghi lý do. |
 | `grades.scheme` | Đã có điểm thì chỉ Phòng Quản lý đào tạo mở lại được cơ cấu, kèm lý do. |
+| `grades.enter` | Đơn phúc khảo do giảng viên được phân công chấm lại, không phải người đã dạy, nhập hay gửi điểm của lớp. |
 | `grades.approve` | Không duyệt bảng điểm lớp mình dạy: lớp đó đi thẳng tới Phòng Quản lý đào tạo. |
 | `grades.publish` | Người công bố khác người duyệt; nếu cả hệ thống chỉ còn một chuyên viên thì được làm cả hai và nhật ký ghi rõ. |
 | `student_record.view` | Cán bộ phòng ban chỉ mở được khi sinh viên đó đang có hồ sơ gửi tới các phòng ban (hoặc vừa được trả lời trong 30 ngày), và không thấy điểm. Mỗi lần mở đều ghi nhật ký. |
@@ -178,21 +186,45 @@ Bảng: Điều kiện và ngoại lệ của từng quyền {#tbl:uam-notes wid
 | `exams.defer_decide` | QĐ 1486 Điều 9.2: đơn gửi Phòng Quản lý đào tạo. |
 | `teaching.request` | Phòng Quản lý đào tạo quyết định (khóa Mở lớp, xếp lịch). Luồng này là đề xuất, chưa có văn bản của trường trong tài liệu dự án. |
 | `account.password` | Hai loại tài khoản quản trị đổi mật khẩu bằng tệp trên máy chủ, để luôn còn một đường vào. |
+| `account.second_step` | Khi công tắc Bắt buộc xác thực hai bước bật, tài khoản quản trị, người duyệt và công bố điểm phải thiết lập trước khi dùng chức năng khác. |
 | `announcement.compose` | Giảng viên, cán bộ quản lý thông báo của mình; quản trị quản lý mọi thông báo. |
-| `announcement.approve` | Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt. |
+| `announcement.approve` | Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt. Người đang trực gửi thông báo khẩn trước, người thứ hai xem lại sau và có thể thu hồi. |
+| `announcement.duty` | Không tự phân công cho mình; mỗi lần phân công có hạn và có nhật ký. |
 | `knowledge.add_document` | Tài liệu của cộng tác viên phải được người thứ hai duyệt trước khi công bố. |
 | `policy.review` | Không tự duyệt luật mình soạn hoặc sửa sau cùng khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt. |
 | `policy.simulate` | Sinh viên tự kiểm tra cho mình; giảng viên và cán bộ nhập số liệu của sinh viên đang tư vấn; quản trị kiểm tra luật đang chạy. Không lưu số liệu đã nhập. Cộng tác viên tri thức không cần chức năng này. |
 | `privacy.process` | Không xử lý yêu cầu của chính mình khi còn một quản trị hệ thống khác. Hệ thống không tự xóa gì: người xử lý làm rồi trả lời người gửi. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này. |
 | `admin.records` | Hồ sơ, lượt đặt phòng, phòng, thông báo, mẫu trả lời, học phần, buổi học, lịch thi. Nhật ký kiểm toán không xóa được; lịch cá nhân là dữ liệu riêng của từng người nên không nằm ở đây. Quản trị tri thức không xem hồ sơ của sinh viên nên không có quyền này. |
 
+## H.2 Tính năng đang bật trên máy chủ
+
+@tbl:switches liệt kê 102 công tắc tính năng khai báo trong `features/registry.py` và trạng thái trên máy chủ sau lần cài ngày 29/12/2026: 87 công tắc mở một tính năng đang dùng được; 15 công tắc còn lại đang tắt, chạy ngầm hoặc thuộc phần không lắp. "Không lắp" nghĩa là mã có trong kho nhưng bản đang chạy không có đường dẫn nào của phần đó, nên bật công tắc cũng không mở được gì (mục 5.2).
+
+Bảng: Công tắc tính năng và trạng thái trên máy chủ, ngày 29/12/2026 {#tbl:switches widths=18,52,30}
+
+| Nhóm | Đang dùng được | Tắt, chạy ngầm hoặc không lắp |
+|---|---|---|
+| Lõi, không tắt được | Đăng nhập và phiên; Kiểm tra sức khỏe; Quyền riêng tư; Trang bật, tắt tính năng; Trang Hôm nay, trang trợ giúp và trang khi mất mạng | – |
+| Trợ lý học vụ | Trợ lý học vụ; Lịch sử hội thoại; Đánh giá câu trả lời; Báo thiếu thông tin; Phân loại câu hỏi song song; Trả lời môn tiên quyết, học kỳ từ chương trình đào tạo; Kết luận cho trường hợp của người hỏi, có kiểm; Biên nhận nguồn của câu trả lời; Hiện nguồn của câu trả lời; Ảnh trang văn bản gốc dưới câu trả lời; Trợ lý làm thủ tục cùng sinh viên; Hỏi bằng ảnh; Hỏi bằng giọng nói; Đọc câu trả lời thành tiếng | Bộ nhớ đệm câu trả lời; Gộp bước kiểm an toàn và chọn hướng trả lời (chạy ngầm, chỉ ghi nhật ký); Kiểm câu phủ định lần hai bằng mô hình tại máy chủ; Không kiểm lại nghĩa khi trích nguyên văn |
+| Trợ lý cá nhân, nhắc việc | Nhắc lịch thi; Nhắc việc chủ động; Bản tin mỗi sáng | Cá nhân hóa trợ lý (không lắp); Bộ nhớ trợ lý (không lắp); Theo dõi việc (không lắp); Cấp quyền dữ liệu cho trợ lý (không lắp); Nhập dữ liệu cũ (không lắp); Đường cơ sở trợ lý (không lắp) |
+| Hồ sơ thủ tục | Soạn thủ tục sinh viên; Hồ sơ của sinh viên; Hàng đợi hồ sơ của cán bộ | Quy trình hồ sơ cán bộ (không lắp) |
+| Phòng, lịch | Đặt phòng; Lịch học và lịch cá nhân; Tải lịch ra tệp ICS | – |
+| Thông báo | Thông báo của tôi; Thông báo trên máy (Web Push); Soạn và gửi thông báo chính thức; Xem thông báo chính thức; Đưa thông báo vào nguồn của trợ lý; Gửi toàn trường cần người thứ hai duyệt; Trợ lý tra thông báo | – |
+| Học liệu và trợ giảng | Học liệu; Tải lên và OCR học liệu; Văn bản dễ tiếp cận; Phiếu ra lớp; Nhắc phiếu ra lớp; Phiếu ý tưởng; Ôn tập; Thảo luận; Phản hồi theo trang; Trình chiếu; Lời giải chung và giải thích trang bằng AI; Trợ giảng AI trên bài giảng; Gia sư hỏi gợi mở; Mức nắm vững của lớp | – |
+| Kho tri thức | Nguồn tài liệu; Thêm tài liệu; Đính chính tài liệu; Phiên bản văn bản; Nguồn tự động; Tự động phát hành; Lịch cập nhật tài liệu; Hiệu lực của nguồn; Chất lượng câu trả lời; Thử tìm kiếm khi đổi bản phát hành | Đồ thị quy chế (không lắp) |
+| Quy chế thành luật | Đồ thị quy chế trên chỉ mục mới; Luật từ quy chế; Kiểm tra điều kiện; Quy chế thay đổi; Phát hiện mâu thuẫn quy chế; Soạn thông báo khi quy chế đổi; Báo người đã hỏi khi quy chế đổi | – |
+| Đào tạo và đăng ký | Phòng Quản lý đào tạo: kế hoạch năm học, thời khóa biểu, phân công; Đăng ký học phần của sinh viên; Nghỉ dạy, dạy bù | – |
+| Lớp học, điểm, thi | Lớp của tôi: lớp dạy, lớp học và danh sách lớp; Điểm danh, tỉ lệ vắng và đơn xin nghỉ buổi học; Bảng điểm: nhập, duyệt, công bố; Kết quả học tập của sinh viên; Tra hồ sơ sinh viên cho cán bộ; Chương trình đào tạo của tôi, tiến độ, điều kiện cảnh báo học tập; Cố vấn học tập theo lớp hành chính; Bài tập: giao, nộp, chấm, trả; Danh sách dự thi: phòng, số báo danh, giám thị, vắng thi; Đơn xin hoãn thi; Phúc khảo tới giảng viên và Phòng Quản lý đào tạo | – |
+| Tài khoản, giao diện | Ứng dụng web cài được (PWA); Thông tin cá nhân, đổi mật khẩu, phiên đăng nhập; Tạo, sửa tài khoản và cấp mật khẩu tạm | Đăng nhập tài khoản trường (không lắp); Giao diện tiếng Anh; Bắt buộc xác thực hai bước |
+| Vận hành | Tổng quan vận hành; Tình trạng máy chủ; Cảnh báo vận hành; Tình hình tuần cho Ban giám hiệu | – |
+
 # PHỤ LỤC I. TỪ ĐIỂN DỮ LIỆU
 
-Phụ lục này mô tả các bảng dữ liệu của hệ thống ở phiên bản mã được báo cáo. Phần SQLite gồm 123 bảng trong 13 tệp, đọc từ lược đồ của bản sao chạy tại máy; phần PostgreSQL gồm 112 bảng, đọc từ các tệp di chuyển lược đồ và mã khởi tạo bảng (`docs/thesis/notes/schema-20261228.json`). Tên cột in đậm là khóa chính của bảng SQLite. Thời gian lưu theo UTC. Cột kiểu chuỗi có ghi chú JSON giữ danh sách hoặc cấu trúc nhỏ không cần truy vấn riêng.
+Phụ lục này mô tả các bảng dữ liệu của hệ thống ở phiên bản mã được báo cáo. Phần SQLite gồm 130 bảng trong 13 tệp, đọc từ lược đồ của bản sao chạy tại máy; phần PostgreSQL gồm 112 bảng, đọc từ các tệp di chuyển lược đồ và mã khởi tạo bảng (`docs/thesis/notes/schema-20261229.json`). Tên cột in đậm là khóa chính của bảng SQLite. Thời gian lưu theo UTC. Cột kiểu chuỗi có ghi chú JSON giữ danh sách hoặc cấu trúc nhỏ không cần truy vấn riêng.
 
 ## I.1 Kho nghiệp vụ campus-ops (SQLite)
 
-Tệp `campus-ops` có 80 bảng, chia theo sáu nhóm: hồ sơ thủ tục (@tbl:dd-service), phòng, lịch và nhắc việc (@tbl:dd-rooms), thông báo (@tbl:dd-notices), tài khoản và nhật ký (@tbl:dd-accounts), đào tạo (@tbl:dd-training), lớp học và điểm (@tbl:dd-records). Các bảng có tiền tố `trn_`, `rec_`, `acc_` còn có các cột chung: thời điểm tạo `created_at`, thời điểm sửa `updated_at`, số phiên bản dòng `revision` để phát hiện hai người cùng sửa, nguồn dữ liệu `source`; riêng nhóm `trn_` có thêm `deleted_at` để xóa mềm. Các cột chung này không lặp lại trong bảng.
+Tệp `campus-ops` có 87 bảng, chia theo sáu nhóm: hồ sơ thủ tục (@tbl:dd-service), phòng, lịch và nhắc việc (@tbl:dd-rooms), thông báo (@tbl:dd-notices), tài khoản và nhật ký (@tbl:dd-accounts), đào tạo (@tbl:dd-training), lớp học và điểm (@tbl:dd-records). Các bảng có tiền tố `trn_`, `rec_`, `acc_` còn có các cột chung: thời điểm tạo `created_at`, thời điểm sửa `updated_at`, số phiên bản dòng `revision` để phát hiện hai người cùng sửa, nguồn dữ liệu `source`; riêng nhóm `trn_` có thêm `deleted_at` để xóa mềm. Các cột chung này không lặp lại trong bảng.
 
 Bảng: Nhóm hồ sơ thủ tục {#tbl:dd-service widths=28,32,40}
 
@@ -233,21 +265,25 @@ Bảng: Nhóm thông báo {#tbl:dd-notices widths=28,32,40}
 | ann_approvals | Quyết định duyệt hoặc trả lại thông báo | **id**, announcement_id, approver_subject_id, verdict, note, at |
 | ann_previews | Bản xem trước trước khi gửi, sửa hoặc thu hồi | **id**, actor_subject_id, action, announcement_id, payload, payload_hash, row_version, expires_at, used_at |
 | ann_idempotency | Kết quả của thao tác đã làm theo khóa chống trùng | **actor_subject_id**, **key**, result, at, request |
+| ann_duty | Người trực được gửi ngay thông báo khẩn: từ ngày, đến ngày, ai phân công, ai gỡ | **id**, subject_id, starts_on, ends_on, added_by, added_at, removed_by, removed_at |
+| ann_first_sends | Thông báo khẩn đã gửi trước khi có người thứ hai: ai gửi, lý do, người xem lại và kết luận | **announcement_id**, sent_by, reason, sent_at, verdict, reviewed_by, reviewed_at, note |
 | ann_requests | Nội dung yêu cầu của mỗi khóa chống trùng, để phát hiện khóa bị dùng cho nội dung khác | **actor_subject_id**, **key**, request |
 
 Bảng: Nhóm tài khoản, dữ liệu cá nhân và nhật ký {#tbl:dd-accounts widths=28,32,40}
 
 | Bảng | Mục đích | Cột |
 |---|---|---|
-| acc_people | Người dùng: tên đăng nhập, vai trò, mã sinh viên hoặc mã cán bộ, lớp, chương trình, bộ môn | **id**, origin, username, role, display_name, student_code, staff_code, class_code, program_code, cohort, department_code, heads_department |
+| acc_people | Người dùng: tên đăng nhập, vai trò, mã sinh viên hoặc mã cán bộ, lớp, chương trình, bộ môn | **id**, origin, username, role, display_name, student_code, staff_code, class_code, program_code, cohort, department_code, heads_department, service_unit |
 | acc_credentials | Mật khẩu đã băm bằng scrypt kèm muối riêng, hạn của mật khẩu tạm, mốc vô hiệu các phiên cũ | **id**, salt, password_hash, must_change, temp_expires_at, changed_at, changed_by, sessions_valid_from, at_version |
 | acc_sessions | Phiên đăng nhập đang mở: giá trị băm của mã phiên, thiết bị, địa chỉ mạng rút gọn | **id**, token_hash, subject_id, expires_at, device, network, revoked_at |
+| acc_second_step | Xác thực hai bước: khóa đã mã hóa, giá trị băm của các mã dự phòng, số thứ tự của mã dùng gần nhất, số lần nhập sai | **id**, username, secret, confirmed_at, last_period, recovery, pending, pending_at, wrong, wrong_from, at_version |
 | acc_profiles | Thông tin liên hệ do người dùng tự khai | **id**, birth_date, personal_email, phone, address, emergency_name, emergency_phone, emergency_relation |
 | acc_previews | Bản xem trước của thao tác quản lý tài khoản | **id**, actor, session_id, action, payload, payload_hash, expect, expires_at, used_at, idempotency_key, result, created_at |
 | acc_stamp | Số phiên bản của danh bạ, để các tiến trình biết khi nào phải đọc lại | **id**, version |
 | ops_account_locks | Tài khoản đang bị khóa và lý do | **subject_id**, locked_at, locked_by, reason |
 | ops_privacy_requests | Yêu cầu nhận bản sao, sửa hoặc xóa dữ liệu cá nhân và kết quả xử lý | **id**, requester_subject_id, request_type, correction_summary, requester_note, status, handler_subject_id, answer, received_at, updated_at, closed_at, row_version |
 | ops_audit | Nhật ký kiểm toán: ai làm gì, trên đối tượng nào, lúc nào | **id**, at, actor, action, resource, detail |
+| ops_layout_history | Các lần nâng phiên bản lược đồ: phân hệ, số phiên bản, thời điểm | **part**, **version**, change, at |
 | ops_meta | Phiên bản lược đồ và dấu mốc các lần chuyển đổi dữ liệu | **key**, value |
 
 Bảng: Nhóm đào tạo {#tbl:dd-training widths=28,32,40}
@@ -271,6 +307,8 @@ Bảng: Nhóm đào tạo {#tbl:dd-training widths=28,32,40}
 | trn_wishes | Nguyện vọng mở lớp của sinh viên | **id**, term_id, course_code, student_code, status, subject_id |
 | trn_withdrawals | Yêu cầu rút bớt học phần và quyết định | **id**, enrolment_id, reason, status, decided_by, decided_at, note |
 | trn_teaching_requests | Đề nghị nghỉ dạy kèm buổi dạy bù và quyết định | **id**, section_id, meeting_id, week, lecturer_subject_id, reason, makeup, status, decided_by, decided_at, note |
+| trn_waitlist | Hàng chờ chỗ của lớp đã đủ sĩ số: thứ tự vào hàng và kết quả (đang chờ, được xếp, bị bỏ qua, tự rời, đóng đợt) | **id**, term_id, section_id, course_code, student_code, subject_id, status, note |
+| trn_holds | Sinh viên đang bị dừng đăng ký học tập trong một học kỳ, lý do và người ghi | **id**, term_id, student_code, note, set_by |
 | trn_previews | Bản xem trước của thao tác đào tạo, các quy tắc bị vi phạm và kết quả sau khi xác nhận | **id**, actor, session_id, action, payload_hash, findings, expires_at, used_at, payload, expect, idempotency_key, result |
 | trn_outbox | Hàng chờ các việc phải làm sau khi công bố: dựng lịch cá nhân, đồng bộ lớp học liệu, gửi thông báo | **id**, kind, key, payload, attempts, next_at, done_at, last_error |
 | trn_learning_links | Đối chiếu học kỳ, học phần, lớp của phân hệ đào tạo với bản ghi tương ứng ở kho học liệu | **id**, kind, key, learning_id, fingerprint |
@@ -292,6 +330,7 @@ Bảng: Nhóm lớp học, điểm, bài tập và thi {#tbl:dd-records widths=2
 | rec_grade_changes | Đề nghị sửa điểm sau công bố, người đề nghị, người duyệt, người áp dụng | **id**, sheet_id, enrolment_id, student_code, before, after, reason, origin, ticket_code, status, proposed_by, approved_by, approved_at, applied_by, applied_at, note |
 | rec_term_settings | Hạn nhập điểm của học kỳ | **term_id**, grades_due_on |
 | rec_appeal_answers | Câu trả lời giữ nguyên điểm cho hồ sơ phúc khảo, chờ người thứ hai xác nhận | **id**, ticket_code, section_id, enrolment_id, student_code, result_version, reason, proposed_by, status, decided_by, decided_at, note |
+| rec_appeal_examiners | Giảng viên được phân công chấm lại một đơn phúc khảo; đổi người thì giữ dòng cũ | **id**, ticket_code, section_id, enrolment_id, examiner_subject_id, assigned_by, reason, status |
 | rec_advisors | Phân công cố vấn học tập theo lớp hành chính, có ngày bắt đầu và kết thúc | **id**, class_code, advisor_subject_id, contact, reason, assigned_by, starts_at, ended_at, ended_by |
 | rec_assignments | Bài tập của lớp: hạn nộp, nộp trễ, số lần nộp, dạng bài nhận | **id**, section_id, title, instructions, component_key, weight, due_at, late_until, late_penalty_pct, max_attempts, accepts_text, accepts_files, status, opened_at, returned_at, set_by, note |
 | rec_submissions | Từng lần nộp bài của sinh viên | **id**, assignment_id, enrolment_id, student_code, subject_id, attempt, body, submitted_at, late |
@@ -618,10 +657,11 @@ Bảng: Các cột của bảng người dùng (`acc_people`) {#tbl:col-people w
 | cohort | Chuỗi | – | Khóa |
 | department_code | Chuỗi | – | Bộ môn |
 | heads_department | Số nguyên | – | Là trưởng bộ môn |
+| service_unit | Chuỗi | – | Đơn vị xử lý hồ sơ của cán bộ; để trống nếu là Bộ phận Một cửa |
 
 # PHỤ LỤC J. KỊCH BẢN KIỂM THỬ CHÍNH
 
-@tbl:scenarios trích 174 kịch bản tiêu biểu trong 1.697 ca của 22 nhóm luồng nghiệp vụ (mục 6.2.5). Mã, nội dung và kết quả mong đợi lấy từ danh mục khai báo trong `scripts/uat/`, trước khi chạy; số ba chữ số là mã trạng thái HTTP, chữ in hoa là mã lỗi của ứng dụng. Lần chạy lại lúc 23 giờ ngày 27/12/2026 cho kết quả đạt ở cả 174 kịch bản này.
+@tbl:scenarios trích 174 kịch bản tiêu biểu trong 1.701 ca của 22 nhóm luồng nghiệp vụ (mục 6.2.5). Mã, nội dung và kết quả mong đợi lấy từ danh mục khai báo trong `scripts/uat/`, trước khi chạy; số ba chữ số là mã trạng thái HTTP, chữ in hoa là mã lỗi của ứng dụng. Lần chạy ngày 29/12/2026 cho kết quả đạt ở cả 174 kịch bản này.
 
 Bảng: Các kịch bản kiểm thử tiêu biểu {#tbl:scenarios widths=23,40,37}
 
@@ -767,8 +807,8 @@ Bảng: Các kịch bản kiểm thử tiêu biểu {#tbl:scenarios widths=23,40
 | DIEM-NV-011 | Đề nghị sửa điểm sau công bố, duyệt, áp dụng | Bản mới hiện, bản cũ còn trong lịch sử |
 | DIEM-NV-012 | Người đề nghị tự duyệt sửa điểm | Bị từ chối |
 | DIEM-NV-015 | Tín chỉ và trung bình tích lũy ở Kết quả học tập, Chương trình, Hồ sơ sinh viên | Ba nơi bằng nhau và bằng số tính riêng |
-| DIEM-NV-101 | Sinh viên gửi đơn phúc khảo, giảng viên giữ điểm, cán bộ xác nhận | Hồ sơ được trả lời đúng một lần, có lý do |
-| DIEM-NV-102 | Giảng viên tự xác nhận câu trả lời của mình | 403 |
+| DIEM-NV-101 | Sinh viên gửi đơn phúc khảo, trưởng bộ môn phân công, người chấm giữ điểm, cán bộ xác nhận | Hồ sơ được trả lời đúng một lần, có lý do |
+| DIEM-NV-102 | Người chấm tự xác nhận câu trả lời của mình | 403 |
 | **Cố vấn và số liệu tuần** | | |
 | COVAN-NV-001 | Phân công cố vấn cho lớp hành chính | Giảng viên mở được lớp và hồ sơ học tập của lớp đó |
 | COVAN-NV-002 | Cố vấn mở sinh viên của lớp khác | 403 hoặc 404 |

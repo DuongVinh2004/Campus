@@ -1,0 +1,360 @@
+{
+ "_note": "Kết quả 22 nhóm luồng nghiệp vụ dùng ở mục 6.2.5 và Phụ lục J. Chạy ngày 29/12/2026 lúc 01:52-02:01 (giờ Việt Nam) bằng scripts/uat/run_flows.py trên mã của commit 7d596af7, mô hình sinh chữ là bản giả. Nhóm QUYCHE chạy sau khi bộ thử được sửa để gửi kèm khóa của sinh viên, vì từ bản này quy tắc của Quyết định 1486 chỉ áp dụng khi biết khóa. Tệp kết quả từng ca nằm ở máy của tác giả. by_technique đếm từ khai báo trong scripts/uat/flows*.py.",
+ "ran_at": "2026-12-29T02:01+07:00",
+ "total": 1701,
+ "passed": 1701,
+ "failed": 0,
+ "groups": {
+  "HOSO": {
+   "cases": 107,
+   "by_technique": {
+    "Luồng chính": 7,
+    "Chống gửi trùng": 2,
+    "Dữ liệu sai": 4,
+    "Biên": 7,
+    "Phân quyền bản ghi": 3,
+    "Phân quyền": 2,
+    "Xung đột": 3,
+    "Riêng tư": 1,
+    "Lặp lại": 2,
+    "Luồng phụ": 6,
+    "Dữ liệu lạ": 1,
+    "Bảo mật": 1,
+    "Tranh chấp": 3,
+    "Giới hạn": 1,
+    "Tệp đính kèm": 2,
+    "Mẫu trả lời": 1,
+    "Thông báo": 1,
+    "Bảng trạng thái": 60
+   }
+  },
+  "PHONG": {
+   "cases": 96,
+   "by_technique": {
+    "Luồng chính": 3,
+    "Chống gửi trùng": 1,
+    "Lặp lại": 2,
+    "Phân quyền bản ghi": 2,
+    "Xung đột": 1,
+    "Biên": 20,
+    "Quy tắc": 2,
+    "Giới hạn": 1,
+    "Tranh chấp": 1,
+    "Tách bạch": 1,
+    "Dữ liệu sai": 3,
+    "Luồng phụ": 4,
+    "Phân quyền": 1,
+    "Bảng quyền": 54
+   }
+  },
+  "LICH": {
+   "cases": 19,
+   "by_technique": {
+    "Luồng chính": 3,
+    "Phân quyền bản ghi": 2,
+    "Biên": 4,
+    "Dữ liệu sai": 4,
+    "Dữ liệu lạ": 2,
+    "Tệp lịch": 2,
+    "Múi giờ": 1,
+    "Phân quyền": 1
+   }
+  },
+  "THONGBAO": {
+   "cases": 55,
+   "by_technique": {
+    "Luồng chính": 3,
+    "Phân quyền": 3,
+    "Lặp lại": 2,
+    "Dữ liệu sai": 6,
+    "Tách bạch": 2,
+    "Luồng phụ": 4,
+    "Chống gửi trùng": 1,
+    "Bảo mật": 3,
+    "Xung đột": 2,
+    "Giới hạn": 1,
+    "Riêng tư": 1,
+    "Hộp thư": 3,
+    "Tranh chấp": 1,
+    "Biên": 23
+   }
+  },
+  "RIENGTU": {
+   "cases": 15,
+   "by_technique": {
+    "Luồng chính": 4,
+    "Lặp lại": 1,
+    "Phân quyền bản ghi": 2,
+    "Phân quyền": 1,
+    "Dữ liệu sai": 3,
+    "Xung đột": 1,
+    "Trạng thái": 1,
+    "Riêng tư": 2
+   }
+  },
+  "THUTUC": {
+   "cases": 16,
+   "by_technique": {
+    "Luồng chính": 1,
+    "Chống gửi trùng": 1,
+    "Phân quyền bản ghi": 1,
+    "Dữ liệu sai": 4,
+    "Biên": 2,
+    "Xung đột": 2,
+    "Trạng thái": 2,
+    "Câu tự do": 1,
+    "Dữ liệu lạ": 1,
+    "Bảo mật": 1
+   }
+  },
+  "QUANTRI": {
+   "cases": 72,
+   "by_technique": {
+    "Luồng chính": 5,
+    "An toàn": 3,
+    "Dữ liệu sai": 5,
+    "Kiểm toán": 1,
+    "Tệp CSV": 2,
+    "Ràng buộc": 2,
+    "Xung đột": 1,
+    "Bảo mật": 1,
+    "Chống gửi trùng": 1,
+    "Dữ liệu lạ": 1,
+    "Riêng tư": 1,
+    "Phân quyền": 1,
+    "Bật tắt": 48
+   }
+  },
+  "NHACVIEC": {
+   "cases": 7,
+   "by_technique": {
+    "Luồng chính": 2,
+    "Dữ liệu sai": 3,
+    "Phân quyền bản ghi": 1,
+    "Riêng tư": 1
+   }
+  },
+  "QUYCHE": {
+   "cases": 191,
+   "by_technique": {
+    "Tính lại từ quy chế": 185,
+    "Trung thực": 1,
+    "Dữ liệu sai": 3,
+    "Dữ liệu thiếu": 1,
+    "Phân quyền": 1
+   }
+  },
+  "AUTH": {
+   "cases": 10,
+   "by_technique": {
+    "Luồng chính": 2,
+    "Dữ liệu sai": 1,
+    "Bảo mật": 3,
+    "Dữ liệu lạ": 1,
+    "Biên": 1,
+    "Phiên": 2
+   }
+  },
+  "HETHONG": {
+   "cases": 9,
+   "by_technique": {
+    "Lỗi": 2,
+    "Đệm": 1,
+    "Giới hạn": 1,
+    "Giao thức": 1,
+    "Đường dẫn": 1,
+    "Dữ liệu lạ": 2,
+    "Theo dõi": 1
+   }
+  },
+  "TROLY": {
+   "cases": 160,
+   "by_technique": {
+    "Luồng chính": 2,
+    "Giao thức": 2,
+    "Trích dẫn": 2,
+    "Phân quyền bản ghi": 3,
+    "Dữ liệu sai": 4,
+    "Riêng tư": 4,
+    "Chống gửi trùng": 2,
+    "Xung đột": 2,
+    "Biên": 5,
+    "Dữ liệu": 1,
+    "Bảo mật": 3,
+    "Lịch sử": 2,
+    "Phản hồi": 2,
+    "Biên nhận": 1,
+    "Kết nối": 1,
+    "Hội thoại": 1,
+    "Phân quyền": 1,
+    "An toàn": 1,
+    "Vai trò": 1,
+    "Tệp sai": 2,
+    "Tốc độ": 1,
+    "Song song": 1,
+    "Đối chiếu dữ liệu": 93,
+    "Cách nói thời gian": 15,
+    "Không trả lời nhầm việc": 8
+   }
+  },
+  "HOCLIEU": {
+   "cases": 58,
+   "by_technique": {
+    "Luồng chính": 11,
+    "Xác nhận": 3,
+    "Phân quyền": 6,
+    "Trùng dữ liệu": 2,
+    "Biên": 6,
+    "Dữ liệu sai": 3,
+    "Phân quyền bản ghi": 4,
+    "Tệp sai": 4,
+    "Riêng tư": 5,
+    "Giao thức": 1,
+    "Quyền tải về": 1,
+    "Kiểm duyệt": 2,
+    "Xung đột": 3,
+    "Bảo mật": 2,
+    "Chống gửi trùng": 1,
+    "Trạng thái": 3,
+    "Dữ liệu": 1
+   }
+  },
+  "LOPHOCPHAN": {
+   "cases": 400,
+   "by_technique": {
+    "Luồng chính": 4,
+    "Tính lại": 1,
+    "Quy tắc": 1,
+    "Xung đột": 1,
+    "Chống gửi trùng": 2,
+    "Dữ liệu sai": 3,
+    "Phân quyền": 2,
+    "Lặp lại": 1,
+    "Bảo mật": 1,
+    "Riêng tư": 1,
+    "Tệp CSV": 1,
+    "Trạng thái": 2,
+    "Truy cập chéo bằng mã thật": 338,
+    "Ghi chéo bằng mã thật": 39,
+    "Biên": 1,
+    "Đồng thời": 1,
+    "Tác động chéo": 1
+   }
+  },
+  "DIEM": {
+   "cases": 154,
+   "by_technique": {
+    "Luồng chính": 3,
+    "Tính lại": 2,
+    "Riêng tư": 1,
+    "Tách bạch": 3,
+    "Trạng thái": 1,
+    "Dữ liệu sai": 1,
+    "Quy tắc": 5,
+    "Đồng thời": 3,
+    "Tệp": 1,
+    "Dữ liệu lạ": 1,
+    "Ghi chéo bằng mã thật": 130,
+    "Phân quyền": 1,
+    "Tác động chéo": 2
+   }
+  },
+  "COVAN": {
+   "cases": 48,
+   "by_technique": {
+    "Luồng chính": 2,
+    "Phân quyền": 3,
+    "Riêng tư": 2,
+    "Dữ liệu sai": 1,
+    "Đồng thời": 1,
+    "Ghi chéo bằng mã thật": 39
+   }
+  },
+  "BAITAP": {
+   "cases": 77,
+   "by_technique": {
+    "Luồng chính": 1,
+    "Riêng tư": 1,
+    "Biên": 1,
+    "Quy tắc": 2,
+    "Phân quyền": 1,
+    "Dữ liệu lạ": 1,
+    "Dữ liệu sai": 2,
+    "Trạng thái": 1,
+    "Đồng thời": 1,
+    "An toàn": 1,
+    "Ghi chéo bằng mã thật": 65
+   }
+  },
+  "DUTHI": {
+   "cases": 120,
+   "by_technique": {
+    "Luồng chính": 2,
+    "Tính lại": 1,
+    "Riêng tư": 1,
+    "Quy tắc": 2,
+    "Trạng thái": 1,
+    "Luồng ngược": 1,
+    "Phân quyền": 1,
+    "Đồng thời": 2,
+    "Dữ liệu sai": 1,
+    "Tệp": 1,
+    "Ghi chéo bằng mã thật": 104,
+    "Thời gian": 1,
+    "Biên": 2
+   }
+  },
+  "TONGQUAN": {
+   "cases": 3,
+   "by_technique": {
+    "Riêng tư": 1,
+    "Tính lại": 1,
+    "Dữ liệu sai": 1
+   }
+  },
+  "TAIKHOAN": {
+   "cases": 10,
+   "by_technique": {
+    "Luồng chính": 3,
+    "Bảo mật": 3,
+    "Dữ liệu sai": 2,
+    "Xung đột": 1,
+    "Riêng tư": 1
+   }
+  },
+  "DAOTAO": {
+   "cases": 47,
+   "by_technique": {
+    "Luồng chính": 5,
+    "Tách bạch": 1,
+    "Quy tắc": 16,
+    "Lặp lại": 2,
+    "Dữ liệu sai": 7,
+    "Trạng thái": 1,
+    "Bảo mật": 1,
+    "Chống gửi trùng": 1,
+    "Biên": 9,
+    "Phân quyền": 2,
+    "Ràng buộc": 1,
+    "Báo cáo": 1
+   }
+  },
+  "DANGKY": {
+   "cases": 27,
+   "by_technique": {
+    "Luồng chính": 4,
+    "Trạng thái": 3,
+    "Quy tắc": 4,
+    "Phân quyền bản ghi": 1,
+    "Bảo mật": 1,
+    "Tranh chấp": 1,
+    "Luồng phụ": 4,
+    "Dữ liệu sai": 4,
+    "Lặp lại": 2,
+    "Chống gửi trùng": 1,
+    "Biên": 1,
+    "Dữ liệu thật": 1
+   }
+  }
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "_note": "Lần cài ngày 29/12/2026 đưa commit 7d596af7 lên máy chủ bằng infra/cloud/deploy.py. Trang chủ và /health/ready được thăm từ bên ngoài, một lượt khoảng 3 giây, hạn chờ 8 giây; giờ Việt Nam. Bộ nhớ đọc từ systemd (MemoryPeak) và free trước và sau lần cài. Dùng ở mục 5.5.2, 5.5.3.",
+ "commit": "7d596af7",
+ "started": "2026-12-29T01:50:54+07:00",
+ "data_copied": [
+  "01:51",
+  "01:53"
+ ],
+ "switched": "01:54:36",
+ "installed": "01:56:19",
+ "last_answer_before": "01:54:34",
+ "first_answer_after": "01:55:47",
+ "probes_without_answer": 4,
+ "files": {
+  "replaced": 207,
+  "new": 29,
+  "removed": 28
+ },
+ "tables_checked": {
+  "files": 19,
+  "tables": 140,
+  "rows_changed_in_old_tables": 0
+ },
+ "models_service_peak_gb": {
+  "before": 7.63,
+  "after": 4.17
+ },
+ "machine_used_mb": {
+  "before": 6957,
+  "after": 5294,
+  "of": 11953
+ },
+ "second": {
+  "_note": "Lần cài thứ hai cùng ngày, chỉ mã API; đo từ bên ngoài, một lượt khoảng 2,5 giây, hạn chờ 4 giây.",
+  "commit": "1a91016c",
+  "started": "2026-12-29T02:56:47+07:00",
+  "switched": "02:59:22",
+  "installed": "03:00:10",
+  "last_answer_before": "02:59:22",
+  "first_answer_after": "02:59:39",
+  "probes_without_answer": 2,
+  "files": {
+   "replaced": 3,
+   "new": 0,
+   "removed": 0
+  },
+  "rows_changed": "chỉ hai bảng ghi việc đăng nhập, do có người đăng nhập trong lúc cài"
+ }
+}
