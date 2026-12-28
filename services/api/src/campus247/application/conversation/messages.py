@@ -125,22 +125,28 @@ def _digits(value: str) -> str:
     return "".join(ch for ch in value if ch.isdigit())
 
 
-def without_cited_phone_numbers(content: str, citations=()) -> str:
+def phone_numbers(*texts: str) -> frozenset[str]:
+    """The telephone numbers in the texts, as digits only."""
+    return frozenset(_digits(m.group(0)) for text in texts for m in GROUPED_PHONE_PATTERN.finditer(text))
+
+
+def without_cited_phone_numbers(content: str, citations=(), published: frozenset[str] = frozenset()) -> str:
     """The answer with every phone number that its own cited quotations print removed, however either side groups the digits.
+    `published` are the numbers of the contacts the school configured for somebody in danger: they are never personal data.
 
     A number in an official document the answer cites is the school's contact, not personal data (audit 2026-12-17, N1): the
     question "which room is the faculty office in, and its phone number?" was refused because the office number was in the
     answer. Only quotations of a real source count; a synthetic one does not, and nothing else in the answer is exempted.
     Used for the history check only: the stored text keeps the number, and the model history filter still leaves it out."""
     import json
-    cited: set = set()
+    cited: set = set(published)
     for citation in citations:
         try:
             view = json.loads(citation.citation_json)
         except (AttributeError, TypeError, ValueError):
             continue
         if isinstance(view, dict) and view.get("source_status") != "SYNTHETIC":
-            cited.update(_digits(m.group(0)) for m in GROUPED_PHONE_PATTERN.finditer(str(view.get("quote") or "")))
+            cited |= phone_numbers(str(view.get("quote") or ""))
     if not cited:
         return content
     return GROUPED_PHONE_PATTERN.sub(lambda m: "" if _digits(m.group(0)) in cited else m.group(0), content)
@@ -158,15 +164,16 @@ def history_content_policy(minimize: Callable[[str], str | None]) -> Callable[[s
 
 class ConversationMessageService:
     def __init__(self, repository: ConversationRepository | None = None, *,
-                 minimize_content: Callable[[str], str | None] | None = None) -> None:
+                 minimize_content: Callable[[str], str | None] | None = None, published_contacts: tuple[str, ...] = ()) -> None:
         self._repo = repository if repository is not None else InMemoryConversationRepository()
         self._minimize_content = minimize_content
+        self._published = phone_numbers(*published_contacts)
 
     def can_persist_content(self, content: str, citations=()) -> bool:
         """Read-only preflight; append_message rechecks the same policy at commit."""
         if not isinstance(content, str) or not content.strip():
             return False
-        checked = without_cited_phone_numbers(content, citations)
+        checked = without_cited_phone_numbers(content, citations, self._published)
         return self._minimize_content is None or self._minimize_content(checked) == checked
 
     async def create_conversation(
@@ -246,7 +253,7 @@ class ConversationMessageService:
         intent_sha256 = hashlib.sha256(content.encode()).hexdigest() if turn_client_id and SenderType(sender_type) == SenderType.USER else None
         if self._minimize_content is not None:
             if final_result is not None:
-                checked = without_cited_phone_numbers(content, final_result.citations)
+                checked = without_cited_phone_numbers(content, final_result.citations, self._published)
                 if self._minimize_content(checked) != checked:
                     raise ValueError("final result failed persistence content policy")
             else:

@@ -383,8 +383,9 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     from campus247.bootstrap.conversation_storage import conversation_storage
     resolved_conversations, storage_profile = conversation_storage(settings, conversation_repository,tenant=synthetic_tenant_id)
     app.state.conversation_storage = storage_profile
-    conv_service = ConversationMessageService(repository=resolved_conversations,
-        minimize_content=minimize_history_content)
+    emergency_contacts = EmergencyContactsFile(ROOT_DIR / "config/ops/emergency-contacts.json")
+    conv_service = ConversationMessageService(repository=resolved_conversations, minimize_content=minimize_history_content,
+        published_contacts=tuple(contact.phone for contact in emergency_contacts.get_emergency_contacts()))
     history_service = ConversationHistoryService(conv_service, minimize=minimize_history_content)
     policy_engine = StudentPolicyEngine()
     from campus247.infrastructure.repositories.composition import RepositoryComposition
@@ -566,7 +567,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     workflow_kwargs = dict(
         context_search_fn=search_knowledge, llm_gateway=llm_gateway, require_retrieval_context=True,
         evidence_support_threshold=retrieval_profile.evidence_support_threshold,
-        claim_verifier=claim_verifier, contact_port=EmergencyContactsFile(ROOT_DIR / "config/ops/emergency-contacts.json"),
+        claim_verifier=claim_verifier, contact_port=emergency_contacts,
         **({"rag_engine": "v2", "rag_v2_node": rag_v2_node} if settings.rag_engine == "v2" else {}),
         **({"parallel_classify": True} if settings.rag_engine == "v2" and settings.parallel_classify else {}),
     )
@@ -642,10 +643,16 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
         else:
             if knowledge_runtime is not None:
                 from dataclasses import replace
-                async with knowledge_runtime.turn(context) as snapshot:
+                try:
+                    async with knowledge_runtime.turn(context) as snapshot:
+                        result = await agent_workflow.arun(turn, retrieval_context=context)
+                        await knowledge_runtime.assert_current(snapshot, create_current_context(turn, identity))
+                        result = replace(result, knowledge_snapshot=snapshot)
+                except (TimeoutError, ConnectionError):
+                    # Whom to call needs no document: somebody in danger reads it also while the knowledge store is away.
+                    if not (await agent_workflow.screen(turn)).safety.is_crisis:
+                        raise
                     result = await agent_workflow.arun(turn, retrieval_context=context)
-                    await knowledge_runtime.assert_current(snapshot, create_current_context(turn, identity))
-                    result = replace(result, knowledge_snapshot=snapshot)
             else:
                 result = await agent_workflow.arun(turn, retrieval_context=context)
         if public_knowledge_store is not None:
