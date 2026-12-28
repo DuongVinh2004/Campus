@@ -76,6 +76,18 @@ def test_a_number_the_cited_official_quotation_prints_may_be_kept_in_any_groupin
 
 
 @pytest.mark.asyncio
+async def test_the_contacts_for_somebody_in_danger_are_shown_and_kept_without_a_citation():
+    # What the assistant says to somebody in danger cites nothing; the numbers come from the configuration of the school.
+    service = ConversationMessageService(minimize_content=minimize, published_contacts=("115", "0399.375.675 hoặc 0243.869.1834"))
+    answer = "Hãy gọi ngay **115**.\n- Trạm Y tế của trường: **0399.375.675 hoặc 0243.869.1834**."
+    assert not ConversationMessageService(minimize_content=minimize).can_persist_content(answer)
+    assert service.can_persist_content(answer) and not service.can_persist_content(answer + " Bạn em: 0912 558 048.")
+    conversation = await service.create_conversation(generate_uuid7())
+    told = FinalChatResult("handed_over", "handover", answer, ())
+    assert (await service.append_message(conversation.id, SenderType.ASSISTANT, answer, final_result=told)).content_redacted == answer
+
+
+@pytest.mark.asyncio
 async def test_the_stored_answer_keeps_the_cited_number_and_an_uncited_one_is_refused_at_commit():
     service = ConversationMessageService(minimize_content=minimize)
     conversation = await service.create_conversation(generate_uuid7())

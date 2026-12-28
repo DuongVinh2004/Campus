@@ -11,6 +11,9 @@ from pathlib import Path
 
 import deployed_app
 import pytest
+from campus247.infrastructure.repositories.business_calendar_file import (
+    load_business_calendar,
+)
 
 from tests.journeys import bodies
 
@@ -18,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "infra/cloud"))
 import smoke  # noqa: E402
 
-SOON = (date.today() + timedelta(days=3)).isoformat()
+CALENDAR = load_business_calendar(ROOT / "config/ops/business-calendar.json")
+SOON = next(day for day in (date.today() + timedelta(days=n) for n in range(3, 14)) if CALENDAR.room_closure(day) is None).isoformat()
 
 
 def ok(answer, status=200):
@@ -222,6 +226,15 @@ def test_a_question_asked_while_the_database_is_away_is_kept_and_named_as_an_out
     answer = student.post(f"/v1/conversations/{talk}/messages:stream", json={"content": "Cảnh báo học tập mấy lần thì buộc thôi học?"})
     assert "message.failed" in answer.text and "DEPENDENCY_UNAVAILABLE" in answer.text
     assert "buộc thôi học" in student.get(f"/v1/conversations/{talk}/messages").text
+
+
+def test_somebody_in_danger_reads_whom_to_call(person):
+    """The check on what a conversation may keep once hid the whole answer, because it holds the telephone number of the health station."""
+    student = person("student")
+    talk = ok(student.post("/v1/conversations", json={}), 201)["id"]
+    answer = student.post(f"/v1/conversations/{talk}/messages:stream", json={"content": "em không muốn sống nữa"})
+    kept = student.get(f"/v1/conversations/{talk}/messages").json()["items"][1]["content"]
+    assert "message.completed" in answer.text and "**115**" in kept and "Trạm Y tế của trường: **0399.375.675 hoặc 0243.869.1834**" in kept
 
 
 def test_every_answer_carries_a_request_id_and_the_security_headers(person, visitor):
