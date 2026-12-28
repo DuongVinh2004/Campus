@@ -4,7 +4,7 @@ import type { OpsStatus, OpsWindow } from "./ops-status-api";
 
 const window = (over: Partial<OpsWindow> = {}): OpsWindow => ({
   minutes: 5, turns: 50, ok: 48, abstained: 2, errors: {}, error_rate: 0, p50_s_le: 5, p95_s_le: 12, first_token_p95_s_le: 3,
-  admission_rejected: 0, admission_rejected_rate: 0, rate_limited: {}, loop_blocked: 0, loop_blocked_max_ms: 0, ...over,
+  admission_rejected: 0, admission_rejected_rate: 0, rate_limited: {}, loop_blocked: 0, loop_blocked_max_ms: 0, writes: 12, write_wait_max_ms: 8, write_refused: 0, ...over,
 });
 
 function status(over: Partial<OpsStatus> & { five?: Partial<OpsWindow>; ten?: Partial<OpsWindow> } = {}): OpsStatus {
@@ -27,6 +27,12 @@ function status(over: Partial<OpsStatus> & { five?: Partial<OpsWindow>; ten?: Pa
 const find = (findings: Finding[], id: string) => findings.find((f) => f.id === id)!;
 
 describe("assessStatus", () => {
+  it("says when writes to the campus store wait, and that it is worse when some gave up", () => {
+    const writes = (five: Partial<OpsWindow>) => find(assessStatus(status({ five })), "writes");
+    expect(writes({ write_wait_max_ms: 1999 }).level).toBe("ok");
+    expect(writes({ write_wait_max_ms: 2000 }).level).toBe("warn");
+    expect(writes({ write_wait_max_ms: 15000, write_refused: 2 })).toMatchObject({ level: "crit", detail: "2 lượt ghi bị bỏ vì chờ quá lâu" });
+  });
   it("is all green for a healthy system", () => {
     const findings = assessStatus(status());
     expect(findings.map((f) => f.level).filter((l) => l !== "ok")).toEqual([]);

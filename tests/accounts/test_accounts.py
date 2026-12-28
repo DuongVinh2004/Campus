@@ -241,6 +241,23 @@ def test_changing_the_role_or_the_department_ends_the_sessions_and_changing_the_
     assert [r.value for r in aw.enter("gv.lan").identity.roles] == ["TRAINING_OFFICER"]
 
 
+def test_an_officer_is_given_an_office_and_it_counts_at_once(aw):
+    admin = aw.enter("admin")
+    finance = {"username": "cb.tc", "role": "SUPPORT_OFFICER", "display_name": "Cán bộ Tài chính", "staff_code": "SIM-CB-09", "service_unit": "TAI_CHINH"}
+    made = aw.act(admin, "account.create", **finance)["accounts"][0]
+    subject = next(p["subject_id"] for p in aw.a.adapter.people() if p["username"] == "cb.tc")
+    officer = aw.enter("cb.tc", made["temporary_password"])
+    assert officer.identity.unit_ids == ("TAI_CHINH",) and aw.a.accounts.one(admin.identity, subject)["service_unit"] == "TAI_CHINH"
+    aw.act(admin, "account.update", subject_id=subject, service_unit="CTSV")
+    assert not aw.lives(officer)  # what they may read has changed
+    assert aw.enter("cb.tc", made["temporary_password"], process=aw.b).identity.unit_ids == ("CTSV",)
+    for changes in ({"service_unit": "PHONG_LA"}, {"role": "TRAINING_OFFICER"}):  # no such office; and only an officer has one
+        assert not aw.a.accounts.preview(admin.identity, "account.update", {"subject_id": subject, **changes})["can_confirm"]
+    rows = [["Tên đăng nhập", "Họ tên", "Vai trò", "Mã cán bộ", "Đơn vị xử lý hồ sơ"], ["cb.ct", "Cán bộ Công tác", "Cán bộ Một cửa", "SIM-CB-10", "phòng công tác sinh viên"]]
+    read = aw.a.accounts.import_preview(admin.identity, rows)
+    assert read["can_confirm"] and not read["warnings"]
+
+
 def test_the_change_that_was_previewed_is_the_one_that_is_written(aw):
     admin = aw.enter("admin")
     first = aw.a.accounts.preview(admin.identity, "account.update", {"subject_id": aw.ids["sv.an"], "class_code": "71CS2"})

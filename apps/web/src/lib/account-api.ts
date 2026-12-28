@@ -35,12 +35,14 @@ export const accountApi = {
 /** What an administrator fills in. Empty text means "none". */
 export interface AccountFields {
   username: string; role: string; display_name: string; student_code: string; staff_code: string; class_code: string; program_code: string; cohort: string;
-  department_code: string; heads_department: boolean; birth_date: string;
+  department_code: string; heads_department: boolean; service_unit: string; birth_date: string;
 }
 export interface AccountDetail {
   subject_id: string; username: string; display_name: string; roles: string[]; code: string; class_code: string | null; program_code: string | null; cohort: string | null;
   department_code: string | null; source: string; heads_department: boolean; birth_date: string | null; editable: boolean; can_reset: boolean; has_contact: boolean;
   must_change: boolean; temp_expires_at: string | null; password_changed_at: string | null; second_step?: boolean; roles_allowed: Record<string, string>; departments: Record<string, string>;
+  /** The office whose cases an officer works on; none or the one-stop desk is all of them. */
+  service_unit?: string | null; service_units?: Record<string, string>;
 }
 export interface TemporaryAccount { username: string; display_name: string; code: string; temporary_password: string; expires_at: string }
 /** `accounts` comes once, with the first answer: the server keeps only a digest of the passwords. */

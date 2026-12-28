@@ -17,6 +17,7 @@ from typing import Any
 from campus247.application.two_step import Plan, Row, Step, TwoStep, conflict, invalid, missing, only, reason_of
 from campus247.domain.accounts import passwords as rules
 from campus247.domain.accounts.people import birth_date_of
+from campus247.domain.service_units import UNITS
 from campus247.domain.shared.plain_text import has_hidden, plain
 from campus247.domain.training.timetable import iso
 from campus247.ports.campus_ops import CampusOpsStorePort, uuid7
@@ -27,9 +28,12 @@ ROLES = {"STUDENT": "Sinh viên", "LECTURER": "Giảng viên", "SUPPORT_OFFICER"
          "ACADEMIC_BOARD": "Ban giám hiệu"}
 FIELDS = {"username": "tên đăng nhập", "role": "vai trò", "display_name": "họ tên", "student_code": "mã sinh viên", "staff_code": "mã cán bộ",
           "class_code": "lớp", "program_code": "ngành", "cohort": "khóa", "department_code": "bộ môn", "heads_department": "trưởng bộ môn",
+          "service_unit": "đơn vị xử lý hồ sơ",
           "birth_date": "ngày sinh"}
-OF_STUDENT, OF_LECTURER = ("student_code", "class_code", "program_code", "cohort"), ("department_code", "heads_department")
-CHANGEABLE = ("display_name", "role", "class_code", "program_code", "cohort", "department_code", "heads_department", "birth_date")
+OF_ROLE = {"STUDENT": ("student_code", "class_code", "program_code", "cohort"), "LECTURER": ("department_code", "heads_department"),
+           "SUPPORT_OFFICER": ("service_unit",)}
+CHANGEABLE = ("display_name", "role", "class_code", "program_code", "cohort", "department_code", "heads_department", "service_unit", "birth_date")
+RIGHTS = ("role", "department_code", "heads_department", "service_unit")  # what decides what somebody may read and do
 WRITTEN_BY_THE_PERSON = ("personal_email", "phone", "address", "emergency_name", "emergency_phone", "emergency_relation")
 MAX_IMPORT, HASHERS = 200, 4
 KEEP_SESSIONS = timedelta(days=7)
@@ -187,8 +191,8 @@ class Accounts(TwoStep):
                 problems.append(f"Thiếu {FIELDS[code_key]}, hoặc mã có ký tự không hợp lệ.")
             elif values[code_key].casefold() in taken["code"]:
                 problems.append(f"{FIELDS[code_key].capitalize()} {values[code_key]} đã thuộc một tài khoản khác.")
-        for key in (*OF_STUDENT, *OF_LECTURER):
-            if values[key] and key not in (OF_STUDENT if role == "STUDENT" else OF_LECTURER if role == "LECTURER" else ()):
+        for key in (key for keys in OF_ROLE.values() for key in keys):
+            if values[key] and key not in OF_ROLE.get(role, ()):
                 problems.append(f"{ROLES.get(role, 'Vai trò này')} không có mục “{FIELDS[key]}”.")
         for key in ("class_code", "program_code", "cohort", "department_code"):
             if values[key] and not _CODE.fullmatch(values[key]):
@@ -196,6 +200,8 @@ class Accounts(TwoStep):
         known = self.department_names()
         if values["department_code"] and known and values["department_code"] not in known:
             problems.append(f"Không có bộ môn mang mã {values['department_code']}.")
+        if values["service_unit"] and values["service_unit"] not in UNITS:
+            problems.append(f"Đơn vị xử lý hồ sơ phải là một trong: {', '.join(UNITS.values())}.")
         if values["heads_department"] and not values["department_code"]:
             problems.append("Trưởng bộ môn cần có bộ môn.")
         if values["birth_date"]:
@@ -275,7 +281,7 @@ class Accounts(TwoStep):
         twice = {FIELDS[key] for key in head if key and head.count(key) > 1}
         if twice:
             raise invalid(f"Cột “{', '.join(sorted(twice))}” xuất hiện hai lần. Mỗi thông tin một cột.", "NO_COLUMNS")
-        named = {plain(label): key for key, label in ROLES.items()}
+        named, offices = ({plain(label): key for key, label in labels.items()} for labels in (ROLES, UNITS))
         yes = {**dict.fromkeys(("x", "co", "1", "true"), True), **dict.fromkeys(("", "khong", "0", "false"), False)}
         found: list[Row] = []
         numbers: dict[int, str] = {}
@@ -283,6 +289,8 @@ class Accounts(TwoStep):
             values = {key: ("" if v is None else str(v).strip()) for key, v in zip(head, row, strict=False) if key}
             if any(values.values()):
                 values["role"] = named.get(plain(values.get("role")), str(values.get("role", "")).upper())
+                if office := values.get("service_unit"):
+                    values["service_unit"] = offices.get(plain(office), office)
                 heads = values.get("heads_department", "")
                 found.append({**values, "row": no, "heads_department": yes.get(plain(heads), heads)})
                 numbers |= {no: str(v) for key, v in zip(head, row, strict=False) if key in ("student_code", "staff_code") and type(v) is int}
@@ -343,7 +351,7 @@ class Accounts(TwoStep):
         row = r.one("SELECT revision FROM acc_people WHERE id = ?", (person["subject_id"],))
         plan.expect = {"person": row["revision"] if row else 0}
         plan.effects = [f"Sửa {', '.join(FIELDS[key] for key in changed)} của {person['display_name']} ({person['code']})."]
-        if {"role", "heads_department", "department_code"} & set(changed):
+        if set(RIGHTS) & set(changed):
             plan.effects.append("Quyền thay đổi nên mọi phiên đang đăng nhập của người này sẽ kết thúc.")
         if "program_code" in changed and not problems:
             plan.warnings += self._doubts([values])
@@ -364,11 +372,11 @@ class Accounts(TwoStep):
             self.update(c, "acc_people", subject, fields)
         if "birth_date" in changed:
             self._set_birth(c, subject, values["birth_date"])
-        if {"role", "heads_department", "department_code"} & set(changed):
+        if set(RIGHTS) & set(changed):
             self.end_sessions(c, subject)
         self._bump(c)
         # What decides somebody's rights is written down as it was and as it is; a name or a birthday is not copied into the log.
-        rights = {f"{key}_{when}": state[key] for key in ("role", "department_code", "heads_department") if key in changed
+        rights = {f"{key}_{when}": state[key] for key in RIGHTS if key in changed
                   for when, state in (("before", plan.data["before"]), ("after", values))}
         return {"subject_id": subject, "_audit": {"resource": subject, "fields": changed, **rights}}
 
@@ -547,9 +555,9 @@ class Accounts(TwoStep):
         person = self.person(subject_id)
         held, profile = self.credentials(self.store, subject_id), self.store.one("SELECT * FROM acc_profiles WHERE id = ?", (subject_id,)) or {}
         return {**{key: person.get(key) for key in ("subject_id", "username", "display_name", "roles", "code", "class_code", "program_code", "cohort",
-                                                    "department_code", "source")},
+                                                    "department_code", "service_unit", "source")},
                 "heads_department": bool(person.get("heads_department")), "birth_date": profile.get("birth_date"), **self.describe(person),
                 "has_contact": any(profile.get(key) for key in WRITTEN_BY_THE_PERSON),
                 "must_change": bool(held and held["must_change"]), "temp_expires_at": held["temp_expires_at"] if held and held["must_change"] else None,
                 "second_step": self.has_second_step(subject_id), "password_changed_at": held["changed_at"] if held else None, "roles_allowed": ROLES,
-                "departments": dict(self.department_names())}
+                "departments": dict(self.department_names()), "service_units": UNITS}

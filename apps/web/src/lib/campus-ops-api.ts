@@ -144,7 +144,8 @@ export interface TicketDetail extends Ticket {
   attachments?: TicketAttachment[]; rating?: TicketRating | null; units?: Record<string, string> | null;
 }
 export interface SubmitTicketInput { service_kind: ServiceKind; title?: string; summary: string; fields?: Record<string, string> }
-export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number; units?: { key: string; label: string; open: number }[] }
+/** `own_units`: the offices whose cases this officer sees; null for all of them. */
+export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number; own_units?: string[] | null; units?: { key: string; label: string; open: number }[] }
 export interface ReplyTemplate { id: string; title: string; body: string; created_by_display: string; updated_at: string }
 
 /** Upload one file to a case as the raw request body (the server sniffs the real type and scans it). */

@@ -15,7 +15,7 @@ from typing import Any
 from campus247.ports.campus_ops import CampusOpsStorePort
 from campus247.ports.identity import IdentityContext, TemporaryPasswordExpired
 
-FIELDS = ("display_name", "class_code", "program_code", "cohort", "department_code", "heads_department", "role")
+FIELDS = ("display_name", "class_code", "program_code", "cohort", "department_code", "heads_department", "service_unit", "role")
 CODES = ("student_code", "staff_code")
 NEVER_CHANGED = frozenset({"SYSTEM_ADMIN", "KNOWLEDGE_ADMIN"})
 

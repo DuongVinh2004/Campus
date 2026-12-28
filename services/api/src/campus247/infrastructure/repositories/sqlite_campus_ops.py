@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import Any, Iterable
 from campus247.domain.policy_rules.match import fold
 from campus247.infrastructure.repositories.sqlite_reuse import ReusableConnections
 from campus247.infrastructure.sqlite_wal import enable_wal
+from campus247.observability.ops_metrics import OPS
 from campus247.ports.campus_ops import ICT, OpsError, now_iso, uuid7  # noqa: F401 -- re-exported for callers
 from campus247.ports.store_layout import note_layout
 
@@ -162,7 +164,13 @@ class CampusOpsStore:
         c, temporary = self._connections.checkout(self._connect)
         failed = True
         try:
-            c.execute("BEGIN IMMEDIATE")
+            asked = time.monotonic()
+            try:
+                c.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError:
+                OPS.record_write(time.monotonic() - asked, refused=True)
+                raise
+            OPS.record_write(time.monotonic() - asked)
             yield c
             c.execute("COMMIT")
             failed = False

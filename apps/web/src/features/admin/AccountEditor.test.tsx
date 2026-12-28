@@ -45,6 +45,22 @@ it("a new temporary password needs a reason, is shown once and is gone after clo
   expect(document.body.textContent).not.toContain("tam-Kx7-9qPz");
 });
 
+it("gives an officer the office whose cases they see, and takes it away with the role", async () => {
+  const offices = { MOT_CUA: "Bộ phận Một cửa", TAI_CHINH: "Phòng Tài chính - Kế toán" };
+  const api = open(["SYSTEM_ADMIN"], { "GET /v1/admin/accounts/s1": () => detail({ roles: ["SUPPORT_OFFICER"], class_code: null, program_code: null, cohort: null, service_unit: "TAI_CHINH", service_units: offices,
+    roles_allowed: { STUDENT: "Sinh viên", SUPPORT_OFFICER: "Cán bộ Một cửa", TRAINING_OFFICER: "Phòng Đào tạo" } }) });
+  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  const office = await screen.findByLabelText(/Đơn vị xử lý hồ sơ/);
+  expect((office as HTMLSelectElement).value).toBe("TAI_CHINH");
+  expect(within(office).getByRole("option", { name: "Bộ phận Một cửa (thấy mọi hồ sơ)" })).toBeTruthy();
+  const form = screen.getByRole("form", { name: "Sửa tài khoản" });
+  fireEvent.change(within(form).getByLabelText("Vai trò"), { target: { value: "TRAINING_OFFICER" } });
+  expect(screen.queryByLabelText(/Đơn vị xử lý hồ sơ/)).toBeNull();
+  fireEvent.submit(form);
+  await waitFor(() => expect(api.writes()).toHaveLength(1));
+  expect(api.writes()[0].body).toEqual({ action: "account.update", payload: { subject_id: "s1", role: "TRAINING_OFFICER", service_unit: "" } });
+});
+
 it("takes the second step off for somebody who lost the phone, with a reason", async () => {
   const api = open(["SYSTEM_ADMIN"], { "GET /v1/admin/accounts/s1": () => detail({ second_step: true }), "POST /v1/admin/accounts/previews/pv-1:confirm": () => ({ message: "", subject_id: "s1" }) });
   fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));

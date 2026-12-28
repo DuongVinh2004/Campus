@@ -26,6 +26,7 @@ THRESHOLDS = {
     "vector_failed_rate_warn": 0.05,
     "min_retrievals_for_rate": 25,
     "loop_blocked_ms_warn": 3000,
+    "write_wait_ms_warn": 2000,
     "cap_near_fraction": 0.8,
     "provider_failures_in_a_row": 5,
     "disk_warn_pct": 15,
@@ -160,6 +161,14 @@ def loop_blocked(status):
     return Reading(window["loop_blocked_max_ms"] >= THRESHOLDS["loop_blocked_ms_warn"], f"chặn {window['loop_blocked_max_ms']} ms")
 
 
+def write_wait(status):
+    """The campus store takes one writer at a time and gives up after 15 seconds. This says it is getting too small well before that."""
+    window = status["turns"]["last_5m"]
+    waited, refused = window.get("write_wait_max_ms", 0), window.get("write_refused", 0)
+    return Reading(waited >= THRESHOLDS["write_wait_ms_warn"] or refused > 0, f"lượt ghi chờ lâu nhất {waited} ms, {refused} lượt bị bỏ",
+                   Severity.CRITICAL if refused else Severity.WARNING)
+
+
 def disk_low(status):
     free = (status.get("storage") or {}).get("data_free_pct")
     if free is None:
@@ -260,6 +269,7 @@ RULES: tuple[Rule, ...] = (
     Rule("slow_p95", "Thời gian trả lời chậm", slow_p95),
     Rule("vector_lost", "Truy hồi mất nhánh vector", vector_lost),
     Rule("loop_blocked", "Vòng lặp xử lý bị chặn lâu", loop_blocked),
+    Rule("write_wait", "Kho nghiệp vụ phải chờ lâu mới ghi được", write_wait),
     Rule("disk_low", "Sắp hết dung lượng", disk_low),
     Rule("backup_stale", "Sao lưu cũ hoặc lỗi", backup_stale),
     Rule("rehearsal_failed", "Diễn tập khôi phục lỗi hoặc quá cũ", rehearsal_failed),

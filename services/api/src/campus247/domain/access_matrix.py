@@ -70,7 +70,8 @@ MATRIX: tuple[Permission, ...] = (
     # ---- Thủ tục một cửa
     _p("service.submit", "Thủ tục một cửa", "Gửi yêu cầu thủ tục, theo dõi, nhắc, hủy, mở lại", STUDENT=OWN),
     _p("service.handle", "Thủ tục một cửa", "Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, ghi chú, mẫu trả lời",
-       SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL),
+       SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL,
+       note="Cán bộ của Bộ phận Một cửa làm trên mọi hồ sơ. Cán bộ được gắn với một phòng chỉ thấy hồ sơ đang ở phòng đó và hồ sơ mình đang giữ."),
     _p("service.case_brief", "Thủ tục một cửa", "Tóm tắt hồ sơ bằng AI cho người xử lý",
        SUPPORT_OFFICER=ALL, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     # ---- Lịch

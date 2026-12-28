@@ -22,6 +22,7 @@ export const THRESHOLDS = {
   vectorFailedRateWarn: 0.05,
   minRetrievalsForRate: 25,
   loopBlockedMsWarn: 3000,
+  writeWaitMsWarn: 2000,
   capNearFraction: 0.8,
   diskWarnPct: 15,
   diskCritPct: 5,
@@ -84,6 +85,10 @@ export function assessStatus(status: OpsStatus): Finding[] {
 
   findings.push({ id: "loop", label: "Máy chủ bị nghẽn trong 5 phút", value: five.loop_blocked ? `${five.loop_blocked_max_ms} ms` : "Không",
     level: five.loop_blocked_max_ms >= THRESHOLDS.loopBlockedMsWarn ? "warn" : "ok" });
+
+  findings.push({ id: "writes", label: "Chờ ghi vào kho nghiệp vụ trong 5 phút", value: five.write_wait_max_ms === undefined ? "Chưa có số liệu" : `lâu nhất ${five.write_wait_max_ms} ms`,
+    level: five.write_wait_max_ms === undefined ? "unknown" : five.write_refused ? "crit" : five.write_wait_max_ms >= THRESHOLDS.writeWaitMsWarn ? "warn" : "ok",
+    detail: five.write_refused ? `${five.write_refused} lượt ghi bị bỏ vì chờ quá lâu` : `${five.writes ?? 0} lượt ghi` });
 
   const models = Object.entries(status.models);
   findings.push({ id: "models", label: "Mô hình tra cứu", level: models.length === 0 ? "unknown" : models.some(([, s]) => s !== "up") ? "crit" : "ok",

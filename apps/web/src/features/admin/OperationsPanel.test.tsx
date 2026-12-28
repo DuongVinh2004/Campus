@@ -12,7 +12,7 @@ vi.mock("@/lib/ops-status-api", async () => {
 
 const window5 = (over: Partial<OpsWindow> = {}): OpsWindow => ({
   minutes: 5, turns: 50, ok: 48, abstained: 2, errors: {}, error_rate: 0, p50_s_le: 5, p95_s_le: 12, first_token_p95_s_le: 3,
-  admission_rejected: 0, admission_rejected_rate: 0, rate_limited: {}, loop_blocked: 0, loop_blocked_max_ms: 0, ...over,
+  admission_rejected: 0, admission_rejected_rate: 0, rate_limited: {}, loop_blocked: 0, loop_blocked_max_ms: 0, writes: 12, write_wait_max_ms: 8, write_refused: 0, ...over,
 });
 
 const healthy: OpsStatus = {

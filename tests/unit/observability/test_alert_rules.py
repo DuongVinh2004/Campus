@@ -120,6 +120,20 @@ def test_quality_regression_speaks_only_about_a_check_that_ran():
     assert reading("quality_regression", status()) is None  # a status without the section
 
 
+def test_the_campus_store_says_when_writing_waits():
+    def after(**window_of):
+        return reading("write_wait", status(turns={"last_5m": window(**window_of), "last_10m": window(), "last_60m": window()}))
+    assert not after().breached and not after(write_wait_max_ms=1999).breached
+    assert after(write_wait_max_ms=2000).breached and after(write_wait_max_ms=2000).severity == Severity.WARNING
+    assert after(write_wait_max_ms=15000, write_refused=1).severity == Severity.CRITICAL
+
+
+def test_wrong_codes_after_a_right_password_are_an_alert_of_their_own():
+    seen = {"minutes": 15, "wrong": 0, "throttled": 0, "names_refused": 1, "admin_new_network": 0, "wrong_code": 5}
+    assert reading("wrong_codes", status(sign_in=seen)).severity == Severity.CRITICAL and not reading("sign_in_refused", status(sign_in=seen)).breached
+    assert not reading("wrong_codes", status(sign_in=seen | {"wrong_code": 4})).breached
+
+
 def test_rule_ids_are_unique_and_every_message_value_is_plain_text():
     assert len({rule.id for rule in RULES}) == len(RULES)
     for rule in RULES:
@@ -135,7 +149,8 @@ def test_thresholds_equal_the_ones_on_the_operations_page():
     pairs = {"p95SecondsWarn": "p95_seconds_warn", "errorRateWarn": "error_rate_warn", "admissionRateWarn": "admission_rate_warn",
              "minTurnsForRate": "min_turns_for_rate", "vectorFailedRateWarn": "vector_failed_rate_warn", "minRetrievalsForRate": "min_retrievals_for_rate",
              "loopBlockedMsWarn": "loop_blocked_ms_warn", "capNearFraction": "cap_near_fraction", "diskWarnPct": "disk_warn_pct",
-             "diskCritPct": "disk_crit_pct", "backupMaxAgeHours": "backup_max_age_hours", "signInRefusedWarn": "sign_in_refused_warn", "wrongCodeWarn": "wrong_code_warn"}
+             "diskCritPct": "disk_crit_pct", "backupMaxAgeHours": "backup_max_age_hours", "signInRefusedWarn": "sign_in_refused_warn", "wrongCodeWarn": "wrong_code_warn",
+             "writeWaitMsWarn": "write_wait_ms_warn"}
     assert set(web) == set(pairs)
     for web_name, py_name in pairs.items():
         assert web[web_name] == THRESHOLDS[py_name], web_name

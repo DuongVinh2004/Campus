@@ -15,7 +15,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff)
+from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff, works_on)
 from campus247.domain.image_metadata import without_metadata
 from campus247.ports.campus_ops import OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.file_scanner import FileScanner, ScannerUnavailable, ScanRejected
@@ -62,7 +62,7 @@ class TicketAttachmentService:
 
     def _ticket_for(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
         row = self.store.one("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,))
-        if row is None or (row["owner_subject_id"] != identity.subject_id and not is_staff(identity)):
+        if row is None or (row["owner_subject_id"] != identity.subject_id and not works_on(identity, row)):
             raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
         return row
 
@@ -71,6 +71,8 @@ class TicketAttachmentService:
         """The owner adds files while the case is open; an officer, only to a case nobody else holds (as with a reply)."""
         if ticket is None or ticket["status"] not in TICKET_OPEN:
             raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+        if identity.subject_id != ticket["owner_subject_id"] and not works_on(identity, ticket):
+            raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
         if identity.subject_id != ticket["owner_subject_id"] and ticket["assignee_subject_id"] not in (None, identity.subject_id):
             raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {ticket['assignee_display']} xử lý.")
 

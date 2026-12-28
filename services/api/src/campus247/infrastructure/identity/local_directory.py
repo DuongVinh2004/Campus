@@ -8,7 +8,7 @@ file, never from the token.
 
 Training office fields (docs/TIMETABLE_BUSINESS_PLAN_20261221.md section 2.1) are optional, so older files load unchanged:
 a lecturer may carry ``department_code`` and ``heads_department`` (a head signs in as LECTURER + DEPARTMENT_HEAD with the
-department as unit), a student ``program_code`` and ``cohort``.
+department as unit), a student ``program_code`` and ``cohort``, an officer ``service_unit``, the office whose cases they work on.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from campus247.domain.service_units import UNITS
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.token_codec import decode_segment
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -44,6 +45,8 @@ def training_fields_valid(account: dict) -> bool:
     if "heads_department" in account and (role != "LECTURER" or type(account["heads_department"]) is not bool
                                           or account["heads_department"] and "department_code" not in account):
         return False
+    if "service_unit" in account and (role != "SUPPORT_OFFICER" or account["service_unit"] not in UNITS):
+        return False
     return not any(key in account and (role != "STUDENT" or not _code(account[key])) for key in ("program_code", "cohort"))
 
 
@@ -56,7 +59,9 @@ def account_roles(account: dict) -> tuple[IdentityRole, ...]:
 
 
 def account_units(account: dict) -> tuple[str, ...]:
-    """Units the account acts for: a department head's department."""
+    """Units the account acts for: a department head's department, the office of an officer who handles cases."""
+    if account.get("service_unit"):
+        return (account["service_unit"],)
     return (account["department_code"],) if IdentityRole.DEPARTMENT_HEAD in account_roles(account) else ()
 
 

@@ -18,6 +18,10 @@ export interface OpsWindow {
   rate_limited: Record<string, number>;
   loop_blocked: number;
   loop_blocked_max_ms: number;
+  /** Writes to the campus store: how many, the longest wait for the others, and how many gave up. */
+  writes?: number;
+  write_wait_max_ms?: number;
+  write_refused?: number;
   /** Per agent: turns it looked at, times it added something, errors, and turns decided by code because no model answer could be used. */
   agents?: Record<string, OpsAgent>;
 }

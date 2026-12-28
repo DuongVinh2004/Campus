@@ -43,5 +43,7 @@ def ensure_accounts_schema(store: CampusOpsStorePort) -> None:
     with store.tx() as c:
         for statement in [s for s in SCHEMA.split(";") if s.strip()]:
             c.execute(statement)
+        if "service_unit" not in {row["name"] for row in c.execute("PRAGMA table_info(acc_people)").fetchall()}:
+            c.execute("ALTER TABLE acc_people ADD COLUMN service_unit TEXT")
         c.execute("INSERT OR IGNORE INTO acc_stamp(id, version) VALUES(1, 1)")
         note_layout(c, "accounts_schema_version")
