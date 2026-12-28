@@ -23,12 +23,13 @@ from campus247.application.learning.practice import (
 )
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
+from campus247.domain.small_groups import FEWEST
 
 PRACTICE_COLLECTIONS = ("practice_sets", "practice_items", "practice_attempts", "practice_reviews")  # PostgreSQL: migration 0032
 PRACTICE_READS = {"practice_sets", "practice_set", "practice_session", "practice_stats"}
 PRACTICE_WRITES = {"practice-set-create", "practice-item-save", "practice-item-remove", "practice-set-publish", "practice-set-retire", "practice-attempt-save"}
 KINDS = ("single_choice", "multi_choice", "short_answer")
-MIN_CLASS_FOR_STATS = 5
+MIN_CLASS_FOR_STATS = FEWEST
 SESSION_SIZE = 10
 MAX_ITEMS_PER_SET = 50
 

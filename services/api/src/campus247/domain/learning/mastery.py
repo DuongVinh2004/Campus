@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from campus247.domain.small_groups import FEW, FEWEST, SHOWN, told
+
 MODEL_VERSION = "bkt-v1"
 P_INIT, P_LEARN, P_SLIP = 0.2, 0.15, 0.10
 GUESS_SHORT_ANSWER = 0.05
-K_ANONYMITY = 5
 MASTERED, PROGRESSING, NEEDS_REVIEW, NOT_ENOUGH = "MASTERED", "PROGRESSING", "NEEDS_REVIEW", "NOT_ENOUGH_DATA"
 
 
@@ -58,10 +59,11 @@ def review_order(due_items: list[dict], mastery_by_concept: dict[str, Mastery]) 
     return [item for _, item in sorted(enumerate(due_items), key=key)]
 
 
-def class_map(rows: list[dict], *, k: int = K_ANONYMITY) -> list[dict]:
-    """rows: {concept_id, label, student, p_known, attempts}. Per concept: counts per band; any cell under k hides its number.
+def class_map(rows: list[dict]) -> list[dict]:
+    """rows: {concept_id, label, student, p_known, attempts}. Per concept: counts per band; a small one is told as "<5", and None
+    stands for a number held back because the total would give the small one away (domain/small_groups.py).
 
-    No student identifier leaves this function. A concept with fewer than k students shows no rates at all, and a hidden cell
+    No student identifier leaves this function. A concept with fewer than 5 students shows no rates at all, and a hidden cell
     hides its rate too: 17% of six students says "one" as plainly as the number does.
     """
     by_concept: dict[str, dict] = {}
@@ -74,17 +76,18 @@ def class_map(rows: list[dict], *, k: int = K_ANONYMITY) -> list[dict]:
         counts = {b: 0 for b in (MASTERED, PROGRESSING, NEEDS_REVIEW, NOT_ENOUGH)}
         for b in entry["students"].values():
             counts[b] += 1
-        if n < k:
-            out.append({"concept_id": cid, "label": entry["label"], "students": f"<{k}", "bands": None, "needs_review_rate": None})
+        if n < FEWEST:
+            out.append({"concept_id": cid, "label": entry["label"], "students": f"<{FEWEST}", "bands": None, "needs_review_rate": None})
         else:
-            shown = {b: (c if c >= k else f"<{k}") for b, c in counts.items()}
+            how = told(counts)
+            shown = {b: c if how[b] == SHOWN else f"<{FEWEST}" if how[b] == FEW else None for b, c in counts.items()}
             out.append({"concept_id": cid, "label": entry["label"], "students": n, "bands": shown,
-                        "needs_review_rate": round(counts[NEEDS_REVIEW] / n, 3) if counts[NEEDS_REVIEW] >= k else None})
+                        "needs_review_rate": round(counts[NEEDS_REVIEW] / n, 3) if how[NEEDS_REVIEW] == SHOWN else None})
     out.sort(key=lambda e: (e["needs_review_rate"] is None, -(e["needs_review_rate"] or 0), e["label"]))
     return out
 
 
-def option_rates(attempts: list[dict], *, k: int = K_ANONYMITY) -> dict:
+def option_rates(attempts: list[dict], *, k: int = FEWEST) -> dict:
     """attempts: {item_id, option, correct, first}. Rates per distractor appear only for items with at least k attempts."""
     items: dict[str, list[dict]] = {}
     for a in attempts:

@@ -56,16 +56,43 @@ def test_class_map_hides_small_cells_and_never_carries_identity():
     data = rows("c1", 4, 0.3) + rows("c2", 10, 0.3)[:6] + rows("c2", 10, 0.99)[6:]
     result = {e["concept_id"]: e for e in class_map(data)}
     assert result["c1"]["students"] == "<5" and result["c1"]["bands"] is None and result["c1"]["needs_review_rate"] is None
-    assert result["c2"]["students"] == 10 and result["c2"]["bands"]["NEEDS_REVIEW"] == 6 and result["c2"]["bands"]["MASTERED"] == "<5"
-    assert result["c2"]["needs_review_rate"] == 0.6
+    # Four beside a total of ten and a six: the six is held back too, or 10 - 6 tells the four.
+    assert result["c2"]["students"] == 10 and result["c2"]["bands"] == {"NEEDS_REVIEW": None, "MASTERED": "<5", "PROGRESSING": 0, "NOT_ENOUGH_DATA": 0}
+    assert result["c2"]["needs_review_rate"] is None
     assert "s0" not in str(class_map(data))
-    assert class_map(data)[0]["concept_id"] == "c2"  # concepts with data first, highest "needs review" rate first
+
+
+def test_class_map_shows_what_points_at_nobody():
+    many = rows("c1", 20, 0.3)[:9] + rows("c1", 20, 0.99)[9:] + rows("c2", 10, 0.3)
+    result = {e["concept_id"]: e for e in class_map(many)}
+    assert result["c1"]["bands"] == {"NEEDS_REVIEW": 9, "MASTERED": 11, "PROGRESSING": 0, "NOT_ENOUGH_DATA": 0} and result["c1"]["needs_review_rate"] == 0.45
+    assert [e["concept_id"] for e in class_map(many)] == ["c2", "c1"]  # highest "needs review" rate first
+
+
+def test_no_small_number_can_be_worked_out():
+    """Every way to split up to 30 students over the four bands: what is shown and the total leave at least two values for a small one."""
+    from itertools import product
+
+    from campus247.domain.small_groups import FEW, FEWEST, HELD, SHOWN, told
+    for total in range(FEWEST, 31):
+        for a, b, c in product(range(total + 1), repeat=3):
+            if (d := total - a - b - c) < 0:
+                continue
+            counts = dict(enumerate((a, b, c, d)))
+            how = told(counts)
+            small = [k for k, n in counts.items() if 0 < n < FEWEST]
+            assert not [k for k in small if how[k] == SHOWN]
+            if len(small) == 1:
+                rest = total - sum(n for k, n in counts.items() if how[k] == SHOWN)
+                assert HELD in how.values() and rest >= FEWEST + 1
+                assert how[small[0]] == HELD or rest - FEWEST >= FEWEST - 1, (counts, how)  # at least 1 to 4 stay possible
+                assert how[small[0]] in (FEW, HELD)
 
 
 def test_class_map_gives_no_rate_for_a_hidden_cell():
     """A lecturer of six students read "< 5 need review" and "17%" on one line: one student."""
     [row] = class_map([dict(r, student=f"s{i}") for i, r in enumerate(rows("c", 1, 0.3) + rows("c", 5, 0.5, attempts=1))])
-    assert row["bands"]["NEEDS_REVIEW"] == "<5" and row["needs_review_rate"] is None
+    assert row["bands"]["NEEDS_REVIEW"] is None and row["bands"]["NOT_ENOUGH_DATA"] is None and row["needs_review_rate"] is None
 
 
 def test_option_rates_respect_k():

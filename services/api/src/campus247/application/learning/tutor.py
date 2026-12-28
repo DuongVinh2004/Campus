@@ -206,12 +206,12 @@ class LearningTutor:
             choices = a.get("choices") or []
             analysed.append({"item_id": a["item_id"], "option": ",".join(sorted(choices)) if choices else ("ĐÚNG" if a["correct"] else "SAI"),
                              "correct": a["correct"], "first": first})
-        rates = option_rates(analysed, k=MIN_CLASS_FOR_STATS)
+        rates = option_rates(analysed)
         items = state.get("practice_items", {})
         item_rows = [{"item_id": item_id, "prompt": items[item_id]["prompt"] if item_id in items else "", **value} for item_id, value in rates.items()]
         item_rows.sort(key=lambda r: (r["first_try_rate"] is None, r["first_try_rate"] if r["first_try_rate"] is not None else 1.0))
         return {"offering_id": target, "students": len(students), "suppressed": False, "model_version": MODEL_VERSION,
-                "concepts": class_map(rows, k=MIN_CLASS_FOR_STATS), "items": item_rows}
+                "concepts": class_map(rows), "items": item_rows}
 
     # ------------------------------------------------------------------------------------------------ writes
     def authorize_tutor_action(self, state, actor, action, target):
