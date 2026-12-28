@@ -1,5 +1,6 @@
 """F7 through the real HTTP entry: concepts, mastery updated by graded answers, the class map with k >= 5, and the hint ladder."""
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -72,13 +73,25 @@ def test_a_lecturer_writes_concepts_students_read_only_approved_ones(room, flags
 
 
 # ------------------------------------------------------------------------------------------------ mastery
-def test_a_graded_answer_moves_the_mastery_of_the_concepts_of_its_page(room, flags):
+def days(monkeypatch, n):
+    """The practice clock, n days from now: what was answered comes up for review."""
+    later = datetime.now(UTC) + timedelta(days=n)
+    monkeypatch.setattr("campus247.application.learning.practice_sets.practice_clock", lambda: later)
+
+
+def test_a_graded_answer_moves_the_mastery_of_the_concepts_of_its_page(room, flags, monkeypatch):
     _, choice_id, short_id = published_set(room)
     page_one = concept(room).json()["id"]
     concept(room, "Thép chịu kéo", page=2)
     first = answer(room, choice_id, ["a"])
     assert first["mastery"] == [{"concept_id": page_one, "band": "NOT_ENOUGH_DATA"}]
+    answer(room, choice_id, ["b"])                       # tried again right after the solution was shown: says nothing either way
+    again = answer(room, choice_id, ["a"])
+    assert again["mastery"] == [{"concept_id": page_one, "band": "NOT_ENOUGH_DATA"}]
+    assert state_of(room)["concept_mastery"][f"{page_one}:{room.accounts['STUDENT']['subject_id']}"]["attempts"] == 1
+    days(monkeypatch, 2)
     answer(room, choice_id, ["a"])
+    days(monkeypatch, 40)
     answer(room, choice_id, ["a"])
     mine = call(room.client, "GET", f"/mastery/offerings/{room.oid}/me", room.student).json()
     rows = {r["label"]: r for r in mine["concepts"]}
@@ -97,10 +110,11 @@ def test_without_the_feature_answers_do_not_touch_mastery(room, flags):
     assert not state_of(room).get("concept_mastery")
 
 
-def test_three_wrong_answers_mark_the_concept_for_review_and_it_is_suggested_first(room, flags):
+def test_three_wrong_answers_mark_the_concept_for_review_and_it_is_suggested_first(room, flags, monkeypatch):
     _, choice_id, _ = published_set(room)
     concept(room)
-    for _ in range(3):
+    for n in range(3):
+        days(monkeypatch, 3 * n)
         answer(room, choice_id, ["b"])
     mine = call(room.client, "GET", f"/mastery/offerings/{room.oid}/me", room.student).json()
     assert mine["concepts"][0]["band"] == "NEEDS_REVIEW" and mine["review_first"]["label"] == "Bê tông chịu nén"

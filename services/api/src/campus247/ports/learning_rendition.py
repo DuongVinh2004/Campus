@@ -13,6 +13,7 @@ class LearningRendition(Protocol):
     pdf_bytes: int
     source_sha256: str
     slide_count: int
+    hidden_slides: int   # left out of the PDF
     converter_version: str
     converter_sha256: str
 

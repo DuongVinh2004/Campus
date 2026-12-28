@@ -118,8 +118,9 @@ class LearningTutor:
             return {cid: 1.0 / len(chosen) for cid in chosen}
         return chosen
 
-    def record_mastery(self, state, item, set_row, student_id, correct, now) -> list[dict]:
-        """Called inside the transaction that records a practice answer, only while the mastery feature is on. Numbers only."""
+    def record_mastery(self, state, item, set_row, student_id, correct, now, *, counts=True) -> list[dict]:
+        """Called inside the transaction that records a practice answer, only while the mastery feature is on. Numbers only.
+        An answer that does not count (practice.is_evidence) changes nothing; the band as it stands is still told."""
         concepts = self.concepts_of_item(state, item, set_row)
         n_choices = len(item["options"]) if item["kind"] == "single_choice" else None
         guess = guess_for(n_choices)
@@ -129,6 +130,9 @@ class LearningTutor:
             key = f"{concept_id}:{student_id}"
             old = store.get(key)
             before = Mastery(old["p_known"], old["attempts"], old["correct"]) if old else Mastery()
+            if not counts:
+                changed.append({"concept_id": concept_id, "band": before.band})
+                continue
             after = before.apply(correct, guess=guess, weight=min(1.0, max(weight, 1e-6)))
             store[key] = {"concept_id": concept_id, "student_id": student_id, "offering_id": item["offering_id"], "p_known": after.p_known,
                           "attempts": after.attempts, "correct": after.correct, "last_attempt_at": _stamp(now), "model_version": MODEL_VERSION}

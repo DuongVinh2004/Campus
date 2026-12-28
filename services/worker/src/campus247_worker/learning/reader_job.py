@@ -26,8 +26,8 @@ from ocr_supervisor import bounded_read, read_page
 SECONDS = {"page": 60, "slides": 110}
 OFFICE = "/usr/lib/libreoffice/program/soffice"
 LANGUAGE_DATA = "/usr/share/tesseract-ocr/5/tessdata"
-# Hidden slides too: the number of pages is held against the number of slides afterwards.
-AS_PDF = 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
+# What the lecturer hides in PowerPoint (often the answers) is not shown to the class; pptx.py counts those slides apart.
+AS_PDF = 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"false"}}'
 
 
 class JobError(Exception):

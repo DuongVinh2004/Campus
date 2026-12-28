@@ -17,6 +17,7 @@ from campus247.application.learning.practice import (
     ReviewState,
     grade_choice,
     grade_short_answer,
+    is_evidence,
     next_review,
     pick_session,
     verify_item_citations,
@@ -203,10 +204,10 @@ class LearningPractice:
             if item["kind"] != "short_answer":
                 # The options chosen (ids only) feed the class map's distractor counts; free text is never kept.
                 state["practice_attempts"][attempt_id]["choices"] = sorted(chosen)
-            mastery = self.record_mastery(state, item, row, actor.subject_id, correct, now) if self.mastery_on() else []
             key = f"{item['id']}:{actor.subject_id}"
             old = state.setdefault("practice_reviews", {}).get(key)
             previous = ReviewState(old["ease"], old["interval_days"], old["repetitions"], datetime.fromisoformat(old["due_at"])) if old else ReviewState()
+            mastery = self.record_mastery(state, item, row, actor.subject_id, correct, now, counts=is_evidence(previous, now)) if self.mastery_on() else []
             following = next_review(previous, correct=correct, now=now)
             state["practice_reviews"][key] = {"ease": following.ease, "interval_days": following.interval_days, "repetitions": following.repetitions,
                                               "due_at": _stamp(following.due_at)}

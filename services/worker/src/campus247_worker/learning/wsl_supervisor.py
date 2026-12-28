@@ -83,7 +83,7 @@ def sandbox_command(runtime, profile, output, source):
         '--setenv', 'SAL_USE_VCLPLUGIN', 'svp', '--setenv', 'LC_ALL', 'C.UTF-8', '--chdir', '/output',
         # The packaged launcher owns normal first-profile initialization/restarts.
         '/usr/lib/libreoffice/program/soffice', '-env:UserInstallation=file:///profile', '--headless', '--nologo',
-        '--nodefault', '--convert-to', 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}',
+        '--nodefault', '--convert-to', 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"false"}}',
         '--outdir', '/output', '/input/source.pptx']
 
 

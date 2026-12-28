@@ -72,7 +72,7 @@ describe("mastery views", () => {
     render(<MyMastery offeringId="o1" />);
     expect(await screen.findByText("Nên ôn trước: Bê tông chịu nén")).toBeTruthy();
     expect(screen.getByText(/Bê tông chịu nén: Cần ôn/)).toBeTruthy();
-    expect(screen.getByText("Đây là ước lượng theo các câu đã làm, không phải điểm.")).toBeTruthy();
+    expect(screen.getByText(/^Đây là ước lượng theo các câu đã làm, không phải điểm\. .*làm lại ngay sau khi xem đáp án thì không tính\.$/)).toBeTruthy();
   });
 
   it("draws no bar for a concept there are no answers for yet", async () => {

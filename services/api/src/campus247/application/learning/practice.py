@@ -2,7 +2,7 @@
 
 Three things, none of which touch storage, a clock or a model:
   * a question may only quote the page it cites (`verify_citation`), so every answer can be traced to a page;
-  * grading is exact: choices by identifier, short answers after a fixed normalization (no model grades anything);
+  * grading is exact: choices by identifier, short answers by domain/learning/short_answers.py (no model grades anything);
   * spaced repetition, a reduced SM-2: a right answer pushes the next review out, a wrong one brings it back to a day.
 """
 from __future__ import annotations
@@ -14,13 +14,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
+from campus247.domain.learning.short_answers import says_the_same
+
 MIN_QUOTE_CHARS = 12
 MAX_INTERVAL_DAYS = 365
 EASE_START, EASE_MIN, EASE_MAX = 2.5, 1.3, 3.0
 
 _SPACES = re.compile(r"\s+")
 _INVISIBLE = dict.fromkeys(map(ord, "​‌‍⁠﻿­"))
-_PUNCTUATION = re.compile(r"[^\w\s]", re.UNICODE)
 
 
 def normalize_text(value: str) -> str:
@@ -62,14 +63,8 @@ def verify_item_citations(citations: Sequence[Mapping[str, object]], pages: Mapp
 
 # --------------------------------------------------------------------------------------------------- grading
 
-def normalize_answer(value: str) -> str:
-    """Case, accents' composition, punctuation and spacing do not decide a short answer; the letters do."""
-    return _SPACES.sub(" ", _PUNCTUATION.sub(" ", normalize_text(value).casefold())).strip()
-
-
 def grade_short_answer(given: str, accepted: Iterable[str]) -> bool:
-    answer = normalize_answer(given)
-    return bool(answer) and any(answer == normalize_answer(option) for option in accepted)
+    return says_the_same(normalize_text(given), [normalize_text(option) for option in accepted])
 
 
 def grade_choice(chosen: Iterable[str], correct: Iterable[str]) -> bool:
@@ -85,6 +80,12 @@ class ReviewState:
     interval_days: int = 0
     repetitions: int = 0
     due_at: datetime | None = None  # None: never answered
+
+
+def is_evidence(state: ReviewState, now: datetime) -> bool:
+    """Whether an answer says something about what is known: the first one, or one when the question comes up again on its day.
+    Trying once more right after the solution was shown says nothing."""
+    return state.due_at is None or now >= state.due_at
 
 
 def next_review(state: ReviewState, *, correct: bool, now: datetime) -> ReviewState:

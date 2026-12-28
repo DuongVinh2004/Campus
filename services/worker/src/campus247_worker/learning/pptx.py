@@ -119,7 +119,8 @@ class ValidatedPptx:
     source_sha256: str
     source_bytes: int
     expanded_bytes: int
-    slide_count: int
+    slide_count: int   # what the lecturer shows; hidden slides are counted apart
+    hidden_slides: int = 0
 
 
 @dataclass(frozen=True)
@@ -133,7 +134,8 @@ class PptxRendition:
     slide_count: int
     converter_sha256: str
     converter_version: str
-    conversion_profile: str = "impress-static-pdf-v1"
+    hidden_slides: int = 0
+    conversion_profile: str = "impress-static-pdf-v2"
     status: str = "CONVERTED_PENDING_PDF_VALIDATION"
     ready_for_publication: bool = False
     fidelity_verified: bool = False
@@ -222,7 +224,7 @@ def validate_pptx(source: Path, expected_sha256: str, limits: ConverterLimits = 
     source_hash = _sha256(source)
     if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256) or source_hash != expected_sha256:
         raise PptxConversionError("PPTX_SOURCE_HASH_MISMATCH")
-    total, slides = 0, 0
+    total, slides, hidden = 0, 0, 0
     seen: set[str] = set()
     try:
         with zipfile.ZipFile(source) as archive:
@@ -271,6 +273,8 @@ def validate_pptx(source: Path, expected_sha256: str, limits: ConverterLimits = 
                 if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
                     raise PptxConversionError("PPTX_XML_ENTITY_REJECTED")
                 xml = ElementTree.fromstring(data)
+                if re.fullmatch(r"ppt/slides/slide\d+\.xml", name) and xml.get("show", "1").strip().lower() in {"0", "false"}:
+                    hidden += 1
                 for element in xml.iter():
                     if element.tag.rsplit("}", 1)[-1] == "Relationship":
                         target = element.attrib.get("Target", "")
@@ -285,9 +289,11 @@ def validate_pptx(source: Path, expected_sha256: str, limits: ConverterLimits = 
                 raise PptxConversionError("PPTX_PACKAGE_INVALID")
             if not 1 <= slides <= limits.max_slides:
                 raise PptxConversionError("PPTX_SLIDE_LIMIT")
+            if slides == hidden:
+                raise PptxConversionError("PPTX_ALL_SLIDES_HIDDEN")
     except (zipfile.BadZipFile, ElementTree.ParseError, RuntimeError, NotImplementedError) as exc:
         raise PptxConversionError("PPTX_PACKAGE_INVALID") from exc
-    return ValidatedPptx(source_hash, size, total, slides)
+    return ValidatedPptx(source_hash, size, total, slides - hidden, hidden)
 
 
 class PptxConverter:
@@ -327,7 +333,7 @@ class PptxConverter:
         if _sha256(work_input) != source_info.source_sha256:
             raise PptxConversionError("PPTX_SOURCE_HASH_MISMATCH")
         command = (str(config.executable), f"-env:UserInstallation={profile.as_uri()}", "--headless", "--nologo",
-                   "--nodefault", "--convert-to", 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}', "--outdir", str(output), str(work_input))
+                   "--nodefault", "--convert-to", 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"false"}}', "--outdir", str(output), str(work_input))
         # Profile/TEMP are task-local. Network denial comes from the executor,
         # not from these environment values or office command-line switches.
         job = SandboxJob(command, scope, {"TEMP": str(scope), "TMP": str(scope), "HOME": str(profile),
@@ -354,7 +360,7 @@ class PptxConverter:
             raise PptxConversionError("PPTX_SOURCE_CHANGED")
         rendition = PptxRendition(rendition_id, str(pdf), _sha256(pdf), pdf.stat().st_size,
                                  source_info.source_sha256, source_info.source_bytes, source_info.slide_count,
-                                 config.executable_sha256, config.converter_version)
+                                 config.executable_sha256, config.converter_version, source_info.hidden_slides)
         manifest = _checked(scope / "rendition.json", workspace)
         with manifest.open("x", encoding="utf-8") as stream:
             json.dump(asdict(rendition), stream, ensure_ascii=False, indent=2)
