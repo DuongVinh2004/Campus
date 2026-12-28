@@ -2,6 +2,8 @@
 
 On the development machine (reads git only, never the working files):
   python infra/cloud/deploy.py pack --ref <commit or tag> --out campus247-<commit>.tar.gz
+  It refuses a commit whose checks on GitHub have not all passed. `--unchecked "<reason>"` is for the day GitHub is away while the
+  site needs a repair; the reason stays in RELEASE.json on the server.
 On the server, as root:
   /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py install <bundle> [--account FILE]
   ... deploy.py rollback            take the last installed version back
@@ -61,6 +63,9 @@ GOOD_READINGS, READING_S, WAIT_READINGS = 8, 3, 110
 MIN_FREE_BYTES = 3 * 1024**3
 # The API reads the index once at its start and needs the models for it. The unit of an older version calls them ready too early.
 MODELS_ANSWER = ["curl", "-sf", "-o", "/dev/null", "--max-time", "5", "--retry", "240", "--retry-delay", "1", "--retry-all-errors", "http://127.0.0.1:18082/info"]
+# The jobs of .github/workflows a version must have passed before it may be packed.
+MUST_PASS = ("Lint, Types & Layers", "Backend Unit & Integration Gates", "Backend API & Services Gates", "Tests on a Real PostgreSQL",
+             "Web Unit & A11y Gates", "The Deployed Application", "AI Safety & Release Gates", "Supply Chain and Secret Audit")
 GONE = {"rolled back", "taken back by hand"}  # results after which nothing of a deploy is left
 
 
@@ -90,11 +95,33 @@ def safe(name: str) -> bool:
 
 # ------------------------------------------------------------------------------------------------ on the development machine
 
-def pack(repository: Path, ref: str, out: Path) -> dict:
+def check_runs(repository: Path, commit: str) -> list[dict]:
+    """What GitHub recorded for a commit, read with the signed-in `gh`."""
+    try:
+        result = subprocess.run(["gh", "api", "--paginate", f"repos/{{owner}}/{{repo}}/commits/{commit}/check-runs?per_page=100", "--jq",
+                                 ".check_runs[] | {name, conclusion, started_at}"], cwd=repository, capture_output=True, text=True, encoding="utf-8", check=False)
+    except OSError as error:
+        raise DeployError(f"GitHub could not be asked about {commit[:8]}: {error}") from error
+    if result.returncode:
+        raise DeployError(f"GitHub could not be asked about {commit[:8]}: {result.stderr.strip()[-300:]}")
+    return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+
+
+def require_passed(commit: str, runs: list[dict]) -> None:
+    """Every job of MUST_PASS ran on this commit and its last run succeeded."""
+    last = {run["name"]: run["conclusion"] for run in sorted(runs, key=lambda run: run["started_at"] or "")}
+    wrong = [f"{name}: {last[name] or 'still running' if name in last else 'has not run'}" for name in MUST_PASS if last.get(name) != "success"]
+    if wrong:
+        raise DeployError(f"{commit[:8]} has not passed its checks ({'; '.join(wrong)})")
+
+
+def pack(repository: Path, ref: str, out: Path, *, checks: Callable[[Path, str], list[dict]] | None = check_runs, unchecked: str = "") -> dict:
     """The committed bytes of the shipped paths. Not `git archive`: on Windows that may rewrite line endings."""
     def git(*args: str, data: bytes | None = None) -> bytes:
         return subprocess.run(["git", "-C", str(repository), *args], input=data, capture_output=True, check=True).stdout
     commit = git("rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
+    if checks and not unchecked:
+        require_passed(commit, checks(repository, commit))
     entries = []
     for line in git("ls-tree", "-r", "-z", commit, "--", *CODE).decode("utf-8").split("\0"):
         if line:
@@ -109,7 +136,7 @@ def pack(repository: Path, ref: str, out: Path) -> dict:
         contents[name] = raw[end + 1:end + 1 + size]
         files[name] = {"sha256": digest(contents[name]), "mode": mode}
         at = end + size + 2
-    release = {"schema": SCHEMA, "commit": commit, "ref": ref, "files": files}
+    release = {"schema": SCHEMA, "commit": commit, "ref": ref, **({"unchecked": unchecked} if unchecked else {}), "files": files}
     with tarfile.open(out, "x:gz") as tar:
         for name, data in [("RELEASE.json", json.dumps(release, indent=1).encode()), *contents.items()]:
             info = tarfile.TarInfo(name)
@@ -502,6 +529,7 @@ def main() -> int:
     one = commands.add_parser("pack")
     one.add_argument("--ref", required=True)
     one.add_argument("--out", type=Path, required=True)
+    one.add_argument("--unchecked", default="", metavar="REASON", help="pack without asking GitHub; the reason is recorded in the release")
     one = commands.add_parser("install")
     one.add_argument("bundle", type=Path)
     one.add_argument("--account", type=Path, help="test student for the smoke test (smoke.py); the question it asks is a paid one")
@@ -510,7 +538,11 @@ def main() -> int:
     commands.add_parser("status")
     args = parser.parse_args()
     if args.command == "pack":
-        release = pack(HERE.parents[1], args.ref, args.out)
+        try:
+            release = pack(HERE.parents[1], args.ref, args.out, unchecked=args.unchecked.strip())
+        except DeployError as error:
+            print(f"NOT PACKED: {error}", file=sys.stderr)
+            return 1
         print(f"{release['commit']}: {len(release['files'])} files, {args.out.stat().st_size} bytes, sha256 {digest(args.out.read_bytes())}")
         return 0
     host = Host()
