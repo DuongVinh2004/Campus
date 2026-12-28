@@ -40,7 +40,10 @@ function claimPending(procedureId: string, runId: string) {
 /** Whether a field is asked, by the answers so far (`only_if` of the playbook; the server decides again). */
 const asked = (field: ProcedureField, values: Record<string, unknown>) => {
   const only = field.only_if;
-  return !only || (values[only.field] !== undefined && (only.op === "!=" ? values[only.field] !== only.value : values[only.field] === only.value));
+  if (!only) return true;
+  const said = values[only.field];
+  if (said === undefined) return false;
+  return only.op === "in" ? Array.isArray(only.value) && only.value.includes(said) : only.op === "!=" ? said !== only.value : said === only.value;
 };
 
 /** The fields a refused save names (`errors: [{ field, code }]`). */

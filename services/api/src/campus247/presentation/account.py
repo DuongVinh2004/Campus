@@ -98,7 +98,8 @@ def create_account_router(accounts: Accounts, profiles: Profiles, change_passwor
 
     @router.get(_M + "/import-template")
     def import_template(request: Request):
-        return table_file(write_table, accounts.template(identity(request)))
+        actor = identity(request)
+        return table_file(write_table, accounts.template(actor), actor)
 
     @router.post(_M + "/import-preview")
     async def import_accounts(request: Request):

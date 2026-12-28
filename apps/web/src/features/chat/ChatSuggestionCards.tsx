@@ -49,6 +49,13 @@ function ProcedureCard({ text }: { text: string }) {
     }).catch(() => { if (alive) setFound(null); });
     return () => { alive = false; };
   }, [text]);
+  if (found?.elsewhere) return (
+    <aside aria-label="Nơi làm việc này" className="chat-next">
+      <FileText size={20} aria-hidden="true" />
+      <div><strong>{found.elsewhere.title}</strong><p>Chọn lớp, mở mục đơn xin nghỉ rồi gửi cho giảng viên. Đây không phải thủ tục nghỉ học tạm thời.</p></div>
+      <Link href={found.elsewhere.href} className="fluent-btn-secondary">Mở trang lớp</Link>
+    </aside>
+  );
   if (!found || !found.procedure_id) return null;
 
   const begin = async () => {

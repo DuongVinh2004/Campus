@@ -37,12 +37,16 @@ describe("ProcedureRunner", () => {
 
   it("asks a question only when another answer calls for it, and does not send what is no longer asked", async () => {
     const choice = { type: "enum", required: true, min: null, max: null };
-    api.catalog.mockResolvedValue({ items: [{ ...info, fields: [{ ...choice, key: "reason_kind", label: "Lý do", values: ["MEDICAL", "MILITARY"] },
+    api.catalog.mockResolvedValue({ items: [{ ...info, fields: [{ ...choice, key: "reason_kind", label: "Lý do", values: ["MEDICAL", "MILITARY", "PERSONAL"] },
+      { ...choice, key: "period", label: "Học kỳ nghỉ", values: ["YES", "NO"], only_if: { field: "reason_kind", op: "in", value: ["PERSONAL", "OTHER"] } },
       { ...choice, key: "medical_certificate", label: "Chứng nhận khám bệnh", values: ["YES", "NO"], only_if: { field: "reason_kind", op: "=", value: "MEDICAL" } }] }] });
     api.get.mockResolvedValue(run({ fields: { reason_kind: "MEDICAL", medical_certificate: "NO" }, state: "BLOCKED", missing: [] }));
     api.putFields.mockResolvedValue(run({ fields: { reason_kind: "MILITARY" }, missing: [] }));
     render(<ProcedureRunner runId="r1" />);
     expect(await screen.findByLabelText("Chứng nhận khám bệnh")).toBeTruthy();
+    expect(screen.queryByLabelText("Học kỳ nghỉ")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Lý do"), { target: { value: "PERSONAL" } });
+    expect(screen.getByLabelText("Học kỳ nghỉ")).toBeTruthy();  // one of the answers that call for it
     fireEvent.change(screen.getByLabelText("Lý do"), { target: { value: "MILITARY" } });
     expect(screen.queryByLabelText("Chứng nhận khám bệnh")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Xem lại trước khi gửi" }));

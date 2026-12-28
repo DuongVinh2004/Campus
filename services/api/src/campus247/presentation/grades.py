@@ -83,7 +83,8 @@ def create_grades_router(records: AcademicRecords, write_table: WriteTable, read
 
     @router.get(_G + "/sections/{section_id}:export")
     def export_sheet(section_id: str, request: Request):
-        return table_file(write_table, records.gradebook.template(identity(request), section_id))
+        actor = identity(request)
+        return table_file(write_table, records.gradebook.template(actor, section_id), actor)
 
     @router.post(_G + "/sections/{section_id}:import-preview")
     async def import_marks(section_id: str, request: Request, revision: int = Query(ge=0, le=10**6)):

@@ -46,7 +46,7 @@ def safe(value: Any) -> Any:
 
 
 def write_table(table: Mapping[str, Any]) -> bytes:
-    """{sheet, title: [lines], columns, rows, widths?} as an .xlsx file. Texts stay texts: a student code keeps its leading zeros."""
+    """{sheet, title: [lines], columns, rows, footer?} as an .xlsx file. Texts stay texts: a student code keeps its leading zeros."""
     book = Workbook()
     sheet = book.active
     assert sheet is not None
@@ -71,6 +71,9 @@ def write_table(table: Mapping[str, Any]) -> bytes:
             if isinstance(cell.value, str):
                 cell.number_format = "@"
     sheet.freeze_panes = sheet.cell(head + 1, 1)
+    if table.get("footer"):
+        sheet.oddFooter.left.text = str(table["footer"]).replace("&", "&&")[:200]  # one & starts a code of the page footer
+        sheet.oddFooter.right.text = "Trang &P/&N"
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

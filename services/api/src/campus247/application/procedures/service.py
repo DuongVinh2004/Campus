@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from campus247.domain.procedures import (EDITABLE, StateError, advance, decide_state, missing_required, render_ticket, validate_fields,
-    verbatim_extraction, with_defaults, _fold, extract_candidates, recognise)
+    said_of_something_else, verbatim_extraction, with_defaults, _fold, extract_candidates, recognise)
 from campus247.ports.campus_ops import OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
 
@@ -122,6 +122,7 @@ class ProcedureService:
             raise OpsError(422, "PROCEDURE_TEXT_INVALID", "Câu mô tả cần từ 1 đến 1000 ký tự.")
         # The playbooks' own phrases first ("phúc khảo", "bảo lưu"...); a clear single best is chosen, a tie is left to the student.
         scored = recognise(self.procedures, text)
+        elsewhere = next((p for p in self.procedures.values() if said_of_something_else(p, text)), None)
         clear = len(scored) == 1 or (len(scored) > 1 and scored[0][0] > scored[1][0])
         chosen = self.procedures.get(procedure_id) if procedure_id else (scored[0][1] if scored and clear else None)
         if not scored:
@@ -129,7 +130,7 @@ class ProcedureService:
             # procedure card under about a third of ordinary questions (any sentence with "sinh viên").
             words = set(re.findall(r"[a-z0-9]{3,}", _fold(text)))
             for p in self.procedures.values():
-                score = len(words & set(re.findall(r"[a-z0-9]{3,}", _fold(p.title + " " + p.description))))
+                score = 0 if p is elsewhere else len(words & set(re.findall(r"[a-z0-9]{3,}", _fold(p.title + " " + p.description))))
                 if score:
                     scored.append((score, p))
             scored.sort(key=lambda t: (-t[0], t[1].id))
@@ -139,6 +140,8 @@ class ProcedureService:
             candidates = {**extract_candidates(text, chosen), **(proposed or {})}
             extracted, dropped = verbatim_extraction(text, candidates, chosen)
         return {"suggestions": suggestions, "procedure_id": chosen.id if chosen else None,
+                "elsewhere": {"procedure_id": elsewhere.id, "title": elsewhere.other_sense.title, "href": elsewhere.other_sense.href}
+                if elsewhere and elsewhere.other_sense and not chosen else None,
                 "extracted": [{"field": k, **v} for k, v in extracted.items()], "dropped": dropped}
 
     # ------------------------------------------------------------------ fields

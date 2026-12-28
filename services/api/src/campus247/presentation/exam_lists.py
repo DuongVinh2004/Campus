@@ -82,7 +82,8 @@ def create_exam_lists_router(records: AcademicRecords, write_table: WriteTable, 
 
     @router.get(_E + "/{exam_id}:export")
     def export_list(exam_id: str, request: Request):
-        return table_file(write_table, records.exam_lists.export(identity(request), exam_id))
+        actor = identity(request)
+        return table_file(write_table, records.exam_lists.export(actor, exam_id), actor)
 
     @router.get(_E + "/{exam_id}")
     def one(exam_id: str, request: Request):

@@ -24,7 +24,7 @@ TRANSITIONS = {
     "SUBMITTED": set(), "CANCELLED": set(), "EXPIRED": set(),
 }
 FIELD_TYPES = frozenset({"string", "text", "integer", "enum", "date"})
-OPS = {"=": lambda a, b: a == b, "!=": lambda a, b: a != b, ">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, "<": lambda a, b: a < b}
+OPS = {"in": lambda a, b: a in b, "=": lambda a, b: a == b, "!=": lambda a, b: a != b, ">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, "<": lambda a, b: a < b}
 
 
 class StateError(Exception):
@@ -63,6 +63,15 @@ class Check:
 
 
 @dataclass(frozen=True)
+class OtherSense:
+    """The same words said of something else: "nghỉ học" of one missed session. True when one of `words` is there and none of `but_not`."""
+    words: tuple[str, ...]
+    but_not: tuple[str, ...]
+    title: str  # where that is done instead
+    href: str
+
+
+@dataclass(frozen=True)
 class Procedure:
     id: str
     version: int
@@ -75,6 +84,7 @@ class Procedure:
     title_template: str = ""
     summary_fields: tuple[str, ...] = ()
     keywords: tuple[str, ...] = ()  # folded phrases that name this procedure (recognition)
+    other_sense: "OtherSense | None" = None
 
     def field(self, key: str) -> Field | None:
         return next((f for f in self.fields if f.key == key), None)
@@ -137,10 +147,11 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
                 raise ValueError("; ".join(stale))
             LOGGER.error("procedure_disabled id=%s reason=%s", pid, "; ".join(stale))
             continue
-        t = d.get("ticket", {})
+        t, other = d.get("ticket", {}), d.get("other_sense")
         out[pid] = Procedure(pid, d["version"], d["title"], d["service_kind"], d.get("description", ""), tuple(fields), tuple(checks),
             tuple(d.get("sources", ())), t.get("title_template", d["title"]), tuple(t.get("summary_fields", keys)),
-            tuple(_fold(k) for k in d.get("keywords", ())))
+            tuple(_fold(k) for k in d.get("keywords", ())),
+            OtherSense(tuple(_fold(w) for w in other["words"]), tuple(_fold(w) for w in other["but_not"]), other["title"], other["href"]) if other else None)
     return out
 
 
@@ -173,10 +184,17 @@ def _has(folded: str, phrase: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", folded) is not None
 
 
+def said_of_something_else(proc: "Procedure", text: str) -> bool:
+    """The sentence has a phrase of this procedure, in its other sense."""
+    folded, other = _fold(text), proc.other_sense
+    return (other is not None and any(_has(folded, k) for k in proc.keywords) and any(_has(folded, w) for w in other.words)
+            and not any(_has(folded, w) for w in other.but_not))
+
+
 def recognise(procedures: dict[str, "Procedure"], text: str) -> list[tuple[int, "Procedure"]]:
     """Procedures named by the sentence, best first: (number of its keyword phrases found, procedure)."""
     folded = _fold(text)
-    scored = [(sum(1 for k in p.keywords if _has(folded, k)), p) for p in procedures.values()]
+    scored = [(sum(1 for k in p.keywords if _has(folded, k)), p) for p in procedures.values() if not said_of_something_else(p, text)]
     return sorted([(n, p) for n, p in scored if n], key=lambda t: (-t[0], t[1].id))
 
 

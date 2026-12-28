@@ -203,6 +203,20 @@ async def test_a_turn_that_only_asks_for_the_work_gets_the_prepared_procedure_in
 
 
 @pytest.mark.asyncio
+async def test_a_missed_session_is_not_prepared_as_a_leave_of_absence():
+    procedures = Procedures(None)
+    procedures.catalog = lambda: {"items": [{"id": "leave-of-absence", "title": "Nghỉ học tạm thời", "description": "Xin nghỉ học tạm thời."}]}
+    procedures.from_text = lambda identity, text, procedure_id=None, proposed=None: {"procedure_id": procedure_id, "suggestions": [], "extracted": [],
+        "elsewhere": None if procedure_id else {"procedure_id": "leave-of-absence", "title": "Xin nghỉ một buổi học ở trang của lớp", "href": "/classes"}}
+    ask = "Làm đơn xin nghỉ học hôm nay giúp em"
+    for gateway in (None, PlanGateway(reading(action_quote=ask, question="", procedure_id="leave-of-absence"))):
+        layer = AgentLayer(procedures=procedures, gateway=gateway, mode=lambda name: "on" if name == "planner" else "off")
+        state, _ = await run(layer, ask)
+        assert "procedure=" not in _agent_blocks(state), gateway
+    assert "[Xin nghỉ một buổi học ở trang của lớp](/classes)" in _agent_blocks(state)
+
+
+@pytest.mark.asyncio
 async def test_work_with_no_online_procedure_points_to_the_page_that_does_it():
     ask = "Đặt giúp em một phòng học nhóm chiều thứ sáu"
     layer = AgentLayer(procedures=Procedures(None), mode=lambda name: "on" if name == "planner" else "off",

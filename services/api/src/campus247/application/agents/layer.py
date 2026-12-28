@@ -327,7 +327,8 @@ class AgentLayer:
         fits = [pid for pid, item in items.items()
                 if planning.procedure_fits(turn_text, item["title"], item.get("description", ""))]
         found = dict(self.procedures.from_text(identity, turn_text[:1000]))
-        chosen = found.get("procedure_id")
+        chosen, other = found.get("procedure_id"), found.get("elsewhere") or {}
+        fits = [pid for pid in fits if pid != other.get("procedure_id")]
         if chosen not in fits:
             chosen = fits[0] if len(fits) == 1 else None
             found = dict(self.procedures.from_text(identity, turn_text[:1000], procedure_id=chosen)) if chosen else {
@@ -366,6 +367,8 @@ class AgentLayer:
         if suggestions:
             listed = "\n".join(f"- [{s['title']}](/services/procedures?procedure={s['procedure_id']})" for s in suggestions[:3])
             return ["**Việc bạn nhờ làm:** có thể là một trong các thủ tục sau, bạn chọn đúng thủ tục để làm tiếp:\n" + listed]
+        if found.get("elsewhere"):
+            return [f"**Việc bạn nhờ làm:** [{found['elsewhere']['title']}]({found['elsewhere']['href']})."]
         folded = planning._fold(turn_text)
         for pattern, text in _PAGES:
             if re.search(pattern, folded):
@@ -379,6 +382,9 @@ class AgentLayer:
         chosen = plan.procedure
         if chosen is None:
             return {"procedure_id": None, "suggestions": []}, items
+        elsewhere = dict(self.procedures.from_text(identity, turn_text[:1000])).get("elsewhere") or {}
+        if elsewhere.get("procedure_id") == chosen:  # the words mean something else than the procedure they usually name
+            return {"procedure_id": None, "suggestions": [], "elsewhere": elsewhere}, items
         found = dict(self.procedures.from_text(identity, turn_text[:1000], procedure_id=chosen))
         read = {e["field"] for e in found.get("extracted") or []}  # what code read itself stays
         proposed, left = {}, []

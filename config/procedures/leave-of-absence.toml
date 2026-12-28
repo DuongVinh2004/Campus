@@ -6,6 +6,8 @@ description = "Xin nghỉ học tạm thời và bảo lưu kết quả đã h�
 roles = ["STUDENT"]
 # Phrases that name this procedure in a request (matched without diacritics, whole words).
 keywords = ["nghỉ học", "bảo lưu", "dừng học", "tạm nghỉ", "nghỉ tạm thời", "tạm hoãn học"]
+# "Nghỉ học" is also said of one missed session, which is asked for on the page of the class (checked before a match counts).
+other_sense = { words = ["hôm nay", "hôm qua", "hôm kia", "ngày mai", "ngày kia", "sáng nay", "chiều nay", "tối nay", "sáng mai", "chiều mai", "tối mai", "sáng thứ", "chiều thứ", "tối thứ", "buổi", "tiết học", "tuần này", "tuần sau", "một hôm", "vài hôm", "một ngày", "1 ngày", "vài ngày", "mấy ngày"], but_not = ["tạm thời", "học kỳ", "một kỳ", "1 kỳ", "2 kỳ", "hai kỳ", "một năm", "1 năm", "bảo lưu"], title = "Xin nghỉ một buổi học ở trang của lớp", href = "/classes" }
 sources = ["ca7e7f59750a2242", "3390e777f53ee429", "23782cea3a79cbd5", "42ef05f36314f96d"]
 
 [[fields]]
