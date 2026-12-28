@@ -1,7 +1,7 @@
 {
- "_note": "Kết quả kiểm thử tự động dùng ở mục 6.2.1. Chép từ nhật ký của lượt chạy GitHub Actions 52372241327 trên nhánh chính, vì nhật ký trên GitHub chỉ được giữ trong thời gian giới hạn.",
- "run": 52372241327,
- "commit": "1a91016c",
+ "_note": "Kết quả kiểm thử tự động dùng ở mục 6.2.1. Chép từ nhật ký của lượt chạy GitHub Actions 52378914585 trên nhánh chính, vì nhật ký trên GitHub chỉ được giữ trong thời gian giới hạn.",
+ "run": 52378914585,
+ "commit": "609a83ae",
  "date": "2026-12-29",
  "server": {
   "core": {"passed": 6682, "skipped": 26},
@@ -12,7 +12,7 @@
   "coverage_floor_pct": 79
  },
  "postgres": {"passed": 117, "skipped": 1},
- "web": {"passed": 2036, "files": 293},
- "journeys": {"api": 25, "browser": 17},
+ "web": {"passed": 2037, "files": 293},
+ "journeys": {"api": 25, "browser": {"chromium": 17, "firefox": 17, "webkit": 17}},
  "ai_safety_gate": {"passed": 21}
 }

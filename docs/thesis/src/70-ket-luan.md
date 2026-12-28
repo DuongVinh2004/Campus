@@ -20,7 +20,7 @@
 
 Quanh bốn tính năng này là nhóm nghiệp vụ đào tạo: kế hoạch năm học, thời khóa biểu, đăng ký học phần, điểm danh, điểm và phúc khảo, tiến độ học tập, cố vấn học tập, lịch thi. Mọi con số và kết luận ở đây do mã tính theo quy chế, có ghi điều khoản căn cứ. Giao diện có 43 trang cho chín vai trò.
 
-**Về chất lượng kỹ thuật.** Mã nguồn có kiến trúc phân tầng với quy tắc phụ thuộc được kiểm tự động. Quy trình tích hợp liên tục chạy đạt 11.088 kiểm thử máy chủ và 2.036 kiểm thử web, không ca nào hỏng; 198 ca bị bỏ qua và 89 mục không chạy được ở đó vì cần dịch vụ hoặc dữ liệu không có trong kho mã. Đợt kiểm thử đầu cuối ngày 26–27/12/2026 tìm ra và sửa 142 lỗi, còn hai trường hợp hẹp chưa xử lý (mục 6.2.5). Sau đó hệ thống được dùng thử trên máy chủ triển khai với đủ chín vai trò. Máy chủ có sao lưu mã hóa ngoài máy, giám sát độc lập và diễn tập khôi phục.
+**Về chất lượng kỹ thuật.** Mã nguồn có kiến trúc phân tầng với quy tắc phụ thuộc được kiểm tự động. Quy trình tích hợp liên tục chạy đạt 11.088 kiểm thử máy chủ và 2.037 kiểm thử web, không ca nào hỏng; 198 ca bị bỏ qua và 89 mục không chạy được ở đó vì cần dịch vụ hoặc dữ liệu không có trong kho mã. Đợt kiểm thử đầu cuối ngày 26–27/12/2026 tìm ra và sửa 142 lỗi, còn hai trường hợp hẹp chưa xử lý (mục 6.2.5). Sau đó hệ thống được dùng thử trên máy chủ triển khai với đủ chín vai trò. Máy chủ có sao lưu mã hóa ngoài máy, giám sát độc lập và diễn tập khôi phục.
 
 ## Hạn chế
 

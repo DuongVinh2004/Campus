@@ -1,0 +1,64 @@
+{
+ "_note": "Bộ nhớ riêng (USS) của tiến trình API sau bản sửa rò rỉ ở commit 351dd9f0, đọc trong lúc hỏi 2.000 câu khác nhau. Một tiến trình trên máy phát triển, mã ở commit c230dc35, nhà cung cấp mô hình giả, 40 tài khoản sinh viên mô phỏng, 12 câu cùng lúc. Bản trước khi sửa không được đo lại theo cách này. Dùng ở mục 6.7.3.",
+ "date": "2026-12-29",
+ "start_mb": 636,
+ "readings": [
+  {
+   "questions": 200,
+   "seconds": 176,
+   "mb": 711
+  },
+  {
+   "questions": 400,
+   "seconds": 342,
+   "mb": 737
+  },
+  {
+   "questions": 600,
+   "seconds": 468,
+   "mb": 750
+  },
+  {
+   "questions": 800,
+   "seconds": 610,
+   "mb": 772
+  },
+  {
+   "questions": 1000,
+   "seconds": 739,
+   "mb": 777
+  },
+  {
+   "questions": 1200,
+   "seconds": 871,
+   "mb": 730
+  },
+  {
+   "questions": 1400,
+   "seconds": 1001,
+   "mb": 753
+  },
+  {
+   "questions": 1600,
+   "seconds": 1128,
+   "mb": 763
+  },
+  {
+   "questions": 1800,
+   "seconds": 1274,
+   "mb": 791
+  },
+  {
+   "questions": 2000,
+   "seconds": 1398,
+   "mb": 792
+  }
+ ],
+ "outcomes": {
+  "answer": 1793,
+  "refuse": 107,
+  "partial": 89,
+  "clarify": 11
+ },
+ "errors": 0
+}

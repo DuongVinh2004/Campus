@@ -45,5 +45,22 @@
    "removed": 0
   },
   "rows_changed": "chỉ hai bảng ghi việc đăng nhập, do có người đăng nhập trong lúc cài"
+ },
+ "third": {
+  "_note": "Lần cài thứ ba cùng ngày, chỉ trang trò chuyện và tệp kiểm thử; đo từ bên ngoài, một lượt khoảng 3 giây, hạn chờ 8 giây.",
+  "commit": "609a83ae",
+  "started": "2026-12-29T03:39:52+07:00",
+  "switched": "03:43:33",
+  "installed": "03:44:20",
+  "last_answer_before": "03:43:32",
+  "first_answer_after": "03:43:50",
+  "first_page_after": "03:43:55",
+  "probes_without_answer": 1,
+  "files": {
+   "replaced": 6,
+   "new": 1,
+   "removed": 0
+  },
+  "rows_changed": "chỉ hai bảng ghi việc đăng nhập, do bài kiểm tra thử một tên không có thật"
  }
 }
