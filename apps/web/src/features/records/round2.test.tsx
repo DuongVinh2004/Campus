@@ -225,22 +225,66 @@ it("shows a student the number and room, and what is missing before the list is 
   expect(screen.getByText(/Chưa có số báo danh. Phòng dự kiến: H3-201/)).toBeTruthy();
 });
 
-it("offers the lecturer both answers to an appeal and the office only the confirmation", async () => {
-  const appeal = { ticket_code: "HS-1", created_at: "2026-12-20T03:00:00+00:00", student_code: "SIM-1", display_name: "Sinh viên 1", written: "", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", lecturer_name: "Cô A", enrolment_id: "e1", score_x10: 76, letter: "B",
-    step: "OPEN", answer: null, can_answer: true, can_confirm: false };
-  const api = fakeApi({ "GET /v1/grades/appeals": () => ({ items: [appeal, { ...appeal, ticket_code: "HS-2", section_id: "s2" }], all: false }), "POST /v1/grades/previews": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }) });
-  const propose = vi.fn();
-  show(<AppealsPanel sectionId="s1" onPropose={propose} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Đề nghị sửa điểm/ }));
-  expect(propose.mock.calls[0][0].ticket_code).toBe("HS-1");
-  fireEvent.click(screen.getByRole("button", { name: /Giữ nguyên điểm/ }));
+const appeal = (over: object = {}) => ({ ticket_code: "HS-1", created_at: "2026-12-20T03:00:00+00:00", student_code: "SIM-1", display_name: "Sinh viên 1", written: "", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", lecturer_name: "Cô A", enrolment_id: "e1", score_x10: 76, letter: "B",
+  step: "OPEN", answer: null, can_answer: false, can_confirm: false, examiner_name: null, examines: false, can_assign: false, candidates: [], exam: [], change_id: null, ...over });
+const appeals = (...items: object[]) => fakeApi({ "GET /v1/grades/appeals": () => ({ items, all: false }), "POST /v1/grades/previews": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }) });
+
+it("lets the head name an examiner, and asks why when another one takes over", async () => {
+  const candidates = [{ subject_id: "p2", display_name: "Thầy B", department_code: "KHMT" }];
+  const api = appeals(appeal({ can_assign: true, candidates }));
+  show(<AppealsPanel />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Phân công người chấm/ }));
+  expect(screen.queryByLabelText(/^Vì sao đổi/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Phân công" }));
+  expect(api.writes()).toHaveLength(0); // nobody chosen yet
+  fireEvent.change(screen.getByLabelText(/^Người chấm phúc khảo/), { target: { value: "p2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Phân công" }));
+  await confirm("Phân công");
+  await waitFor(() => expect(last(api.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_assign", payload: { ticket_code: "HS-1", examiner_subject_id: "p2" } }));
+  cleanup();
+  appeals(appeal({ step: "ASSIGNED", examiner_name: "Cô C", can_assign: true, candidates }), appeal({ ticket_code: "HS-2", can_assign: true }));
+  show(<AppealsPanel />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Đổi người chấm/ }));
+  expect(screen.getByLabelText(/^Vì sao đổi người chấm/)).toBeTruthy();
+  expect(screen.getByText("Người chấm phúc khảo: Cô C")).toBeTruthy();
+  expect(screen.getByText(/Chưa có giảng viên nào khác/)).toBeTruthy();
+});
+
+it("shows the examiner the exam mark to give again, and nothing to answer beside the marks of the class", async () => {
+  const mine = appeal({ step: "ASSIGNED", examines: true, can_answer: true, exam: [{ key: "thi", label: "Thi cuối kỳ", score_x10: 80 }] });
+  const api = appeals(mine, appeal({ ticket_code: "HS-2", step: "ASSIGNED" }));
+  show(<AppealsPanel mine />);
+  expect(await screen.findByRole("heading", { name: "1 bài phúc khảo bạn chấm lại" })).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull(); // the page of the class is not open to the examiner
+  fireEvent.click(screen.getByRole("button", { name: /^Đề nghị sửa điểm/ }));
+  fireEvent.change(screen.getByLabelText(/^Thi cuối kỳ \(đang là 8/), { target: { value: "8,5" } });
+  fireEvent.change(screen.getByLabelText(/^Vì sao sửa/), { target: { value: "Chấm sót câu ba" } });
+  fireEvent.click(screen.getByRole("button", { name: "Gửi đề nghị" }));
+  await confirm("Gửi đề nghị");
+  await waitFor(() => expect(last(api.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_change", payload: { ticket_code: "HS-1", marks: [{ component_key: "thi", value: "8,5" }], reason: "Chấm sót câu ba" } }));
+  cleanup();
+  const keep = appeals(mine);
+  show(<AppealsPanel mine />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Giữ nguyên điểm/ }));
   fireEvent.change(screen.getByLabelText(/^Vì sao giữ nguyên/), { target: { value: "Chấm lại không đổi" } });
   fireEvent.click(screen.getByRole("button", { name: "Gửi đề nghị" }));
   await confirm("Gửi đề nghị");
-  await waitFor(() => expect(last(api.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_keep", payload: { ticket_code: "HS-1", reason: "Chấm lại không đổi" } }));
+  await waitFor(() => expect(last(keep.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_keep", payload: { ticket_code: "HS-1", reason: "Chấm lại không đổi" } }));
   cleanup();
-  const asked = { ...appeal, step: "KEEP", can_answer: false, can_confirm: true, answer: { id: "k1", reason: "Chấm lại không đổi", status: "PROPOSED", note: "" } };
-  const office = fakeApi({ "GET /v1/grades/appeals": () => ({ items: [asked], all: true }), "POST /v1/grades/previews": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }) });
+  const back = appeals(appeal({ step: "CHANGE", examines: true, change_id: "c1" }));
+  show(<AppealsPanel mine />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Rút đề nghị/ }));
+  await confirm("Rút đề nghị");
+  await waitFor(() => expect(last(back.calls, "/v1/grades/previews")).toEqual({ action: "grades.change_withdraw", payload: { id: "c1" } }));
+  cleanup();
+  appeals(appeal(), appeal({ ticket_code: "HS-3", section_id: "s2" }));
+  show(<AppealsPanel sectionId="s1" />);
+  expect(await screen.findByText(/do một giảng viên khác chấm lại/)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("offers the office the confirmation of a mark that stays", async () => {
+  const office = appeals(appeal({ step: "KEEP", can_confirm: true, answer: { id: "k1", reason: "Chấm lại không đổi", status: "PROPOSED", note: "" } }));
   show(<AppealsPanel />);
   fireEvent.click(await screen.findByRole("button", { name: /^Xác nhận/ }));
   expect(screen.queryByRole("button", { name: /Đề nghị sửa điểm|Giữ nguyên điểm/ })).toBeNull();

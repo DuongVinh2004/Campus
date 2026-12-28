@@ -736,10 +736,10 @@ def attendance_in_time(w):
 
 
 declare("DIEM", """
-101 | P0 | Luồng chính | Sinh viên gửi đơn phúc khảo, giảng viên giữ điểm, cán bộ xác nhận | Hồ sơ được trả lời đúng một lần, có lý do
-102 | P0 | Tách bạch | Giảng viên tự xác nhận câu trả lời của mình | 403
+101 | P0 | Luồng chính | Sinh viên gửi đơn phúc khảo, trưởng bộ môn phân công, người chấm giữ điểm, cán bộ xác nhận | Hồ sơ được trả lời đúng một lần, có lý do
+102 | P0 | Tách bạch | Người chấm tự xác nhận câu trả lời của mình | 403
 103 | P0 | Đồng thời | Hai cán bộ cùng xác nhận một câu trả lời | Một lần trả lời
-104 | P0 | Phân quyền | Giảng viên lớp khác trả lời hồ sơ phúc khảo | 403 hoặc 404
+104 | P0 | Phân quyền | Giảng viên đã chấm lớp, hoặc người chưa được phân công, trả lời hồ sơ phúc khảo | 403 hoặc 404
 105 | P0 | Tác động chéo | Hoãn thi được duyệt rồi giảng viên gửi bảng điểm mà chưa ghi hoãn | Có cảnh báo nêu đúng người
 106 | P0 | Tác động chéo | Ghi hoãn thi rồi công bố | Sinh viên có dấu I, không bị điểm 0, không tính vào trung bình
 """)
@@ -753,17 +753,19 @@ def appeals(w):
     sent = w.student2.post("/v1/tickets", json={"service_kind": "GRADE_APPEAL", "summary": f"Em xin phúc khảo bài thi {course}", "fields": {"course": course}}, headers=key())
     ticket = sent.json().get("code", "none")
     listed = lambda who: [x for x in w.browser(who).get("/v1/grades/appeals").json()["items"] if x["ticket_code"] == ticket]  # noqa: E731
-    seen = listed("lecturer")
-    other = s.do("lecturer-two", "grades.appeal_keep", ticket_code=ticket, reason="Đã chấm lại, không đổi")
-    c("104", other.status_code in (403, 404), other)
-    kept = s.do("lecturer", "grades.appeal_keep", ticket_code=ticket, reason="Đã chấm lại từng câu, điểm không đổi")
+    seen = listed("head")
+    refused = [s.preview(who, "grades.appeal_keep", ticket_code=ticket, reason="Đã chấm lại, không đổi") for who in ("lecturer", "lecturer-two")]
+    c("104", all(a.status_code in (403, 404) for a in refused), [a.text[:150] for a in refused])
+    examiner = next((p["subject_id"] for x in seen for p in x["candidates"] if p["subject_id"] == s.ids["lecturer-two"]), "none")
+    named = s.do("head", "grades.appeal_assign", ticket_code=ticket, examiner_subject_id=examiner)
+    kept = s.do("lecturer-two", "grades.appeal_keep", ticket_code=ticket, reason="Đã chấm lại từng câu, điểm không đổi")
     answer = kept.json().get("id", "none")
-    c("102", s.do("lecturer", "grades.appeal_confirm", id=answer, approve=True).status_code == 403)
+    c("102", s.do("lecturer-two", "grades.appeal_confirm", id=answer, approve=True).status_code == 403)
     both = [s.preview(who, "grades.appeal_confirm", id=answer, approve=True) for who in ("training", "training-two")]
     done = together([lambda: s.confirm("training", "grades.appeal_confirm", both[0]), lambda: s.confirm("training-two", "grades.appeal_confirm", both[1])])
     said = s.store.query("SELECT body FROM ops_ticket_events e JOIN ops_tickets t ON t.id = e.ticket_id WHERE t.code = ? AND e.kind = 'STAFF_REPLY'", (ticket,))
     c("103", sorted(a.status_code for a in done) == [200, 409] and len(said) == 1, ([a.text[:150] for a in done], [dict(x) for x in said]))
-    c("101", len(seen) == 1 and kept.status_code == 200 and "điểm không đổi" in said[0]["body"] and listed("training") == [], (sent.text[:200], seen, kept.text[:200], [dict(x) for x in said]))
+    c("101", len(seen) == 1 and kept.status_code == 200 and "điểm không đổi" in said[0]["body"] and listed("training") == [], (sent.text[:200], seen, named.text[:200], kept.text[:200], [dict(x) for x in said]))
 
 
 # ----------------------------------------------------------------------------------------------- a lecturer asks to be away from a session

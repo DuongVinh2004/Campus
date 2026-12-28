@@ -275,7 +275,7 @@ def test_a_correction_keeps_the_old_version(rw):
     ask = dict(section_id=rw.ai, enrolment_id=eid, origin="ERROR", reason=REASON, marks=[{"component_key": "CK", "value": "9,5"}])
     assert refused(rw.ask, "gv_cnpm", "grades.change_propose", **ask) == (404, "NOT_FOUND")
     assert refused(rw.ask, "gv_khmt", "grades.change_propose", **{**ask, "marks": []}) == (409, "NOTHING_CHANGED")
-    assert refused(rw.ask, "gv_khmt", "grades.change_propose", **{**ask, "origin": "APPEAL", "ticket_code": "HS-1"}) == (409, "NO_SUCH_APPEAL")
+    assert refused(rw.ask, "gv_khmt", "grades.change_propose", **{**ask, "origin": "APPEAL", "ticket_code": "HS-1"}) == (409, "EXAMINER_ANSWERS")
     change = rw.act("gv_khmt", "grades.change_propose", **ask)["id"]
     assert refused(rw.ask, "gv_khmt", "grades.change_propose", **ask) == (409, "CHANGE_OPEN")
     assert refused(rw.ask, "gv_khmt", "grades.change_decide", id=change, approve=True)[0] == 403
@@ -291,6 +291,7 @@ def test_a_correction_keeps_the_old_version(rw):
 
 def test_an_appeal_names_a_case_of_that_student(rw):
     rw.published()
+    rw.off.add("grades.appeals")  # switched on, the examiner of the case answers it (test_appeals_overview.py)
     with rw.store.tx() as c:
         c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,created_at,updated_at,due_at,idempotency_key)
                      VALUES('t1','HS-2099-000001',?,?,'22710001','GRADE_APPEAL','Phúc khảo','Xin chấm lại bài thi','{}','IN_REVIEW','NORMAL',?,?,'x','k1')""",

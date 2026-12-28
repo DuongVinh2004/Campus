@@ -201,7 +201,9 @@ Một người phản biện độc lập (tác tử AI, chỉ đọc) đi qua m
 
 **Hoãn thi.** Nhận đơn tới 3 ngày sau buổi thi (đề xuất), khi bảng điểm chưa gửi. Được duyệt không tự đổi điểm: bảng điểm nhắc giảng viên ghi `I`, và cũng nhắc khi ghi `I` mà không có đơn được duyệt.
 
-**Giữ nguyên điểm sau phúc khảo** cần hai người: giảng viên đề nghị, QLĐT xác nhận. Trong lúc chờ xác nhận thì không sửa được kết quả đó, và kết quả đã đổi thì không xác nhận được. Hồ sơ chỉ tự đóng khi kết quả sửa đúng là của lớp ghi trong hồ sơ.
+**Người chấm phúc khảo** (thêm ngày 28/12): người duyệt bảng điểm của lớp, thường là trưởng bộ môn, phân công một giảng viên không dạy lớp, không nhập và không gửi điểm của lớp. Chỉ người đó trả lời đơn; giảng viên của lớp thấy có đơn nhưng không trả lời và không biết ai chấm lại.
+
+**Giữ nguyên điểm sau phúc khảo** cần hai người: người chấm phúc khảo đề nghị, QLĐT xác nhận. Trong lúc chờ xác nhận thì không sửa được kết quả đó, và kết quả đã đổi thì không xác nhận được. Hồ sơ chỉ tự đóng khi kết quả sửa đúng là của lớp ghi trong hồ sơ.
 
 | Khóa mới | Ai |
 |---|---|

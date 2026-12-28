@@ -178,6 +178,8 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "exam_request.create": "Đã gửi đơn hoãn thi.",
   "exam_request.cancel": "Đã hủy đơn hoãn thi.",
   "exam_request.decide": "Đã trả lời đơn hoãn thi.",
+  "grades.appeal_assign": "Đã phân công người chấm phúc khảo.",
+  "grades.appeal_change": "Đã gửi đề nghị sửa điểm.",
   "grades.appeal_keep": "Đã gửi đề nghị giữ nguyên điểm.",
   "grades.appeal_confirm": "Đã trả lời đề nghị giữ nguyên điểm.",
   "teaching.request": "Đã gửi đơn xin nghỉ dạy.",

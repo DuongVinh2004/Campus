@@ -58,14 +58,14 @@ it("the home page leads to what waits in one's classes, and is quiet when nothin
   let items: unknown[] = [
     { kind: "NOT_TAKEN", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", count: 2 },
     { kind: "ABSENCE", section_id: "s2", section_code: "PM-02", course_name: "Cơ sở dữ liệu", level: 2, percent_x10: 160 }, { kind: "TO_PUBLISH", count: 4 },
-    { kind: "DEFERRALS", count: 1 }, { kind: "APPEALS", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", count: 1 }];
+    { kind: "DEFERRALS", count: 1 }, { kind: "APPEALS", count: 1 }];
   fakeApi({ "GET /v1/classes/to-do": () => ({ items }) });
   const view = render(<WaitingPanel onFound={found} />);
   expect((await screen.findByRole("link", { name: /Nhập môn phần mềm.*chưa điểm danh/ })).getAttribute("href")).toBe("/classes?id=s1&tab=attendance");
   expect(screen.getByRole("link", { name: /Cơ sở dữ liệu/ }).textContent).toContain("16%");
   expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toContain("/grades/approvals");
   expect(screen.getByRole("link", { name: "1 đơn xin hoãn thi chờ trả lời" }).getAttribute("href")).toBe("/exams?tab=requests");
-  expect(screen.getByRole("link", { name: /1 đơn phúc khảo chờ bạn trả lời/ }).getAttribute("href")).toBe("/classes?id=s1&tab=grades");
+  expect(screen.getByRole("link", { name: /1 bài phúc khảo chờ bạn chấm lại/ }).getAttribute("href")).toBe("/classes");
   expect(found).toHaveBeenCalled();
   view.unmount(); found.mockClear(); items = [{ kind: "SOMETHING_NEWER_THAN_THIS_PAGE", count: 2 }]; // the server learned it after the page was opened: passed over
   const quiet = render(<WaitingPanel onFound={found} />);

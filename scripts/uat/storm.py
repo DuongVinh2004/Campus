@@ -46,7 +46,7 @@ ACTIONS = {
     "/v1/grades": {"grades.scheme": "course_code term_id components reason", "grades.save": "section_id revision marks standings", "grades.share": "section_id", "grades.submit": "section_id",
                    "grades.recognise": "section_id enrolment_id recognised reason", "grades.approve": "section_id", "grades.return": "section_id reason", "grades.publish": "section_id",
                    "grades.publish_many": "section_ids", "grades.due": "term_id due_on", "grades.change_propose": "section_id enrolment_id marks standing reason origin", "grades.change_withdraw": "id",
-                   "grades.change_decide": "id approve note", "grades.change_apply": "id", "grades.appeal_keep": "ticket_code reason", "grades.appeal_confirm": "id approve note"},
+                   "grades.change_decide": "id approve note", "grades.change_apply": "id", "grades.appeal_assign": "ticket_code examiner_subject_id reason", "grades.appeal_keep": "ticket_code reason", "grades.appeal_change": "ticket_code marks reason", "grades.appeal_confirm": "id approve note"},
     "/v1/advising": {"advising.assign": "class_code subject_id reason", "advising.end": "class_code reason", "advising.contact": "class_code contact"},
     "/v1/assignments": {"assignment.save": "section_id title instructions component_key weight due_at", "assignment.cancel": "id reason", "assignment.submit": "assignment_id body file_ids",
                         "assignment.mark": "id revision marks", "assignment.return": "id revision"},
@@ -55,9 +55,9 @@ ACTIONS = {
     "/v1/exam-lists/requests": {"exam_request.create": "exam_id reason", "exam_request.cancel": "id", "exam_request.decide": "id approve note"},
 }
 HOLDERS = {"student": ("leave.create", "leave.cancel", "assignment.submit", "exam_request.create", "exam_request.cancel"),
-           "lecturer": ("attendance.save", "leave.decide", "grades.save", "grades.share", "grades.submit", "grades.change_propose", "grades.change_withdraw", "grades.appeal_keep", "advising.contact",
+           "lecturer": ("attendance.save", "leave.decide", "grades.save", "grades.share", "grades.submit", "grades.change_propose", "grades.change_withdraw", "grades.appeal_keep", "grades.appeal_change", "advising.contact",
                         "assignment.save", "assignment.cancel", "assignment.mark", "assignment.return", "exam_list.presence"),
-           "head": ("grades.scheme", "grades.approve", "grades.return", "grades.change_decide"),
+           "head": ("grades.scheme", "grades.approve", "grades.return", "grades.change_decide", "grades.appeal_assign"),
            "training": ("grades.scheme", "grades.recognise", "grades.publish", "grades.publish_many", "grades.due", "grades.change_apply", "grades.appeal_confirm", "advising.assign", "advising.end",
                         "exam_list.build", "exam_list.move", "exam_list.proctors", "exam_list.publish", "exam_list.presence", "exam_request.decide")}
 HOLDERS["head"] += HOLDERS["lecturer"]
@@ -237,7 +237,12 @@ class Person:
                 row = some(queue.get("changes", []))
                 return row and {"id": row["id"], **({"approve": rng.random() < 0.7, "note": "Đã đối chiếu bài thi"} if "decide" in action else {})}
             if action.startswith("grades.appeal"):
-                row = some([x for x in got("/v1/grades/appeals").get("items", []) if x["can_answer" if "keep" in action else "can_confirm"]])
+                right = {"grades.appeal_assign": "can_assign", "grades.appeal_confirm": "can_confirm"}.get(action, "can_answer")
+                row = some([x for x in got("/v1/grades/appeals").get("items", []) if x[right]])
+                if row and action in ("grades.appeal_assign", "grades.appeal_change"):
+                    whom = some(row["candidates"])
+                    return {"ticket_code": row["ticket_code"], **why, **({"marks": [{"component_key": x["key"], "value": rng.choice(("7", "8,5", "9"))} for x in row["exam"]]} if "change" in action
+                                                                        else {"examiner_subject_id": whom["subject_id"] if whom else ""})}
                 return row and ({"ticket_code": row["ticket_code"], **why} if "keep" in action else {"id": (row.get("answer") or {}).get("id") or row.get("id"), "approve": rng.random() < 0.7, "note": "Đã xem"})
             section = some([x for x in mine if x["relation"] == "TEACHES"] or [{"id": x["id"]} for x in queue.get("progress", [])])
             if section is None or action == "grades.change_withdraw":

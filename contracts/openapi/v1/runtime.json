@@ -1757,7 +1757,9 @@
        "grades.change_withdraw",
        "grades.change_decide",
        "grades.change_apply",
+       "grades.appeal_assign",
        "grades.appeal_keep",
+       "grades.appeal_change",
        "grades.appeal_confirm"
       ],
       "title": "Action",

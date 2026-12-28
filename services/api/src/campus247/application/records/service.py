@@ -27,7 +27,7 @@ from campus247.ports.ticket_attachments import AttachmentStoragePort
 CLASS_ACTIONS = frozenset({"attendance.save", "leave.create", "leave.cancel", "leave.decide"})
 GRADE_ACTIONS = frozenset({"grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit", "grades.approve", "grades.return",
                            "grades.publish", "grades.publish_many", "grades.due", "grades.change_propose", "grades.change_withdraw", "grades.change_decide",
-                           "grades.change_apply", "grades.appeal_keep", "grades.appeal_confirm"})
+                           "grades.change_apply", "grades.appeal_assign", "grades.appeal_keep", "grades.appeal_change", "grades.appeal_confirm"})
 ADVISING_ACTIONS = frozenset({"advising.assign", "advising.end", "advising.contact"})
 ASSIGNMENT_ACTIONS = frozenset({"assignment.save", "assignment.cancel", "assignment.submit", "assignment.mark", "assignment.return"})
 EXAM_LIST_ACTIONS = frozenset({"exam_list.build", "exam_list.move", "exam_list.proctors", "exam_list.publish", "exam_list.presence"})

@@ -29,7 +29,7 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _G + "/me"): ("grades.view_own",),
     ("GET", _G + "/schemes"): ("grades.scheme",),
     ("GET", _G + "/queue"): ("grades.approve", "grades.publish"),
-    ("GET", _G + "/appeals"): ("grades.enter", "grades.publish"),
+    ("GET", _G + "/appeals"): ("grades.enter", "grades.approve", "grades.publish"),
     ("POST", _G + "/previews"): None,
     ("POST", _G + "/previews/{preview_id}:confirm"): None,
     ("GET", _G + "/sections/{section_id}"): ("grades.enter", "grades.approve", "grades.publish"),
@@ -45,7 +45,7 @@ class GradeActionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["grades.scheme", "grades.save", "grades.share", "grades.recognise", "grades.submit", "grades.approve", "grades.return",
                     "grades.publish", "grades.publish_many", "grades.due", "grades.change_propose", "grades.change_withdraw", "grades.change_decide",
-                    "grades.change_apply", "grades.appeal_keep", "grades.appeal_confirm"]
+                    "grades.change_apply", "grades.appeal_assign", "grades.appeal_keep", "grades.appeal_change", "grades.appeal_confirm"]
     payload: dict[str, Any] = Field(max_length=12)
 
 

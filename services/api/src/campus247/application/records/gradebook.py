@@ -293,7 +293,7 @@ class Gradebook:
                         "credits": info["credits"], "term_name": info["term_name"], "year_code": info["year_code"], "lecturer_name": info["lecturer_name"]},
             "status": status, "status_label": SHEET_STATES[status], "revision": sheet["revision"] if sheet else 0, "note": sheet["note"] if sheet else "",
             "scheme": scheme, "items": rows, "marks_visible": visible, "complete": done, "total": len(rows),
-            "approver": self.approver_route(info, sheet), "changes": self._changes(r, sheet, people, identity) if status == PUBLISHED else [],
+            "approver": self.approver_route(info, sheet), "changes": self._changes(r, info, sheet, people, identity) if status == PUBLISHED else [],
             "shared_at": sheet["shared_at"] if sheet else None, "submitted_at": sheet["submitted_at"] if sheet else None,
             "approved_at": sheet["approved_at"] if sheet else None, "published_at": sheet["published_at"] if sheet else None,
             "standings": g.STANDINGS, "label": SIMULATED_LABEL,
@@ -326,11 +326,13 @@ class Gradebook:
                 "reason": x["reason"], "origin": x["origin"], "origin_label": CHANGE_ORIGINS[x["origin"]], "ticket_code": x["ticket_code"],
                 "status": x["status"], "status_label": CHANGE_STATES[x["status"]], "created_at": x["created_at"], "note": x["note"]}
 
-    def _changes(self, r: Any, sheet: Mapping[str, Any] | None, people: Mapping[str, Mapping[str, Any]], identity: IdentityContext) -> list[Row]:
-        """The corrections of a published sheet, the last one first: what was asked, by whom, what became of it."""
+    def _changes(self, r: Any, info: Mapping[str, Any], sheet: Mapping[str, Any] | None, people: Mapping[str, Mapping[str, Any]], identity: IdentityContext) -> list[Row]:
+        """The corrections of a published sheet, the last one first: what was asked, by whom, what became of it. Who marked the class is
+        not told who marked a paper of it again."""
         found = r.query("SELECT * FROM rec_grade_changes WHERE sheet_id = ? ORDER BY created_at DESC, id DESC", (sheet["id"],)) if sheet else []
-        names = self.k.names() if found else {}
-        return [{**self.change_view(x, people), "by": names.get(x["proposed_by"]) or None, "applied_at": x["applied_at"],
+        names, marked = self.k.names() if found else {}, identity.subject_id in self.involved(info, sheet)
+        return [{**self.change_view(x, people), "by": None if marked and x["origin"] == "APPEAL" and x["proposed_by"] != identity.subject_id else names.get(x["proposed_by"]) or None,
+                 "applied_at": x["applied_at"],
                  "can_withdraw": x["status"] == PROPOSED and x["proposed_by"] == identity.subject_id} for x in found]
 
     def template(self, identity: IdentityContext, section_id: str) -> Row:

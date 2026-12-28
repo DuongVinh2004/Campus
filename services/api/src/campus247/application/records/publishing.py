@@ -40,7 +40,7 @@ class Publishing:
         k.steps["grades.publish_many"] = Step(("grades.publish",), "Đã công bố điểm", self._plan_publish_many, self._publish_many)
         k.steps["grades.recognise"] = Step(("grades.publish",), "Đã ghi công nhận tín chỉ", self._plan_recognise, self._recognise)
         k.steps["grades.due"] = Step(("grades.publish",), "Đã đặt hạn nhập điểm", self._plan_due, self._due)
-        k.steps["grades.change_propose"] = Step(("grades.enter",), "Đã gửi đề nghị sửa điểm", self._plan_propose, self._propose)
+        k.steps["grades.change_propose"] = Step(("grades.enter",), "Đã gửi đề nghị sửa điểm", self._plan_propose, self.propose)
         k.steps["grades.change_withdraw"] = Step(("grades.enter", "grades.publish"), "Đã rút đề nghị sửa điểm", self._plan_withdraw, self._withdraw)
         k.steps["grades.change_decide"] = Step(decide, "Đã trả lời đề nghị sửa điểm", self._plan_decide, self._decide)
         k.steps["grades.change_apply"] = Step(("grades.publish",), "Đã áp dụng sửa điểm", self._plan_apply, self._apply)
@@ -294,7 +294,7 @@ class Publishing:
         if sheet is None or sheet["status"] != st.PUBLISHED:
             return self.book.plan_recognise(r, identity, payload)
         only(payload, {"section_id", "enrolment_id", "recognised", "reason"})
-        now = self._result_to_change(r, sheet, payload)
+        now = self.result_to_change(r, sheet, payload)
         if type(payload.get("recognised")) is not bool:
             raise invalid("Chọn công nhận hoặc bỏ công nhận tín chỉ.")
         reason, on = reason_of(payload), payload["recognised"]
@@ -304,7 +304,7 @@ class Publishing:
         standing, waiver = (g.RECOGNISED, "") if on else self._before_recognised(r, info, now)
         if standing == g.NORMAL and g.outcome(list(g.components_from(scheme["components"])), marks, g.NORMAL, scheme["grading"]) is None:
             standing = g.MISSING
-        return self._proposal(r, identity, info, sheet, now, marks, standing, "RECOGNITION", "", reason, [], waiver)
+        return self.proposal(r, identity, info, sheet, now, marks, standing, "RECOGNITION", "", reason, [], waiver)
 
     def _before_recognised(self, r: Any, info: Mapping[str, Any], now: Mapping[str, Any]) -> tuple[str, str]:
         """(standing, reason for no F) that the credit took the place of; an ordinary mark when it was there from the publication on."""
@@ -321,9 +321,9 @@ class Publishing:
     def _recognise(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
         if "origin" not in plan.data:
             return self.book.recognise(c, r, identity, payload, plan)
-        return {**self._propose(c, r, identity, payload, plan), "message": "Đã gửi đề nghị về công nhận tín chỉ, chờ duyệt"}
+        return {**self.propose(c, r, identity, payload, plan), "message": "Đã gửi đề nghị về công nhận tín chỉ, chờ duyệt"}
 
-    def _appeal_case(self, r: Any, info: Mapping[str, Any], components: list[g.Component], now: Mapping[str, Any], case: Mapping[str, Any]) -> list[str]:
+    def appeal_case(self, r: Any, info: Mapping[str, Any], components: list[g.Component], now: Mapping[str, Any], case: Mapping[str, Any]) -> list[str]:
         """A new marking rests on a request that was sent in time and not refused. The course in it is the student's own words, so a
         different one is said to the lecturer instead of being refused."""
         if case["status"] in ("REJECTED", "CANCELLED"):
@@ -346,7 +346,7 @@ class Publishing:
             raise missing("lớp học phần")
         if sheet["status"] != st.PUBLISHED:
             raise conflict("NOT_PUBLISHED", "Bảng điểm chưa công bố; sửa trực tiếp trong bảng điểm.")
-        now = self._result_to_change(r, sheet, payload)
+        now = self.result_to_change(r, sheet, payload)
         scheme = json.loads(sheet["scheme"])
         components = {c.key: c for c in g.components_from(scheme["components"])}
         origin, reason, ticket, doubts = payload.get("origin"), reason_of(payload), "", list[str]()
@@ -355,13 +355,24 @@ class Publishing:
         if origin == "COMPLETION" and now["standing"] not in (g.DEFERRED, g.MISSING):
             raise conflict("NOT_WAITING", "Kết quả này không ở tình trạng hoãn thi hay chưa đủ dữ liệu.")
         if origin == "APPEAL":
+            if self.k.enabled("grades.appeals"):
+                raise conflict("EXAMINER_ANSWERS", "Kết quả phúc khảo do người được trưởng bộ môn phân công chấm lại gửi, không phải giảng viên đã chấm.")
             ticket = text_of(payload, "ticket_code", "mã hồ sơ phúc khảo", max_len=40)
             found = r.one("SELECT * FROM ops_tickets_live WHERE code = ? AND service_kind = 'GRADE_APPEAL'", (ticket,))
             account = (self.k.students().get(now["student_code"]) or {}).get("subject_id")
             if found is None or (found["owner_code"] != now["student_code"] and found["owner_subject_id"] != account):
                 raise conflict("NO_SUCH_APPEAL", "Không có hồ sơ phúc khảo mang mã này của sinh viên đó.")
-            doubts = self._appeal_case(r, info, list(components.values()), now, found)
-        marks, given = json.loads(now["marks"]), payload.get("marks") or []
+            doubts = self.appeal_case(r, info, list(components.values()), now, found)
+        marks = self.marks_with(json.loads(now["marks"]), payload.get("marks") or [], components)
+        standing = now["standing"] if payload.get("standing") is None else payload["standing"]
+        if not isinstance(standing, str) or standing not in LECTURER_STANDINGS or now["standing"] == g.RECOGNISED:
+            raise invalid("Tình trạng điểm này do Phòng Đào tạo ghi.", "OFFICE_ONLY")
+        self._absence_f(r, info, now, standing)
+        return self.proposal(r, identity, info, sheet, now, marks, standing, origin, ticket, reason, doubts)
+
+    @staticmethod
+    def marks_with(marks: dict[str, int], given: Any, components: Mapping[str, g.Component]) -> dict[str, int]:
+        """The marks that stand, with what was typed for some of the components."""
         if not isinstance(given, list) or len(given) > g.MAX_COMPONENTS:
             raise invalid("Điểm sửa không hợp lệ.")
         for m in given:
@@ -371,13 +382,9 @@ class Publishing:
                 marks[m["component_key"]] = g.parse_mark(m["value"])[0]
             except ValueError as exc:
                 raise invalid(f"{components[m['component_key']].label}: {exc}", "BAD_MARK") from None
-        standing = now["standing"] if payload.get("standing") is None else payload["standing"]
-        if not isinstance(standing, str) or standing not in LECTURER_STANDINGS or now["standing"] == g.RECOGNISED:
-            raise invalid("Tình trạng điểm này do Phòng Đào tạo ghi.", "OFFICE_ONLY")
-        self._absence_f(r, info, now, standing)
-        return self._proposal(r, identity, info, sheet, now, marks, standing, origin, ticket, reason, doubts)
+        return marks
 
-    def _result_to_change(self, r: Any, sheet: Mapping[str, Any], payload: Row) -> Row:
+    def result_to_change(self, r: Any, sheet: Mapping[str, Any], payload: Row) -> Row:
         now = self.current(r, text_of(payload, "enrolment_id", "sinh viên", max_len=64))
         if now is None or now["sheet_id"] != sheet["id"]:
             raise missing("kết quả của sinh viên trong lớp này")
@@ -387,7 +394,7 @@ class Publishing:
         self.before_change(r, now["enrolment_id"])
         return now
 
-    def _proposal(self, r: Any, identity: IdentityContext, info: Row, sheet: Row, now: Row, marks: Mapping[str, int], standing: str, origin: str,
+    def proposal(self, r: Any, identity: IdentityContext, info: Row, sheet: Row, now: Row, marks: Mapping[str, int], standing: str, origin: str,
                   ticket: str, reason: str, doubts: list[str], waiver: str = "") -> Plan:
         """The correction itself: what stands now, what would stand, who is asked."""
         scheme = json.loads(sheet["scheme"])
@@ -414,7 +421,7 @@ class Publishing:
                                             f"Có một đề nghị sửa điểm của lớp {info['section_code']} chờ bạn duyệt.", "/grades/approvals")]
         return plan
 
-    def _propose(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+    def propose(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
         d = plan.data
         new = self.k.insert(c, "rec_grade_changes", {
             "sheet_id": d["sheet"]["id"], "enrolment_id": d["now"]["enrolment_id"], "student_code": d["now"]["student_code"],
@@ -428,8 +435,16 @@ class Publishing:
         if row is None:
             self.k.require(identity, *keys)
             raise missing("đề nghị sửa điểm")
+        if row["origin"] == "APPEAL" and "grades.enter" in keys and row["proposed_by"] == identity.subject_id:  # who marks again does not teach the class
+            info, sheet = self.k.class_info(r, row["section_id"]), self.book.sheet_of(r, row["section_id"])
+            if info is not None and sheet is not None:
+                return row, info, sheet
         info, sheet = self._sheet(r, identity, row["section_id"], *keys)
         return row, info, sheet
+
+    def _back_to(self, row: Mapping[str, Any], info: Mapping[str, Any]) -> str:
+        """Where the one who proposed a correction follows it: the page of the class is closed to somebody who only marks one paper again."""
+        return "/classes" if row["origin"] == "APPEAL" and row["proposed_by"] != info["lecturer_subject_id"] else self.k.class_link(info, "grades")
 
     def _plan_withdraw(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
         """The one who asked takes the request back while nobody has answered it."""
@@ -458,6 +473,8 @@ class Publishing:
             alone = self._refuse_decider(identity, info, {"submitted_by": row["proposed_by"]})
             if row["status"] != st.PROPOSED:
                 raise conflict("ALREADY_DECIDED", f"Đề nghị này đang ở bước “{st.CHANGE_STATES[row['status']]}”.")
+        if approve:
+            self.check_change(r, row, info)
         note, name = reason_of(payload, "note", required=not approve, label="Lý do không duyệt"), self.book.who(row, self.k.students())
         plan = Plan(effects=[f"{'Duyệt' if approve else 'Không duyệt'} đề nghị sửa điểm của {name}, lớp {info['section_code']}."
                              + (" Phòng Đào tạo sẽ áp dụng." if approve else "")],
@@ -465,9 +482,8 @@ class Publishing:
                     data={"row": row, "info": info, "approve": approve, "note": note, "alone": alone})
         if approve and (now := self.current(r, row["enrolment_id"])):
             self._waiver(r, info, now, json.loads(row["after"]), row["reason"], plan)
-        plan.warnings += self.doubts_of(r, row, info) if approve else []
         plan.notices = self._tell(row["proposed_by"], f"Đề nghị sửa điểm {'được duyệt' if approve else 'không được duyệt'}: {info['section_code']}",
-                                  f"Đề nghị sửa điểm của lớp {info['section_code']} đã được trả lời.", self.k.class_link(info, "grades"))
+                                  f"Đề nghị sửa điểm của lớp {info['section_code']} đã được trả lời.", self._back_to(row, info))
         if approve:
             plan.notices += self._office(identity, f"Sửa điểm chờ áp dụng: {info['section_code']}", f"Một đề nghị sửa điểm của lớp {info['section_code']} đã được duyệt.")
         return plan
@@ -484,6 +500,7 @@ class Publishing:
         row, info, sheet = self._change(r, identity, payload, "grades.publish")
         if row["status"] != st.AGREED:
             raise conflict("WRONG_STEP", f"Đề nghị này đang ở bước “{st.CHANGE_STATES[row['status']]}” nên chưa áp dụng được.")
+        self.check_change(r, row, info)
         plan = Plan(expect={"change": row["revision"]})
         alone = self._second_person(identity, plan, row["approved_by"], row["proposed_by"], info["lecturer_subject_id"])
         now, people = self.current(r, row["enrolment_id"]), self.k.students()
@@ -495,12 +512,11 @@ class Publishing:
         plan.expect["result"] = now["version"]
         plan.data = {"row": row, "info": info, "sheet": sheet, "now": now, "alone": alone,
                      "waiver": self._waiver(r, info, now, json.loads(row["after"]), row["reason"], plan)}
-        plan.warnings += self.doubts_of(r, row, info)
         to = self.k.account_of({"subject_id": None, "student_code": row["student_code"]}, people)
         plan.notices = (self._tell(to, f"Kết quả học phần đã cập nhật: {info['course_name']}",
                                    f"Kết quả lớp {info['section_code']} đã được cập nhật. Mở Kết quả học tập để xem.", self.k.class_link(info, "grades"))
                         + self._tell(row["proposed_by"], f"Đã áp dụng sửa điểm: {info['section_code']}",
-                                     f"Đề nghị sửa điểm của lớp {info['section_code']} đã được áp dụng.", self.k.class_link(info, "grades")))
+                                     f"Đề nghị sửa điểm của lớp {info['section_code']} đã được áp dụng.", self._back_to(row, info)))
         return plan
 
     def _apply(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
@@ -524,9 +540,8 @@ class Publishing:
     def before_change(self, r: Any, enrolment_id: str) -> None:
         """Whoever has a reason to stop a correction raises it here."""
 
-    def doubts_of(self, r: Any, change: Mapping[str, Any], info: Mapping[str, Any]) -> list[str]:
-        """What whoever decides on a correction or applies it should know about the case behind it."""
-        return []
+    def check_change(self, r: Any, change: Mapping[str, Any], info: Mapping[str, Any]) -> None:
+        """Whoever knows why a correction may not be agreed to or applied raises it here."""
 
     # --------------------------------------------------------------------------------------------------------- queue
     @staticmethod

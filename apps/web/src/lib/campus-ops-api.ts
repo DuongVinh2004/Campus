@@ -339,6 +339,8 @@ const AUDIT_LABELS: Record<string, string> = {
   "exam_request.create": "Gửi đơn hoãn thi",
   "exam_request.cancel": "Hủy đơn hoãn thi",
   "exam_request.decide": "Trả lời đơn hoãn thi",
+  "grades.appeal_assign": "Phân công người chấm phúc khảo",
+  "grades.appeal_change": "Gửi đề nghị sửa điểm sau phúc khảo",
   "grades.appeal_keep": "Gửi đề nghị giữ nguyên điểm",
   "grades.appeal_confirm": "Trả lời đề nghị giữ nguyên điểm",
   "training.teaching.request": "Gửi đơn xin nghỉ dạy",

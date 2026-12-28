@@ -95,6 +95,7 @@ def case(rw, code, *, sent, status="IN_REVIEW", course="Trí tuệ nhân tạo",
 def test_a_new_marking_rests_on_a_request_sent_in_time(rw):
     rw.clock.set(2027, 9, 6, 9, 0)
     rw.published()
+    rw.off.add("grades.appeals")  # switched on, the same rules hold for the examiner of the case (the last assertion)
     name = rw.records.k.class_info(rw.store, rw.ai)["course_name"]
     until = rw.records.transcript.in_class(rw["sv001"], rw.ai)["appeal"]["until"]
     case(rw, "HS-1", sent="2027-09-07T03:00:00+00:00", course=name)
@@ -110,6 +111,12 @@ def test_a_new_marking_rests_on_a_request_sent_in_time(rw):
     assert [refused(rw.ask, "gv_khmt", "grades.change_propose", **ask(f"HS-{n}"))[1] for n in (2, 3, 4)] == ["APPEAL_CLOSED", "APPEAL_TOO_EARLY", "APPEAL_TOO_LATE"]
     assert rw.ask("gv_khmt", "grades.change_propose", **ask("HS-1"))["warnings"] == []
     assert "Cơ học đất" in rw.ask("gv_khmt", "grades.change_propose", **ask("HS-5"))["warnings"][0], "sent at 23:59 on the last day, another course"
+    rw.off.clear()
+    for n in (1, 3, 4):
+        rw.act("head_khmt", "grades.appeal_assign", ticket_code=f"HS-{n}", examiner_subject_id=rw["gv_khmt2"].subject_id)
+    again = lambda n: ("gv_khmt2", "grades.appeal_change", dict(ticket_code=f"HS-{n}", reason="Chấm lại câu 3", marks=[{"component_key": "CK", "value": "8,5"}]))  # noqa: E731
+    assert [refused(rw.ask, *again(n)[:2], **again(n)[2])[1] for n in (3, 4)] == ["APPEAL_TOO_EARLY", "APPEAL_TOO_LATE"]
+    assert rw.ask(*again(1)[:2], **again(1)[2])["warnings"] == []
 
 
 def correct(rw, **what):
