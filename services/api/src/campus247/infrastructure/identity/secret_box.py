@@ -6,32 +6,35 @@ people concerned set their second step up again after scripts/reset_second_step.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import os
 import secrets
-import time
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
 
 def shared_key(path: Path) -> bytes:
-    """32 bytes that every API process reads from one file; the first process that needs them writes it."""
+    """32 bytes that every API process reads from one file; the first process that needs them writes it. The file gets its name
+    once it is whole and on the disk, so neither a second process nor a power cut meets half a key."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        for _ in range(100):  # another process is still writing it
-            text = path.read_text(encoding="ascii").strip()
-            if len(text) == 64:
-                return bytes.fromhex(text)
-            time.sleep(0.05)
-        raise RuntimeError(f"key file is incomplete: {path.name}") from None
-    key = secrets.token_bytes(32)
-    with os.fdopen(descriptor, "w", encoding="ascii") as stream:
-        stream.write(key.hex())
-    return key
+    if not path.exists():
+        draft = path.with_name(f"{path.name}.{secrets.token_hex(8)}")
+        try:
+            with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as stream:
+                stream.write(secrets.token_hex(32))
+                stream.flush()
+                os.fsync(stream.fileno())
+            with contextlib.suppress(FileExistsError):  # another process was first: its key is the one
+                os.link(draft, path)
+        finally:
+            draft.unlink(missing_ok=True)
+    text = path.read_text(encoding="ascii").strip()
+    if len(text) != 64:
+        raise RuntimeError(f"key file is incomplete: {path.name}")
+    return bytes.fromhex(text)
 
 
 class SecretBox:

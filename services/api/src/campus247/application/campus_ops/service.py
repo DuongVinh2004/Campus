@@ -108,6 +108,14 @@ def works_on(identity: IdentityContext, ticket: Any) -> bool:
     return is_staff(identity) and (only is None or (ticket["unit"] or DEFAULT_UNIT) in only or ticket["assignee_subject_id"] == identity.subject_id)
 
 
+def cases_of(identity: IdentityContext) -> tuple[str, list[str]]:
+    """The same rule for a query over the cases: a condition and its values; "1" for whoever reads all of them."""
+    only = only_units(identity.roles, identity.unit_ids)
+    if only is None:
+        return "1", []
+    return f"(COALESCE(NULLIF(unit, ''), ?) IN ({','.join('?' * len(only))}) OR assignee_subject_id = ?)", [DEFAULT_UNIT, *sorted(only), identity.subject_id]
+
+
 def require_staff(identity: IdentityContext) -> None:
     if not is_staff(identity):
         raise OpsError(403, "FORBIDDEN", "Chỉ cán bộ được phân quyền mới dùng chức năng này.")
@@ -336,7 +344,7 @@ class CampusOpsService:
         now = datetime.now(timezone.utc)
         if starts <= now:
             raise OpsError(422, "IN_THE_PAST", "Không đặt được khung giờ đã qua.")
-        if starts > now + timedelta(days=HORIZON_DAYS):
+        if d > now.astimezone(ICT).date() + timedelta(days=HORIZON_DAYS):  # days of the calendar, as the page offers them, whatever the hour
             raise OpsError(422, "TOO_FAR", f"Chỉ đặt trước tối đa {HORIZON_DAYS} ngày.")
         return starts, ends
 
@@ -1094,10 +1102,8 @@ class CampusOpsService:
 
         unit_of = "COALESCE(NULLIF(unit, ''), ?)"
         only = only_units(identity.roles, identity.unit_ids)
-        where, args = ["1"], []
-        if only is not None:
-            where.append(f"({unit_of} IN ({marks(only)}) OR assignee_subject_id = ?)")
-            args += [DEFAULT_UNIT, *sorted(only), identity.subject_id]
+        condition, args = cases_of(identity)
+        where = [condition]
         unit_counts = {r["u"]: r["n"] for r in self.store.query(
             f"SELECT {unit_of} AS u, COUNT(*) AS n FROM ops_tickets_live WHERE {where[-1]} AND status IN ({marks(TICKET_OPEN)}) GROUP BY u",
             (DEFAULT_UNIT, *args, *TICKET_OPEN))}

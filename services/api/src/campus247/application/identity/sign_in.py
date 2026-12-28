@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from campus247.ports.identity import AccountLocked, LoginRateLimited, SecondStepWrong
+from campus247.ports.identity import AccountLocked, LoginRateLimited, SecondStepRequired, SecondStepWrong
 
 ADMIN_ROLES = frozenset({"SYSTEM_ADMIN", "KNOWLEDGE_ADMIN"})
 
@@ -51,6 +51,9 @@ class PasswordSignIn:
         if self.second_step is not None and not entered:
             try:
                 self.second_step.check(actor.subject_id, code)
+            except SecondStepRequired:  # every sign-in with a code begins like this; one that stops here may be somebody else's
+                self.log.record("CODE_ASKED", username, address, subject=actor.subject_id, admin=admin)
+                raise
             except (SecondStepWrong, LoginRateLimited):  # somebody has the password and not the phone
                 self.log.record("WRONG_CODE", username, address, subject=actor.subject_id, admin=admin)
                 raise

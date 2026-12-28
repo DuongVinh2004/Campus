@@ -27,6 +27,7 @@ CHANGES = {
         "2026-12-24 first tables",
         "2026-12-28 the second step of a sign-in",
         "2026-12-28 the office of an officer who handles cases",
+        "2026-12-29 when a second step was turned on, against the sign-ins that run beside it",
     ),
     "training_schema_version": (  # trn_*
         "2026-12-21 first tables",

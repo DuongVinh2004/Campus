@@ -492,13 +492,14 @@ class Accounts(TwoStep):
         return int(row["version"]) if row else 0
 
     def opened(self, identity: IdentityContext, address: str, user_agent: str, mark: int) -> None:
-        """Record a session that just began. ValueError when the password changed, or the sessions were ended, since `mark`: the
-        check of the old password and the change may have run at the same moment."""
+        """Record a session that just began. ValueError when the password changed, the second step was turned on, or the sessions were
+        ended, since `mark`: the check of the old password and the change may have run at the same moment."""
         now = self.now()
         with self.store.tx() as c:
-            held = c.execute("SELECT at_version FROM acc_credentials WHERE id = ?", (identity.subject_id,)).fetchone()
-            if held is not None and held["at_version"] > mark:
-                raise ValueError("The password changed during the sign-in")
+            held = c.execute("SELECT max(at_version) AS at_version FROM (SELECT at_version FROM acc_credentials WHERE id = ? UNION ALL SELECT at_version FROM acc_second_step WHERE id = ?)",
+                             (identity.subject_id, identity.subject_id)).fetchone()
+            if held is not None and (held["at_version"] or 0) > mark:
+                raise ValueError("How this account signs in changed during the sign-in")
             c.execute("DELETE FROM acc_sessions WHERE expires_at < ?", (iso(now - KEEP_SESSIONS),))
             c.execute("""INSERT INTO acc_sessions(id, token_hash, subject_id, expires_at, device, network, created_at, updated_at, source)
                          VALUES(?,?,?,?,?,?,?,?,'APP') ON CONFLICT(token_hash) DO NOTHING""",

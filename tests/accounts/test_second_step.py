@@ -1,9 +1,13 @@
 """The second step of a sign-in (TOTP and recovery codes), who has to have one, and how a lost phone is helped."""
+import concurrent.futures
+
 import pytest
 
 from campus247.domain import access_matrix
 from campus247.domain.accounts import second_step as rules
 from campus247.infrastructure.identity.secret_box import SecretBox, shared_key
+from campus247.infrastructure.repositories.sqlite_accounts import ensure_accounts_schema
+from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import LoginRateLimited, SecondStepRequired, SecondStepWrong
 from tests.accounts.test_account_routes import ask, web  # noqa: F401 -- the application over the same accounts
 
@@ -56,9 +60,39 @@ def test_after_it_is_on_the_password_alone_is_not_enough(aw):
     assert aw.a.adapter.resolve_token(entered.token).mfa
     with pytest.raises(ValueError, match="Invalid credentials"):
         aw.enter("qldt", "sai mat khau", code=code(aw, secret, 1))  # a wrong password is told as before, whatever the code
-    assert [row["outcome"] for row in aw.a.log.recent()][:3] == ["WRONG", "OK", "WRONG_CODE"]
+    assert [row["outcome"] for row in aw.a.log.recent()][:5] == ["WRONG", "OK", "WRONG_CODE", "WRONG_CODE", "CODE_ASKED"], "the password was right and nobody typed a code"
     stored = aw.everything_stored()
     assert secret not in stored and not any(one in stored or one.replace("-", "") in stored for one in recovery)
+
+
+def test_a_sign_in_with_the_password_alone_does_not_slip_in_while_it_is_turned_on(aw):
+    owner = aw.enter("qldt")
+    secret, checked = aw.a.second_step.begin(owner.identity)["secret"], aw.b.second_step.check
+
+    def slow(subject, typed):
+        checked(subject, typed)  # not on yet
+        aw.a.second_step.confirm(owner.identity, code(aw, secret))
+    aw.b.second_step.check = slow
+    with pytest.raises(ValueError):
+        aw.enter("qldt", process=aw.b)
+    aw.b.second_step.check = checked
+    assert aw.lives(owner) and aw.enter("qldt", code=code(aw, secret, 1), process=aw.b)
+
+
+def test_another_key_is_said_as_it_is_and_no_wrong_code_is_counted(aw, caplog):
+    session, secret, recovery = turned_on(aw, "qldt")
+    held, aw.a.second_step.box = aw.a.second_step.box, SecretBox(b"x" * 32)
+    for typed in [code(aw, secret, 1), recovery[0]] * rules.WRONG_CODES:
+        with pytest.raises(SecondStepWrong, match="Máy chủ không đọc được"):
+            aw.enter("qldt", code=typed)
+    assert "account.second_step" in caplog.text and secret not in caplog.text
+    aw.a.second_step.box = held
+    assert aw.enter("qldt", code=code(aw, secret, 1)), "the key is back: nothing was counted against the account"
+    aw.a.second_step.begin(session.identity, recovery[0])
+    aw.a.second_step.box = SecretBox(b"x" * 32)
+    with pytest.raises(OpsError) as told:
+        aw.a.second_step.confirm(session.identity, "123456")
+    assert told.value.code == "NOT_BEGUN"
 
 
 def test_a_recovery_code_works_once_and_its_owner_is_told(aw):
@@ -171,9 +205,20 @@ def test_an_administrator_helps_with_a_lost_phone_but_not_another_administrator(
 
 def test_the_key_is_made_once_and_another_key_opens_nothing(tmp_path):
     key = shared_key(tmp_path / "a.key")
-    assert shared_key(tmp_path / "a.key") == key and len(key) == 32
+    assert shared_key(tmp_path / "a.key") == key and len(key) == 32 and [f.name for f in tmp_path.iterdir()] == ["a.key"]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        assert len(set(pool.map(lambda _: shared_key(tmp_path / "c.key"), range(24)))) == 1
     box, other = SecretBox(key), SecretBox(shared_key(tmp_path / "b.key"))
     sealed = box.seal("abc")
     assert box.open(sealed) == "abc" and "abc" not in sealed and box.mark("abc") != other.mark("abc")
     with pytest.raises(ValueError):
         other.open(sealed)
+
+
+def test_a_store_that_had_the_table_before_gets_the_column(aw):
+    """Without it no sign-in at all is recorded."""
+    with aw.a.accounts.store.tx() as c:
+        c.execute("ALTER TABLE acc_second_step DROP COLUMN at_version")
+    ensure_accounts_schema(aw.a.accounts.store)
+    turned_on(aw, "qldt")
+    assert aw.a.accounts.store.one("SELECT at_version FROM acc_second_step")["at_version"] > 0

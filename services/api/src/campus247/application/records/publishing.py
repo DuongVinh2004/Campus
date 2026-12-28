@@ -416,7 +416,7 @@ class Publishing:
                     expect={"result": now["version"]}, warnings=doubts,
                     data={"info": info, "sheet": sheet, "now": now, "before": before, "after": after, "origin": origin, "ticket": ticket, "reason": reason})
         self._waiver(r, info, now, after, reason, plan)
-        plan.notices = [n for person in self.book.deciders(info, {"submitted_by": identity.subject_id}, identity.subject_id)
+        plan.notices = [n for person in self.book.deciders(info, self.book.with_request(sheet, identity.subject_id), identity.subject_id)
                         for n in self._tell(person, f"Đề nghị sửa điểm: {info['section_code']}",
                                             f"Có một đề nghị sửa điểm của lớp {info['section_code']} chờ bạn duyệt.", "/grades/approvals")]
         return plan
@@ -470,7 +470,7 @@ class Publishing:
         approve, alone = payload["approve"], False
         # The office may still stop a correction it is asked to apply; otherwise the same people decide as for the sheet.
         if not (row["status"] == st.AGREED and not approve and self.k.reaches_all(identity, "grades.publish")):
-            alone = self._refuse_decider(identity, info, {"submitted_by": row["proposed_by"]})
+            alone = self._refuse_decider(identity, info, self.book.with_request(sheet, row["proposed_by"]))
             if row["status"] != st.PROPOSED:
                 raise conflict("ALREADY_DECIDED", f"Đề nghị này đang ở bước “{st.CHANGE_STATES[row['status']]}”.")
         if approve:
@@ -546,14 +546,15 @@ class Publishing:
     # --------------------------------------------------------------------------------------------------------- queue
     @staticmethod
     def open_changes(r: Any) -> list[Row]:
-        """The corrections that still wait for somebody, the oldest first."""
-        found: list[Row] = r.query("""SELECT x.*, s.section_id FROM rec_grade_changes x JOIN rec_grade_sheets s ON s.id = x.sheet_id
+        """The corrections that still wait for somebody, the oldest first, with who had a part in the marks."""
+        found: list[Row] = r.query(f"""SELECT x.*, s.section_id, s.submitted_by, s.authors FROM rec_grade_changes x JOIN ({SHEETS}) s ON s.id = x.sheet_id
                                        WHERE x.status IN ('PROPOSED','APPROVED') ORDER BY x.created_at""")
         return found
 
     def may_act(self, identity: IdentityContext, info: Mapping[str, Any], change: Mapping[str, Any]) -> tuple[bool, bool]:
         """(decides on this correction, applies it)."""
-        return (change["status"] == st.PROPOSED and self.book.may_decide(identity, info, {"submitted_by": change["proposed_by"]}),
+        return (change["status"] == st.PROPOSED and self.book.may_decide(identity, info, self.book.with_request(
+                    {"submitted_by": change["submitted_by"], "authors": change["authors"]}, change["proposed_by"])),
                 change["status"] == st.AGREED and self.k.reaches_all(identity, "grades.publish")
                 and not self.book.needs_another(identity, change["approved_by"], change["proposed_by"], info["lecturer_subject_id"]))
 

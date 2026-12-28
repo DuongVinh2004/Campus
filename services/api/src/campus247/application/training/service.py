@@ -2404,8 +2404,16 @@ class TrainingService:
         return Plan(join.findings, [*lines, f"Sau khi lưu bạn có {rules.credits_text(join.total)} tín chỉ"
                                     + (f" (giới hạn {rules.credits_text(join.limits.minimum)}–{rules.credits_text(join.limits.maximum)})." if join.limits
                                        else " (chưa xác định chương trình đào tạo).")]
-                    + ([FOLLOWS_LATER] if join.term.status == "FINALIZED" else []),
+                    + [line for x in rows for line in self._still_waiting(r, student, x)] + ([FOLLOWS_LATER] if join.term.status == "FINALIZED" else []),
                     extra={"term_id": join.term.id, "rows": [(x["id"], x["course_code"], bool(x["from_wishes"])) for x in rows]})
+
+    def _still_waiting(self, r, student: str, row: Mapping[str, Any]) -> list[str]:
+        """Somebody in the line for another class of the course is moved there when their turn comes: say so while they can still choose."""
+        line = r.one("""SELECT s.section_code FROM trn_waitlist w JOIN trn_sections s ON s.id = w.section_id WHERE w.term_id=? AND w.course_code=?
+                        AND w.student_code=? AND w.section_id<>? AND w.status='WAITING' AND w.deleted_at IS NULL""",
+                     (row["term_id"], row["course_code"], student, row["id"]))
+        return [f"Bạn vẫn đang chờ lớp {line['section_code']} của học phần này: tới lượt, hệ thống chuyển bạn sang lớp đó và bạn rời lớp {row['section_code']}. "
+                "Không muốn chuyển thì thôi chờ."] if line else []
 
     def _joining(self, r, student: str, rows: Sequence[Mapping[str, Any]], *, leaving: Mapping[str, Any] | None = None,
                  snapshot: Snapshot | None = None) -> Joining:

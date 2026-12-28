@@ -82,6 +82,10 @@ def test_no_small_number_can_be_worked_out():
             how = told(counts)
             small = [k for k, n in counts.items() if 0 < n < FEWEST]
             assert not [k for k in small if how[k] == SHOWN]
+            few = [k for k in small if how[k] == FEW]
+            if few and HELD not in how.values():  # what is left for them is known: none of them may be the only number that fits
+                left = total - sum(n for k, n in counts.items() if how[k] == SHOWN)
+                assert len(few) < left < (FEWEST - 1) * len(few), (counts, how)
             if len(small) == 1:
                 rest = total - sum(n for k, n in counts.items() if how[k] == SHOWN)
                 assert HELD in how.values() and rest >= FEWEST + 1

@@ -18,7 +18,7 @@ from typing import Any
 
 KEEP_DAYS = 90
 KEEP_ROWS = 50_000
-OUTCOMES = ("OK", "WRONG", "THROTTLED", "LOCKED", "WRONG_CODE")
+OUTCOMES = ("OK", "WRONG", "THROTTLED", "LOCKED", "WRONG_CODE", "CODE_ASKED")
 logger = logging.getLogger(__name__)
 
 

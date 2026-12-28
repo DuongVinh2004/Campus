@@ -16,12 +16,14 @@ from campus247.application.accounts.service import NOTIFY, Accounts
 from campus247.application.two_step import Row, conflict, invalid
 from campus247.domain.accounts import second_step as rules
 from campus247.domain.training.timetable import iso
+from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import OpsError
 from campus247.ports.identity import IdentityContext, LoginRateLimited, SecondStepRequired, SecondStepWrong
 
 KEY = "account.second_step"
 WRONG = "Mã không đúng. Xem lại giờ của điện thoại (nên để tự động), rồi nhập mã đang hiện trong ứng dụng."
 USED = "Mã này vừa được dùng. Chờ ứng dụng hiện mã kế tiếp rồi nhập lại."
+UNREADABLE = "Máy chủ không đọc được thiết lập xác thực hai bước của tài khoản này. Báo quản trị hệ thống để được đặt lại."
 
 
 class Box(Protocol):
@@ -91,7 +93,11 @@ class SecondStep:
         row = self._row(self.store, identity.subject_id)
         if row is None or not row["pending"] or self.accounts.now() - datetime.fromisoformat(row["pending_at"]) > rules.FRESH_FOR:
             raise conflict("NOT_BEGUN", "Lần thiết lập này đã quá lâu. Bắt đầu lại để lấy mã mới.")
-        secret, meant = self.box.open(row["pending"]), rules.typed(code)
+        try:
+            secret, meant = self.box.open(row["pending"]), rules.typed(code)
+        except ValueError:  # sealed with another key: the file of the key was replaced since
+            note_failure("account.second_step")
+            raise conflict("NOT_BEGUN", "Lần thiết lập này không còn dùng được. Bắt đầu lại để lấy mã mới.") from None
         period = rules.period_of(secret, meant, self.accounts.now().timestamp()) if rules.is_app_code(meant) else None
         if period is None:
             raise invalid(WRONG, "WRONG_CODE")
@@ -102,7 +108,8 @@ class SecondStep:
                 raise conflict("NOT_BEGUN", "Việc thiết lập vừa được làm ở nơi khác. Bắt đầu lại.")
             self.accounts.update(c, "acc_second_step", identity.subject_id, {
                 "secret": self.box.seal(secret), "confirmed_at": self.accounts.stamp(), "last_period": period, "recovery": self._marks(codes),
-                "pending": None, "pending_at": None, "wrong": 0, "wrong_from": None})
+                "pending": None, "pending_at": None, "wrong": 0, "wrong_from": None,
+                "at_version": c.execute("SELECT version + 1 AS next FROM acc_stamp WHERE id = 1").fetchone()["next"]})
             mine = hashlib.sha256(identity.session_id.encode()).hexdigest()
             c.execute("UPDATE acc_sessions SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE subject_id = ? AND token_hash <> ? AND revoked_at IS NULL",
                       (self.accounts.stamp(), self.accounts.stamp(), identity.subject_id, mine))
@@ -177,8 +184,13 @@ class SecondStep:
             wrong = row["wrong"] if since is not None and now - since < rules.WRONG_WITHIN else 0
             if wrong >= rules.WRONG_CODES:
                 return "LIMITED"
+            try:
+                secret = self.box.open(row["secret"])
+            except ValueError:  # the file of the key was lost or replaced: no code can be right, so none is counted as wrong
+                note_failure("account.second_step")
+                return UNREADABLE
             if rules.is_app_code(meant):
-                period = rules.period_of(self.box.open(row["secret"]), meant, now.timestamp())
+                period = rules.period_of(secret, meant, now.timestamp())
                 if period is not None and period <= row["last_period"]:
                     return USED
                 if period is not None:

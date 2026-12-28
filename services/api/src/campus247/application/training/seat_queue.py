@@ -30,6 +30,7 @@ from campus247.ports.identity import IdentityContext
 NOTIFY = "TRAINING_ENROL"
 BY_ITSELF = "system:seat-queue"  # the actor of a seat given by the line
 OF_THE_CLASS = frozenset({"SECTION_FULL", "ROUND_CLOSED", "CLASS_GRADED"})  # true of everybody in the line: they go on waiting
+WITHDRAWAL_WAITS = "Bạn đã xin rút học phần này và Phòng Đào tạo chưa trả lời, nên chưa đổi lớp được."
 LINE = "SELECT * FROM trn_waitlist WHERE section_id=? AND status='WAITING' AND deleted_at IS NULL ORDER BY created_at, id"
 
 
@@ -43,12 +44,20 @@ class SeatQueue(TrainingService):
         row, old = self._section(r, p.get("section_id")), self._section(r, held["section_id"])
         if (row["term_id"], row["course_code"]) != (held["term_id"], held["course_code"]) or row["id"] == old["id"]:
             raise _invalid("Chỉ đổi sang lớp khác của cùng học phần, trong cùng học kỳ.")
+        if self._asked_to_leave(r, held):
+            raise _conflict("WITHDRAWAL_WAITS", WITHDRAWAL_WAITS)
         join = self._joining(r, held["student_code"], [row], leaving=held)
         return Plan(join.findings + self._graded(r, old, SENT, "không rời lớp này được nữa."),
                     [f"Đổi {self._course_name(r, row['course_code'])} từ lớp {old['section_code']} sang lớp {row['section_code']}.",
-                     "Hai việc làm cùng lúc: nếu không vào được lớp mới, bạn vẫn còn lớp cũ."]
+                     "Hai việc làm cùng lúc: nếu không vào được lớp mới, bạn vẫn còn lớp cũ.", *self._still_waiting(r, held["student_code"], row)]
                     + ([FOLLOWS_LATER] if join.term.status == "FINALIZED" else []),
                     {**_rev("trn_enrolments", held)}, {"held": held, "row": row})
+
+    @staticmethod
+    def _asked_to_leave(r: Any, held: Mapping[str, Any] | None) -> bool:
+        """A request to drop the course waits for the training office: the class is not changed under it."""
+        return held is not None and r.one("SELECT 1 AS x FROM trn_withdrawals WHERE enrolment_id=? AND status='PENDING' AND deleted_at IS NULL",
+                                          (held["id"],)) is not None
 
     def _apply_enrol_swap(self, c: Any, r: Any, identity: IdentityContext, p: Mapping[str, Any], plan: Plan) -> dict:
         held, row = plan.extra["held"], plan.extra["row"]
@@ -80,6 +89,8 @@ class SeatQueue(TrainingService):
         held = self._holding(r, row["term_id"], row["course_code"], student)
         if held is not None and held["section_id"] == row["id"]:
             raise _conflict("DUPLICATE", "Bạn đang có tên trong lớp này rồi.")
+        if self._asked_to_leave(r, held):
+            raise _conflict("WITHDRAWAL_WAITS", WITHDRAWAL_WAITS)
         waiting = r.one("""SELECT s.section_code FROM trn_waitlist w JOIN trn_sections s ON s.id = w.section_id WHERE w.term_id=? AND w.course_code=?
                            AND w.student_code=? AND w.status='WAITING' AND w.deleted_at IS NULL""", (row["term_id"], row["course_code"], student))
         if waiting is not None:
@@ -138,18 +149,19 @@ class SeatQueue(TrainingService):
                 old = self._section(r, held["section_id"]) if held is not None else None
                 if old is not None:
                     findings += self._graded(r, old, SENT, "bạn không rời lớp này được nữa.")
-                self._turn(c, r, row, entry, held, old, _blocking(findings))
-                if old is not None and not _blocking(findings):
+                stopped = WITHDRAWAL_WAITS if self._asked_to_leave(r, held) else next((f.message for f in _blocking(findings)), "")
+                self._turn(c, r, row, entry, held, old, stopped)
+                if old is not None and not stopped:
                     todo.append(old["id"])
 
     def _turn(self, c: Any, r: Any, row: Mapping[str, Any], entry: Mapping[str, Any], held: Mapping[str, Any] | None, old: Mapping[str, Any] | None,
-              stopped: list) -> None:
+              stopped: str) -> None:
         """The turn of one student: into the class, or told what stands in the way."""
         course, code = self._course_name(r, row["course_code"]), row["section_code"]
         if stopped:
-            self._update(c, "trn_waitlist", entry["id"], {"status": "PASSED", "note": stopped[0].message})
+            self._update(c, "trn_waitlist", entry["id"], {"status": "PASSED", "note": stopped})
             self._tell_waiting(c, entry, f"Chưa xếp được bạn vào lớp {code}",
-                               f"{course}: đã tới lượt bạn trong danh sách chờ, nhưng {stopped[0].message[:1].lower()}{stopped[0].message[1:]} "
+                               f"{course}: đã tới lượt bạn trong danh sách chờ, nhưng {stopped[:1].lower()}{stopped[1:]} "
                                "Chỗ này được chuyển cho người tiếp theo.")
             return
         enrolment = self._move(c, r, entry["student_code"], entry["subject_id"], row, held)

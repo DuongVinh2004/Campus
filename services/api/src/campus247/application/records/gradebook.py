@@ -113,6 +113,11 @@ class Gradebook:
             return {info["lecturer_subject_id"]}
         return {info["lecturer_subject_id"], sheet["submitted_by"] if sheet.get("status", SUBMITTED) in SENT else None, *(sheet.get("authors") or "").split(",")} - {""}
 
+    @staticmethod
+    def with_request(sheet: Mapping[str, Any], by: str) -> Row:
+        """The sheet for whoever decides on a correction: the one who asks for it had a part, like everybody who had one in the marks."""
+        return {**sheet, "authors": ",".join(who for who in (sheet.get("authors"), by) if who)}
+
     def needs_another(self, identity: IdentityContext, *parties: str | None) -> bool:
         """Whether somebody else has to take the last step: this person took part before, and an officer who did not is there."""
         return identity.subject_id in parties and not self.last_resort(identity, *parties)

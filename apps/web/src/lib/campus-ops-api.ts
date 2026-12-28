@@ -255,7 +255,7 @@ export interface AdminAccount {
 }
 /** One try at the sign-in form. A name nobody owns comes without a subject: a person may have typed a password there. */
 export interface SignInEntry {
-  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED" | "WRONG_CODE";
+  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED" | "WRONG_CODE" | "CODE_ASKED";
   subject_id: string | null; display_name: string | null; network: string; admin: boolean;
 }
 export interface AdminRecord {

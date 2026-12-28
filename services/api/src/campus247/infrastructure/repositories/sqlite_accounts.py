@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS acc_sessions(
 CREATE INDEX IF NOT EXISTS acc_sessions_subject ON acc_sessions(subject_id, expires_at);
 CREATE TABLE IF NOT EXISTS acc_second_step(
   id TEXT PRIMARY KEY, username TEXT NOT NULL, secret TEXT, confirmed_at TEXT, last_period INTEGER NOT NULL DEFAULT 0, recovery TEXT NOT NULL DEFAULT '[]',
-  pending TEXT, pending_at TEXT, wrong INTEGER NOT NULL DEFAULT 0, wrong_from TEXT, {COMMON}, CHECK(confirmed_at IS NULL OR secret IS NOT NULL));
+  pending TEXT, pending_at TEXT, wrong INTEGER NOT NULL DEFAULT 0, wrong_from TEXT, at_version INTEGER NOT NULL DEFAULT 0, {COMMON}, CHECK(confirmed_at IS NULL OR secret IS NOT NULL));
 CREATE TABLE IF NOT EXISTS acc_profiles(
   id TEXT PRIMARY KEY, birth_date TEXT, personal_email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
   emergency_name TEXT NOT NULL DEFAULT '', emergency_phone TEXT NOT NULL DEFAULT '', emergency_relation TEXT NOT NULL DEFAULT '', {COMMON});
@@ -45,5 +45,7 @@ def ensure_accounts_schema(store: CampusOpsStorePort) -> None:
             c.execute(statement)
         if "service_unit" not in {row["name"] for row in c.execute("PRAGMA table_info(acc_people)").fetchall()}:
             c.execute("ALTER TABLE acc_people ADD COLUMN service_unit TEXT")
+        if "at_version" not in {row["name"] for row in c.execute("PRAGMA table_info(acc_second_step)").fetchall()}:
+            c.execute("ALTER TABLE acc_second_step ADD COLUMN at_version INTEGER NOT NULL DEFAULT 0")
         c.execute("INSERT OR IGNORE INTO acc_stamp(id, version) VALUES(1, 1)")
         note_layout(c, "accounts_schema_version")

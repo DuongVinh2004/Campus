@@ -121,6 +121,35 @@ def test_who_waits_from_another_class_moves_and_frees_a_seat_in_turn(full):
     assert "Bạn đã rời lớp AI-02." in w.notices("sv002")[-1]["body"]
 
 
+def test_who_registers_another_class_while_waiting_is_told_of_the_move(full):
+    w = full
+    w.do("sv002", "queue.join", section_id=w.small)
+    preview = w.preview("sv002", "enrol.create", section_ids=[w.other])
+    assert any("vẫn đang chờ lớp AI-01" in line and "rời lớp AI-02" in line for line in preview["effects"])
+    w.confirm("sv002", preview)
+    third = w.section("608825", "AI-03", capacity=5, weekday=4, room="H3-202")
+    assert any("vẫn đang chờ lớp AI-01" in line and "rời lớp AI-03" in line for line in w.preview("sv002", "enrol.swap", id=mine(w, "sv002", w.other), section_id=third)["effects"])
+    w.do("sv001", "enrol.cancel", id=mine(w, "sv001", w.small))
+    assert held(w, "sv002") == {"AI-01"}
+    assert not any("đang chờ" in line for line in w.preview("sv001", "enrol.create", section_ids=[w.other])["effects"])
+
+
+def test_who_asked_to_drop_the_course_is_not_moved_into_another_class(full):
+    w = full
+    w.do("sv002", "enrol.create", section_ids=[w.other])
+    w.do("sv002", "queue.join", section_id=w.small)
+    w.do("sv003", "queue.join", section_id=w.small)
+    with w.store.tx() as c:
+        c.execute("INSERT INTO trn_withdrawals(id, enrolment_id, reason, status, created_at, updated_at, source) VALUES('w', ?, 'x', 'PENDING', 'x', 'x', 'TRAINING_OFFICE')", (mine(w, "sv002", w.other),))
+    for action, more in (("enrol.swap", {"id": mine(w, "sv002", w.other), "section_id": w.small}), ("queue.join", {"section_id": w.small})):
+        with pytest.raises(OpsError) as told:
+            w.preview("sv002", action, **more)
+        assert told.value.code == "WITHDRAWAL_WAITS"
+    w.do("sv001", "enrol.cancel", id=mine(w, "sv001", w.small))
+    assert held(w, "sv002") == {"AI-02"} and held(w, "sv003") == {"AI-01"}
+    assert "nhưng bạn đã xin rút học phần này" in w.notices("sv002")[-1]["body"]
+
+
 def test_two_who_want_each_others_class_do_not_go_round_for_ever(full):
     w = full
     w.do("qldt", "section.update", id=w.other, capacity=1)

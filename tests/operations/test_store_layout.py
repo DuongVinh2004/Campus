@@ -14,7 +14,7 @@ PREFIXES = {"schema_version": "ops", "accounts_schema_version": "acc", "training
 # part: (number, the start of the SHA-256 of its CREATE statements). A failure here means: add a line to CHANGES, then both values.
 LAYOUTS = {
     "schema_version": (8, "e8c041b06cf02d25"),
-    "accounts_schema_version": (3, "03de68a11023760c"),
+    "accounts_schema_version": (4, "1af17ecff865a3b9"),
     "training_schema_version": (7, "86edd71f47d7febd"),
     "records_schema_version": (3, "1cf1c2a4adc49471"),
     "announcements_schema_version": (4, "725c3c1329a715fb"),

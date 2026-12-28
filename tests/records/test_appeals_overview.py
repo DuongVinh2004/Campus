@@ -158,6 +158,25 @@ def test_whose_turn_it_is_is_said_on_the_page_of_today_and_once_as_a_message(sen
     assert todo("gv_khmt2") == [] and todo("qldt") == [("APPEALS_OFFICE", 1)]
 
 
+def test_who_marked_the_exam_does_not_decide_on_its_new_mark(rw):
+    """The head marked the class, which another lecturer teaches now."""
+    rw.records.appeals.close_case = CampusOpsService(rw.store).close_from_records
+    rw.scheme(rw.ml)
+    rw.marks("head_khmt", rw.ml, {"sv001": ("7", "8"), "sv002": ("8", "8")})
+    rw.begun(rw.ml)
+    for who, step in (("head_khmt", "submit"), ("qldt", "approve"), ("qldt2", "publish")):
+        rw.act(who, f"grades.{step}", section_id=rw.ml)
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_sections SET lecturer_subject_id=? WHERE id=?", (rw["gv_khmt"].subject_id, rw.ml))
+    case(rw, course="608807")
+    name(rw, by="qldt")
+    change = rw.agree("gv_khmt2", again(rw))["id"]
+    shown = {who: [x["can_decide"] for x in rw.records.publishing.queue(rw[who])["changes"]] for who in ("head_khmt", "qldt")}
+    assert shown == {"head_khmt": [], "qldt": [True]}
+    assert refused(rw.act, "head_khmt", "grades.change_decide", id=change, approve=False, note="Tôi đã chấm đúng") == (403, "OWN_CLASS")
+    assert rw.act("qldt", "grades.change_decide", id=change, approve=True)
+
+
 def test_keeping_the_mark_takes_two_people_and_answers_the_case(ap):
     answer = ap.act("gv_khmt2", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, điểm từng câu không đổi")["id"]
     assert refused(ap.ask, "gv_khmt2", "grades.appeal_confirm", id=answer, approve=True) == (403, "FORBIDDEN")
