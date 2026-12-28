@@ -254,7 +254,7 @@ export interface AdminAccount {
 }
 /** One try at the sign-in form. A name nobody owns comes without a subject: a person may have typed a password there. */
 export interface SignInEntry {
-  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED";
+  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED" | "WRONG_CODE";
   subject_id: string | null; display_name: string | null; network: string; admin: boolean;
 }
 export interface AdminRecord {
@@ -317,7 +317,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
-  "account.create": "Tạo tài khoản", "account.import": "Tạo tài khoản từ tệp", "account.update": "Sửa tài khoản", "account.reset_password": "Cấp mật khẩu tạm",
+  "account.create": "Tạo tài khoản", "account.import": "Tạo tài khoản từ tệp", "account.update": "Sửa tài khoản", "account.reset_second_step": "Gỡ xác thực hai bước", "account.second_step_on": "Bật xác thực hai bước", "account.second_step_off": "Tắt xác thực hai bước", "account.recovery_codes": "Đổi mã dự phòng", "account.recovery_code_used": "Đăng nhập bằng mã dự phòng", "account.reset_password": "Cấp mật khẩu tạm",
   "account.clear_contact": "Xóa thông tin liên hệ của một người", "account.password": "Tự đổi mật khẩu", "account.profile": "Sửa thông tin liên hệ của mình", "account.sessions_closed": "Đăng xuất thiết bị khác",
   "classes.export": "Tải danh sách lớp", "classes.sample_data": "Nạp dữ liệu lớp học mô phỏng", "attendance.save": "Ghi điểm danh", "attendance.export": "Tải bảng điểm danh",
   "leave.create": "Gửi đơn xin nghỉ", "leave.cancel": "Hủy đơn xin nghỉ", "leave.decide": "Trả lời đơn xin nghỉ",

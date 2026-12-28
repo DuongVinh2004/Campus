@@ -30,6 +30,7 @@ class _State:
     people: Mapping[str, dict[str, Any]] = field(default_factory=dict)
     credentials: Mapping[str, dict[str, Any]] = field(default_factory=dict)
     revoked: frozenset[str] = frozenset()
+    second_step: frozenset[str] = frozenset()
 
 
 class AccountOverlay:
@@ -47,7 +48,8 @@ class AccountOverlay:
                 version, {p["id"]: p for p in self.store.query("SELECT * FROM acc_people")},
                 {c["id"]: c for c in self.store.query("SELECT * FROM acc_credentials")},
                 frozenset(s["token_hash"] for s in self.store.query(
-                    "SELECT token_hash FROM acc_sessions WHERE revoked_at IS NOT NULL AND expires_at > ?", (now,))))
+                    "SELECT token_hash FROM acc_sessions WHERE revoked_at IS NOT NULL AND expires_at > ?", (now,))),
+                frozenset(s["id"] for s in self.store.query("SELECT id FROM acc_second_step WHERE confirmed_at IS NOT NULL")))
         return self._held
 
     # ------------------------------------------------------------------------------------------------------ the files
@@ -100,6 +102,9 @@ class AccountOverlay:
         held = self._state().credentials.get(subject_id)
         if held is not None and held["must_change"] and held["temp_expires_at"] and datetime.fromisoformat(held["temp_expires_at"]) <= datetime.now(UTC):
             raise TemporaryPasswordExpired("Temporary password expired")
+
+    def has_second_step(self, subject_id: str) -> bool:
+        return subject_id in self._state().second_step
 
     def must_change(self, subject_id: str) -> bool:
         held = self._state().credentials.get(subject_id)

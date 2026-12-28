@@ -163,6 +163,7 @@ html .campus-login .campus-login-password input { padding-right: 88px; }
 html .campus-login .campus-login-submit { width: 100%; min-height: 52px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 600; background: var(--color-primary); color: var(--color-on-primary); }
 html .campus-login .campus-login-submit:hover:not(:disabled) { background: var(--color-primary-hover); }
 .campus-login-alt { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--color-primary); text-decoration: none; }
+button.campus-login-alt { padding: 0; border: 0; background: transparent; cursor: pointer; }
 .campus-login-help { margin: 4px 0 0; font-size: 14px; line-height: 1.6; color: var(--text-secondary); }
 .campus-login-help a { display: inline-block; padding: 4px 0; font-weight: 600; color: var(--color-primary); }
 .campus-login-alt:hover { text-decoration: underline; text-underline-offset: 3px; }

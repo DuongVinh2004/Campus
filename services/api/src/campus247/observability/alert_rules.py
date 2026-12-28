@@ -34,6 +34,7 @@ THRESHOLDS = {
     "rehearsal_max_age_days": 35,
     "offsite_check_max_age_days": 10,
     "sign_in_refused_warn": 30,
+    "wrong_code_warn": 5,
 }
 
 
@@ -218,12 +219,21 @@ def quality_regression(status):
 
 
 def sign_in_refused(status):
-    """Guessing spread over many addresses is not refused by the throttle (it counts per address), so somebody must hear of it."""
+    """The throttle slows guessing down; somebody must still hear that it goes on."""
     log = status.get("sign_in") or {}
     if not log:
         return None
-    refused = log["wrong"] + log["throttled"]
+    refused = log["wrong"] + log["throttled"] + log.get("wrong_code", 0)
     return Reading(refused >= THRESHOLDS["sign_in_refused_warn"], f"{refused} lần đăng nhập sai trong {log['minutes']} phút, {log['names_refused']} tên tài khoản")
+
+
+def wrong_codes(status):
+    """The password was right and the code was not: the password of that account is no longer a secret."""
+    log = status.get("sign_in") or {}
+    if not log:
+        return None
+    wrong = log.get("wrong_code", 0)
+    return Reading(wrong >= THRESHOLDS["wrong_code_warn"], f"{wrong} lần đúng mật khẩu mà sai mã trong {log['minutes']} phút", Severity.CRITICAL)
 
 
 def admin_new_network(status):
@@ -255,6 +265,7 @@ RULES: tuple[Rule, ...] = (
     Rule("rehearsal_failed", "Diễn tập khôi phục lỗi hoặc quá cũ", rehearsal_failed),
     Rule("learning_worker_down", "Tiến trình học liệu ngừng", learning_worker_down, for_s=600),
     Rule("sign_in_refused", "Nhiều lần đăng nhập sai", sign_in_refused),
+    Rule("wrong_codes", "Có người biết mật khẩu nhưng không có mã xác thực", wrong_codes),
     Rule("admin_new_network", "Quản trị viên đăng nhập từ nơi mới", admin_new_network),
     Rule("quality_regression", "Chất lượng truy hồi giảm so với mốc", quality_regression),
 )

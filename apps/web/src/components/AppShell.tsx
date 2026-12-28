@@ -20,6 +20,8 @@ import { releaseForeignPush, removeBrowserPush } from "../features/notifications
 import React, { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { ShellActorContext, ShellRoleContext } from "../lib/shell-actor";
 import { forgetOthers, forgetPerson } from "../lib/signed-out";
+import { useSessionKept } from "../lib/session-keeper";
+import { clock } from "../lib/vn-date";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -236,7 +238,7 @@ export function CampusBrand({ href = "/" }: { href?: string }) {
   );
 }
 
-interface ShellActor { user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[]; must_change_password?: boolean }
+interface ShellActor { user_id?: string; subject_id?: string; display_name?: string; student_code?: string; roles: string[]; must_set_up_second_step?: boolean; session_seconds_left?: number; must_change_password?: boolean }
 /** The account of the page before, for the menu only. Every page draws its own shell and asks again who is signed in; without
  *  this, each click showed a student's menu and "Bạn chưa đăng nhập" for a moment. Signing in or out loads a new document,
  *  so it never outlives a session, and nothing but the menu reads it. */
@@ -327,8 +329,11 @@ export function AppShell({
   }, [operational, checkSessionOnResume]);
   // With a temporary password the API opens nothing but its change, so every other page would fail piece by piece.
   const mustChangePassword = !!localActor?.must_change_password;
-  useEffect(() => { if (mustChangePassword && activeNav !== "account") window.location.replace("/account"); }, [mustChangePassword, activeNav]);
+  const mustSetUpSecondStep = !!localActor?.must_set_up_second_step;
+  const onlyAccount = mustChangePassword || mustSetUpSecondStep;
+  useEffect(() => { if (onlyAccount && activeNav !== "account") window.location.replace("/account"); }, [onlyAccount, activeNav]);
   const signedInId = localActor?.user_id || localActor?.subject_id;
+  const sessionEnding = useSessionKept(operational ? signedInId : undefined, localActor?.session_seconds_left);
   useEffect(() => { if (operational && signedInId) { void releaseForeignPush(); forgetOthers(signedInId); } }, [operational, signedInId]);
   useEffect(() => { if (operational && actorLoaded) actAs(signedInId ?? null); }, [operational, actorLoaded, signedInId]);
   const ownLabel = (item: NavigationItem): NavigationItem => ({ ...item, label: ROLE_LABELS[userRole]?.[item.key] ?? item.label });
@@ -465,7 +470,7 @@ export function AppShell({
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
     <ShellRoleContext.Provider value={pending ? null : userRole}>
-    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, id: signedInId, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name, mustChangePassword } : null}>
+    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, id: signedInId, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name, mustChangePassword, mustSetUpSecondStep } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     {/* React moves it to the head. Next's own metadata carries no title: it would come back over this one after every load. */}
     <title>{`${pageTitle} · Campus 24/7`}</title>
@@ -511,6 +516,10 @@ export function AppShell({
           </div>
         </header>}
 
+        {sessionEnding && !signedOut && <div role="status" className="campus-alert campus-session-alert" data-tone="warning">
+          <AlertCircle size={18} aria-hidden="true" />
+          <p>{t("shell.sessionEnding", { at: clock(sessionEnding.toISOString()) })}</p>
+        </div>}
         {signedOut === "ended" && !locked && !chat && <div role="alert" className="campus-alert campus-session-alert" data-tone="warning">
           <AlertCircle size={18} aria-hidden="true" />
           <p>{t("shell.sessionEnded")}. <a href={sessionLoginHref()}>{t("shell.signInAgain")}</a></p>

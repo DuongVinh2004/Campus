@@ -88,6 +88,7 @@ export const FEATURE_KEYS = [
   "grades.appeals",
   "overview.weekly",
   "account.profile",
+  "account.second_step",
   "account.management"
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -180,6 +181,7 @@ export const FEATURE_DEFAULTS: Record<FeatureKey, boolean | string> = {
   "grades.appeals": false,
   "overview.weekly": false,
   "account.profile": false,
+  "account.second_step": false,
   "account.management": false
 };
 export const NAV_FEATURE: Record<string, FeatureKey> = {

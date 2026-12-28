@@ -20,7 +20,8 @@ const profile = (over: Record<string, unknown> = {}) => ({
 const SESSIONS = { items: [{ id: "s1", device: "Chrome trên Windows", network: "loopback", created_at: "2026-12-24T01:00:00+00:00", expires_at: "", current: true },
   { id: "s2", device: "Safari trên iPhone", network: "10.1.2.0/24", created_at: "2026-12-20T01:00:00+00:00", expires_at: "", current: false }] };
 const open = (routes: Routes = {}) => {
-  const api = fakeApi({ "GET /v1/account/profile": () => profile(), "GET /v1/account/sessions": () => SESSIONS, ...routes });
+  const api = fakeApi({ "GET /v1/account/profile": () => profile(), "GET /v1/account/sessions": () => SESSIONS,
+    "GET /v1/account/second-step": () => ({ on: false, since: null, recovery_left: 0, required: false }), ...routes });
   render(<ConfirmProvider><AccountPageBody /></ConfirmProvider>);
   return api;
 };

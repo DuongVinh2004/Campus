@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from campus247.application.accounts.profile import Profiles
+from campus247.application.accounts.second_step import SecondStep
 from campus247.application.accounts.service import Accounts
 from campus247.application.campus_ops.service import CampusOpsService
 from campus247.application.identity.sign_in import PasswordSignIn
@@ -16,6 +17,7 @@ from campus247.domain.shared.values import generate_uuid7
 from campus247.infrastructure.identity import local_directory, local_learning, local_owner, local_staff, local_student
 from campus247.infrastructure.identity.account_overlay import AccountOverlay
 from campus247.infrastructure.identity.login_throttle import SharedLoginThrottle
+from campus247.infrastructure.identity.secret_box import SecretBox, shared_key
 from campus247.infrastructure.identity.sign_in_log import SignInLog, network_of
 from campus247.infrastructure.repositories.sqlite_accounts import ensure_accounts_schema
 from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
@@ -81,7 +83,10 @@ class Process:
         self.ops = CampusOpsService(self.store)
         self.ops.on_unlock = self.accounts.end_sessions
         self.log = SignInLog(folder / "sign-ins.sqlite3")
-        self.sign_in = PasswordSignIn(self.adapter, self.ops.is_locked, self.log, self.accounts)
+        self.adapter.is_usual = self.log.is_usual
+        self.required = False  # the switch account.second_step
+        self.second_step = SecondStep(self.accounts, SecretBox(shared_key(folder / "second-step.key")), lambda: self.required)
+        self.sign_in = PasswordSignIn(self.adapter, self.ops.is_locked, self.log, self.accounts, self.second_step)
 
 
 class AccountsWorld:
@@ -93,9 +98,9 @@ class AccountsWorld:
     def clock(self):
         return datetime.now(UTC) + self.ahead
 
-    def enter(self, name, password=PASSWORD, *, process=None, agent=CHROME):
+    def enter(self, name, password=PASSWORD, *, process=None, agent=CHROME, code="", address=HOME):
         """(token, identity) of a new session."""
-        token, identity = (process or self.a).sign_in(name, password, HOME, agent)
+        token, identity = (process or self.a).sign_in(name, password, address, agent, code)
         return SimpleNamespace(token=token, identity=identity)
 
     def lives(self, session):

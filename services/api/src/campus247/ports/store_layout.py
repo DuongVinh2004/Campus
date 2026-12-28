@@ -23,7 +23,10 @@ CHANGES = {
         "2026-12-28 the audit log only grows",
         "2026-12-28 this history",
     ),
-    "accounts_schema_version": ("2026-12-24 first tables",),
+    "accounts_schema_version": (  # acc_*
+        "2026-12-24 first tables",
+        "2026-12-28 the second step of a sign-in",
+    ),
     "training_schema_version": (  # trn_*
         "2026-12-21 first tables",
         "2026-12-21 what a preview was made of; the lecturer of a wish",

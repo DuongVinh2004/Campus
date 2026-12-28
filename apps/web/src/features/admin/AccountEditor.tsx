@@ -3,7 +3,7 @@
 // Making accounts, changing them and giving a temporary password (Vietnamese only, SYSTEM_ADMIN). A temporary password is shown once,
 // right after the confirmation: the server keeps only its digest, so closing the list without saving it means issuing a new one.
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { Copy, Download, FileSpreadsheet, KeyRound, UserPlus } from "lucide-react";
+import { Copy, Download, FileSpreadsheet, KeyRound, Smartphone, UserPlus } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { DateInput } from "@/components/shared/DateInput";
 import { CheckedForm, Field, FilePick } from "@/components/shared/fields";
@@ -117,28 +117,36 @@ function AccountForm({ account, choices, onClose, onDone }: { account: AccountDe
   );
 }
 
-/** A new temporary password, and deleting what the person wrote about themselves (for a request to delete personal data). */
+const HELP = {
+  reset: { title: "Cấp mật khẩu tạm", submit: "Cấp mật khẩu tạm", call: accountsAdminApi.resetPassword },
+  second: { title: "Gỡ xác thực hai bước", submit: "Gỡ xác thực hai bước", call: accountsAdminApi.resetSecondStep },
+  clear: { title: "Xóa thông tin liên hệ", submit: "Xóa thông tin", call: accountsAdminApi.clearContact },
+};
+
+/** A new temporary password, help for somebody who lost the phone of the second step, and deleting what the person wrote about themselves (for a request to delete personal data). */
 function Extra({ account, onDone }: { account: AccountDetail; onDone: (result: AccountResult, passwords: boolean) => void }) {
   const write = useRecordWrite();
   useHold(write.busy);
-  const [open, setOpen] = useState<"reset" | "clear" | null>(null);
+  const [open, setOpen] = useState<keyof typeof HELP | null>(null);
   const send = async (reason: string) => {
-    const reset = open === "reset";
-    const result = await write.run(reset ? accountsAdminApi.resetPassword(account.subject_id, reason) : accountsAdminApi.clearContact(account.subject_id, reason), reset
-      ? { title: "Cấp mật khẩu tạm?", confirmLabel: "Cấp mật khẩu tạm", destructive: true } : { title: "Xóa thông tin liên hệ?", confirmLabel: "Xóa thông tin", destructive: true });
-    if (result) onDone(result, reset);
+    if (!open) return;
+    const { title, submit, call } = HELP[open];
+    const result = await write.run(call(account.subject_id, reason), { title: `${title}?`, confirmLabel: submit, destructive: true });
+    if (result) onDone(result, open === "reset");
   };
+  const secondStep = account.can_reset && account.second_step;
   if (!account.can_reset && !account.has_contact) return null;
   return (
     <div className="adm-account-extra">
       {open ? (
-        <CheckedForm label={open === "reset" ? "Cấp mật khẩu tạm" : "Xóa thông tin liên hệ"} title={open === "reset" ? "Cấp mật khẩu tạm" : "Xóa thông tin liên hệ"} submit={open === "reset" ? "Cấp mật khẩu tạm" : "Xóa thông tin"} danger busy={write.busy} onEdit={write.clear}
+        <CheckedForm label={HELP[open].title} title={HELP[open].title} submit={HELP[open].submit} danger busy={write.busy} onEdit={write.clear}
           onClose={() => { setOpen(null); write.clear(); }} onSubmit={data => void send(String(data.get("reason")).trim())}>
           <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Lý do được ghi vào nhật ký."><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field>
         </CheckedForm>
       ) : (
         <div className="rec-actions">
           {account.can_reset && <button type="button" className="fluent-btn-secondary" onClick={() => setOpen("reset")}><KeyRound size={18} aria-hidden="true" />Cấp mật khẩu tạm</button>}
+          {secondStep && <button type="button" className="fluent-btn-secondary" onClick={() => setOpen("second")}><Smartphone size={18} aria-hidden="true" />Gỡ xác thực hai bước</button>}
           {account.has_contact && <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setOpen("clear")}>Xóa thông tin liên hệ người này tự ghi</button>}
         </div>
       )}

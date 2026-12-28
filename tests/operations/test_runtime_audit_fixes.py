@@ -120,7 +120,7 @@ def test_login_uses_only_httponly_cookie(operational):
         assert response.status_code == 200
         assert response.json() == {"user_id": actors["first"].subject_id, "roles": ["STUDENT"],
             "is_synthetic_identity": False, "identity_provider": "local", "university_identity_verified": False,
-            "must_change_password": False}
+            "must_change_password": False, "must_set_up_second_step": False}
         cookie = response.headers["set-cookie"].lower()
         assert all(value in cookie for value in ("auth_token=", "httponly", "samesite=strict", "max-age=3600"))
         assert response.headers["cache-control"] == "no-store"

@@ -54,7 +54,7 @@ def _learning(key, title, *patterns, **kw) -> FeatureDefinition:
 _LRN = "/v1/learning"
 FEATURES: tuple[FeatureDefinition, ...] = (
     # ---- locked core
-    _f("core.auth", "Đăng nhập và phiên", "core", locked=True, api_prefixes=("/v1/auth/logout", "/v1/users/me", "/v1/knowledge/platform/session", "/v1/account/password"), pages=("login",), client_visible=False),
+    _f("core.auth", "Đăng nhập và phiên", "core", locked=True, api_prefixes=("/v1/auth/logout", "/v1/auth/renew", "/v1/users/me", "/v1/knowledge/platform/session", "/v1/account/password", "/v1/account/second-step"), pages=("login",), client_visible=False),
     _f("core.health", "Kiểm tra sức khỏe", "core", locked=True, api_prefixes=("/health",), client_visible=False),
     _f("core.privacy", "Quyền riêng tư", "core", locked=True, api_prefixes=("/v1/privacy/",), pages=("privacy",), nav_keys=("privacy",), client_visible=False),
     _f("core.features", "Trang bật, tắt tính năng", "core", locked=True, api_prefixes=("/v1/features", "/v1/admin/features"), pages=("admin/features",), client_visible=False),
@@ -231,6 +231,9 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        pages=("overview",), nav_keys=("overview",)),
     _f("account.profile", "Thông tin cá nhân, đổi mật khẩu, phiên đăng nhập", "account", default=False,
        api_prefixes=("/v1/account",), pages=("account",), nav_keys=("account",)),
+    _f("account.second_step", "Bắt buộc xác thực hai bước", "account", default=False,
+       description="Quản trị, người duyệt và người công bố điểm phải có mã trên điện thoại khi đăng nhập. Tài khoản đã bật thì luôn được hỏi mã, "
+                   "kể cả khi công tắc này tắt."),
     _f("account.management", "Tạo, sửa tài khoản và cấp mật khẩu tạm", "account", default=False, depends_on=("account.profile",),
        api_patterns=(r"^/v1/admin/accounts/(?!([^/]+/lock)?$).+",),
        limitation="Chưa nối đăng nhập một lần (SSO) của HUCE và chưa có dịch vụ gửi email."),

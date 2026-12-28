@@ -80,6 +80,7 @@ class Accounts(TwoStep):
         self.steps["account.import"] = Step(("account.manage",), "Đã tạo các tài khoản", self._plan_import, self._import, self._hashes)
         self.steps["account.update"] = Step(("account.manage",), "Đã lưu tài khoản", self._plan_update, self._update)
         self.steps["account.clear_contact"] = Step(("account.manage",), "Đã xóa thông tin liên hệ", self._plan_clear, self._clear)
+        self.steps["account.reset_second_step"] = Step(("account.manage",), "Đã gỡ xác thực hai bước", self._plan_unset, self._unset)
         self.steps["account.reset_password"] = Step(("account.manage",), "Đã cấp mật khẩu tạm", self._plan_reset, self._reset, self._hashes)
 
     # ------------------------------------------------------------------------------------------------------ who it is
@@ -410,6 +411,42 @@ class Accounts(TwoStep):
         once = {"username": person["username"], "display_name": person["display_name"], "code": person["code"], "temporary_password": password, "expires_at": until}
         return {"subject_id": person["subject_id"], "_once": {"accounts": [once]}, "_audit": {"resource": person["subject_id"], "reason": plan.data["reason"]}}
 
+    # -------------------------------------------------------------------------------------- the second step of a sign-in
+    def has_second_step(self, subject_id: str) -> bool:
+        return self.store.one("SELECT 1 AS found FROM acc_second_step WHERE id = ? AND confirmed_at IS NOT NULL", (subject_id,)) is not None
+
+    def changed(self, c: Any) -> None:
+        """Something the API processes hold in memory about accounts is no longer so (account_overlay.py)."""
+        self._bump(c)
+
+    def drop_second_step(self, c: Any, subject_id: str) -> None:
+        c.execute("DELETE FROM acc_second_step WHERE id = ?", (subject_id,))
+        self._bump(c)
+
+    def _plan_unset(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        """For somebody who lost the phone and the recovery codes. The administrators' own is taken off on the server only
+        (scripts/reset_second_step.py): one stolen administrator session must not open the others."""
+        only(payload, {"subject_id", "reason"})
+        person, reason = self._managed(payload.get("subject_id"), password=True), reason_of(payload)
+        if person["subject_id"] == identity.subject_id:
+            raise conflict("OWN_ACCOUNT", "Bạn đổi điện thoại của mình ở trang Thông tin cá nhân.")
+        held = r.one("SELECT revision FROM acc_second_step WHERE id = ? AND confirmed_at IS NOT NULL", (person["subject_id"],))
+        if held is None:
+            raise conflict("SECOND_STEP_OFF", "Tài khoản này chưa bật xác thực hai bước.")
+        return Plan(effects=[f"Gỡ xác thực hai bước của {person['display_name']} ({person['username']}). Mọi phiên đang đăng nhập của người này kết thúc.",
+                             "Lần sau người này đăng nhập chỉ cần mật khẩu, rồi thiết lập lại với điện thoại mới."],
+                    warnings=["Chỉ gỡ sau khi đã kiểm tra đúng người (gặp trực tiếp, hoặc qua kênh liên lạc của trường)."],
+                    expect={"second_step": held["revision"]}, data={"person": person, "reason": reason},
+                    notices=[{"to": person["subject_id"], "kind": NOTIFY, "title": "Xác thực hai bước của bạn đã được gỡ",
+                              "body": "Quản trị hệ thống vừa gỡ xác thực hai bước của tài khoản này. Nếu bạn không yêu cầu, hãy báo ngay cho quản trị hệ thống.",
+                              "link": "/account"}])
+
+    def _unset(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        subject = plan.data["person"]["subject_id"]
+        self.drop_second_step(c, subject)
+        self.end_sessions(c, subject)
+        return {"subject_id": subject, "_audit": {"resource": subject, "reason": plan.data["reason"]}}
+
     # ------------------------------------------------------------------------------------------------- one's own password
     def sign_in_name(self, identity: IdentityContext) -> str:
         return str(self._managed(identity.subject_id, password=True)["username"])
@@ -456,6 +493,15 @@ class Accounts(TwoStep):
                          VALUES(?,?,?,?,?,?,?,?,'APP') ON CONFLICT(token_hash) DO NOTHING""",
                       (uuid7(), hashlib.sha256(identity.session_id.encode()).hexdigest(), identity.subject_id, iso(identity.expires_at),
                        device_of(user_agent), self._network(address), iso(now), iso(now)))
+
+    def extended(self, identity: IdentityContext, until: datetime) -> None:
+        """A session goes on until then. ValueError when it was closed: a sign-out and a renewal may run at the same moment."""
+        token = hashlib.sha256(identity.session_id.encode()).hexdigest()
+        with self.store.tx() as c:
+            row = c.execute("SELECT id, revoked_at FROM acc_sessions WHERE token_hash = ?", (token,)).fetchone()
+            if row is None or row["revoked_at"]:
+                raise ValueError("Session closed")
+            self.update(c, "acc_sessions", row["id"], {"expires_at": iso(until)})
 
     def _live(self, identity: IdentityContext) -> list[Row]:
         self.require(identity, "account.profile")
@@ -505,5 +551,5 @@ class Accounts(TwoStep):
                 "heads_department": bool(person.get("heads_department")), "birth_date": profile.get("birth_date"), **self.describe(person),
                 "has_contact": any(profile.get(key) for key in WRITTEN_BY_THE_PERSON),
                 "must_change": bool(held and held["must_change"]), "temp_expires_at": held["temp_expires_at"] if held and held["must_change"] else None,
-                "password_changed_at": held["changed_at"] if held else None, "roles_allowed": ROLES,
+                "second_step": self.has_second_step(subject_id), "password_changed_at": held["changed_at"] if held else None, "roles_allowed": ROLES,
                 "departments": dict(self.department_names())}

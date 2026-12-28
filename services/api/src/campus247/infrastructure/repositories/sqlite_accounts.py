@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS acc_sessions(
   id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, subject_id TEXT NOT NULL, expires_at TEXT NOT NULL, device TEXT NOT NULL DEFAULT '',
   network TEXT NOT NULL DEFAULT '', revoked_at TEXT, {COMMON});
 CREATE INDEX IF NOT EXISTS acc_sessions_subject ON acc_sessions(subject_id, expires_at);
+CREATE TABLE IF NOT EXISTS acc_second_step(
+  id TEXT PRIMARY KEY, username TEXT NOT NULL, secret TEXT, confirmed_at TEXT, last_period INTEGER NOT NULL DEFAULT 0, recovery TEXT NOT NULL DEFAULT '[]',
+  pending TEXT, pending_at TEXT, wrong INTEGER NOT NULL DEFAULT 0, wrong_from TEXT, {COMMON}, CHECK(confirmed_at IS NULL OR secret IS NOT NULL));
 CREATE TABLE IF NOT EXISTS acc_profiles(
   id TEXT PRIMARY KEY, birth_date TEXT, personal_email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
   emergency_name TEXT NOT NULL DEFAULT '', emergency_phone TEXT NOT NULL DEFAULT '', emergency_relation TEXT NOT NULL DEFAULT '', {COMMON});

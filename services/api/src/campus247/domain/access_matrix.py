@@ -168,7 +168,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("account.profile", "Tài khoản", "Xem thông tin cá nhân, sửa liên hệ, xem và đóng phiên đăng nhập", **_EVERYONE_OWN),
     _p("account.password", "Tài khoản", "Tự đổi mật khẩu", **{r: OWN for r in BASE_ROLES if r not in (SYSTEM_ADMIN, KNOWLEDGE_ADMIN)},
        note="Hai loại tài khoản quản trị đổi mật khẩu bằng tệp trên máy chủ, để luôn còn một đường vào."),
-    _p("account.manage", "Tài khoản", "Tạo, sửa tài khoản, cấp mật khẩu tạm", SYSTEM_ADMIN=ALL),
+    _p("account.second_step", "Tài khoản", "Bật, đổi, tắt xác thực hai bước của mình", **_EVERYONE_OWN,
+       note="Khi công tắc Bắt buộc xác thực hai bước bật, tài khoản quản trị, người duyệt và công bố điểm phải thiết lập trước khi dùng chức năng khác."),
+    _p("account.manage", "Tài khoản", "Tạo, sửa tài khoản, cấp mật khẩu tạm, gỡ xác thực hai bước khi mất điện thoại", SYSTEM_ADMIN=ALL),
     # ---- Thông báo
     _p("announcement.read", "Thông báo", "Đọc thông báo gửi tới mình", **_EVERYONE_OWN),
     _p("announcement.compose", "Thông báo", "Soạn và gửi thông báo (có xem trước, xác nhận)",

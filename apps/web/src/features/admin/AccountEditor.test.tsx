@@ -45,6 +45,18 @@ it("a new temporary password needs a reason, is shown once and is gone after clo
   expect(document.body.textContent).not.toContain("tam-Kx7-9qPz");
 });
 
+it("takes the second step off for somebody who lost the phone, with a reason", async () => {
+  const api = open(["SYSTEM_ADMIN"], { "GET /v1/admin/accounts/s1": () => detail({ second_step: true }), "POST /v1/admin/accounts/previews/pv-1:confirm": () => ({ message: "", subject_id: "s1" }) });
+  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Gỡ xác thực hai bước" }));
+  const form = screen.getByRole("form", { name: "Gỡ xác thực hai bước" });
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Mất điện thoại, đã gặp trực tiếp" } });
+  fireEvent.submit(form);
+  await agree("Gỡ xác thực hai bước");
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(api.writes()[0].body).toEqual({ action: "account.reset_second_step", payload: { subject_id: "s1", reason: "Mất điện thoại, đã gặp trực tiếp" } });
+});
+
 it("says how to go on when the only answer with the password was lost", async () => {
   open(["SYSTEM_ADMIN"], { "POST /v1/admin/accounts/previews/pv-1:confirm": () => ({ message: "", replayed: true }) });
   fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));

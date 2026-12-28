@@ -32,7 +32,7 @@ ALLOWED_API_PREFIXES = (
     "/v1/training", "/v1/registration", "/v1/classes", "/v1/grades", "/v1/student-records", "/v1/account",
     "/v1/programme", "/v1/advising", "/v1/overview", "/v1/assignments", "/v1/exam-lists",
 )
-ALLOWED_API_PATHS = frozenset({"/v1/users/me", "/v1/auth/logout"})
+ALLOWED_API_PATHS = frozenset({"/v1/users/me", "/v1/auth/logout", "/v1/auth/renew"})
 
 # Routes that exist in the code but are deliberately not served in the operational runtime (legacy demo flows with no real back end).
 BLOCKED_LEGACY_API_PREFIXES = (

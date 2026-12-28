@@ -9,6 +9,7 @@
        "account.create",
        "account.update",
        "account.reset_password",
+       "account.reset_second_step",
        "account.clear_contact"
       ],
       "title": "Action",
@@ -321,6 +322,19 @@
      "class_code"
     ],
     "title": "ClassBody",
+    "type": "object"
+   },
+   "CodeBody": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "default": "",
+      "maxLength": 40,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "title": "CodeBody",
     "type": "object"
    },
    "ConfirmInput": {
@@ -2269,6 +2283,11 @@
    },
    "LoginBody": {
     "properties": {
+     "code": {
+      "default": "",
+      "title": "Code",
+      "type": "string"
+     },
      "password": {
       "title": "Password",
       "type": "string"
@@ -5359,6 +5378,141 @@
     ]
    }
   },
+  "/v1/account/second-step": {
+   "get": {
+    "operationId": "my_second_step_v1_account_second_step_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:begin": {
+   "post": {
+    "operationId": "begin_second_step_v1_account_second_step_begin_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Begin Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:confirm": {
+   "post": {
+    "operationId": "confirm_second_step_v1_account_second_step_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:recovery-codes": {
+   "post": {
+    "operationId": "new_recovery_codes_v1_account_second_step_recovery_codes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "New Recovery Codes",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:turn-off": {
+   "post": {
+    "operationId": "turn_off_second_step_v1_account_second_step_turn_off_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Turn Off Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
   "/v1/account/sessions": {
    "get": {
     "operationId": "my_sessions_v1_account_sessions_get",
@@ -8114,6 +8268,23 @@
      }
     },
     "summary": "Logout"
+   }
+  },
+  "/v1/auth/renew": {
+   "post": {
+    "description": "The page asks for this while somebody works on it, so an hour does not cut them off (domain/accounts/session_life.py).",
+    "operationId": "renew_session_v1_auth_renew_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Renew Session"
    }
   },
   "/v1/capabilities": {

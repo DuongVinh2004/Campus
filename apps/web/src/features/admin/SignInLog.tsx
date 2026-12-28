@@ -8,6 +8,7 @@ const OUTCOME: Record<SignInEntry["outcome"], { label: string; tone?: string }> 
   OK: { label: "Đăng nhập được" },
   WRONG: { label: "Sai tài khoản hoặc mật khẩu", tone: "warning" },
   THROTTLED: { label: "Bị chặn vì sai nhiều lần", tone: "danger" },
+  WRONG_CODE: { label: "Đúng mật khẩu, sai mã xác thực", tone: "danger" },
   LOCKED: { label: "Bị từ chối: tài khoản đang khóa", tone: "danger" },
 };
 

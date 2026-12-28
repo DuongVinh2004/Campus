@@ -27,6 +27,7 @@ export const THRESHOLDS = {
   diskCritPct: 5,
   backupMaxAgeHours: 26,
   signInRefusedWarn: 30,
+  wrongCodeWarn: 5,
 } as const;
 
 // What the two local models do for a question, in words.
@@ -134,10 +135,10 @@ export function assessStatus(status: OpsStatus): Finding[] {
   }
   const signIn = status.sign_in;
   if (signIn?.minutes) {
-    const refused = (signIn.wrong ?? 0) + (signIn.throttled ?? 0);
+    const refused = (signIn.wrong ?? 0) + (signIn.throttled ?? 0) + (signIn.wrong_code ?? 0);
     findings.push({ id: "sign_in", label: `Đăng nhập sai trong ${signIn.minutes} phút`, value: `${refused} lần`,
-      level: refused >= THRESHOLDS.signInRefusedWarn || signIn.admin_new_network ? "warn" : "ok",
-      detail: signIn.admin_new_network ? "Có quản trị viên vừa đăng nhập từ mạng chưa từng dùng." : refused ? `${signIn.names_refused} tên tài khoản` : undefined });
+      level: refused >= THRESHOLDS.signInRefusedWarn || signIn.admin_new_network || (signIn.wrong_code ?? 0) >= THRESHOLDS.wrongCodeWarn ? "warn" : "ok",
+      detail: (signIn.wrong_code ?? 0) >= THRESHOLDS.wrongCodeWarn ? "Có người biết mật khẩu nhưng không có mã xác thực." : signIn.admin_new_network ? "Có quản trị viên vừa đăng nhập từ mạng chưa từng dùng." : refused ? `${signIn.names_refused} tên tài khoản` : undefined });
   }
   const features = status.features;
   if (features) {

@@ -20,6 +20,7 @@ import { fullDate, whenIn } from "@/lib/vn-date";
 import { Facts, Loading, LoadError, useLoad } from "@/features/records/shared";
 import { useFocusKept } from "@/components/shared/focus";
 import { PasswordForm } from "./PasswordForm";
+import { SecondStep } from "./SecondStep";
 import { say } from "@/lib/api/page-language";
 import { useSaveOver } from "@/lib/one-key";
 
@@ -43,6 +44,7 @@ function Body() {
   const actor = useShellActor();
   // The change of a temporary password works even while the page itself is switched off: without it nobody could go on.
   if (actor?.mustChangePassword) return <Forced />;
+  if (actor?.mustSetUpSecondStep) return <div className="tr-office rec"><SecondStep forced onDone={() => window.location.assign("/")} /></div>;
   return on ? <Profile /> : <FeatureOff />;
 }
 
@@ -77,6 +79,7 @@ function Profile() {
       <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />
       {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} />}
       <Password me={me} onDone={reload} />
+      {me.username && <SecondStep />}
       <Sessions />
       <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
     </div>
