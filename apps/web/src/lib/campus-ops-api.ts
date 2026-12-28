@@ -377,6 +377,8 @@ const AUDIT_LABELS: Record<string, string> = {
   // Official announcements (application/announcements/service.py).
   ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Xóa bản nháp thông báo",
   ANNOUNCEMENT_SUBMITTED: "Xác nhận gửi thông báo", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
+  ANNOUNCEMENT_SENT_FIRST: "Gửi thông báo khẩn trước khi duyệt", ANNOUNCEMENT_FIRST_CONFIRMED: "Xem lại thông báo khẩn đã gửi", ANNOUNCEMENT_FIRST_REFUSED: "Thu hồi thông báo khẩn sau khi xem lại",
+  ANNOUNCEMENT_DUTY_ADDED: "Phân công người trực gửi thông báo khẩn", ANNOUNCEMENT_DUTY_REMOVED: "Bỏ lịch trực gửi thông báo khẩn",
   ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch gửi thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu gửi thông báo",
   ANNOUNCEMENT_PUBLISHED: "Gửi thông báo đến người nhận", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
   ANNOUNCEMENT_REVISED: "Sửa thông báo đã gửi", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",

@@ -8,8 +8,8 @@ acc_credentials.at_version is the count at which that password or that end of se
 from __future__ import annotations
 
 from campus247.ports.campus_ops import CampusOpsStorePort
+from campus247.ports.store_layout import note_layout
 
-SCHEMA_VERSION = "1"
 COMMON = "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL"
 
 SCHEMA = f"""
@@ -41,4 +41,4 @@ def ensure_accounts_schema(store: CampusOpsStorePort) -> None:
         for statement in [s for s in SCHEMA.split(";") if s.strip()]:
             c.execute(statement)
         c.execute("INSERT OR IGNORE INTO acc_stamp(id, version) VALUES(1, 1)")
-        c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('accounts_schema_version',?)", (SCHEMA_VERSION,))
+        note_layout(c, "accounts_schema_version")

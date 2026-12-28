@@ -73,6 +73,8 @@ const RULES: Rule[] = [
   { test: /\/nudges\/[^/]+\/(done|snooze|restore)$/, message: null }, // the list itself says what was put away, with "Hoàn tác"
   // ---- announcements
   { test: /policy-impact\/announcement-draft$/, message: "Đã tạo bản nháp thông báo." },
+  { method: "DELETE", test: /announcements\/duty\/[^/]+$/, message: "Đã bỏ lịch trực." },
+  { test: /announcements\/duty$/, message: "Đã phân công người trực." },
   { method: "DELETE", test: /announcements\/[^/]+\/draft$/, message: "Đã xóa bản nháp thông báo." },
   { test: /announcements\/[^/]+\/draft$/, message: null },
   { test: /announcements\/[^/]+:unschedule$/, message: "Đã hủy lịch gửi. Thông báo trở lại thành bản nháp." },

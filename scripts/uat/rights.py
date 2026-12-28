@@ -67,6 +67,8 @@ RULES: tuple[tuple[str, str, str | tuple[str, ...]], ...] = (
     ("*", r"/v1/admin/.*", "admin.overview"),
     ("*", r"/v1/announcements/(mine|\{announcement_id\}|\{announcement_id\}/ack)", "announcement.read"),
     ("*", r"/v1/announcements/(approvals|\{announcement_id\}:(approve|reject))", "announcement.approve"),
+    ("GET", r"/v1/announcements/duty", "announcement.compose"),
+    ("*", r"/v1/announcements/duty.*", "announcement.duty"),
     ("*", r"/v1/announcements.*", "announcement.compose"),
     ("*", r"/v1/answer-gap-reports.*", "chat.gap_report"),
     ("*", r"/v1/answer-receipts.*", "chat.ask"),

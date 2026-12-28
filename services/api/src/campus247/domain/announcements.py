@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from campus247.domain.small_groups import FEWEST
@@ -16,6 +16,8 @@ STATUSES = ("DRAFT", "PENDING_APPROVAL", "SCHEDULED", "PUBLISHING", "PUBLISHED",
 ROLES = ("STUDENT", "LECTURER", "SUPPORT_OFFICER", "KNOWLEDGE_ADMIN", "KNOWLEDGE_CONTRIBUTOR", "SYSTEM_ADMIN", "TRAINING_OFFICER", "ACADEMIC_BOARD", "DEPARTMENT_HEAD")
 MAX_GROUPS, MAX_SUBJECTS, MAX_LINKS = 10, 500, 10
 LARGE_AUDIENCE = 500
+DUTY_DAYS = 31  # one turn on the duty list for urgent notices
+CAMPUS_TIME = timezone(timedelta(hours=7))
 MIN_GROUP_FOR_STATS = FEWEST
 BATCH = 1000
 CLASS_COHORT = re.compile(r"^(\d{2})")
@@ -196,6 +198,15 @@ def error_text(errors: list[dict[str, str]]) -> str:
 
 def needs_second_approval(*, flag_on: bool, spec: AudienceSpec, estimated: int, priority: str) -> bool:
     return flag_on and (spec.has_everyone_group() or estimated > LARGE_AUDIENCE or priority == "URGENT")
+
+
+def may_send_first(*, priority: str, scheduled: bool, on_duty: bool) -> bool:
+    """An urgent notice for this moment may go out before the second person has read it, when its sender is on duty."""
+    return priority == "URGENT" and not scheduled and on_duty
+
+
+def campus_day(moment: datetime) -> date:
+    return moment.astimezone(CAMPUS_TIME).date()
 
 
 def is_public(spec: AudienceSpec) -> bool:

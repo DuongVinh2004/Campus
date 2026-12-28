@@ -7,6 +7,7 @@ from campus247.domain.training.periods import HUCE_15_PERIODS
 from campus247.infrastructure.repositories import demo_semester as sem
 from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore
 from campus247.infrastructure.repositories.sqlite_training import ensure_training_schema
+from campus247.ports.store_layout import CHANGES
 
 TABLES = {"trn_years", "trn_terms", "trn_rounds", "trn_decisions", "trn_period_sets", "trn_departments", "trn_courses",
           "trn_curricula", "trn_curriculum_items", "trn_sections", "trn_meetings", "trn_exams", "trn_enrolments",
@@ -35,7 +36,7 @@ def test_schema_is_idempotent_and_additive(tmp_path):
     assert all(r["materialized_key"] is None for r in after)
     for table in TABLES:
         assert {"created_at", "updated_at", "revision", "deleted_at", "source"} <= set(columns(store, table)), table
-    assert store.one("SELECT value FROM ops_meta WHERE key='training_schema_version'")["value"] == "1"
+    assert store.one("SELECT value FROM ops_meta WHERE key='training_schema_version'")["value"] == str(len(CHANGES["training_schema_version"]))
 
 
 def test_period_sets_handbook_and_demo(tmp_path):

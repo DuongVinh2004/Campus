@@ -8,8 +8,8 @@ Marks are whole tenths (8,5 = 85). Results are never updated or deleted: a corre
 from __future__ import annotations
 
 from campus247.ports.campus_ops import CampusOpsStorePort
+from campus247.ports.store_layout import note_layout
 
-SCHEMA_VERSION = "1"
 COMMON = ("created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, "
           "source TEXT NOT NULL CHECK(source IN ('APP','SIMULATED','HUCE'))")
 
@@ -133,4 +133,4 @@ def ensure_records_schema(store: CampusOpsStorePort) -> None:
     with store.tx() as c:
         for statement in [s for s in SCHEMA.split(";") if s.strip()]:
             c.execute(statement)
-        c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('records_schema_version',?)", (SCHEMA_VERSION,))
+        note_layout(c, "records_schema_version")

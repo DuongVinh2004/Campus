@@ -18,6 +18,7 @@ from campus247.domain.policy_rules.match import fold
 from campus247.infrastructure.repositories.sqlite_reuse import ReusableConnections
 from campus247.infrastructure.sqlite_wal import enable_wal
 from campus247.ports.campus_ops import ICT, OpsError, now_iso, uuid7  # noqa: F401 -- re-exported for callers
+from campus247.ports.store_layout import note_layout
 
 SEED_SOURCE = "LOCAL_SYNTHETIC"
 
@@ -92,8 +93,6 @@ CREATE INDEX IF NOT EXISTS ops_push_outbox_pending ON ops_push_outbox(sent_at, i
 
 
 class CampusOpsStore:
-    schema_version = 1
-
     def __init__(self, path: Path | str):
         self.path = Path(path).absolute()
         if self.path.suffix != ".sqlite3" or not self.path.parent.is_dir():
@@ -107,7 +106,6 @@ class CampusOpsStore:
             for change in ("UPDATE", "DELETE"):
                 c.execute(f"CREATE TRIGGER IF NOT EXISTS ops_audit_no_{change.lower()} BEFORE {change} ON ops_audit "
                           "BEGIN SELECT RAISE(ABORT, 'ops_audit is append-only'); END")
-            c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('schema_version',?)", (str(self.schema_version),))
             # Additive columns (2026-12-14): the SLA clock stops while the student is asked for information or the case
             # is resolved (SLA_CATALOG §5), and a resolved case can be reopened within a window.
             have = {r["name"] for r in c.execute("PRAGMA table_info(ops_tickets)").fetchall()}
@@ -137,6 +135,7 @@ class CampusOpsStore:
                              (SELECT MAX(e.created_at) FROM ops_ticket_events e WHERE e.ticket_id = ops_tickets.id AND e.kind = 'STATUS_CHANGE'),
                              updated_at)
                          WHERE status IN ('RESOLVED','REJECTED') AND resolved_at IS NULL""")
+            note_layout(c, "schema_version")
         self.seed()
 
     def _connect(self) -> sqlite3.Connection:

@@ -1166,6 +1166,18 @@
    },
    "DocumentNote": {
     "properties": {
+     "effective_from": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Effective From"
+     },
      "note": {
       "anyOf": [
        {
@@ -1216,6 +1228,32 @@
      "row_version"
     ],
     "title": "DraftUpdate",
+    "type": "object"
+   },
+   "DutyBody": {
+    "properties": {
+     "ends_on": {
+      "maxLength": 10,
+      "title": "Ends On",
+      "type": "string"
+     },
+     "starts_on": {
+      "maxLength": 10,
+      "title": "Starts On",
+      "type": "string"
+     },
+     "subject_id": {
+      "maxLength": 80,
+      "title": "Subject Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "subject_id",
+     "starts_on",
+     "ends_on"
+    ],
+    "title": "DutyBody",
     "type": "object"
    },
    "EditionDecisionInput": {
@@ -3819,6 +3857,23 @@
      }
     },
     "title": "SecurityConfiguration",
+    "type": "object"
+   },
+   "SendBody": {
+    "properties": {
+     "first": {
+      "default": false,
+      "title": "First",
+      "type": "boolean"
+     },
+     "reason": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "title": "SendBody",
     "type": "object"
    },
    "SeparateIntakeInput": {
@@ -6487,6 +6542,82 @@
     ]
    }
   },
+  "/v1/announcements/duty": {
+   "get": {
+    "operationId": "duty_v1_announcements_duty_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Duty",
+    "tags": [
+     "Announcements"
+    ]
+   },
+   "post": {
+    "operationId": "duty_add_v1_announcements_duty_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DutyBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Duty Add",
+    "tags": [
+     "Announcements"
+    ]
+   }
+  },
+  "/v1/announcements/duty/{duty_id}": {
+   "delete": {
+    "operationId": "duty_remove_v1_announcements_duty__duty_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "duty_id",
+      "required": true,
+      "schema": {
+       "title": "Duty Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Duty Remove",
+    "tags": [
+     "Announcements"
+    ]
+   }
+  },
   "/v1/announcements/mine": {
    "get": {
     "operationId": "mine_v1_announcements_mine_get",
@@ -6893,6 +7024,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/SendBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {

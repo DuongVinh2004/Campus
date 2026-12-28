@@ -191,16 +191,17 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
   const confirm = useConfirm();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const revision = item.kind === "REVISION";
+  const revision = item.kind === "REVISION", sent = item.kind === "SENT_FIRST"; // the second: already with its recipients
   const act = async (approve: boolean) => {
     setError(null);
     const what = revision ? "bản sửa" : "thông báo";
     const ok = await confirm({
-      title: approve ? `Duyệt ${what}?` : `Từ chối ${what}?`,
-      description: !approve ? "Người soạn sẽ thấy ghi chú từ chối của bạn."
+      title: sent ? (approve ? "Đồng ý với thông báo đã gửi?" : "Thu hồi thông báo đã gửi?") : approve ? `Duyệt ${what}?` : `Từ chối ${what}?`,
+      description: sent ? (approve ? "Thông báo giữ nguyên. Người trực được báo là bạn đã xem lại." : "Mọi người đã nhận sẽ được báo là thông báo bị thu hồi, kèm lý do bạn ghi.")
+        : !approve ? "Người soạn sẽ thấy ghi chú từ chối của bạn."
         : revision ? "Bản sửa sẽ thay bản đang phát ngay sau khi duyệt." : "Thông báo sẽ được gửi tới người nhận ngay sau khi duyệt.",
       details: [{ label: "Tiêu đề", value: item.proposed?.title ?? item.title }, { label: "Đơn vị", value: item.issuer_unit }, ...(note.trim() ? [{ label: "Ghi chú", value: note.trim() }] : [])],
-      confirmLabel: approve ? "Duyệt" : "Từ chối", destructive: !approve,
+      confirmLabel: sent ? (approve ? "Đồng ý" : "Thu hồi") : approve ? "Duyệt" : "Từ chối", destructive: !approve,
     });
     if (!ok) return;
     try { await (approve ? announcementsApi.approve : announcementsApi.reject)(item.id, note.trim(), item.row_version); onDone(); }
@@ -211,6 +212,7 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
       <header>
         <p className="news-row">
           {revision && <span className="campus-pill" data-tone="info">Bản sửa</span>}
+          {sent && <span className="campus-pill" data-tone="warning">Đã gửi, chờ xem lại</span>}
           <span className="campus-pill" data-tone={item.priority === "URGENT" ? "danger" : item.priority === "IMPORTANT" ? "warning" : "neutral"}>{PRIORITY[item.priority] ?? item.priority}</span>
           <span>{item.issuer_unit}</span>
         </p>
@@ -218,22 +220,23 @@ function Approval({ item, onDone }: { item: ApprovalItem; onDone: () => void }) 
         <p className="case-none">Đối tượng nhận: {audienceText(item.audience, item.section_labels)} ({item.audience_total} người)
           {item.publish_at && !revision ? ` · Hẹn gửi: ${whenText(item.publish_at, t)}` : ""}{item.requires_ack ? " · Yêu cầu xác nhận đã đọc" : ""}</p>
       </header>
+      {item.sent_first && <p className="case-none">{item.sent_first.by || "Người trực"} gửi {whenIn(item.sent_first.at, t)}. Lý do gửi ngay: {item.sent_first.reason}</p>}
       {(item.proposed ?? item).injection_flagged && <p className="campus-alert" data-tone="danger">Nội dung có dấu hiệu chèn lệnh cho trợ lý. Đọc kỹ trước khi duyệt.</p>}
       {item.proposed ? (
         <>
           <p className="case-none">Ghi chú thay đổi: {item.proposed.change_note}{item.proposed.material ? " (báo lại cho người đã nhận)" : ""}</p>
           <div className="ann-versions"><Content label="Bản đang phát" version={item} /><Content label="Bản sửa đề nghị" version={item.proposed} /></div>
         </>
-      ) : <Content label="Nội dung chờ duyệt" version={item} heading={item.title} />}
+      ) : <Content label={sent ? "Nội dung đã gửi" : "Nội dung chờ duyệt"} version={item} heading={item.title} />}
       <div className="campus-field">
         <label htmlFor={`approve-note-${item.id}`}>Ghi chú của người duyệt</label>
         <input id={`approve-note-${item.id}`} value={note} maxLength={300} onChange={e => setNote(e.target.value)} aria-describedby={`approve-hint-${item.id}`} />
-        <small id={`approve-hint-${item.id}`}>Nếu từ chối, hãy ghi lý do (ít nhất 8 ký tự) để người soạn sửa.</small>
+        <small id={`approve-hint-${item.id}`}>{sent ? "Nếu thu hồi, hãy ghi lý do (ít nhất 10 ký tự). Người nhận sẽ đọc lý do này." : "Nếu từ chối, hãy ghi lý do (ít nhất 8 ký tự) để người soạn sửa."}</small>
       </div>
       {error && <p role="alert" className="campus-field-error">{error}</p>}
       <div className="draft-foot">
-        <button type="button" className="fluent-btn-secondary" disabled={note.trim().length < 8} onClick={() => void act(false)}>Từ chối</button>
-        <button type="button" className="fluent-btn-primary" onClick={() => void act(true)}>Duyệt</button>
+        <button type="button" className="fluent-btn-secondary" disabled={note.trim().length < (sent ? 10 : 8)} onClick={() => void act(false)}>{sent ? "Thu hồi" : "Từ chối"}</button>
+        <button type="button" className="fluent-btn-primary" onClick={() => void act(true)}>{sent ? "Đồng ý" : "Duyệt"}</button>
       </div>
     </li>
   );
@@ -373,6 +376,7 @@ export function AnnouncementManager({ show, approver = true, onApprovals, onEdit
                 <span className="news-row">
                   <StatusPill status={item.status} />
                   {item.revision_pending && <span className="campus-pill" data-tone="warning">Bản sửa chờ duyệt</span>}
+                  {item.sent_first === "WAITING" && item.status !== "WITHDRAWN" && <span className="campus-pill" data-tone="warning">Chờ người thứ hai xem lại</span>}
                   <span>{item.code}</span>
                 </span>
                 <small>{item.published_at ? `Gửi ${whenIn(item.published_at, t)} · ` : item.publish_at && item.status !== "DRAFT" ? `Hẹn gửi ${whenText(item.publish_at, t)} · ` : ""}Hết hạn {whenIn(item.expires_at, t)}</small>

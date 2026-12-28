@@ -177,7 +177,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("announcement.approve", "Thông báo", "Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn)",
        SUPPORT_OFFICER=OTHERS, KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS,
        note="Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt "
-            "và nhật ký ghi rõ là tự duyệt."),
+            "và nhật ký ghi rõ là tự duyệt. Người đang trực gửi thông báo khẩn trước, người thứ hai xem lại sau và có thể thu hồi."),
+    _p("announcement.duty", "Thông báo", "Phân công người trực được gửi ngay thông báo khẩn",
+       KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL, note="Không tự phân công cho mình; mỗi lần phân công có hạn và có nhật ký."),
     # ---- Tri thức
     _p("knowledge.add_document", "Tri thức", "Thêm tài liệu nguồn cho trợ lý",
        KNOWLEDGE_CONTRIBUTOR=REQUEST, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,

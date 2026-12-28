@@ -26,8 +26,8 @@ from campus247.domain.training.periods import (
 )
 from campus247.domain.training.timetable import timetable_rows
 from campus247.ports.campus_ops import CampusOpsStorePort, now_iso, uuid7
+from campus247.ports.store_layout import note_layout
 
-SCHEMA_VERSION = "1"
 SOURCES = "('TRAINING_OFFICE','IMPORTED_DEMO','KHGD_PDF')"
 COMMON = ("created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, deleted_at TEXT, "
           f"source TEXT NOT NULL CHECK(source IN {SOURCES})")
@@ -186,7 +186,7 @@ def ensure_training_schema(store: CampusOpsStorePort) -> None:
                 c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_stamp_{change.lower()} AFTER {change} ON {table} "
                           f"BEGIN UPDATE trn_timetable_stamp SET stamp = {NEW_STAMP}; END")
         _seed_period_sets(c)
-        c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('training_schema_version',?)", (SCHEMA_VERSION,))
+        note_layout(c, "training_schema_version")
 
 
 def demo_ca4_periods() -> tuple[Period, ...]:
