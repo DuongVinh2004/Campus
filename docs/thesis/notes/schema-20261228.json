@@ -1,0 +1,8501 @@
+{
+ "_note": "Lược đồ dữ liệu của bản sao tại máy ngày 28/12/2026 (mã 93f459d4). SQLite: đọc sqlite_master và PRAGMA table_info, không đọc dữ liệu. PostgreSQL: đọc từ services/api/migrations/versions và các câu lệnh CREATE TABLE trong infrastructure/knowledge, infrastructure/rate_limit.",
+ "sqlite": {
+  "action-idempotency.sqlite3": {
+   "idempotency_record": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor_user_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "operation_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "request_fingerprint",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "state",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "http_status",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "response_reference",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "actor-state.sqlite3": {
+   "campus_preparation": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "campus_preparation_preview": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "campus_preparation_receipt": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "client_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "preview_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "fingerprint",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "campus_preparation_revision": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 4
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "unified_actor_state": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "namespace",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 4
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "unified_state_receipt": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "client_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "fingerprint",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "unified_state_revision": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "namespace",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 4
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 5
+    },
+    {
+     "name": "event_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "unified_state_schema": [
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    }
+   ]
+  },
+  "answer-quality.sqlite3": {
+   "answer_gap_decisions": [
+    {
+     "name": "cluster_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "release_ref",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "answer_gaps": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "cluster_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "version_ids",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "answer_ratings": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "version_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "helpful",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "verification_counts": [
+    {
+     "name": "day",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "n",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "answer-receipts.sqlite3": {
+   "answer_receipt_notices": [
+    {
+     "name": "receipt_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "notified_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "answer_receipts": [
+    {
+     "name": "receipt_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "conversation_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "message_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "release_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "binding_sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "outcome_kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "statements_sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "sources",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "checks",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "rejected_counts",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "campus-ops.sqlite3": {
+   "acc_credentials": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "salt",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "password_hash",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "must_change",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "temp_expires_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "changed_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "changed_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "sessions_valid_from",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "at_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "acc_people": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "origin",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "username",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "role",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "display_name",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "staff_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "class_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "program_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "cohort",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "department_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "heads_department",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "acc_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "session_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expect",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "acc_profiles": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "birth_date",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "personal_email",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "phone",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "address",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "emergency_name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "emergency_phone",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "emergency_relation",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "acc_sessions": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "token_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "device",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "network",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revoked_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "acc_stamp": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ann_announcements": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "category",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "priority",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "issuer_unit",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "author_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "audience",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "audience_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "publish_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "requires_ack",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ack_deadline",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source_ref",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "links",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "knowledge_version_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "injection_flagged",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "publish_cursor",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "withdrawn_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "withdrawn_reason",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "edited_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "submitted_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ann_approvals": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "announcement_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "approver_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "verdict",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ann_deliveries": [
+    {
+     "name": "announcement_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "recipient_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "faculty_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "cohort",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "role",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "delivered_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "read_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "read_revision",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "acked_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "acked_revision",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "added_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ann_idempotency": [
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "request",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ann_pending_revisions": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "announcement_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "author_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "submitted_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ann_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "announcement_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ann_requests": [
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "request",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ann_revisions": [
+    {
+     "name": "announcement_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "links",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ack_deadline",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "change_note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "material",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "nudge_daily": [
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "day",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "sent",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "nudge_states": [
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "item_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "state",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "until",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_account_locks": [
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "locked_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "locked_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_audit": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "resource",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "detail",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_booking_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_meta": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "value",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_notifications": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "recipient_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "link",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "read_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_privacy_requests": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "requester_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "request_type",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "correction_summary",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "requester_note",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "handler_subject_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "answer",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "received_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "closed_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_push_outbox": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "link",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "sent_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "attempts",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_push_subscriptions": [
+    {
+     "name": "endpoint_hash",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "endpoint",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "p256dh",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "auth",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "last_success_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "failures",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_reminder_prefs": [
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "enabled",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_reminders_sent": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "sent_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_reply_templates": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_by_display",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "archived_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_room_bookings": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "room_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner_display",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ends_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "purpose",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "attendees",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "cancelled_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "cancel_reason",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_by_display",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decision_note",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_rooms": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "building",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "floor",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "capacity",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "features",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_schedule": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "owner_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ends_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "location",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "instructor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "meeting_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "exam_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "materialized_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_ticket_attachments": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "ticket_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "uploader_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "uploader_role",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "uploader_display",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "filename",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "media_type",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "byte_size",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "storage_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "scan",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_ticket_events": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "ticket_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor_role",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor_display",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "visibility",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "client_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "ops_ticket_ratings": [
+    {
+     "name": "ticket_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "score",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "comment",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ops_tickets": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner_display",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "service_kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "summary",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "fields",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "priority",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "assignee_subject_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "assignee_display",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "due_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "paused_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "paused_seconds",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "resolved_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "unit",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "proc_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "run_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "proc_runs": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "procedure_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "procedure_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "state",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "fields",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "field_origin",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "blocked",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ticket_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_advisors": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "class_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "advisor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "contact",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "assigned_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ended_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "ended_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_appeal_answers": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "ticket_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "result_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "proposed_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_assignment_marks": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "assignment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "score_x10",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "feedback",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "attempt",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "marked_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "returned_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_assignments": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "instructions",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "component_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "weight",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "due_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "late_until",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "late_penalty_pct",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "max_attempts",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "accepts_text",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "accepts_files",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "opened_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "returned_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "set_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_attendance_changes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "mark_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "before",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "after",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_attendance_marks": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "sheet_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "state",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "minutes_missed",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "leave_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_attendance_sheets": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "meeting_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "week",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "held_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "minutes",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "taken_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_exam_lists": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "exam_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "sort",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "prefix",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "seen",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "published_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "set_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_exam_proctors": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "list_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "room_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "duty",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_exam_requests": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "exam_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_exam_seats": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "list_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "candidate_no",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "room_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "presence",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "recorded_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "recorded_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_grade_changes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "sheet_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "before",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "after",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "origin",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ticket_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "proposed_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "approved_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "approved_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "applied_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "applied_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_grade_schemes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "course_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "grading",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "components",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "set_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_grade_sheets": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "scheme",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "shared_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "submitted_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "submitted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "approved_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "approved_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "published_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "published_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_leave_requests": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "meeting_keys",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "session_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expect",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_results": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "sheet_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "credits",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "marks",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "standing",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "score_x10",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "letter",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "superseded_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_scores": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "sheet_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "component_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "score_x10",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "entered_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_standings": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "sheet_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "standing",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "waiver",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "set_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_submission_files": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "assignment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "submission_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "owner_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "filename",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "media_type",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "byte_size",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "storage_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "scan",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_submissions": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "assignment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "attempt",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "submitted_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "late",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_term_settings": [
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "grades_due_on",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rec_told": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_courses": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "credits",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "department_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "counts_toward_credits",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "hours",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "room_kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "special",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_curricula": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "program_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "cohort",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "degree",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "semesters",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "total_credits",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "simulated",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source_catalog_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source_sha256",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_curriculum_items": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "curriculum_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "semester_no",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "credits",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "required",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "prerequisites",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "priors",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "corequisites",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source_page",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_decisions": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_departments": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "faculty_code",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "simulated",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_enrolments": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "enrol_source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_exams": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ends_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "rooms",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_learning_links": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "learning_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "fingerprint",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_makeups": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "meeting_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "week",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "to_week",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "weekday",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "period_from",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "period_to",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "room_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_meetings": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "weekday",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "period_from",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "period_to",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "room_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "weeks",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "changes",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_outbox": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "attempts",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "next_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "done_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "last_error",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_period_sets": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "no",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "ends",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "session_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "findings",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expect",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "trn_rounds": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "planned_from",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "planned_to",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "opened_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "closed_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "notice",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_sections": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "section_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "capacity",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "delivery",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "concentrated",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "target_classes",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "lecturer_subject_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "lecturer_name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "from_wishes",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "learning_offering_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_teaching_requests": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "section_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "meeting_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "week",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "lecturer_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "makeup",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_terms": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "year_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts_on",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "teaching_weeks",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "exam_weeks",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "period_set",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "finalized_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "day_notes",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_timetable_stamp": [
+    {
+     "name": "only",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "stamp",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_wishes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "term_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "course_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "student_code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "trn_withdrawals": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "enrolment_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "trn_years": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "code",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "starts_on",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "week1_monday",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "submitted_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "submitted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decided_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "decision_note",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "amends_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "deleted_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "conversations.sqlite3": {
+   "conversation": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "conversation_schema": [
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    }
+   ],
+   "conversation_tenant": [
+    {
+     "name": "tenant",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    }
+   ],
+   "conversation_turn": [
+    {
+     "name": "client_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "conversation_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "content_sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "receipt",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "message": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "conversation_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "sequence",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "record",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "feature-flags.sqlite3": {
+   "ff_audit": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "before",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "after",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ff_meta": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "value",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ff_overrides": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "value",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "audience",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "ff_previews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expected_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ]
+  },
+  "gap-reports.sqlite3": {
+   "gap_report_decisions": [
+    {
+     "name": "report_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "release_ref",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "gap_report_senders": [
+    {
+     "name": "day",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "sender",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "reports",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "gap_reports": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "question_redacted",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "consent_version",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "code_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "login-throttle.sqlite3": {
+   "login_attempt": [
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "at",
+     "type": "REAL",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "login_salt": [
+    {
+     "name": "salt",
+     "type": "BLOB",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "policy-rules.sqlite3": {
+   "rule_audit": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "detail",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rule_drafts": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "author_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "origin",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "edited_by",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "rule_evaluations_stats": [
+    {
+     "name": "day",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "topic",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "outcome",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "n",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rule_idempotency": [
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "result",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rule_previews": [
+    {
+     "name": "preview_id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "payload_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expires_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "used",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "rule_reviews": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "draft_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reviewer_subject_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "verdict",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "row_version",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "rule_test_vectors": [
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "vector_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 3
+    },
+    {
+     "name": "origin",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "inputs",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "expected",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "source_span",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "verdict",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    }
+   ],
+   "rule_versions": [
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 1
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 2
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "content_sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "graph_version",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "release_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "binding_sha256",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_by",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "published_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "retired_at",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 0
+    },
+    {
+     "name": "source_hashes",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "sign-in-log.sqlite3": {
+   "sign_in": [
+    {
+     "name": "at",
+     "type": "REAL",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "outcome",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "subject",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "network",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "admin",
+     "type": "INTEGER",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "sign_in_salt": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "salt",
+     "type": "BLOB",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "source-reviews.sqlite3": {
+   "source_reviews": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "source_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reviewer_id",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "reviewed_at",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  },
+  "write-previews.sqlite3": {
+   "preview_binding": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "fingerprint",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ],
+   "preview_consumed": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    }
+   ],
+   "preview_metadata": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "notnull": false,
+     "pk": 1
+    },
+    {
+     "name": "metadata",
+     "type": "TEXT",
+     "notnull": true,
+     "pk": 0
+    }
+   ]
+  }
+ },
+ "postgresql": {
+  "user_identity": {
+   "revision": "0001",
+   "columns": [
+    "id",
+    "display_name",
+    "primary_email",
+    "status",
+    "is_synthetic",
+    "last_authenticated_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "identity_link": {
+   "revision": "0001",
+   "columns": [
+    "id",
+    "user_id",
+    "issuer",
+    "subject",
+    "provider_type",
+    "claims_version",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "role_binding": {
+   "revision": "0001",
+   "columns": [
+    "id",
+    "user_id",
+    "role",
+    "scope_type",
+    "scope_key",
+    "valid_from",
+    "valid_until",
+    "revoked_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "student_profile": {
+   "revision": "0001",
+   "columns": [
+    "user_id",
+    "student_code",
+    "faculty_code",
+    "program_code",
+    "cohort_year",
+    "academic_status",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "knowledge_source": {
+   "revision": "0002",
+   "columns": [
+    "id",
+    "source_type",
+    "canonical_uri",
+    "title",
+    "owner_unit",
+    "authority_level",
+    "approval_status",
+    "is_synthetic",
+    "created_at",
+    "updated_at",
+    "version",
+    "campus_scope"
+   ]
+  },
+  "document_version": {
+   "revision": "0002",
+   "columns": [
+    "id",
+    "knowledge_source_id",
+    "version_label",
+    "content_checksum",
+    "effective_from",
+    "effective_until",
+    "status",
+    "storage_object_key",
+    "published_at",
+    "published_by",
+    "created_at",
+    "updated_at",
+    "version",
+    "index_version",
+    "applicability_reviewed_at"
+   ]
+  },
+  "knowledge_chunk": {
+   "revision": "0002",
+   "columns": [
+    "id",
+    "document_version_id",
+    "ordinal",
+    "section_path",
+    "page_start",
+    "page_end",
+    "content_text",
+    "content_checksum",
+    "created_at",
+    "updated_at",
+    "version",
+    "embedding",
+    "content_tsv",
+    "embedding_rag_v1",
+    "embedding_model_version",
+    "embedding_dimension",
+    "embedded_at"
+   ]
+  },
+  "retrieval_run": {
+   "revision": "0002",
+   "columns": [
+    "id",
+    "conversation_id",
+    "message_id",
+    "query_redacted",
+    "filter_json",
+    "lexical_candidate_count",
+    "vector_candidate_count",
+    "reranked_count",
+    "algorithm_version",
+    "duration_ms",
+    "created_at"
+   ]
+  },
+  "conversation": {
+   "revision": "0003",
+   "columns": [
+    "id",
+    "owner_user_id",
+    "status",
+    "channel",
+    "last_message_at",
+    "retention_expires_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "message": {
+   "revision": "0003",
+   "columns": [
+    "id",
+    "conversation_id",
+    "sequence_no",
+    "sender_type",
+    "sender_user_id",
+    "content_redacted",
+    "content_format",
+    "citation_set_id",
+    "created_at",
+    "redacted_at",
+    "finish_status",
+    "response_class",
+    "citations"
+   ]
+  },
+  "handover": {
+   "revision": "0003",
+   "columns": [
+    "id",
+    "conversation_id",
+    "requester_user_id",
+    "queue_key",
+    "reason_code",
+    "risk_level",
+    "status",
+    "summary_redacted",
+    "context_reference_ids",
+    "assigned_user_id",
+    "accepted_at",
+    "resolved_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "action_preview": {
+   "revision": "0004",
+   "columns": [
+    "id",
+    "actor_user_id",
+    "action_type",
+    "normalized_payload",
+    "payload_hash",
+    "policy_decision",
+    "confirmation_secret_hash",
+    "expires_at",
+    "consumed_at",
+    "cancelled_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "action_confirmation": {
+   "revision": "0004",
+   "columns": [
+    "id",
+    "preview_id",
+    "actor_user_id",
+    "confirmation_token_hash",
+    "confirmed_at"
+   ]
+  },
+  "action_execution": {
+   "revision": "0004",
+   "columns": [
+    "id",
+    "preview_id",
+    "status",
+    "target_type",
+    "target_id",
+    "attempt_count",
+    "last_error_code",
+    "completed_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "idempotency_record": {
+   "revision": "0004",
+   "columns": [
+    "id",
+    "actor_user_id",
+    "operation_id",
+    "idempotency_key",
+    "request_fingerprint",
+    "state",
+    "http_status",
+    "response_reference",
+    "locked_until",
+    "expires_at",
+    "created_at",
+    "updated_at"
+   ]
+  },
+  "ticket": {
+   "revision": "0005",
+   "columns": [
+    "id",
+    "requester_user_id",
+    "category",
+    "priority",
+    "status",
+    "subject",
+    "description_redacted",
+    "queue_key",
+    "assigned_user_id",
+    "sla_due_at",
+    "resolved_at",
+    "closed_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "ticket_event": {
+   "revision": "0005",
+   "columns": [
+    "id",
+    "ticket_id",
+    "sequence_no",
+    "event_type",
+    "actor_user_id",
+    "from_status",
+    "to_status",
+    "comment_redacted",
+    "visibility",
+    "occurred_at"
+   ]
+  },
+  "document_request": {
+   "revision": "0006",
+   "columns": [
+    "id",
+    "student_user_id",
+    "document_type",
+    "purpose_code",
+    "delivery_method",
+    "status",
+    "action_execution_id",
+    "ticket_id",
+    "submitted_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "room": {
+   "revision": "0007",
+   "columns": [
+    "id",
+    "room_code",
+    "display_name",
+    "capacity",
+    "features",
+    "status",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "room_booking": {
+   "revision": "0007",
+   "columns": [
+    "id",
+    "room_id",
+    "requester_user_id",
+    "starts_at",
+    "ends_at",
+    "purpose_redacted",
+    "attendee_count",
+    "status",
+    "action_execution_id",
+    "cancelled_at",
+    "created_at",
+    "updated_at",
+    "version"
+   ]
+  },
+  "audit_event": {
+   "revision": "0008",
+   "columns": [
+    "id",
+    "occurred_at",
+    "actor_type",
+    "actor_id",
+    "action_code",
+    "resource_type",
+    "resource_id",
+    "outcome",
+    "reason_code",
+    "correlation_id",
+    "request_id",
+    "metadata_safe"
+   ]
+  },
+  "outbox_event": {
+   "revision": "0008",
+   "columns": [
+    "id",
+    "event_type",
+    "event_version",
+    "aggregate_type",
+    "aggregate_id",
+    "partition_key",
+    "payload",
+    "occurred_at",
+    "published_at",
+    "publish_attempts",
+    "last_error_code"
+   ]
+  },
+  "inbox_receipt": {
+   "revision": "0008",
+   "columns": [
+    "consumer_name",
+    "event_id",
+    "received_at",
+    "processed_at",
+    "outcome"
+   ]
+  },
+  "schedule_entry": {
+   "revision": "0009",
+   "columns": [
+    "id",
+    "student_user_id",
+    "source_system",
+    "source_record_id",
+    "course_code",
+    "course_name",
+    "starts_at",
+    "ends_at",
+    "location_label",
+    "instructor_display_name",
+    "sync_version",
+    "created_at",
+    "updated_at"
+   ]
+  },
+  "retrieval_profile": {
+   "revision": "0011",
+   "columns": [
+    "profile_version",
+    "embedding_model_id",
+    "embedding_model_revision",
+    "embedding_dimension",
+    "normalization",
+    "distance_metric",
+    "reranker_model_id",
+    "reranker_model_revision",
+    "lexical_k",
+    "semantic_k",
+    "rrf_constant",
+    "fusion_k",
+    "rerank_input_limit",
+    "rerank_k",
+    "context_k",
+    "context_token_budget",
+    "near_duplicate_section_limit",
+    "lexical_timeout_ms",
+    "semantic_timeout_ms",
+    "reranker_timeout_ms",
+    "overall_timeout_ms",
+    "transient_retry_limit",
+    "evidence_support_threshold",
+    "evidence_repair_limit",
+    "branch_fallback",
+    "reranker_fallback",
+    "recall_at_10_min",
+    "critical_subgroup_recall_min",
+    "citation_precision_min",
+    "grounded_correctness_min",
+    "exact_identifier_recall_at_5_min",
+    "conflict_handling_min",
+    "invalid_source_leakage_max",
+    "latency_p95_max_ms",
+    "latency_p99_max_ms",
+    "error_rate_exclusive_max",
+    "performance_load_profile",
+    "created_at",
+    "approved_at",
+    "approval_reference"
+   ]
+  },
+  "embedding_index_manifest": {
+   "revision": "0011",
+   "columns": [
+    "index_version",
+    "profile_version",
+    "embedding_model_id",
+    "embedding_model_revision",
+    "artifact_sha256",
+    "dimension",
+    "normalization",
+    "distance_metric",
+    "corpus_version",
+    "document_count",
+    "chunk_count",
+    "content_checksum",
+    "build_status",
+    "built_at",
+    "validated_at",
+    "activated_at"
+   ]
+  },
+  "embedding_index_active_pointer": {
+   "revision": "0011",
+   "columns": [
+    "profile_version",
+    "index_version",
+    "activated_at"
+   ]
+  },
+  "knowledge_artifact": {
+   "revision": "0015",
+   "columns": [
+    "id",
+    "tenant_id",
+    "object_key",
+    "sha256",
+    "byte_size",
+    "media_type",
+    "kind",
+    "created_at"
+   ]
+  },
+  "knowledge_source_scope": {
+   "revision": "0015",
+   "columns": [
+    "source_id",
+    "tenant_id",
+    "created_by"
+   ]
+  },
+  "knowledge_ingest_version": {
+   "revision": "0015",
+   "columns": [
+    "version_id",
+    "tenant_id",
+    "original_id",
+    "filename",
+    "created_by",
+    "metadata_sha256",
+    "rendition_id",
+    "rendition_sha256",
+    "processor_profile",
+    "review_state",
+    "revoked_at",
+    "revision"
+   ]
+  },
+  "knowledge_ingestion_job": {
+   "revision": "0015",
+   "columns": [
+    "id",
+    "tenant_id",
+    "version_id",
+    "state",
+    "stage",
+    "progress",
+    "attempts",
+    "fencing_token",
+    "lease_owner",
+    "lease_until",
+    "heartbeat_at",
+    "next_attempt_at",
+    "cancel_requested",
+    "error_code",
+    "created_at",
+    "updated_at",
+    "intake_id"
+   ]
+  },
+  "knowledge_job_step": {
+   "revision": "0015",
+   "columns": [
+    "job_id",
+    "stage",
+    "input_sha256",
+    "config_sha256",
+    "output_sha256",
+    "artifact_id",
+    "result",
+    "completed_at"
+   ]
+  },
+  "knowledge_review": {
+   "revision": "0015",
+   "columns": [
+    "id",
+    "version_id",
+    "reviewer_id",
+    "verdict",
+    "rendition_sha256",
+    "metadata_sha256",
+    "note",
+    "created_at"
+   ]
+  },
+  "knowledge_release": {
+   "revision": "0015",
+   "columns": [
+    "id",
+    "tenant_id",
+    "campus_id",
+    "predecessor_id",
+    "profile",
+    "membership_sha256",
+    "created_by",
+    "created_at"
+   ]
+  },
+  "knowledge_release_member": {
+   "revision": "0015",
+   "columns": [
+    "release_id",
+    "source_id",
+    "version_id",
+    "index_version",
+    "rendition_sha256",
+    "metadata_sha256"
+   ]
+  },
+  "knowledge_release_seal": {
+   "revision": "0015",
+   "columns": [
+    "release_id",
+    "sealed_at"
+   ]
+  },
+  "knowledge_release_pointer": {
+   "revision": "0015",
+   "columns": [
+    "tenant_id",
+    "campus_id",
+    "release_id",
+    "generation",
+    "policy_generation",
+    "updated_at"
+   ]
+  },
+  "knowledge_runtime_ack": {
+   "revision": "0015",
+   "columns": [
+    "tenant_id",
+    "campus_id",
+    "instance_id",
+    "boot_id",
+    "release_id",
+    "generation",
+    "policy_generation",
+    "valid_until",
+    "error_code",
+    "heartbeat_at"
+   ]
+  },
+  "knowledge_platform_request": {
+   "revision": "0015",
+   "columns": [
+    "tenant_id",
+    "actor_id",
+    "request_key",
+    "fingerprint",
+    "result",
+    "created_at"
+   ]
+  },
+  "knowledge_release_preview": {
+   "revision": "0015",
+   "columns": [
+    "id",
+    "tenant_id",
+    "actor_id",
+    "session_id",
+    "preview",
+    "consumed_at"
+   ]
+  },
+  "knowledge_chunk_input": {
+   "revision": "0017",
+   "columns": [
+    "chunk_id",
+    "index_text",
+    "input_sha256",
+    "processor_profile",
+    "provenance",
+    "created_at"
+   ]
+  },
+  "knowledge_source_disposition": {
+   "revision": "0018",
+   "columns": [
+    "id",
+    "tenant_id",
+    "source_id",
+    "original_sha256",
+    "category",
+    "related_source_id",
+    "note",
+    "evidence",
+    "created_by",
+    "created_at"
+   ]
+  },
+  "knowledge_document_edition": {
+   "revision": "0019",
+   "columns": [
+    "id",
+    "tenant_id",
+    "source_id",
+    "identity",
+    "identity_sha256",
+    "created_by",
+    "recorded_at"
+   ]
+  },
+  "knowledge_intake": {
+   "revision": "0019",
+   "columns": [
+    "id",
+    "tenant_id",
+    "original_id",
+    "filename",
+    "hints",
+    "created_by",
+    "observed_at"
+   ]
+  },
+  "knowledge_intake_resolution": {
+   "revision": "0019",
+   "columns": [
+    "intake_id",
+    "tenant_id",
+    "version_id",
+    "expected_revision",
+    "metadata_sha256",
+    "resolved_by",
+    "recorded_at"
+   ]
+  },
+  "knowledge_version_lineage": {
+   "revision": "0019",
+   "columns": [
+    "version_id",
+    "tenant_id",
+    "edition_id",
+    "observation_id",
+    "rendition_identity",
+    "recorded_at"
+   ]
+  },
+  "knowledge_intake_issue": {
+   "revision": "0019",
+   "columns": [
+    "id",
+    "tenant_id",
+    "intake_id",
+    "code",
+    "fields",
+    "evidence",
+    "recorded_at"
+   ]
+  },
+  "knowledge_intake_fetch": {
+   "revision": "0020",
+   "columns": [
+    "intake_id",
+    "tenant_id",
+    "original_id",
+    "acquisition",
+    "recorded_at"
+   ]
+  },
+  "knowledge_edition_decision": {
+   "revision": "0021",
+   "columns": [
+    "id",
+    "tenant_id",
+    "edition_id",
+    "revision",
+    "identity",
+    "identity_sha256",
+    "basis_note",
+    "created_by",
+    "recorded_at"
+   ]
+  },
+  "knowledge_edition_relation_decision": {
+   "revision": "0021",
+   "columns": [
+    "id",
+    "tenant_id",
+    "relation_id",
+    "revision",
+    "from_edition",
+    "to_edition",
+    "decision_state",
+    "relation",
+    "relation_sha256",
+    "basis_note",
+    "created_by",
+    "recorded_at"
+   ]
+  },
+  "knowledge_rendition_correction": {
+   "revision": "0022",
+   "columns": [
+    "id",
+    "tenant_id",
+    "source_version_id",
+    "source_revision",
+    "original_id",
+    "base_rendition_id",
+    "proposal_id",
+    "proposal_sha256",
+    "parser_config_sha256",
+    "pages",
+    "note",
+    "created_by",
+    "recorded_at"
+   ]
+  },
+  "knowledge_rendition_correction_review": {
+   "revision": "0022",
+   "columns": [
+    "id",
+    "tenant_id",
+    "correction_id",
+    "revision",
+    "verdict",
+    "proposal_sha256",
+    "reviewer_id",
+    "note",
+    "recorded_at"
+   ]
+  },
+  "knowledge_rendition_correction_result": {
+   "revision": "0022",
+   "columns": [
+    "correction_id",
+    "tenant_id",
+    "review_id",
+    "version_id",
+    "rendition_id",
+    "rendition_sha256",
+    "config_sha256",
+    "recorded_at"
+   ]
+  },
+  "learning.tenant_state": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "revision",
+    "updated_at"
+   ]
+  },
+  "learning.feedback_windows": {
+   "revision": "0026",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id"
+   ]
+  },
+  "learning.page_feedback": {
+   "revision": "0026",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "actor_subject_id",
+    "session_id",
+    "offering_id",
+    "material_id",
+    "version_id",
+    "source_key",
+    "link_key",
+    "page_no",
+    "category",
+    "status",
+    "revision"
+   ]
+  },
+  "learning.page_explanations": {
+   "revision": "0027",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "session_id",
+    "offering_id",
+    "material_id",
+    "version_id",
+    "source_key",
+    "link_key"
+   ]
+  },
+  "learning.version_change_revisions": {
+   "revision": "0028",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "material_id",
+    "base_version_id",
+    "target_version_id",
+    "base_source_key",
+    "target_source_key",
+    "revision"
+   ]
+  },
+  "learning.exit_tickets": {
+   "revision": "0029",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "session_id",
+    "offering_id",
+    "version_id",
+    "material_id",
+    "source_key",
+    "link_key",
+    "status",
+    "published_question_revision"
+   ]
+  },
+  "learning.exit_submissions": {
+   "revision": "0029",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "ticket_id",
+    "offering_id",
+    "student_id",
+    "question_revision",
+    "receipt_id"
+   ]
+  },
+  "learning.exit_reviews": {
+   "revision": "0029",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.idea_topics": {
+   "revision": "0030",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "owner_id"
+   ]
+  },
+  "learning.idea_cards": {
+   "revision": "0030",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "owner_id",
+    "topic_id",
+    "offering_id",
+    "version_id",
+    "source_key",
+    "page_no"
+   ]
+  },
+  "learning.idea_shares": {
+   "revision": "0030",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "owner_id",
+    "card_id",
+    "offering_id",
+    "version_id",
+    "source_key",
+    "page_no"
+   ]
+  },
+  "learning.idea_grants": {
+   "revision": "0030",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "share_id",
+    "recipient_id"
+   ]
+  },
+  "learning.ocr_jobs": {
+   "revision": "0031",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id",
+    "material_id",
+    "version_id",
+    "source_key",
+    "source_sha256",
+    "profile_sha256"
+   ]
+  },
+  "learning.ocr_page_results": {
+   "revision": "0031",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "job_id",
+    "page_no"
+   ]
+  },
+  "learning.ocr_releases": {
+   "revision": "0031",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "job_id",
+    "version_id",
+    "source_key",
+    "source_sha256"
+   ]
+  },
+  "learning.ocr_release_pages": {
+   "revision": "0031",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "release_id",
+    "page_no"
+   ]
+  },
+  "learning.practice_sets": {
+   "revision": "0032",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "session_id",
+    "offering_id",
+    "version_id",
+    "material_id",
+    "status"
+   ]
+  },
+  "learning.practice_items": {
+   "revision": "0032",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "set_id",
+    "offering_id",
+    "ordinal",
+    "kind"
+   ]
+  },
+  "learning.practice_attempts": {
+   "revision": "0032",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "item_id",
+    "set_id",
+    "offering_id",
+    "student_id"
+   ]
+  },
+  "learning.practice_reviews": {
+   "revision": "0032",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "item_id",
+    "student_id"
+   ]
+  },
+  "learning.concepts": {
+   "revision": "0033",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id",
+    "status"
+   ]
+  },
+  "learning.concept_mastery": {
+   "revision": "0033",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "concept_id",
+    "student_id",
+    "offering_id"
+   ]
+  },
+  "learning.tutor_settings": {
+   "revision": "0033",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.tutor_turns": {
+   "revision": "0033",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "item_id",
+    "offering_id",
+    "student_id"
+   ]
+  },
+  "learning.study_usage": {
+   "revision": "0034",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.study_insights": {
+   "revision": "0034",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id"
+   ]
+  },
+  "learning.terms": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.courses": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "code"
+   ]
+  },
+  "learning.offerings": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "course_id",
+    "term_id",
+    "section_code"
+   ]
+  },
+  "learning.members": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id",
+    "actor_subject_id",
+    "role"
+   ]
+  },
+  "learning.sessions": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id",
+    "sequence_no"
+   ]
+  },
+  "learning.materials": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "offering_id",
+    "current_published_version_id"
+   ]
+  },
+  "learning.blobs": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "storage_key",
+    "sha256",
+    "byte_size",
+    "derived_from_blob_id"
+   ]
+  },
+  "learning.links": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "session_id",
+    "material_id",
+    "offering_id"
+   ]
+  },
+  "learning.versions": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "material_id",
+    "offering_id",
+    "blob_id",
+    "version_no",
+    "storage_key",
+    "sha256",
+    "byte_size",
+    "view_blob_id",
+    "rendition_id",
+    "feedback_source_key",
+    "accessible_text_release_id"
+   ]
+  },
+  "learning.uploads": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "material_id",
+    "offering_id"
+   ]
+  },
+  "learning.reader_states": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "version_id"
+   ]
+  },
+  "learning.bookmarks": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "version_id"
+   ]
+  },
+  "learning.previews": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.receipts": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.notifications": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "version_id",
+    "offering_id",
+    "event_id"
+   ]
+  },
+  "learning.audit": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.jobs": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.outbox": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload"
+   ]
+  },
+  "learning.annotations": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "version_id"
+   ]
+  },
+  "learning.questions": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "version_id"
+   ]
+  },
+  "learning.replies": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "question_id"
+   ]
+  },
+  "learning.reading_instructions": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "session_id",
+    "version_id",
+    "offering_id"
+   ]
+  },
+  "learning.presentations": {
+   "revision": "0023",
+   "columns": [
+    "tenant_id",
+    "record_key",
+    "payload",
+    "version_id",
+    "offering_id"
+   ]
+  },
+  "knowledge_auto_publication": {
+   "revision": "",
+   "columns": [
+    "tenant_id",
+    "version_id",
+    "source_id",
+    "mode",
+    "state",
+    "origin",
+    "author_id",
+    "author_role",
+    "attestation",
+    "checks",
+    "flags",
+    "reviewer_id",
+    "review_note",
+    "release_id",
+    "resume_state",
+    "error_code",
+    "error_detail",
+    "not_before",
+    "attempts",
+    "created_at",
+    "updated_at",
+    "state_changed_at",
+    "published_at",
+    "usable_at"
+   ]
+  },
+  "knowledge_auto_publication_event": {
+   "revision": "",
+   "columns": [
+    "id",
+    "tenant_id",
+    "version_id",
+    "at",
+    "from_state",
+    "to_state",
+    "actor_id",
+    "detail"
+   ]
+  },
+  "knowledge_service_identity": {
+   "revision": "",
+   "columns": [
+    "tenant_id",
+    "name",
+    "subject_id",
+    "created_at"
+   ]
+  },
+  "rag_v2_index_registry": {
+   "revision": "",
+   "columns": [
+    "id",
+    "tenant_id",
+    "path",
+    "release_id",
+    "generation",
+    "policy_generation",
+    "state",
+    "detail",
+    "created_at",
+    "ready_at"
+   ]
+  },
+  "rag_v2_index_ack": {
+   "revision": "",
+   "columns": [
+    "tenant_id",
+    "instance_id",
+    "registry_id",
+    "loaded_path",
+    "valid_until",
+    "heartbeat_at"
+   ]
+  },
+  "knowledge_worker_status": {
+   "revision": "",
+   "columns": [
+    "tenant_id",
+    "instance_id",
+    "state",
+    "started_at",
+    "heartbeat_at"
+   ]
+  },
+  "knowledge_crawl_source": {
+   "revision": "",
+   "columns": [
+    "id",
+    "tenant_id",
+    "name",
+    "seed_urls",
+    "kind",
+    "include",
+    "exclude",
+    "max_depth",
+    "max_pages",
+    "interval_hours",
+    "owner_unit",
+    "programs",
+    "audiences",
+    "mode",
+    "active",
+    "ingest_enabled",
+    "pending_run",
+    "configured_by",
+    "next_run_at",
+    "last_run_at",
+    "last_status",
+    "created_at",
+    "updated_at"
+   ]
+  },
+  "knowledge_crawl_page": {
+   "revision": "",
+   "columns": [
+    "source_id",
+    "tenant_id",
+    "url",
+    "kind",
+    "content_sha",
+    "etag",
+    "last_modified",
+    "status",
+    "reason",
+    "version_id",
+    "knowledge_source_id",
+    "title",
+    "first_seen_at",
+    "last_seen_at"
+   ]
+  },
+  "knowledge_crawl_run": {
+   "revision": "",
+   "columns": [
+    "id",
+    "tenant_id",
+    "source_id",
+    "trigger",
+    "dry_run",
+    "state",
+    "counts",
+    "decisions",
+    "error",
+    "started_at",
+    "finished_at"
+   ]
+  },
+  "app_rate_limit_hit": {
+   "revision": "",
+   "columns": [
+    "key",
+    "hit_at"
+   ]
+  }
+ }
+}

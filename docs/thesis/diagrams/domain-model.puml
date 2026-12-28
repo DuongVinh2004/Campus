@@ -1,10 +1,9 @@
 @startuml
 !include _style.iuml
-left to right direction
 skinparam defaultFontSize 19
 skinparam packageStyle rectangle
-skinparam nodesep 34
-skinparam ranksep 50
+skinparam nodesep 52
+skinparam ranksep 58
 hide circle
 hide members
 class "Người dùng" as ND
@@ -17,13 +16,13 @@ package "Tri thức" {
   class "Báo cáo thiếu\nthông tin" as BC
 }
 package "Thủ tục" {
-  class "Hồ sơ" as HS
+  class "    Hồ sơ    " as HS
   class "Sự kiện" as SK
   class "Tệp đính kèm" as TEP
 }
 package "Đào tạo và hồ sơ học tập" {
   class "Đăng ký" as DK
-  class "Lớp học phần" as LHP
+  class "   Lớp học phần   " as LHP
   class "Kết quả\nhọc phần" as KQ
   class "Buổi học" as BH
   class "Học phần" as HP
@@ -38,22 +37,22 @@ package "Học liệu" {
 ND "1" -- "0..*" CTL : hỏi
 CTL "0..*" -- "1..*" DO : trích dẫn
 DO "0..*" -- "1" PB
-PB "1..*" -- "1" VB
+VB "1" *-u- "1..*" PB
 PB "1..*" -- "0..*" BPH : gồm trong
 BPH "0..1" -- "0..*" BC : đóng
 ND "1" -- "0..*" HS : gửi
-HS "1" -- "1..*" SK
-HS "1" -- "0..*" TEP
-HS "0..*" -- "0..1" KQ : phúc khảo
+HS *-- "1..*" SK
+HS *-- "0..*" TEP
+HS "0..*" -- "0..1    " KQ : phúc khảo
 ND "1" -- "0..*" DK : đăng ký
 DK "1" -- "0..*" KQ
-DK "0..*" -- "1" LHP
-LHP "1" -- "0..*" BH
+DK "0..*" -- "1      " LHP
+LHP *-- "0..*" BH
 LHP "0..*" -- "1" HP
 LHP "0..*" -- "1" HK
 HK "1..*" -- "1" NH
 ND "0..1" -- "0..*" LHP : dạy
-LHP "1" -- "0..*" HL
-HL "1" -- "1..*" PBHL
-PBHL "1" -- "1..*" TR
+LHP "1" -- "0..*           " HL
+HL *-- "1..*" PBHL
+PBHL *-- "1..*" TR
 @enduml

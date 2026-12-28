@@ -1,5 +1,5 @@
 {
- "_note": "Kết quả 22 nhóm luồng nghiệp vụ dùng ở mục 6.2.5 và Phụ lục L. Chạy lại 27/12/2026 lúc 23:00-23:08 (giờ Việt Nam) bằng scripts/uat/run_flows.py trên mã của commit 6b261e5b (nội dung PR 157, cây mã trùng với 93f459d4), mô hình sinh chữ là bản giả. Tệp kết quả từng ca nằm ở máy của tác giả. by_technique đếm từ khai báo trong scripts/uat/flows*.py.",
+ "_note": "Kết quả 22 nhóm luồng nghiệp vụ dùng ở mục 6.2.5 và Phụ lục J. Chạy lại 27/12/2026 lúc 23:00-23:08 (giờ Việt Nam) bằng scripts/uat/run_flows.py trên mã của commit 6b261e5b (nội dung PR 157, cây mã trùng với 93f459d4), mô hình sinh chữ là bản giả. Tệp kết quả từng ca nằm ở máy của tác giả. by_technique đếm từ khai báo trong scripts/uat/flows*.py.",
  "ran_at": "2026-12-27T23:00+07:00",
  "total": 1697,
  "passed": 1697,

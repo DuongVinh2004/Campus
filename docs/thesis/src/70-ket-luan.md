@@ -26,7 +26,7 @@ Quanh bốn tính năng này là nhóm nghiệp vụ đào tạo: kế hoạch n
 
 1. **Chưa đánh giá với người dùng thật.** Mọi phép đo dùng tài khoản và câu hỏi mô phỏng. Mức hài lòng, khả năng học cách dùng và tác động tới khối lượng công việc của cán bộ chưa được đo.
 2. **Dữ liệu đánh giá do mô hình viết.** Đáp án chuẩn được mã kiểm nguồn, nhưng phân bố câu hỏi có thể khác câu hỏi thật. Một phần các bộ câu hỏi đã được dùng để tìm lỗi nên không còn độc lập.
-3. **Chưa qua nghiệm thu đầy đủ.** Chín vai trò đã được dùng thử trên máy chủ triển khai, nhưng người thao tác là công cụ AI chứ không phải người dùng cuối. Lượt đối chiếu của hai tài khoản giảng viên chưa làm xong; điện thoại thật và trình đọc màn hình chưa được thử (mục 6.2.4).
+3. **Chưa qua nghiệm thu đầy đủ.** Chín vai trò đã được dùng thử trên máy chủ triển khai, nhưng người thao tác là công cụ AI chứ không phải người dùng cuối. Lượt đối chiếu của hai tài khoản giảng viên chưa làm xong; điện thoại thật và trình đọc màn hình chưa được thử (mục 6.2.7).
 4. **Sức tải của máy đang chạy còn thấp.** Máy 4 vCPU phục vụ khoảng 300 người đồng thời với câu hỏi lặp lại. Mốc 1.000 người với câu hỏi khác nhau chỉ đạt trên một cấu hình thử nghiệm 16 vCPU, có phần mã chưa gộp vào nhánh chính.
 5. **Chưa đo nhà cung cấp mô hình dưới tải.** Kiểm thử tải dùng nhà cung cấp giả. Giới hạn số lời gọi mỗi phút của tài khoản DeepSeek có thể là giới hạn thật của hệ thống.
 6. **Một máy chủ duy nhất.** Một phần dữ liệu còn ở tệp SQLite trên máy nên chưa chạy được hai máy song song. Một máy hỏng là toàn hệ thống ngừng; sao lưu và quy trình dựng lại máy chỉ bù được một phần.

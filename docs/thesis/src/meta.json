@@ -85,7 +85,9 @@
       "70-ket-luan.md"
     ],
     "appendix": [
-      "90-appendix.md"
+      "90-appendix.md",
+      "91-appendix-generated.md",
+      "92-appendix-guide.md"
     ]
   }
 }

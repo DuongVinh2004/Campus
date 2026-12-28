@@ -44,7 +44,7 @@ Bảng: Một số mã lỗi API {#tbl:error-codes widths=34,10,56}
 
 # PHỤ LỤC B. MA TRẬN TRUY VẾT YÊU CẦU
 
-Phụ lục này truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Yêu cầu của bốn tính năng cốt lõi nằm ở @tbl:trace-tl, @tbl:trace-hs, @tbl:trace-tt và @tbl:trace-hl; yêu cầu của hai nhóm nghiệp vụ nền nằm ở @tbl:trace-dt và @tbl:trace-lh. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
+Phụ lục này truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Yêu cầu của bốn tính năng cốt lõi nằm ở @tbl:trace-tl, @tbl:trace-hs, @tbl:trace-tt và @tbl:trace-hl; yêu cầu của hai nhóm nghiệp vụ nền nằm ở @tbl:trace-dt và @tbl:trace-lh; yêu cầu hỗ trợ nằm ở @tbl:trace-ht. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
 
 Bảng: Truy vết yêu cầu của trợ lý học vụ (TL) {#tbl:trace-tl widths=10,8,38,44}
 
@@ -131,9 +131,49 @@ Bảng: Truy vết yêu cầu của lớp học và hồ sơ học tập (LH) {#
 | LH-10 | UC18 | `application/records/exam_lists.py`, `exam_requests.py` | `tests/records/test_exam_lists.py` |
 | LH-11 | UC13–UC18 | `application/two_step.py`, `application/records/kernel.py` | `tests/records/test_guards.py`, `tests/records/test_second_audit.py` |
 
+Bảng: Truy vết yêu cầu hỗ trợ (HT) {#tbl:trace-ht widths=10,10,38,42}
+
+| Mã | UC | Mô-đun | Kiểm thử tiêu biểu |
+|---|---|---|---|
+| HT-01, HT-02 | UC10 | `application/campus_ops/service.py`, `features/rooms/` | `tests/campus_ops/test_service.py`, `tests/campus_ops/test_room_requests_uam_20261215.py` |
+| HT-03 | UC10 | `application/campus_ops/service.py` (`_busy`), `infrastructure/repositories/sqlite_campus_ops.py` | `tests/campus_ops/test_service.py`, `tests/campus_ops/test_multi_room_exams.py` |
+| HT-04 | UC10 | `application/announcements/service.py` | `tests/announcements/test_announcements_flow.py`, `tests/announcements/test_second_person_20261223.py` |
+| HT-05 | UC10 | `application/announcements/acks.py`, `application/campus_ops/reminders.py` | `tests/announcements/test_announcements_api.py`, `tests/campus_ops/test_reminder_preferences.py` |
+| HT-06, HT-07 | UC11 | `application/accounts/service.py`, `profile.py` | `tests/accounts/test_accounts.py`, `tests/accounts/test_password_rules.py`, `tests/accounts/test_account_routes.py` |
+| HT-08 | UC11 | `application/privacy/requests.py`, `desk.py`, `export.py` | `tests/api/test_privacy_requests.py`, `tests/campus_ops/test_privacy_desk_20261223.py` |
+| HT-09 | UC11 | `application/audit/writer.py`, `infrastructure/identity/sign_in_log.py` | `tests/api/test_admin_ops.py`, `tests/campus_ops/test_sign_in_log_route.py` |
+| HT-10 | UC11 | `application/features/service.py`, `features/registry.py` | `tests/features/test_feature_service.py`, `tests/features/test_feature_admin_api.py` |
+| HT-11 | UC11 | `application/policy_rules/service.py`, `features/policy/` | `tests/policy_rules/test_engine.py`, `tests/policy_rules/test_service_api.py` |
+| HT-12 | UC17 | `application/records/student_record.py`, `overview.py` | `tests/records/test_route_access.py`, `tests/records/test_appeals_overview.py` |
+
 # PHỤ LỤC C. DANH MỤC ĐIỂM CUỐI API CHÍNH
 
-Phụ lục này liệt kê các điểm cuối chính theo từng tính năng: trợ lý học vụ (@tbl:api-tl), hồ sơ thủ tục (@tbl:api-hs), vòng khép kín tri thức (@tbl:api-tt), trợ giảng (@tbl:api-hl), nghiệp vụ đào tạo, lớp học và điểm (@tbl:api-lh); danh mục đầy đủ nằm trong `contracts/openapi/v1/runtime.json`. Mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
+Hợp đồng `contracts/openapi/v1/runtime.json` mô tả đủ mọi thao tác của API. @tbl:api-groups đếm các thao tác theo nhóm chức năng, đọc trực tiếp từ hợp đồng này; cột "Đọc" là phương thức GET, cột "Ghi" gồm các phương thức còn lại.
+
+Bảng: Số thao tác API theo nhóm chức năng {#tbl:api-groups widths=25,10,8,8,8,41}
+
+| Nhóm | Đường dẫn | Đọc | Ghi | Tổng | Nội dung |
+|---|:-:|:-:|:-:|:-:|---|
+| Trợ lý và hội thoại | 19 | 12 | 7 | 19 | Gửi câu hỏi, đọc hội thoại, mở nguồn, đánh giá, đính kèm ảnh và giọng nói |
+| Báo thiếu và chất lượng trả lời | 8 | 3 | 5 | 8 | Báo thiếu, tra và rút báo cáo, ghi quyết định |
+| Kho tri thức | 54 | 24 | 35 | 59 | Tiếp nhận, xử lý, duyệt, phát hành, gỡ tài liệu; thu thập từ web; rà soát nguồn |
+| Quy tắc chính sách | 21 | 9 | 14 | 23 | Soạn, duyệt, phát hành quy tắc; kiểm tra điều kiện; xem ảnh hưởng khi quy chế đổi |
+| Hồ sơ thủ tục, phía sinh viên | 26 | 10 | 18 | 28 | Gửi, theo dõi, bổ sung, mở lại hồ sơ; làm thủ tục từng bước; bản nháp |
+| Hồ sơ thủ tục, phía cán bộ | 12 | 4 | 10 | 14 | Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, mẫu trả lời, tóm tắt AI |
+| Học liệu và trợ giảng | 103 | 59 | 74 | 133 | Lớp, buổi học, học liệu, tải lên, đọc, ghi chú, hỏi đáp, luyện tập, trợ giảng |
+| Đào tạo | 52 | 20 | 47 | 67 | Năm học, học kỳ, lớp học phần, buổi học, lịch thi, chương trình, dạy bù |
+| Đăng ký học phần | 8 | 3 | 7 | 10 | Xem đợt, đăng ký, hủy, nguyện vọng, rút bớt |
+| Lớp học, điểm danh | 13 | 11 | 2 | 13 | Danh sách lớp, điểm danh, đơn nghỉ, xuất tệp |
+| Điểm, tiến độ, cố vấn | 21 | 16 | 5 | 21 | Bảng điểm, công bố, sửa điểm, tiến độ chương trình, lớp cố vấn, số liệu tuần |
+| Bài tập, danh sách dự thi | 17 | 9 | 9 | 18 | Giao, nộp, chấm bài; phòng thi, số báo danh, giám thị, hoãn thi |
+| Phòng và lịch | 14 | 7 | 8 | 15 | Đặt phòng, duyệt yêu cầu; lịch cá nhân, xuất iCalendar |
+| Thông báo và nhắc việc | 35 | 13 | 25 | 38 | Soạn, duyệt, gửi, sửa, thu hồi; hộp thư; nhắc việc; thông báo đẩy |
+| Đăng nhập và tài khoản cá nhân | 18 | 11 | 11 | 22 | Đăng nhập, phiên, mật khẩu, liên hệ, dữ liệu cá nhân, tính năng đang bật |
+| Quản trị | 19 | 11 | 8 | 19 | Tài khoản, tính năng, nhật ký, tổng quan vận hành, xóa mềm và khôi phục |
+| Hệ thống | 4 | 3 | 1 | 4 | Kiểm tra sức khỏe, cổng công cụ chỉ đọc, tra trạng thái một thao tác |
+| **Tổng** | 444 | 225 | 286 | 511 | |
+
+Một thao tác dùng phương thức POST chưa chắc làm thay đổi dữ liệu: bước xem trước và một số thao tác tra cứu cũng dùng POST để không đưa nội dung vào địa chỉ. Các bảng tiếp theo liệt kê điểm cuối chính của từng tính năng: trợ lý học vụ (@tbl:api-tl), hồ sơ thủ tục (@tbl:api-hs), vòng khép kín tri thức (@tbl:api-tt), trợ giảng (@tbl:api-hl), nghiệp vụ đào tạo, lớp học và điểm (@tbl:api-lh). Trừ hai điểm kiểm tra sức khỏe và cổng công cụ `/mcp`, mọi đường dẫn có tiền tố `/v1`. Các thao tác ghi đòi hỏi phiên đăng nhập hợp lệ và Origin trùng với trang web.
 
 Bảng: Điểm cuối của trợ lý học vụ {#tbl:api-tl widths=15,50,35}
 
@@ -342,19 +382,3 @@ Gọi $s_i$ là điểm của câu thứ $i$. Câu lẻ đóng góp $s_i - 1$, c
 $$\mathrm{SUS} = 2{,}5 \left[ \sum_{i \in \{1,3,5,7,9\}} (s_i - 1) + \sum_{i \in \{2,4,6,8,10\}} (5 - s_i) \right]$$ {#eq:sus}
 
 Điểm SUS không phải phần trăm. Bangor và cộng sự [@bangor2008] tổng hợp hơn 2.300 phiếu SUS từ nhiều nghiên cứu và ghi nhận điểm trung bình khoảng 70. Vì vậy, điểm dưới 70 cho thấy hệ thống còn kém hơn mức thường gặp và cần cải thiện. Kết quả nên được báo cáo theo từng nhóm người dùng, kèm trung bình, độ lệch chuẩn và số người tham gia.
-
-# PHỤ LỤC G. NHẬT KÝ THỰC HIỆN ĐỒ ÁN
-
-\form{nhat-ky}
-
-# PHỤ LỤC H. TÓM TẮT BẰNG TIẾNG ANH (ABSTRACT)
-
-University students look for academic information across training regulations, curricula, tuition decisions, handbooks and notices, and each document applies to a particular cohort, programme or school year. Chatbots built on large language models answer quickly but may state rules that do not exist, and their answers are not connected to what the student has to do next.
-
-This thesis builds Campus 24/7, an academic assistant platform simulated on the public documents of Hanoi University of Civil Engineering. It has four core features: a question-answering assistant that cites the exact passage; a flow that turns a question into a tracked case with a staff queue and a deadline in working days; a loop in which reported gaps in the knowledge base are closed only by a release that has actually been served; and a lecture reader with an AI tutor. Around them is a group of training-office functions: school-year plans, timetables, course registration, attendance, grades, study progress and academic advising.
-
-The server is written with FastAPI in a layered architecture, the web client with Next.js, and conversations are orchestrated with LangGraph. Retrieval combines BM25 with bge-m3 vectors. Every statement in an answer passes a deterministic check of numbers, codes, dates and negations, then a semantic check by a model; the assistant declines when no source supports an answer. The model only reads questions and drafts text. Access control, grade calculation and every write are performed by deterministic code, and a write runs only after a preview and an explicit confirmation by the user. The system runs on Google Cloud with simulated user data.
-
-On two sets of 300 questions written for evaluation, the first runs got 257 and 266 right; after the faults were fixed and the same 600 questions were asked again, 579 were answered or declined correctly and 2 were answered wrongly. On a sealed set of 64 questions about long lectures, 98.1% of the tutor's citations fell on the correct page. In continuous integration, 10,820 server tests and 1,981 web tests pass. With a simulated model provider and 1,000 concurrent users asking different questions, an 8-vCPU machine was not sufficient, while an experimental 16-vCPU configuration reached a 95th-percentile answer time of 5.9 seconds; the server in use has 4 vCPUs and handles about 300 concurrent users with repeated questions. The evaluation questions were written by a language model and their answers were checked by code against the source documents. Usefulness for real users has not been measured.
-
-**Keywords:** academic assistant, retrieval-augmented generation, citation verification, LangGraph, knowledge management, academic administration.

@@ -139,8 +139,8 @@ function mathRuns(tex, base) {
 // ---------- inline formatting ----------
 // A long path may break after "/" or "_" (zero-width space), so that it does not stretch the justified line before it.
 const breakable = (code) => (code.length < 24 ? code : code.replace(/([/_])(?=[^/_]{3})/g, "$1\u200B"));
-// The same for a code in plain text, such as SEMANTIC_UNSUPPORTED.
-const plain = (text) => text.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (code) => (code.length < 14 ? code : code.replace(/_/g, "_\u200B")));
+// The same for a code or a table name in plain text, such as SEMANTIC_UNSUPPORTED or knowledge_release_member.
+const plain = (text) => text.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (code) => (code.length < 14 ? code : code.replace(/_/g, "_\u200B")));
 // A paragraph that announces a list (it ends with a colon, or is only a bold label) stays on the page where the list starts.
 const announces = (text) => /:\**$/.test(text.trim()) || /^\*\*[^*]+\*\*$/.test(text.trim());
 

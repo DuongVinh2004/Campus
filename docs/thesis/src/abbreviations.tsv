@@ -45,3 +45,7 @@ SSRF	Server-Side Request Forgery	Giả mạo yêu cầu từ phía máy chủ
 ADR	Architecture Decision Record	Bản ghi quyết định kiến trúc
 RBAC	Role-Based Access Control	Kiểm soát truy cập theo vai trò
 STRIDE	Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege	Sáu nhóm mối đe dọa: giả mạo, sửa đổi, chối bỏ, lộ thông tin, từ chối dịch vụ, leo thang quyền
+CSV	Comma-Separated Values	Tệp dữ liệu dạng bảng, các ô cách nhau bằng dấu phẩy
+FK	Foreign Key	Khóa ngoại
+ICS	iCalendar	Định dạng tệp để nhập lịch vào ứng dụng lịch
+PK	Primary Key	Khóa chính

@@ -35,8 +35,8 @@ Mục tiêu chung là xây dựng và triển khai một nền tảng trợ lý 
 
 - kho tri thức 114 văn bản công khai của HUCE: quy chế, chương trình đào tạo, học phí, sổ tay sinh viên và thông báo;
 - bốn tính năng cốt lõi, được phân tích và thiết kế sâu;
-- nghiệp vụ đào tạo và hồ sơ học tập, được trình bày ở mức quy tắc, trạng thái và phân quyền;
-- các chức năng hỗ trợ (phòng học, thông báo, quản trị), được trình bày ở mức chức năng;
+- nghiệp vụ đào tạo và hồ sơ học tập, được đặc tả ca sử dụng và thiết kế ở mức quy tắc, trạng thái, phân quyền và lược đồ dữ liệu;
+- các chức năng hỗ trợ (phòng học, thông báo, tài khoản, quản trị), được đặc tả ca sử dụng và nêu những điểm thiết kế chính;
 - tài khoản, lớp học phần, điểm danh và điểm là dữ liệu mô phỏng của năm học 2026–2027.
 
 **Ngoài phạm vi:**
@@ -55,7 +55,7 @@ Mục tiêu chung là xây dựng và triển khai một nền tảng trợ lý 
 - **Phát triển lặp:** mỗi thay đổi đi kèm kiểm thử tự động; mã nguồn quản lý bằng Git; quy trình tích hợp liên tục chạy kiểm thử và quét bảo mật cho mỗi yêu cầu hợp nhất.
 - **Thực nghiệm định lượng:** đo truy hồi, chất lượng câu trả lời, độ trễ và khả năng chịu tải; so sánh trước và sau mỗi thay đổi trên cùng bộ câu hỏi.
 
-**Công cụ.** Máy chủ viết bằng Python, giao diện viết bằng TypeScript; danh sách công nghệ và lý do chọn ở mục 2.9. Công cụ lập trình có AI hỗ trợ (Claude Code) được dùng khi viết mã, viết kiểm thử, soát lỗi và thao tác thử hệ thống (mục 6.2.4); các thay đổi có công cụ này tham gia được ghi trong lịch sử của kho mã. Mô hình ngôn ngữ cũng được dùng để viết câu hỏi đánh giá, với đáp án được mã đối chiếu với văn bản gốc (mục 6.1).
+**Công cụ.** Máy chủ viết bằng Python, giao diện viết bằng TypeScript; danh sách công nghệ và lý do chọn ở mục 2.9. Công cụ lập trình có AI hỗ trợ (Claude Code) được dùng khi viết mã, viết kiểm thử, soát lỗi và thao tác thử hệ thống (mục 6.2.5, 6.2.6); các thay đổi có công cụ này tham gia được ghi trong lịch sử của kho mã. Mô hình ngôn ngữ cũng được dùng để viết câu hỏi đánh giá, với đáp án được mã đối chiếu với văn bản gốc (mục 6.1).
 
 ## Đóng góp của đồ án
 
@@ -75,6 +75,8 @@ Ngoài phần Mở đầu và Kết luận, báo cáo gồm sáu chương:
 - **Chương I** trình bày nhu cầu, khảo sát các giải pháp, bài toán, câu hỏi nghiên cứu, các giả định và tiêu chuẩn áp dụng.
 - **Chương II** trình bày cơ sở lý thuyết về LLM, RAG, truy hồi lai, kiểm chứng, tác tử AI, an toàn ứng dụng LLM và công nghệ sử dụng.
 - **Chương III** phân tích yêu cầu: tác nhân, yêu cầu chức năng và phi chức năng, phân quyền, ca sử dụng.
-- **Chương IV** trình bày thiết kế kiến trúc, bốn tính năng cốt lõi, nghiệp vụ đào tạo và hồ sơ học tập, cơ sở dữ liệu và bảo mật.
+- **Chương IV** trình bày thiết kế kiến trúc, bốn tính năng cốt lõi, nghiệp vụ đào tạo và hồ sơ học tập, các chức năng hỗ trợ, cơ sở dữ liệu, giao diện và bảo mật.
 - **Chương V** trình bày cài đặt và triển khai.
 - **Chương VI** trình bày kiểm thử, đánh giá, đối chiếu yêu cầu và tác động của hệ thống.
+
+Mười ba phụ lục, từ A đến M, chứa phần tra cứu: bảng truy vết yêu cầu, danh mục quy tắc, ma trận phân quyền đầy đủ, từ điển dữ liệu, kịch bản kiểm thử, hướng dẫn cài đặt và hướng dẫn sử dụng.
