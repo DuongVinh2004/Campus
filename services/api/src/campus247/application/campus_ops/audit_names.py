@@ -35,6 +35,7 @@ _TRAINING = (
     ("e.student_code || ', lớp ' || s.section_code",
      "trn_withdrawals x JOIN trn_enrolments e ON e.id = x.enrolment_id JOIN trn_sections s ON s.id = e.section_id"),
     ("x.student_code || ', học phần ' || x.course_code", "trn_wishes x"),
+    ("x.student_code || ', ' || " + _TERM, "trn_holds x " + _OF_TERM.format("x.term_id")),
 )
 SOURCE_READ = "source.read"  # one row for every cited source opened; the plain list of the log leaves them out
 # Writes about a whole table.

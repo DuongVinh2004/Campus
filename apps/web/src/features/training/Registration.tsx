@@ -198,6 +198,12 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
           {notice && <p>{notice}</p>}
         </div></div>
       ) : <div role="note" className="campus-alert reg-round"><Info size={18} aria-hidden="true" /><p>Hiện không có đợt nào đang mở cho {termName(term)}. Bạn vẫn xem được các lớp đã đăng ký.</p></div>}
+      {term.hold && (
+        <div className="campus-alert reg-round" data-tone="warning" role="note" aria-label="Đang dừng đăng ký"><Info size={18} aria-hidden="true" /><div>
+          <p><strong>Bạn chưa đăng ký được {termName(term)}</strong> vì học phí nộp muộn so với thời hạn ({term.hold.basis}).</p>
+          <p>Lời nhắn của phòng: {term.hold.note}</p>
+        </div></div>
+      )}
       <div className="reg-columns">
         <aside className="reg-side" aria-label="Đăng ký của bạn">
           <CreditBar current={term.credits} adding={adding} limits={limits} />

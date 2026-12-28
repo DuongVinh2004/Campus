@@ -240,6 +240,8 @@ export interface Withdrawal {
 }
 export interface WishSummary { course_code: string; course_name?: string | null; status: "OPEN" | "FULFILLED" | "DECLINED"; n: number }
 export type ReportKind = "BELOW_MIN" | "NOT_REGISTERED";
+/** A student whose registration for a term is stopped because the tuition fee came in late (QĐ 1486 Điều 19.4). */
+export interface RegistrationHold { id: string; student_code: string; display_name?: string; class_code?: string; note: string; created_at: string }
 export interface RoundReport {
   term_id: string; kind: ReportKind; count: number; unknown_program?: number;
   items: (TrainingFinding & { student_code: string; display_name?: string; class_code?: string })[];
@@ -366,6 +368,9 @@ export const trainingApi = {
   declineWishes: (termId: string, courseCode: string, reason: string) =>
     writeAction("POST", `${T}/terms/${id(termId)}/wishes:decline`, { course_code: courseCode, reason }),
   openSectionFromWishes: (termId: string, body: SectionBody) => writeAction("POST", `${T}/terms/${id(termId)}/wishes:open-section`, { ...body }),
+  holds: (termId: string) => list<RegistrationHold>(`${T}/terms/${id(termId)}/holds`),
+  setHolds: (termId: string, studentCodes: string[], note: string) => writeAction("POST", `${T}/terms/${id(termId)}/holds`, { student_codes: studentCodes, note }),
+  liftHold: (holdId: string) => writeAction("DELETE", `${T}/holds/${id(holdId)}`),
   report: (termId: string, kind: ReportKind) => get<RoundReport>(`${T}/terms/${id(termId)}/reports/${id(kind)}`),
   sync: (termId: string) => get<SyncState>(`${T}/terms/${id(termId)}/sync`),
   // Ban Giám hiệu
@@ -429,11 +434,11 @@ export const GRID_BY_LABEL: Record<GridBy, string> = { room: "Phòng", lecturer:
 /** The rules of the training office by name (domain/training/rules.py RULES): what people read instead of the code. */
 export const FINDING_LABEL: Record<string, string> = {
   TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần", TWO_MAIN_TERMS: "Số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
-  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", CONCENTRATED_LOAD: "Học tập trung quá tải",
+  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", OUTSIDE_TEACHING_HOURS: "Ngoài khung giờ giảng dạy", CONCENTRATED_LOAD: "Học tập trung quá tải",
   SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
   SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", SECTION_NOT_OFFERED: "Lớp không mở cho bạn", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
-  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
+  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", TUITION_HOLD: "Đang dừng đăng ký do học phí", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PREREQUISITE_PENDING: "Học phần tiên quyết chưa có điểm", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
   MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",

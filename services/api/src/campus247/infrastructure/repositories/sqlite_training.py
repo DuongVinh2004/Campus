@@ -115,6 +115,10 @@ CREATE TABLE IF NOT EXISTS trn_wishes(
   id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), course_code TEXT NOT NULL, student_code TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('OPEN','FULFILLED','DECLINED')), {COMMON});
 CREATE INDEX IF NOT EXISTS trn_wishes_term_course ON trn_wishes(term_id, course_code, status);
+CREATE TABLE IF NOT EXISTS trn_holds(
+  id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), student_code TEXT NOT NULL, note TEXT NOT NULL,
+  set_by TEXT NOT NULL, {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS trn_holds_one ON trn_holds(term_id, student_code) WHERE deleted_at IS NULL;
 CREATE TABLE IF NOT EXISTS trn_previews(
   id TEXT PRIMARY KEY, actor TEXT NOT NULL, session_id TEXT NOT NULL, action TEXT NOT NULL, payload_hash TEXT NOT NULL,
   findings TEXT NOT NULL DEFAULT '[]', expires_at TEXT NOT NULL, used_at TEXT, {COMMON});

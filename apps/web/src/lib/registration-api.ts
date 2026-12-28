@@ -21,6 +21,8 @@ export interface RegistrationTerm extends TrainingTerm {
   periods?: Period[];
   /** Active credits that count toward the programme (certificate courses excluded, Điều 3). */
   credits: number;
+  /** Set while the training office has stopped the student's registration for this term over a late fee. */
+  hold?: { note: string; since: string; basis: string } | null;
 }
 export interface RegistrationCurrent {
   student_code: string;

@@ -31,7 +31,7 @@ BASIS = {
     "ROOM_KIND": "—", "ON_DAY_OFF": "—", "LECTURER_CLASH": "—", "LECTURER_OUTSIDE_DEPARTMENT": "QĐ 1486 Điều 8.3",
     "SECTION_UNASSIGNED": "QĐ 1486 Điều 8.3; ST tr. 26", "SECTION_FULL": "—", "STUDENT_CLASH": "—",
     "DUPLICATE_COURSE": "QĐ 1486 Điều 7.2", "CREDITS_ABOVE_MAX": "QĐ 1486 Điều 7.3b", "CREDITS_BELOW_MIN": "QĐ 1486 Điều 7.3a",
-    "NOT_REGISTERED": "QĐ 1486 Điều 7.5", "ROUND_CLOSED": "QĐ 1486 Điều 7.1; ST tr. 27", "COREQUISITE_MISSING": "QĐ 1486 Điều 3.2b",
+    "NOT_REGISTERED": "QĐ 1486 Điều 19.5", "TUITION_HOLD": "QĐ 1486 Điều 19.4", "OUTSIDE_TEACHING_HOURS": "QĐ 1486 Điều 4.1b", "ROUND_CLOSED": "QĐ 1486 Điều 7.1; ST tr. 27", "COREQUISITE_MISSING": "QĐ 1486 Điều 3.2b",
     "COREQUISITE_DROP": "QĐ 1486 Điều 3.2b", "PREREQUISITE_MISSING": "QĐ 1486 Điều 3.2b", "PRIOR_MISSING": "QĐ 1486 Điều 3.2b",
     "PREREQUISITE_PENDING": "QĐ 1486 Điều 3.2b",
     "FINAL_OUTSIDE_EXAM_WEEKS": "QĐ 1486 Điều 6.2", "MIDTERM_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "MEETING_OUTSIDE_TERM": "QĐ 1486 Điều 6.2", "EXAM_STUDENT_CLASH": "—",
@@ -252,6 +252,16 @@ def test_not_registered():
     assert only(rules.not_registered(["SV1", "SV2"], {"SV1"}), "NOT_REGISTERED", LIST).ref == "SV2"
 
 
+def test_teaching_hours_are_half_past_six_to_half_past_eight_monday_to_saturday():
+    def held(day, first, last):
+        return Session("s1", "m1", "m1:1", 1, day, at(day, *first), at(day, *last), "H3-204", "LT", 100)
+    saturday, sunday = MONDAY + timedelta(days=5), MONDAY + timedelta(days=6)
+    assert rules.outside_teaching_hours(section(), [held(MONDAY, (6, 30), (9, 10)), held(saturday, (18, 15), (20, 30))]) == []
+    only(rules.outside_teaching_hours(section(), [held(MONDAY, (18, 15), (20, 55))]), "OUTSIDE_TEACHING_HOURS", WARN)
+    only(rules.outside_teaching_hours(section(), [held(MONDAY, (6, 0), (8, 0))]), "OUTSIDE_TEACHING_HOURS", WARN)
+    only(rules.outside_teaching_hours(section(), [held(sunday, (8, 0), (10, 0)), held(sunday + timedelta(days=7), (8, 0), (10, 0))]), "OUTSIDE_TEACHING_HOURS", WARN)
+
+
 def test_round_closed():
     now = at(date(2026, 11, 30), 9)
     open_enrol = Round("ENROL", at(date(2026, 11, 23), 0), at(date(2026, 12, 14), 0))
@@ -265,6 +275,8 @@ def test_corequisite_missing():
     coreq = {"B": {"A"}}
     assert rules.corequisite_missing("B", coreq, {"A", "B"}) == []
     only(rules.corequisite_missing("B", coreq, {"B"}), "COREQUISITE_MISSING", BLOCK)
+    assert rules.corequisite_missing("B", coreq, {"B"}, Grades(passed={"A"})) == []
+    only(rules.corequisite_missing("B", coreq, {"B"}, Grades(attempted={"A"})), "COREQUISITE_MISSING", BLOCK)
 
 
 def test_corequisite_drop_on_first_attempt_only():

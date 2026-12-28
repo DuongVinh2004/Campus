@@ -309,6 +309,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
   "training.withdrawal.retract": "Rút lại yêu cầu rút bớt học phần", "training.wish.retract": "Rút lại nguyện vọng mở lớp",
   "training.wishes.decline": "Không mở lớp theo nguyện vọng",
+  "training.hold.set": "Dừng đăng ký do học phí", "training.hold.lift": "Cho đăng ký trở lại",
   "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "room.expire": "Yêu cầu phòng hết hạn", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
   "ticket.takeover": "Nhận thay hồ sơ", "ticket.status": "Đổi trạng thái hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
   "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",

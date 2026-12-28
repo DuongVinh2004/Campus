@@ -1842,6 +1842,31 @@
     "title": "HealthStatus",
     "type": "object"
    },
+   "HoldBody": {
+    "additionalProperties": false,
+    "properties": {
+     "note": {
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+     },
+     "student_codes": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Student Codes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "student_codes",
+     "note"
+    ],
+    "title": "HoldBody",
+    "type": "object"
+   },
    "ImportBody": {
     "additionalProperties": false,
     "properties": {
@@ -19835,6 +19860,36 @@
     ]
    }
   },
+  "/v1/training/holds/{hold_id}": {
+   "delete": {
+    "operationId": "lift_hold_v1_training_holds__hold_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hold_id",
+      "required": true,
+      "schema": {
+       "title": "Hold Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Lift Hold",
+    "tags": [
+     "training"
+    ]
+   }
+  },
   "/v1/training/makeups": {
    "post": {
     "operationId": "set_makeup_v1_training_makeups_post",
@@ -20917,6 +20972,74 @@
      }
     },
     "summary": "Grid",
+    "tags": [
+     "training"
+    ]
+   }
+  },
+  "/v1/training/terms/{term_id}/holds": {
+   "get": {
+    "operationId": "holds_v1_training_terms__term_id__holds_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "term_id",
+      "required": true,
+      "schema": {
+       "title": "Term Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Holds",
+    "tags": [
+     "training"
+    ]
+   },
+   "post": {
+    "operationId": "set_holds_v1_training_terms__term_id__holds_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "term_id",
+      "required": true,
+      "schema": {
+       "title": "Term Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HoldBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Set Holds",
     "tags": [
      "training"
     ]

@@ -75,6 +75,7 @@ EXAM_KINDS = ("MIDTERM", "FINAL")
 GRID_BY = ("room", "lecturer", "class", "course")
 REPORT_KINDS = ("BELOW_MIN", "NOT_REGISTERED")
 MAX_SECTIONS_PER_REQUEST = 10
+MAX_HOLDS = 500
 YEAR_LEVEL = frozenset({"TWO_MAIN_TERMS", "YEAR_PLAN_LATE", "TIMETABLE_LATE", "SUMMER_TERM_NEEDS_DECISION", "TERM_WEEKS_TOO_FEW"})
 OFFICE_READ = ("training.year_plan", "training.catalog", "training.schedule")
 STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create", "withdrawal.retract", "wish.create", "wish.retract"})
@@ -185,6 +186,8 @@ ACTIONS: dict[str, Action] = {
     "wishes.open_section": Action("training.schedule", "Mở lớp theo nguyện vọng"),
     "wishes.decline": Action("training.schedule", "Không mở lớp theo nguyện vọng"),
     "withdrawal.decide": Action("training.schedule", "Xử lý yêu cầu rút bớt"),
+    "hold.set": Action("training.schedule", "Dừng đăng ký do học phí"),
+    "hold.lift": Action("training.schedule", "Cho đăng ký trở lại"),
     "enrol.create": Action("registration.enrol", "Đăng ký học phần"),
     "enrol.cancel": Action("registration.enrol", "Hủy đăng ký trong đợt"),
     "withdrawal.create": Action("registration.enrol", "Gửi yêu cầu rút bớt học phần"),
@@ -1166,7 +1169,7 @@ class TrainingService:
         if rnd["kind"] in REGISTER_KINDS and term.kind == "MAIN":
             lists = {kind: self._report(r, term, kind) for kind in REPORT_KINDS}
             effects.append(f"Lập danh sách: {lists['NOT_REGISTERED']['count']} sinh viên chưa đăng ký, "
-                           f"{lists['BELOW_MIN']['count']} sinh viên dưới mức tín chỉ tối thiểu (Điều 7.3a, 7.5).")
+                           f"{lists['BELOW_MIN']['count']} sinh viên dưới mức tín chỉ tối thiểu (Điều 7.3a, 19.5).")
         return Plan([], effects, _rev("trn_rounds", rnd), {"lists": {k: v["count"] for k, v in lists.items()}})
 
     def _apply_round_close(self, c, r, identity, p, plan) -> dict:
@@ -1839,7 +1842,11 @@ class TrainingService:
         sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
         sessions = snapshot_sessions(snapshot)
         findings, adding, skipped = [], [], []
+        held = {x["student_code"] for x in r.query("SELECT student_code FROM trn_holds WHERE term_id=? AND deleted_at IS NULL", (term.id,))}
+        stopped = [s["student_code"] for s in members if s["student_code"] in held]
         for s in members:
+            if s["student_code"] in held:
+                continue
             mine = self._registered(snapshot, sections, s["student_code"])
             if row["course_code"] in {sections[x].course_code for x in mine}:
                 skipped.append(s["student_code"])
@@ -1853,6 +1860,7 @@ class TrainingService:
                                           f"không đủ chỗ cho {len(adding)} sinh viên của {class_code}.", row["id"]))
         return Plan(findings, [f"Ghi danh {len(adding)} sinh viên lớp {class_code} vào lớp {row['section_code']} ({self._course_name(r, row['course_code'])})."]
                     + ([f"Bỏ qua {len(skipped)} sinh viên đã có lớp của học phần này."] if skipped else [])
+                    + ([f"Bỏ qua {len(stopped)} sinh viên đang bị dừng đăng ký do học phí (Điều 19.4): {', '.join(stopped)}."] if stopped else [])
                     + [f"Gửi thông báo tới {sum(1 for s in adding if s.get('subject_id'))} sinh viên."],
                     _rev("trn_sections", row), {"adding": [(s["student_code"], s.get("subject_id")) for s in adding]})
 
@@ -2225,6 +2233,60 @@ class TrainingService:
             self._update(c, "trn_wishes", wish_id, {"status": "DECLINED"})
         return {"id": p["term_id"], "course_code": p["course_code"], "declined": len(plan.extra["wishes"]), "_audit": {"reason": p["reason"].strip()}}
 
+    # =============================================================================== registration stopped over the fee
+    @staticmethod
+    def _hold(r, term_id: str, student_code: str) -> dict | None:
+        return r.one("SELECT * FROM trn_holds WHERE term_id=? AND student_code=? AND deleted_at IS NULL", (term_id, student_code))
+
+    def _plan_hold_set(self, r, identity, p) -> Plan:
+        """Điều 19.4. Who paid late is what the finance office knows; the training office enters its list here."""
+        _only(p, ("term_id", "student_codes", "note"))
+        row, _, _ = self._term(r, p.get("term_id"))
+        if row["status"] == "FINALIZED":
+            raise _conflict("TERM_FINALIZED", f"{row['name']} đã chốt danh sách lớp.")
+        codes = p.get("student_codes")
+        if not isinstance(codes, list) or not 1 <= len(codes) <= MAX_HOLDS or not all(isinstance(x, str) and x.strip() for x in codes):
+            raise _invalid(f"Nhập từ 1 đến {MAX_HOLDS} mã sinh viên.")
+        codes = sorted({x.strip() for x in codes})
+        _note(p)
+        people = {s["student_code"]: s for s in self._student_rows()}
+        unknown = [x for x in codes if x not in people]
+        if unknown:
+            raise _invalid(f"Không có sinh viên mang mã: {', '.join(unknown[:10])}{'…' if len(unknown) > 10 else ''}.")
+        held = [x for x in codes if self._hold(r, row["id"], x)]
+        adding = [x for x in codes if x not in held]
+        if not adding:
+            raise _conflict("DUPLICATE", "Các sinh viên này đã bị dừng đăng ký rồi.")
+        kept = r.one(f"""SELECT COUNT(DISTINCT student_code) AS n FROM trn_enrolments WHERE term_id=? AND status='ACTIVE' AND deleted_at IS NULL
+                         AND student_code IN ({','.join('?' * len(adding))})""", (row["id"], *adding))["n"]
+        return Plan([], [f"Dừng đăng ký học tập {row['name']} của {len(adding)} sinh viên (Điều 19.4)."]
+                    + ([f"Bỏ qua {len(held)} sinh viên đã bị dừng từ trước."] if held else [])
+                    + ([f"{kept} sinh viên đã có lớp trong học kỳ này; các lớp đó được giữ nguyên."] if kept else [])
+                    + [f"Gửi thông báo tới {sum(1 for x in adding if people[x].get('subject_id'))} sinh viên."], extra={"adding": adding},
+                    notices=[{"to": people[x]["subject_id"], "kind": "TRAINING_ROUND", "title": f"Tạm dừng đăng ký học tập {row['name']}",
+                              "body": f"Học phí nộp muộn so với thời hạn nên bạn chưa đăng ký được {row['name']} (QĐ 1486 Điều 19.4). Lời nhắn của phòng: "
+                                      f"{p['note'].strip()}", "link": "/registration"} for x in adding if people[x].get("subject_id")])
+
+    def _apply_hold_set(self, c, r, identity, p, plan) -> dict:
+        for code in plan.extra["adding"]:
+            self._insert(c, "trn_holds", {"term_id": p["term_id"], "student_code": code, "note": p["note"].strip(), "set_by": identity.subject_id})
+        return {"id": p["term_id"], "held": len(plan.extra["adding"]), "_audit": {"students": plan.extra["adding"]}}
+
+    def _plan_hold_lift(self, r, identity, p) -> Plan:
+        _only(p, ("id",))
+        row = self._row(r, "trn_holds", p.get("id"), "lần dừng đăng ký")
+        term = self._row(r, "trn_terms", row["term_id"], "học kỳ")
+        who = self._student(row["student_code"])
+        name = f"{who['display_name']} ({row['student_code']})" if who.get("display_name") else row["student_code"]
+        return Plan([], [f"{name} đăng ký học tập {term['name']} được trở lại, khi đợt đăng ký đang mở."], _rev("trn_holds", row),
+                    notices=[{"to": who["subject_id"], "kind": "TRAINING_ROUND", "title": f"Đăng ký học tập {term['name']} được trở lại",
+                              "body": "Phòng Đào tạo đã bỏ việc tạm dừng. Bạn đăng ký được khi đợt đăng ký đang mở.", "link": "/registration"}]
+                    if who.get("subject_id") else [])
+
+    def _apply_hold_lift(self, c, r, identity, p, plan) -> dict:
+        self._update(c, "trn_holds", p["id"], {"deleted_at": self._stamp()})
+        return {"id": p["id"], "lifted": True}
+
     # ========================================================================================= withdrawals
     def _plan_withdrawal_decide(self, r, identity, p) -> Plan:
         _only(p, ("id", "decision", "note"))
@@ -2300,6 +2362,8 @@ class TrainingService:
         if open_kinds == {"WISH_ENROL"}:
             findings += [rules.finding("ROUND_CLOSED", f"Đợt đăng ký lớp nguyện vọng chỉ nhận lớp mở theo nguyện vọng; {x['section_code']} không phải.",
                                        x["id"]) for x in rows if not x["from_wishes"]]
+        if self._hold(r, term.id, student):
+            findings += rules.tuition_hold(term_row["name"], student)
         snapshot = load_snapshot(r, [term.id])
         sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
         sessions = snapshot_sessions(snapshot)
@@ -2328,7 +2392,7 @@ class TrainingService:
             added.append(section.course_code)
         everything = courses | set(added)
         for code in added:
-            findings += rules.corequisite_missing(code, coreqs, everything)
+            findings += rules.corequisite_missing(code, coreqs, everything, grades)
         exam_items = [e for sid in [*mine, *ids] for e in exams[sid]]
         findings += [replace(f, level=WARN) for f in rules.exam_student_clashes(
             student, [_exam_occupancy(e, sections[e.section_id]) for e in exam_items])]
@@ -2372,7 +2436,10 @@ class TrainingService:
         others = {x["course_code"] for x in r.query("SELECT course_code FROM trn_enrolments WHERE student_code=? AND term_id=? AND status='ACTIVE' "
                                                     "AND deleted_at IS NULL AND id<>?", (row["student_code"], row["term_id"], row["id"]))}
         curriculum = self._student_curriculum(r, row["student_code"])
-        findings += rules.corequisite_drop(row["course_code"], curriculum["coreqs"] if curriculum else {}, others)
+        grades = self.grades_for(row["student_code"], row["term_id"]) if self.grades_for else None
+        if grades is None or not grades.passed(row["course_code"]):
+            findings += rules.corequisite_drop(row["course_code"], curriculum["coreqs"] if curriculum else {}, others,
+                                               [x for x in others if grades is not None and grades.attempted(x)])
         return Plan(findings, [f"Hủy đăng ký {self._course_name(r, row['course_code'])}."] + ([FOLLOWS_LATER] if self._term_finalized(r, row["term_id"]) else []),
                     _rev("trn_enrolments", row), {"enrolment": row})
 
@@ -2720,6 +2787,14 @@ class TrainingService:
                                    ORDER BY n DESC, w.course_code""", (term_id,))
         return [dict(x) for x in rows]
 
+    def list_holds(self, identity: IdentityContext, term_id: str) -> list[dict[str, Any]]:
+        self._require(identity, "training.schedule")
+        self._term(self.store, term_id)
+        students = {s["student_code"]: s for s in self._student_rows()}
+        return [{"id": x["id"], "student_code": x["student_code"], "note": x["note"], "created_at": x["created_at"],
+                 "display_name": students.get(x["student_code"], {}).get("display_name", ""), "class_code": students.get(x["student_code"], {}).get("class_code", "")}
+                for x in self.store.query("SELECT * FROM trn_holds WHERE term_id=? AND deleted_at IS NULL ORDER BY student_code", (term_id,))]
+
     def _report(self, r, term: Term, kind: str) -> dict[str, Any]:
         registered: dict[str, set[str]] = defaultdict(set)
         for x in r.query("SELECT student_code, course_code FROM trn_enrolments WHERE term_id=? AND status='ACTIVE' AND deleted_at IS NULL", (term.id,)):
@@ -2743,14 +2818,14 @@ class TrainingService:
         return {"term_id": term.id, "kind": kind, "count": len(items), "items": items, "level": LIST, "unknown_program": unknown}
 
     def round_report(self, identity: IdentityContext, term_id: str, kind: str) -> dict[str, Any]:
-        """Close-of-round lists (Điều 7.3a, 7.5): students under the minimum, students with no registration. The app only
+        """Close-of-round lists (Điều 7.3a, 19.5): students under the minimum, students with no registration. The app only
         lists them; academic warnings are out of scope. Main terms only."""
         self._require(identity, "training.schedule")
         if kind not in REPORT_KINDS:
             raise _invalid("kind là BELOW_MIN hoặc NOT_REGISTERED.")
         _, _, term = self._term(self.store, term_id)
         if term.kind != "MAIN":
-            raise _conflict("MAIN_TERM_ONLY", "Danh sách khi đóng đợt chỉ lập cho học kỳ chính (Điều 7.3a, 7.5).")
+            raise _conflict("MAIN_TERM_ONLY", "Danh sách khi đóng đợt chỉ lập cho học kỳ chính (Điều 7.3a, 19.5).")
         return self._report(self.store, term, kind)
 
     def sync_status(self, identity: IdentityContext, term_id: str) -> dict[str, Any]:
@@ -2898,7 +2973,9 @@ class TrainingService:
             credits = sum(e["credits"] for e in mine if e["status"] == "ACTIVE" and e["counts_toward_credits"])
             periods = [{"no": x["no"], "starts": x["starts"], "ends": x["ends"]} for x in self.store.query(
                 "SELECT no, starts, ends FROM trn_period_sets WHERE code=? AND deleted_at IS NULL ORDER BY no", (view["period_set"],))]
-            terms.append({**view, "periods": periods, "sections": sections, "enrolments": mine, "credits": credits})
+            hold = self._hold(self.store, t["id"], student)
+            terms.append({**view, "periods": periods, "sections": sections, "enrolments": mine, "credits": credits,
+                          "hold": {"note": hold["note"], "since": hold["created_at"], "basis": rules.RULES["TUITION_HOLD"][1]} if hold else None})
         return {"student_code": student, "class_code": record.get("class_code"),
                 "program": ({"id": curriculum["row"]["id"], "program_code": curriculum["row"]["program_code"], "cohort": curriculum["row"]["cohort"],
                              "name": curriculum["row"]["name"], "simulated": bool(curriculum["row"]["simulated"])} if curriculum else None),

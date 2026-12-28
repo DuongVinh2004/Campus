@@ -10,7 +10,7 @@ from campus247.infrastructure.repositories.sqlite_training import ensure_trainin
 
 TABLES = {"trn_years", "trn_terms", "trn_rounds", "trn_decisions", "trn_period_sets", "trn_departments", "trn_courses",
           "trn_curricula", "trn_curriculum_items", "trn_sections", "trn_meetings", "trn_exams", "trn_enrolments",
-          "trn_withdrawals", "trn_wishes", "trn_previews", "trn_outbox"}
+          "trn_withdrawals", "trn_wishes", "trn_holds", "trn_previews", "trn_outbox"}
 # Student handbook 2026-2027, class-period table (PDF page 30), as printed.
 HANDBOOK = ["6:30–7:20", "7:25–8:15", "8:30–9:10", "9:20–10:10", "10:15–11:05", "11:10–12:00", "12:30–13:20", "13:25–14:15",
             "14:30–15:10", "15:20–16:10", "16:20–17:05", "17:10–18:00", "18:15–19:05", "19:10–20:00", "20:05–20:55"]

@@ -284,6 +284,14 @@ describe("Registration (sinh viên)", () => {
     ...over,
   });
 
+  it("says why a student whose fee came late cannot register", async () => {
+    fakeApi({ "GET /v1/registration/current": () => current({}, { hold: { note: "Nợ học phí HK1, liên hệ phòng 201", since: "2026-12-20T03:00:00+00:00", basis: "QĐ 1486 Điều 19.4" } }), "GET /v1/registration/wishes": () => [] });
+    wrap(<Registration />);
+    const note = await screen.findByRole("note", { name: "Đang dừng đăng ký" });
+    expect(note).toHaveTextContent(/vì học phí nộp muộn so với thời hạn \(QĐ 1486 Điều 19\.4\)/);
+    expect(note).toHaveTextContent("Nợ học phí HK1, liên hệ phòng 201");
+  });
+
   it("shows the credit bar with current, minimum and maximum, and flags what would go above the maximum", async () => {
     fakeApi({ "GET /v1/registration/current": () => current(), "GET /v1/registration/wishes": () => [] });
     wrap(<Registration />);
