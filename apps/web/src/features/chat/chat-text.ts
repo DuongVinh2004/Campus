@@ -14,6 +14,15 @@ export function splitGuidance(text: string): { body: string; suggestions: string
   return items.length ? { body: text.slice(0, at), suggestions: items.slice(0, 5) } : { body: text, suggestions: [] };
 }
 
+// The sentences with which the assistant asks which cohort and programme a question is about. ask-back-sentences.json lists them; a test
+// on the server's side keeps that list equal to what the server writes.
+const ASKS_WHO = [/Mức này phụ thuộc vào ([^.]+)\. Bạn cho biết thêm/, /Bạn học (ngành nào, [^?]+)\?/, /Nếu bạn học (ngành, hệ hoặc khóa khác)/,
+  /Bạn ghi tên đầy đủ của (ngành, .+?) để mình tra lại/, /Bạn cho biết (.+?) để mình tra đúng nguồn/];
+export function asksWho(text: string): { cohort: boolean; program: boolean } {
+  const asked = ASKS_WHO.map(pattern => pattern.exec(text)?.[1]).find(Boolean) ?? "";
+  return { cohort: /khóa/.test(asked), program: /ngành/.test(asked) };
+}
+
 export async function copyText(text: string): Promise<boolean> {
   try {
     if (typeof navigator === "undefined" || !navigator.clipboard) return false;

@@ -7,6 +7,7 @@ import pytest
 
 from campus247.application.accounts.service import MAX_IMPORT, device_of, temporary_password
 from campus247.domain.accounts.passwords import password_problems
+from campus247.domain.accounts.people import field_of_study
 from campus247.domain.shared.values import generate_uuid7
 from campus247.ports.identity import AccountLocked, TemporaryPasswordExpired
 
@@ -408,6 +409,12 @@ def test_the_accounts_to_lock_before_older_code_runs_again(aw):
         aw.a.accounts.insert(c, "acc_people", {"id": aw.ids["qldt"], "origin": "FILE", "role": "SUPPORT_OFFICER"})
     said = dict(line.split(": ", 1) for line in script.comes_back(aw.a.store))
     assert said == {aw.ids["sv.an"]: "mật khẩu cũ, phiên đã đóng", aw.ids["sv.binh"]: "phiên đã đóng", aw.ids["qldt"]: "vai trò như trong tệp tài khoản"}
+
+
+def test_the_profile_names_the_field_and_not_its_code():
+    for curriculum, field in (("Chương trình Công nghệ thông tin K66 (dữ liệu mô phỏng)", "Công nghệ thông tin"), ("Kỹ sư ngành Khoa học máy tính, K71", "Khoa học máy tính"),
+                              ("Chương trình đào tạo kỹ sư Kỹ thuật xây dựng khóa K70", "Kỹ thuật xây dựng"), ("Kiến trúc", "Kiến trúc"), ("K71", "")):
+        assert field_of_study(curriculum) == field
 
 
 def test_a_programme_nobody_has_entered_is_doubted_and_not_refused(aw):

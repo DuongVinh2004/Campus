@@ -9,6 +9,14 @@ _EMAIL = re.compile(r"[^\s@<>\"',;]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9]
 _PHONE = re.compile(r"\+?[0-9]{8,15}")
 
 
+def field_of_study(curriculum: str) -> str:
+    """The field in the name of a curriculum: "Chương trình Công nghệ thông tin K66 (dữ liệu mô phỏng)" -> "Công nghệ thông tin"."""
+    name = re.sub(r"\s*\([^)]*\)", "", " ".join(curriculum.split()))
+    named = re.search(r"\bngành\s+(.+)$", name, re.IGNORECASE)
+    name = named[1] if named else re.sub(r"^chương trình(?: đào tạo)?(?: (?:kỹ sư|cử nhân|kiến trúc sư))?\s+", "", name, flags=re.IGNORECASE)
+    return re.sub(r"[\s,–-]*\b(?:khóa\s+)?K\s?\d{2,3}\b.*$", "", name, flags=re.IGNORECASE).strip()
+
+
 def birth_date_of(text: str, today: date) -> date:
     """2004-09-30 or 30/09/2004; ValueError, in words for the person, for anything else."""
     parts = [int(x) for x in re.findall(r"[0-9]+", text)] if re.fullmatch(r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}", text) else []

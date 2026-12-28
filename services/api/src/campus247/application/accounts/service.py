@@ -16,7 +16,7 @@ from typing import Any
 
 from campus247.application.two_step import Plan, Row, Step, TwoStep, conflict, invalid, missing, only, reason_of
 from campus247.domain.accounts import passwords as rules
-from campus247.domain.accounts.people import birth_date_of
+from campus247.domain.accounts.people import birth_date_of, field_of_study
 from campus247.domain.service_units import UNITS
 from campus247.domain.shared.plain_text import has_hidden, plain
 from campus247.domain.training.timetable import iso
@@ -73,10 +73,10 @@ class Accounts(TwoStep):
 
     def __init__(self, store: CampusOpsStorePort, *, people: Callable[[], Iterable[Mapping[str, Any]]], authenticate: Authenticate,
                  can_create: Callable[[], bool] = lambda: True, departments: Callable[[], Mapping[str, str]] | None = None,
-                 programmes: Callable[[], set[str]] = set, network_of: Callable[[str], str] = lambda address: "", clock: Callable[[], datetime] | None = None):
+                 programmes: Callable[[], Mapping[str, str]] = dict, network_of: Callable[[str], str] = lambda address: "", clock: Callable[[], datetime] | None = None):
         """`people` as LocalCampusIdentityAdapter.people(); `authenticate(username, password, address)` checks a password with the
         shared count of wrong guesses and returns a session token; `departments()` names the departments, when they are known;
-        `programmes()` gives the codes of the study programmes the training office keeps."""
+        `programmes()` gives the code and the curriculum's name of the study programmes the training office keeps."""
         super().__init__(store, clock)
         self._programmes = programmes
         self._people, self._authenticate, self._can_create, self._departments, self._network = people, authenticate, can_create, departments, network_of
@@ -116,6 +116,9 @@ class Accounts(TwoStep):
     def faculty_names(self) -> Mapping[str, str]:
         """code -> name, as the accounts of its lecturers carry it: the only list of faculties there is."""
         return {str(p["faculty_code"]): str(p["unit"]) for p in self._people() if p.get("faculty_code") and p.get("unit") and p.get("department_code")}
+
+    def programme_names(self) -> Mapping[str, str]:
+        return {code: field_of_study(name) or code for code, name in self._programmes().items()}
 
     def _managed(self, subject_id: Any, *, password: bool = False) -> Mapping[str, Any]:
         person = self.person(subject_id)
@@ -213,7 +216,7 @@ class Accounts(TwoStep):
 
     def _doubts(self, rows: Iterable[Mapping[str, Any]]) -> list[str]:
         """A programme nobody has entered yet may still come, so it is said and not refused; its students would find no programme."""
-        known = self._programmes()
+        known = set(self._programmes())
         unknown = sorted({str(v["program_code"]) for v in rows if v["program_code"]} - known) if known else []
         return [f"Chưa có chương trình đào tạo nào mang mã ngành {', '.join(unknown)}. Kiểm tra lại mã: sinh viên sẽ không xem được chương trình của mình."] if unknown else []
 

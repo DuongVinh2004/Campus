@@ -729,13 +729,13 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         rows = ops_service.store.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL ORDER BY name") if app.state.training else []
         return {r["code"]: r["name"] for r in rows}
 
-    def programme_codes():
-        rows = ops_service.store.query("SELECT DISTINCT program_code FROM trn_curricula WHERE deleted_at IS NULL") if app.state.training else []
-        return {str(r["program_code"]) for r in rows}
+    def programme_names():  # the newest cohort's curriculum names the field
+        rows = ops_service.store.query("SELECT program_code, name FROM trn_curricula WHERE deleted_at IS NULL ORDER BY cohort") if app.state.training else []
+        return {str(r["program_code"]): str(r["name"]) for r in rows}
 
     app.state.training = None
     account_service = Accounts(ops_service.store, people=campus_adapter.people, authenticate=campus_adapter.authenticate, network_of=network_of,
-                               can_create=lambda: campus_adapter.directory is not None, departments=department_names, programmes=programme_codes)
+                               can_create=lambda: campus_adapter.directory is not None, departments=department_names, programmes=programme_names)
     account_profiles = Profiles(account_service)
     from campus247.application.accounts.second_step import SecondStep
     from campus247.infrastructure.identity.secret_box import SecretBox, shared_key

@@ -1,0 +1,57 @@
+[
+  {
+    "text": "Mức này phụ thuộc vào khóa hoặc năm học và ngành, hệ hoặc chương trình đào tạo. Bạn cho biết thêm để mình chỉ đúng mức hoặc thời hạn áp dụng cho bạn nhé.",
+    "asks": [
+      "cohort",
+      "program"
+    ]
+  },
+  {
+    "text": "Mức này phụ thuộc vào khóa hoặc năm học. Bạn cho biết thêm để mình chỉ đúng mức hoặc thời hạn áp dụng cho bạn nhé.",
+    "asks": [
+      "cohort"
+    ]
+  },
+  {
+    "text": "Mức này phụ thuộc vào ngành, hệ hoặc chương trình đào tạo. Bạn cho biết thêm để mình chỉ đúng mức hoặc thời hạn áp dụng cho bạn nhé.",
+    "asks": [
+      "program"
+    ]
+  },
+  {
+    "text": "Mức này phụ thuộc vào học kỳ hoặc năm học. Bạn cho biết thêm để mình chỉ đúng mức hoặc thời hạn áp dụng cho bạn nhé.",
+    "asks": []
+  },
+  {
+    "text": "Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn học ngành nào, hệ kỹ sư, kiến trúc sư hay cử nhân, khóa nào? Bạn cho biết để mình tra đúng chương trình.",
+    "asks": [
+      "cohort",
+      "program"
+    ]
+  },
+  {
+    "text": "Nội dung trên áp dụng đúng cho chương trình hoặc đối tượng ghi trong nguồn được dẫn. Nếu bạn học ngành, hệ hoặc khóa khác, bạn cho biết để mình tra đúng nhé.",
+    "asks": [
+      "cohort",
+      "program"
+    ]
+  },
+  {
+    "text": "Tổng số tín chỉ khác nhau theo ngành và chương trình đào tạo. Bạn ghi tên đầy đủ của ngành, hệ (kỹ sư, kiến trúc sư hay cử nhân) và khóa để mình tra lại nhé.",
+    "asks": [
+      "cohort",
+      "program"
+    ]
+  },
+  {
+    "text": "Bạn cho biết khóa tuyển sinh và ngành hoặc chương trình đào tạo để mình tra đúng nguồn nhé?",
+    "asks": [
+      "cohort",
+      "program"
+    ]
+  },
+  {
+    "text": "Bạn cho biết học kỳ và năm học để mình tra đúng nguồn nhé?",
+    "asks": []
+  }
+]
