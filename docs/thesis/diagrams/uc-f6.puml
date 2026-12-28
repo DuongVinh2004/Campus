@@ -29,7 +29,10 @@ rectangle "Phòng, thông báo, tài khoản, quản trị" {
 }
 ND -- S1
 ND -- S2
-ND -- S3
+SV -- S3
+GV -- S3
+S3 -- CB
+S3 -- QTT
 ND -- S4
 ND -- S5
 SV -- S6
@@ -46,6 +49,8 @@ S10 -- QTT
 S11 -- QTT
 S12 -- QTT
 QTHT -up-|> QTT
+S6 -- QTHT
+S7 -- QTHT
 S9 -- QTHT
 S13 -- QTHT
 S14 -- QTHT

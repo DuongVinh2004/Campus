@@ -12,14 +12,24 @@ SV -> W : nhập câu hỏi
 activate W
 W -> API : POST …/messages:stream
 activate API
-API -> API : xác thực,\nkiểm Origin,\ngiới hạn tốc độ
+API -> API : xác thực, kiểm\nOrigin, giới hạn\ntốc độ, chờ chỗ
 API ->> W : message.started
-API -> G : chạy đồ thị\n(hạn 22 s)
+API -> G : chạy đồ thị
 activate G
-G -> G : an toàn,\nđịnh tuyến
+G -> G : luật\nan toàn
+G -> GW : phân loại mức nhạy cảm và ý định
+activate GW
+GW --> G : nhãn, cụm từ khóa,\ncâu hỏi đã khôi phục dấu
+deactivate GW
 API ->> W : agent.status
-G -> R : answer(câu hỏi)
+G -> R : answer(câu hỏi)\n(hạn 22 s)
 activate R
+opt câu hỏi tiếp nối
+  R -> GW : viết lại thành câu độc lập
+  activate GW
+  GW --> R : câu hỏi đã viết lại
+  deactivate GW
+end
 R -> K : truy hồi lai
 activate K
 K --> R : đơn vị nguồn\nđược phép đọc
@@ -32,7 +42,11 @@ R -> K : đọc lại đoạn nguồn
 activate K
 K --> R : nội dung nguồn
 deactivate K
-R -> R : kiểm chứng\ntừng câu
+R -> R : kiểm chứng tất\nđịnh từng câu
+R -> GW : kiểm chứng ngữ\nnghĩa (≤ 3,5 s)
+activate GW
+GW --> R : câu nào được\nnguồn hỗ trợ
+deactivate GW
 R --> G : answer / partial /\nclarify / refuse
 deactivate R
 G -> G : bộ lọc\nđầu ra

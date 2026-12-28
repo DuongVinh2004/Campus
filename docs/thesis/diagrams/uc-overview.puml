@@ -48,6 +48,7 @@ rectangle "Hệ thống Campus 24/7" {
 ND -- UC1
 ND -- UC2
 ND -- UC10
+ND -- UC11
 SV -- UC3
 SV -- UC14
 SV -- UC8
@@ -55,6 +56,7 @@ SV -- UC12
 SV -- UC15
 SV -- UC17
 SV -- UC18
+SV -- UC16
 GV -- UC8
 GV -- UC9
 GV -- UC12
@@ -76,4 +78,6 @@ QTT -- UC11
 UC1 -- LLM
 UC8 -- LLM
 UC4 -- LLM
+UC5 -- LLM
+UC6 -- LLM
 @enduml

@@ -59,7 +59,7 @@ Một số quy tắc đổi mức theo tình huống, như đã ghi trong cột 
 
 # PHỤ LỤC H. MA TRẬN PHÂN QUYỀN ĐẦY ĐỦ
 
-@tbl:uam-full là toàn bộ 66 quyền trong `domain/access_matrix.py`, bảng mà máy chủ dùng để quyết định cho phép hay từ chối. Tên cột và ký hiệu giống @tbl:uam ở mục 3.5: **✔** toàn bộ; **M** của mình; **L** lớp hoặc bộ môn mình; **Y** có điều kiện; **K** chỉ của người khác, không tự duyệt; **–** không có quyền. Cột BM ghi phần quyền thêm của trưởng bộ môn so với giảng viên.
+@tbl:uam-full là toàn bộ 66 quyền trong `domain/access_matrix.py`, bảng quyền gốc của hệ thống. Máy chủ kiểm quyền theo bảng này, hoặc theo tập vai trò được kiểm thử giữ khớp với bảng. Tên cột và ký hiệu giống @tbl:uam ở mục 3.5: **✔** toàn bộ; **M** của mình; **L** lớp hoặc bộ môn mình; **Y** có điều kiện; **K** chỉ của người khác, không tự duyệt; **–** không có quyền. Cột BM ghi phần quyền thêm của trưởng bộ môn so với giảng viên.
 
 Bảng: Ma trận phân quyền đầy đủ, 66 quyền {#tbl:uam-full widths=30,6.5,6.5,6.5,6.5,8,6.5,8.5,8.5,10.5}
 

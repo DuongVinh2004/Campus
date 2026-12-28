@@ -3,10 +3,10 @@
 skinparam defaultFontSize 18
 |Sinh viên|
 start
-:Chọn thủ tục,\nđiền nội dung,\nđính tệp;
+:Chọn thủ tục,\nđiền nội dung;
 :Xem bản\nxem trước,\nxác nhận;
 |Hệ thống|
-:Kiểm tra, quét tệp,\ntạo hồ sơ SUBMITTED,\nhạn 7 ngày;
+:Kiểm tra, tạo hồ sơ\nSUBMITTED,\nđặt hạn xử lý;
 |Cán bộ|
 :Nhận xử lý\n(IN_REVIEW);
 while (Đủ thông tin\nđể kết luận?) is ([thiếu])
@@ -16,7 +16,7 @@ while (Đủ thông tin\nđể kết luận?) is ([thiếu])
   |Sinh viên|
   :Phản hồi hoặc\ngửi thêm tệp;
   |Hệ thống|
-  :Chạy tiếp đồng hồ,\nđưa về hàng xử lý;
+  :Quét tệp, gắn vào hồ sơ;\nchạy tiếp đồng hồ,\nđưa về hàng xử lý;
   |Cán bộ|
 endwhile ([đủ])
 :Trả lời, kết luận\n(RESOLVED hoặc\nREJECTED);

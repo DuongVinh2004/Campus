@@ -198,9 +198,15 @@ function figure(caption, file, attrs, chapNo, idx) {
   const maxH = 22 * PX_PER_CM; // leave room for the caption on the page
   if (hpx > maxH) { hpx = maxH; wpx = (hpx * w) / h; }
   return [
-    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 }, keepNext: true, children: [new ImageRun({ type: ext, data: buf, transformation: { width: Math.round(wpx), height: Math.round(hpx) } })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 }, keepNext: true, children: [new ImageRun({ type: ext, data: buf, transformation: { width: Math.round(wpx), height: Math.round(hpx) }, altText: altText(caption) })] }),
     new Paragraph({ style: "ChuThichHinh", children: runs(`Hình ${chapNo}.${idx}: ${caption}`) }),
   ];
+}
+
+// Text for screen readers: the caption without its markup.
+function altText(caption) {
+  const text = caption.replace(/[`*]/g, "");
+  return { name: text, title: text, description: text };
 }
 
 function parseTable(rows) {
@@ -253,7 +259,7 @@ function equation(tex, attrs, chapNo, idx) {
   return new Paragraph({
     tabStops: [{ type: TabStopType.CENTER, position: Math.round(TEXT_W / 2) }, { type: TabStopType.RIGHT, position: TEXT_W - 20 }],
     spacing: { before: 120, after: 120 }, indent: { firstLine: 0 },
-    children: [new TextRun({ children: [new D.Tab()] }), new ImageRun({ type: "png", data: buf, transformation: { width: Math.round(w * scale), height: Math.round(h * scale) } }), new TextRun({ children: [new D.Tab(), `(${chapNo}.${idx})`] })],
+    children: [new TextRun({ children: [new D.Tab()] }), new ImageRun({ type: "png", data: buf, transformation: { width: Math.round(w * scale), height: Math.round(h * scale) }, altText: altText(`Công thức ${chapNo}.${idx}`) }), new TextRun({ children: [new D.Tab(), `(${chapNo}.${idx})`] })],
   });
 }
 
@@ -381,7 +387,7 @@ const rule = (side, after = 0) => new Paragraph({ indent: { left: side, right: s
 function logo(cm, before, after) {
   const buf = fs.readFileSync(path.join(ROOT, "figures", "logo-huce.png"));
   const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20), px = cm * PX_PER_CM;
-  return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before, after }, children: [new ImageRun({ type: "png", data: buf, transformation: { width: Math.round(px), height: Math.round((px * h) / w) } })] });
+  return new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before, after }, children: [new ImageRun({ type: "png", data: buf, transformation: { width: Math.round(px), height: Math.round((px * h) / w) }, altText: altText("Logo Trường Đại học Xây dựng Hà Nội") })] });
 }
 
 // Both covers follow the pictures in form ĐATN-14; only the inner one names the supervisor, the student number and the class.

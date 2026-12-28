@@ -20,17 +20,21 @@ IX --> S : chỉ mục (từ bộ nhớ đệm\nhoặc dựng mới)
 S -> IX : search(câu hỏi, vector, k = 12)
 IX --> S : các đoạn kèm số trang
 S -> S : ghép ngữ cảnh: trang được nhắc,\ntrang đang mở, đoạn tìm được,\ntrang liền kề
-S -> G : sinh câu trả lời
-G --> S : JSON: các câu và câu trích
-S -> S : _study_check(): đối chiếu từng\ncâu trích với chữ của trang
-opt có câu cần kiểm ngữ nghĩa
-  S -> G : _study_verify()
-  G --> S : câu nào được nguồn đỡ
+loop tối đa 2 lần; lần 2 khi bản đầu không đạt và chưa quá 4 s
+  S -> G : _study_generate(): soạn bản nháp
+  G --> S : JSON: câu trả lời và các câu trích
+  S -> S : _study_check(): đối chiếu câu trích\nvới đúng trang, con số với nguồn
+  opt bản nháp trả lời câu hỏi và qua đối chiếu
+    S -> G : _study_verify()
+    G --> S : đạt hay không, trích dẫn nào\nlà chỗ dựa của câu trả lời
+  end
 end
-alt mọi câu quan trọng có nguồn
-  S -> S : status = ANSWERED
-else chưa đạt
-  S -> S : NOT_IN_MATERIAL hoặc\nUNVERIFIED, kèm trang liên quan
+alt bản nháp đạt
+  S -> S : ANSWERED, chỉ giữ các\ntrích dẫn là chỗ dựa
+else không có trong bài, ngoài môn, làm hộ bài
+  S -> S : câu từ chối cố định của máy chủ
+else không đạt
+  S -> S : UNVERIFIED, kèm trang liên quan
 end
 S -> DB : kiểm lại quyền, phiên đăng nhập
 S -> DB : _study_record(): số đếm theo trang,\nkhông có nội dung câu hỏi

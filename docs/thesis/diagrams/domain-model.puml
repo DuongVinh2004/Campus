@@ -35,7 +35,8 @@ package "Học liệu" {
   class "Trang" as TR
 }
 ND "1" -- "0..*" CTL : hỏi
-CTL "0..*" -- "1..*" DO : trích dẫn
+CTL "0..*" -- "0..*" DO : trích dẫn
+CTL "0..*" -- "0..*" TR : trích dẫn
 DO "0..*" -- "1" PB
 VB "1" *-u- "1..*" PB
 PB "1..*" -- "0..*" BPH : gồm trong

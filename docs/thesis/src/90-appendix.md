@@ -44,20 +44,20 @@ Bảng: Một số mã lỗi API {#tbl:error-codes widths=34,10,56}
 
 # PHỤ LỤC B. MA TRẬN TRUY VẾT YÊU CẦU
 
-Phụ lục này truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Yêu cầu của bốn tính năng cốt lõi nằm ở @tbl:trace-tl, @tbl:trace-hs, @tbl:trace-tt và @tbl:trace-hl; yêu cầu của hai nhóm nghiệp vụ nền nằm ở @tbl:trace-dt và @tbl:trace-lh; yêu cầu hỗ trợ nằm ở @tbl:trace-ht. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử tính từ thư mục gốc của kho mã. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
+Phụ lục này truy vết từng yêu cầu chức năng (mục 3.3) tới ca sử dụng, mô-đun hiện thực và tệp kiểm thử chính. Yêu cầu của bốn tính năng cốt lõi nằm ở @tbl:trace-tl, @tbl:trace-hs, @tbl:trace-tt và @tbl:trace-hl; yêu cầu của hai nhóm nghiệp vụ nền nằm ở @tbl:trace-dt và @tbl:trace-lh; yêu cầu hỗ trợ nằm ở @tbl:trace-ht. Đường dẫn mô-đun tính từ `services/api/src/campus247/` với mã phía API, và từ `apps/web/src/` với mã phía web. Đường dẫn kiểm thử bắt đầu bằng `tests/` tính từ thư mục gốc của kho mã; đường dẫn kiểm thử bắt đầu bằng `features/` tính từ `apps/web/src/`. Mỗi yêu cầu thường có nhiều tệp kiểm thử; bảng chỉ ghi tệp tiêu biểu.
 
 Bảng: Truy vết yêu cầu của trợ lý học vụ (TL) {#tbl:trace-tl widths=10,8,38,44}
 
 | Mã | UC | Mô-đun | Kiểm thử tiêu biểu |
 |---|---|---|---|
-| TL-01 | UC1 | `presentation/` (luồng SSE), `rag_v2/understanding/` | `tests/api/test_chat_sse.py`, `tests/rag_v2/understanding/test_analyze.py` |
+| TL-01 | UC1 | `presentation/chat.py` (luồng SSE), `rag_v2/understanding/analyze.py` | `tests/api/test_chat_sse.py`, `tests/rag_v2/understanding/test_analyze.py` |
 | TL-02 | UC1 | `rag_v2/outcome/compose.py`, `features/chat/` | `tests/contract/test_rag_v2_citations.py` |
-| TL-03 | UC1 | `rag_v2/verification/`, `rag_v2/service.py` | `tests/rag_v2/verification/test_deterministic.py`, `tests/rag_v2/verification/test_semantic.py` |
+| TL-03 | UC1 | `rag_v2/adapters/runtime.py` (chỉ mục đã lọc quyền), `rag_v2/verification/deterministic.py`, `semantic.py` | `tests/rag_v2/verification/test_deterministic.py`, `tests/rag_v2/verification/test_semantic.py` |
 | TL-04 | UC1 | `rag_v2/understanding/` | `tests/rag_v2/test_audit_clarify_20261101.py` |
 | TL-05 | UC1 | `rag_v2/generation/` (viết lại câu hỏi) | `tests/rag_v2/test_messy_followup_20261214.py`, `tests/unit/conversation/test_followup_context_20261114.py` |
 | TL-06 | UC1 | `agent/` (luật an toàn, dừng luồng và hiện đầu mối hỗ trợ) | `tests/unit/agent/test_safety_crisis_audit_20261214.py` |
 | TL-07 | UC1 | `features/chat/AnswerFeedback.tsx` | `tests/api/test_answer_feedback.py`, `features/chat/AnswerFeedback.test.tsx` |
-| TL-08 | UC1 | `presentation/` (hội thoại) | `tests/integration/conversation/test_messages.py` |
+| TL-08 | UC1 | `presentation/assistant_state.py` | `tests/integration/conversation/test_messages.py` |
 | TL-09 | UC1, UC3 | `application/procedures/service.py`, `features/chat/ChatSuggestionCards.tsx` | `tests/procedures/test_procedures.py`, `features/chat/case-intent.adversarial.test.ts` |
 | TL-10 | UC1 | `agent/` (cờ `knowledge_only`), `application/agents/planner.py` | `tests/knowledge_platform/test_knowledge_only.py`, `tests/agents/test_planner_and_layer_20261130.py` |
 | TL-11 | UC1 | `application/agents/my_schedule.py`, `my_records.py` | `tests/agents/test_my_schedule_20261223.py`, `tests/records/test_assistant_answers.py` |
@@ -89,10 +89,10 @@ Bảng: Truy vết yêu cầu của kho tri thức (TT) {#tbl:trace-tt widths=10
 | TT-03 | UC2 | `application/knowledge/gap_reports.py` | `tests/api/test_gap_reports.py` |
 | TT-04 | UC7 | `application/knowledge/answer_quality.py` | `tests/api/test_answer_quality.py`, `tests/api/test_answer_gaps.py` |
 | TT-05 | UC7 | `application/knowledge/answer_quality.py` (`require_answering_release`) | `tests/api/test_answer_quality.py` |
-| TT-06 | UC5 | tầng ứng dụng và hạ tầng của kho tri thức | `tests/knowledge_platform/test_upload_scanning.py`, `tests/knowledge_platform/test_intake.py` |
-| TT-07 | UC6 | tầng ứng dụng của kho tri thức | `tests/knowledge_platform/test_contributor_identity.py`, `tests/knowledge_platform/test_auto_publication_postgres.py` |
-| TT-08 | UC6 | tầng ứng dụng của kho tri thức | `tests/knowledge_platform/test_effective_release_postgres.py` |
-| TT-09 | UC6 | lọc quyền ở bước truy hồi | `tests/knowledge_platform/test_auto_publication_postgres.py` |
+| TT-06 | UC5 | `application/knowledge/intake.py`, `auto_publication.py`, `infrastructure/scanning/clamd.py` | `tests/knowledge_platform/test_upload_scanning.py`, `tests/knowledge_platform/test_intake.py` |
+| TT-07 | UC5, UC6 | `application/knowledge/auto_publication.py` (`_may_decide_own`) | `tests/knowledge_platform/test_contributor_identity.py`, `tests/knowledge_platform/test_auto_publication_postgres.py` |
+| TT-08 | UC6 | `application/knowledge/auto_publication.py` (WAITING_EFFECTIVE) | `tests/knowledge_platform/test_effective_release_postgres.py` |
+| TT-09 | UC6 | `application/knowledge/auto_publication.py` (`revoke`), `rag_v2/adapters/runtime.py` | `tests/knowledge_platform/test_auto_publication_postgres.py` |
 
 Bảng: Truy vết yêu cầu của học liệu và trợ giảng (HL) {#tbl:trace-hl widths=10,8,38,44}
 

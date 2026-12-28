@@ -12,8 +12,8 @@ class LearningStudyAssistant {
   +read_study_insights(s, actor, version_id)
   -_study_context(index, p, notes)
   -_study_generate(p, sources, index)
-  -_study_check(p, value, sources)
-  -_study_verify(p, evidence, draft): bool
+  -_study_check(p, value, sources, ...)
+  -_study_verify(p, evidence, draft, sources): set[int] | None
   -_study_record(actor, version_id, material, p, result)
 }
 class LearningService {

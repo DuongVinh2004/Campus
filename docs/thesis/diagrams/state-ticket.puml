@@ -15,7 +15,7 @@ state "Đang mở (đếm vào giới hạn 10 hồ sơ)" as OPEN {
 state "RESOLVED\nđã giải quyết\n(đồng hồ SLA dừng)" as RESOLVED
 state "REJECTED\ntừ chối" as REJECTED
 state "CANCELLED\nđã hủy" as CANCELLED
-OPEN --> RESOLVED : cán bộ giải quyết
+OPEN --> RESOLVED : cán bộ giải quyết,\nhoặc đã có\nkết quả phúc khảo
 OPEN --> REJECTED : cán bộ từ chối
 OPEN --> CANCELLED : sinh viên hủy
 RESOLVED --> IN_REVIEW : sinh viên mở lại\n[≤ 14 ngày từ khi giải quyết]

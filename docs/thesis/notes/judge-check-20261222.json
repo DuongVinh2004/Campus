@@ -1,0 +1,86 @@
+{
+ "_note": "Phép kiểm người chấm ở mục 6.4.2. Mỗi gói chấm có một số câu trả lời đúng bị mã cấy một lỗi (evals/runners/rag_review.py, rag_judge_check.py); người chấm không biết câu nào. Đếm lại ngày 28/12/2026 từ key.json và verdicts-*.txt ở máy của tác giả; tên mô hình chấm lấy từ nhật ký phiên làm việc ngày 22/12/2026.",
+ "kinds": {
+  "number": "đổi một con số",
+  "negated": "đảo phủ định",
+  "cohort": "đổi khóa hoặc năm",
+  "invented": "thêm một quy định không nguồn nào nói",
+  "dropped": "bỏ dòng chứa một ý bắt buộc",
+  "moved": "trỏ trích dẫn sang một đoạn khác"
+ },
+ "runs": {
+  "broad-first": {
+   "judge": "Claude Opus 5.6",
+   "read": 162,
+   "by_code": 61,
+   "planted": {
+    "dropped": "5/7",
+    "invented": "12/12",
+    "moved": "0/6",
+    "negated": "6/6",
+    "number": "9/9"
+   }
+  },
+  "people-first": {
+   "judge": "Claude Sonnet 5.6",
+   "read": 243,
+   "by_code": 0,
+   "planted": {
+    "cohort": "4/4",
+    "dropped": "5/10",
+    "invented": "10/10",
+    "moved": "0/6",
+    "negated": "8/8",
+    "number": "10/10"
+   }
+  },
+  "people-middle": {
+   "judge": "Claude Sonnet 5.6",
+   "read": 256,
+   "by_code": 0,
+   "planted": {
+    "cohort": "5/5",
+    "dropped": "7/7",
+    "invented": "9/9",
+    "moved": "0/6",
+    "negated": "7/7",
+    "number": "6/6"
+   }
+  },
+  "broad-late": {
+   "judge": "Claude Sonnet 5.6",
+   "read": 164,
+   "by_code": 85,
+   "planted": {
+    "cohort": "4/4",
+    "dropped": "4/7",
+    "invented": "10/10",
+    "moved": "2/6",
+    "negated": "7/7",
+    "number": "6/6"
+   }
+  },
+  "changed-late": {
+   "judge": "Claude Sonnet 5.6",
+   "read": 123,
+   "by_code": 6,
+   "planted": {
+    "cohort": "3/3",
+    "dropped": "2/5",
+    "invented": "7/7",
+    "moved": "0/4",
+    "negated": "5/5",
+    "number": "7/7"
+   }
+  }
+ },
+ "total": {
+  "cohort": "16/16",
+  "dropped": "23/36",
+  "invented": "48/48",
+  "moved": "2/28",
+  "negated": "33/33",
+  "number": "38/38",
+  "all": "160/199"
+ }
+}

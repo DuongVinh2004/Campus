@@ -122,7 +122,7 @@ for p in matrix.MATRIX:
     areas.setdefault(p.area, []).append(p)
 notes = [p for p in matrix.MATRIX if p.note]
 out += ["# PHỤ LỤC H. MA TRẬN PHÂN QUYỀN ĐẦY ĐỦ", "",
-        f"@tbl:uam-full là toàn bộ {len(matrix.MATRIX)} quyền trong `domain/access_matrix.py`, bảng mà máy chủ dùng để quyết định cho phép hay từ chối. Tên cột và ký hiệu giống "
+        f"@tbl:uam-full là toàn bộ {len(matrix.MATRIX)} quyền trong `domain/access_matrix.py`, bảng quyền gốc của hệ thống. Máy chủ kiểm quyền theo bảng này, hoặc theo tập vai trò được kiểm thử giữ khớp với bảng. Tên cột và ký hiệu giống "
         "@tbl:uam ở mục 3.5: **✔** toàn bộ; **M** của mình; **L** lớp hoặc bộ môn mình; **Y** có điều kiện; **K** chỉ của người khác, không tự duyệt; **–** không có quyền. "
         "Cột BM ghi phần quyền thêm của trưởng bộ môn so với giảng viên.", "",
         f"Bảng: Ma trận phân quyền đầy đủ, {len(matrix.MATRIX)} quyền {{#tbl:uam-full widths=30,6.5,6.5,6.5,6.5,8,6.5,8.5,8.5,10.5}}", "",

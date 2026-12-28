@@ -20,7 +20,6 @@ rectangle "Thủ tục một cửa" {
 }
 actor "Cán bộ\nphòng ban" as CB
 actor "Quản trị\nhệ thống" as QTHT
-actor "Quản trị\ntri thức" as QTT
 actor "Nhà cung cấp\nmô hình ngôn ngữ" as LLM
 QTHT -up-|> CB
 SV -- S1
@@ -37,7 +36,6 @@ T4 -- CB
 T6 -- CB
 T5 -- CB
 T7 -- CB
-T7 -- QTT
 SV -[hidden]- LLM
 T7 -- LLM
 @enduml

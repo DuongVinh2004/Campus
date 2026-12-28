@@ -7,13 +7,13 @@ state "AWAITING_REVIEW\nchờ người duyệt" as AR
 state "WAITING_EFFECTIVE\nchờ ngày hiệu lực" as WE
 state "READY_TO_PUBLISH\nđang phát hành" as RP
 state "INDEXING\nđang cập nhật chỉ mục" as IX
-state "ACTIVE\ntrợ lý đã dùng được" as AC
+state "ACTIVE\ntrợ lý đang dùng" as AC
 state "NEEDS_ATTENTION\ncần xử lý" as NA
 state "REJECTED\nquản trị đã từ chối" as RJ
 state "REVOKED\nquản trị đã thu hồi" as RV
 state "SUPERSEDED\nđã có bản thay thế" as SU
 [*] --> P : tải tài liệu lên
-P --> AR : kiểm tra tự động đạt\n[gửi duyệt]
+P --> AR : kiểm tra tự động đạt\n[gửi duyệt; hoặc đăng\ntrực tiếp mà phần chữ\ncần người đối chiếu]
 P --> RP : kiểm tra tự động đạt\n[đăng trực tiếp, có hiệu lực]
 P --> WE : kiểm tra tự động đạt\n[đăng trực tiếp, hiệu lực tương lai]
 P --> NA : lỗi<U+00A0><U+00A0><U+00A0>\nhoặc<U+00A0><U+00A0><U+00A0>\ntrượt<U+00A0><U+00A0><U+00A0>\n\n\n
