@@ -266,7 +266,7 @@ class Publishing:
             return
         absence = (self.book.absence_of(r, info) or {}).get(now["enrolment_id"])
         if absence is not None and absence.level != OVER_LIMIT:
-            raise conflict("NOT_OVER_LIMIT", "Sinh viên chưa vắng quá 20% nên không ghi điểm F do nghỉ học. Điểm danh ghi sai thì Phòng Đào tạo sửa trước.")
+            raise conflict("NOT_OVER_LIMIT", f"Sinh viên chưa vắng quá {self.book.attendance.limit():g}% nên không ghi điểm F do nghỉ học. Điểm danh ghi sai thì Phòng Đào tạo sửa trước.")
 
     def _held_waiver(self, r: Any, info: Mapping[str, Any], now: Mapping[str, Any]) -> str:
         held = self.book.marks_of(r, self.book.sheet_of(r, info["id"]))[1].get(now["enrolment_id"])
@@ -282,7 +282,7 @@ class Publishing:
         absence = (self.book.absence_of(r, info) or {}).get(now["enrolment_id"])
         if absence is None or absence.level != OVER_LIMIT:
             return ""
-        plan.warnings.append(f"Sinh viên vắng quá 20% ({BASIS}). Lý do của đề nghị này được ghi làm lý do không áp dụng điểm F.")
+        plan.warnings.append(f"Sinh viên vắng quá {self.book.attendance.limit():g}% ({BASIS}). Lý do của đề nghị này được ghi làm lý do không áp dụng điểm F.")
         return reason
 
     # ------------------------------------------------------------------------------------------------- recognised credit

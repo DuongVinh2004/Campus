@@ -47,7 +47,7 @@ def pred(nid, var, op, value, unit, source):
 def rule(rule_id, topic, code, label, concl_src, when, desc):
     return {"rule_id": rule_id, "topic": topic, "version": 1, "description": desc,
         "conclusion": {"code": code, "label": label, "source": concl_src},
-        "applies": {"audiences": ["STUDENT"], "cohorts": {"from": None, "to": None}, "programs": ["*"],
+        "applies": {"audiences": ["STUDENT"], "cohorts": SCOPE, "programs": ["*"],
             "effective": {"from": None, "to": None}},
         "when": when, "exceptions": [], "supersedes": [],
         "on_undetermined": {"refer_to": "ACADEMIC_SERVICES", "service_kind": "GENERAL_SUPPORT"},
@@ -55,6 +55,7 @@ def rule(rule_id, topic, code, label, concl_src, when, desc):
 
 
 RULES = []
+SCOPE = {"from": "67", "to": None, "source": src("ec96e8a41ddbded7", "được áp dụng đối với các khoá tuyển sinh từ năm 2022 và tương đương")}  # K67 entered in 2022
 
 a3 = "9cfbe01c0aca8f15"
 RULES.append(rule("attendance-requirement", "ATTENDANCE_REQUIREMENT", "NO_ATTENDANCE_F",

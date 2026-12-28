@@ -35,6 +35,7 @@ _RESULT_WORDS = {"SATISFIED": "có", "NOT_SATISFIED": "không"}
 
 
 # One definition and one calibration for the chat card and this block (domain/policy_rules/match.py).
+from campus247.domain.policy_rules.engine import IN_SCOPE  # noqa: E402
 from campus247.domain.policy_rules.match import OFFER_MIN_PHRASES, VALUES_MIN_PHRASES  # noqa: E402
 from campus247.domain.policy_rules.match import phrase_pairs as _syllable_pairs  # noqa: E402
 
@@ -438,7 +439,7 @@ class AgentLayer:
             if not topic:
                 return None
             cohort = _cohort_of(question)
-            form = self.policy_rules.form(topic, cohort=cohort)
+            form = self.policy_rules.form(topic)
             values = found.get("values") if found.get("topic") == topic else None
             if values is None:
                 from campus247.domain.policy_rules.match import extract_values
@@ -477,7 +478,7 @@ class AgentLayer:
                         return None, source
                     if reading.values:
                         cohort = _cohort_of(question)
-                        form = self.policy_rules.form(reading.topic, cohort=cohort)
+                        form = self.policy_rules.form(reading.topic)
                         return self._rule_text(reading.topic, reading.values, form, cohort, invite=True), source
             except Exception:  # noqa: BLE001 -- the deterministic matcher answers
                 _LOG.exception("rule_reading_failed")
@@ -485,9 +486,14 @@ class AgentLayer:
 
     def _rule_text(self, topic: str, values: dict, form: dict, cohort, *, invite: bool) -> str | None:
         """What the published rule gives for these figures, with the condition that decided it and its clause; or, when they do
-        not decide it, which figures are still needed (`invite`)."""
-        result = self.policy_rules.evaluate(topic, values, cohort=cohort)
+        not decide it, which figures are still needed (`invite`). A question that names no cohort is answered for the cohorts of the
+        rule, and the answer says which; one about another cohort gets no conclusion."""
+        cohorts = form.get("cohorts")
+        result = self.policy_rules.evaluate(topic, values, cohort=IN_SCOPE if cohort is None and cohorts else cohort)
         label = form.get("conclusion") or topic
+        if result.get("reason") == "NO_APPLICABLE_RULE" and cohort is not None and cohorts and (values or invite):
+            return f"**Chưa kết luận được cho khóa {cohort}:** quy tắc đã duyệt «{label}» chỉ áp dụng cho {cohorts}. Hãy hỏi Phòng Đào tạo quy định của khóa bạn."
+        limited = f"Quy tắc này áp dụng cho {cohorts}. " if cohorts and cohort is None else ""
         link = "[Kiểm tra với số liệu khác](/policy/simulator)"
         if result.get("outcome") in _RESULT_WORDS and values:
             reasons = deciding_lines(result)
@@ -495,7 +501,7 @@ class AgentLayer:
                                             if r["source"] and r["source"].get("path")))
             lines = [f"**Kiểm theo quy tắc đã duyệt:** với số liệu bạn nêu, trường hợp này {conclusion_text(label, result['outcome'])}."]
             lines += [f"- {r['text']}" for r in reasons]
-            lines.append(("Căn cứ: " + where + ". " if where else "")
+            lines.append(("Căn cứ: " + where + ". " if where else "") + limited
                          + f"Đây là kết quả tham khảo từ quy tắc, không thay quyết định của trường. {link}")
             return "\n".join(lines)
         if result.get("outcome") == "UNDETERMINED" and result.get("reason") == "MISSING_INPUT" and result.get("missing") and invite:

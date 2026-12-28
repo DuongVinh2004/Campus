@@ -215,6 +215,8 @@ class ProcedureService:
         if row["state"] not in {"READY_FOR_PREVIEW", "PREVIEWED"}:
             raise OpsError(409, "PROCEDURE_STATE", "Cần điền đủ các trường bắt buộc trước.")
         ticket = render_ticket(proc, json.loads(row["fields"]))
+        if self.ops.check_case is not None:  # said before the student confirms; asked again when the case is made
+            self.ops.check_case(self.store, identity, ticket["service_kind"], ticket["fields"])
         payload_hash = hashlib.sha256(json.dumps(ticket, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         preview_id, expires = uuid7(), self.clock() + PREVIEW_TTL
         with self.store.tx() as c:

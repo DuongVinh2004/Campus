@@ -268,6 +268,19 @@ async def test_a_double_negative_conclusion_is_stated_plainly():
 
 
 @pytest.mark.asyncio
+async def test_a_conclusion_says_which_cohorts_it_is_for_and_none_is_given_for_an_earlier_one():
+    """Điều 20: the regulation covers cohorts admitted from 2022 (K67)."""
+    layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on",
+                       gateway=read_as("ATTENDANCE_REQUIREMENT", ("attendance.absent_ratio", 25, "nghỉ không phép 25%")))
+    ask = "Em {}nghỉ không phép 25% số tiết của môn thì có bị điểm F không?"
+    scope = "áp dụng cho khóa 67 trở về sau (tuyển sinh từ năm 2022)"
+    unnamed, covered, earlier = [await layer.rule_answer(ask.format(who)) for who in ("", "học K70, ", "học K66, ")]
+    assert "**bị điểm F" in unnamed and scope in unnamed
+    assert "**bị điểm F" in covered and scope not in covered
+    assert "Chưa kết luận được cho khóa 66" in earlier and scope in earlier and "**bị điểm F" not in earlier and "Phòng Đào tạo" in earlier
+
+
+@pytest.mark.asyncio
 async def test_figures_that_do_not_decide_are_shown_back_with_what_is_missing():
     layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on",
                        gateway=read_as("GRADUATION_ELIGIBILITY", ("gpa.cumulative", 2.5, "tích lũy 2,5")))

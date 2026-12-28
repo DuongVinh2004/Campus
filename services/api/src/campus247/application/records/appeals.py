@@ -7,6 +7,7 @@ training office confirms that, so nobody turns down a complaint about their own 
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -43,17 +44,46 @@ class Appeals:
     def _match(self, r: Any, case: Mapping[str, Any], by_account: Mapping[str, str]) -> tuple[Row | None, Row | None, str]:
         """(class, published result, what the student wrote). The course is the student's own words; one that names no published result,
         or more than one, stays without a class and the training office sorts it out."""
-        written = str(json.loads(case["fields"] or "{}").get("course") or "")
-        code, said = by_account.get(case["owner_subject_id"]) or case["owner_code"], plain(written)
+        return self._named(r, by_account.get(case["owner_subject_id"]) or case["owner_code"], json.loads(case["fields"] or "{}"))
+
+    def _named(self, r: Any, code: Any, fields: Mapping[str, Any]) -> tuple[Row | None, Row | None, str]:
+        """The published result a form is about. The one-stop desk writes `course`; the guided procedure writes `course_code` and `semester`."""
+        written = str(fields.get("course") or fields.get("course_code") or "")
+        said, term = plain(written), plain(str(fields.get("semester") or ""))
         found = []
         for x in r.query("""SELECT x.*, s.section_id FROM rec_results x JOIN rec_grade_sheets s ON s.id = x.sheet_id
                             WHERE x.superseded_by IS NULL AND x.student_code = ? ORDER BY x.published_at DESC""", (code,)):
             info = self.k.class_info(r, x["section_id"])
             if info and said and any(plain(name) in said for name in (info["course_name"], info["course_code"], info["section_code"])):
                 found.append((info, x))
+        if term:
+            found = [f for f in found if self._same_term(f[0], term)]
         exact = [f for f in found if plain(f[0]["section_code"]) in said] or [f for f in found if plain(f[0]["course_name"]) == said] or found
         # The same course in two terms: the later result is the one a new appeal can be about.
         return (*exact[0], written) if exact and len({i["course_code"] for i, _ in exact}) == 1 else (None, None, written)
+
+    @staticmethod
+    def _same_term(info: Mapping[str, Any], said: str) -> bool:
+        """Whether "kỳ 1 năm 2026-2027" can be the term of the class. Only what was written is compared: a year, a number, both or neither."""
+        years, number = re.findall(r"20\d\d", said), re.search(r"\b(?:ky|hk)\s*(\d|i{1,3})\b", said)
+        no = {"i": "1", "ii": "2", "iii": "3"}.get(number[1], number[1]) if number else None
+        return (not years or years == re.findall(r"20\d\d", info["year_code"])) and (no is None or no == re.sub(r"\D", "", info["term_code"]))
+
+    def check(self, r: Any, identity: IdentityContext, kind: str, fields: Mapping[str, Any]) -> None:
+        """A case nobody could act on is refused when it is sent: no published result of that course, a mark that is not from a written
+        exam, or the ten working days are over (Sổ tay sinh viên 2026-2027, trang 61). The student is told which, and what to do."""
+        if kind != "GRADE_APPEAL" or not self.k.enabled("grades.appeals"):
+            return
+        info, result, written = next((x for code in self.k.codes_of(identity) if (x := self._named(r, code, fields))[0]), (None, None, ""))
+        if info is None or result is None:
+            term = str(fields.get("semester") or "").strip()
+            written = str(fields.get("course") or fields.get("course_code") or "").strip()
+            raise OpsError(422, "APPEAL_NO_RESULT", f"Không tìm thấy điểm đã công bố của học phần “{written}”{f' ở {term}' if term else ''} dưới tên bạn. "
+                           "Hãy chép đúng mã hoặc tên học phần như trong trang Kết quả học tập.")
+        sheet = r.one("SELECT scheme FROM rec_grade_sheets WHERE id = ?", (result["sheet_id"],))
+        window = self.publishing.appeal(r, list(g.components_from(json.loads(sheet["scheme"])["components"])) if sheet and sheet["scheme"] else [], result)
+        if not window["open"]:
+            raise OpsError(409, f"APPEAL_{window['code']}", f"{info['course_name']}: {window['why'][0].lower()}{window['why'][1:]} Bạn vẫn hỏi được Phòng Đào tạo bằng một yêu cầu hỗ trợ.")
 
     def listed(self, identity: IdentityContext) -> Row:
         k, r = self.k, self.k.store

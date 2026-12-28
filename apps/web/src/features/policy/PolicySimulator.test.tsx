@@ -7,6 +7,7 @@ import { ShellRoleContext } from "../../lib/shell-actor";
 
 vi.mock("../../lib/policy-api", () => ({ policyApi: { topics: vi.fn(), form: vi.fn(), evaluate: vi.fn() } }));
 const api = vi.mocked(policyApi);
+vi.mock("../../lib/account-api", () => ({ accountApi: { profile: vi.fn(async () => ({ place: [{ key: "class_code", label: "Lớp", value: "66IT1" }, { key: "cohort", label: "Khóa", value: "K66" }] })) } }));
 
 const result = (over: Partial<PolicyResult> = {}): PolicyResult => ({
   topic: "ATTENDANCE_REQUIREMENT", outcome: "NOT_SATISFIED", reason: null, as_of: "2026-11-26", conclusion: { code: "X", label: "Không bị điểm F do nghỉ học" },
@@ -46,6 +47,21 @@ describe("PolicySimulator", () => {
     expect(screen.getByText("Xem điều khoản: Điều 9, Khoản 3")).toBeTruthy();
     expect(screen.getByText("Số tiết nghỉ cần không vượt quá 6 tiết")).toBeTruthy();
     expect(screen.getByText(/không thay quyết định của nhà trường/)).toBeTruthy();
+  });
+
+  it("fills in the student's own cohort and says when the rule is for later ones", async () => {
+    api.topics.mockResolvedValue({ topics: [{ topic: "T", label: "Đạt học phần", description: "", rule_count: 1, effective_from: null }] });
+    api.form.mockResolvedValue({ topic: "T", conclusion: "Đạt học phần", needs_cohort: true, cohorts: "khóa 67 trở về sau (tuyển sinh từ năm 2022)", fields: [
+      { var: "score", label: "Điểm học phần", type: "number", unit: null, min: 0, max: 10, step: 0.1, values: [], input: "USER", help: "", source: { path: null } }] });
+    api.evaluate.mockResolvedValue(result({ outcome: "UNDETERMINED", reason: "NO_APPLICABLE_RULE", proof: null, thresholds: [], rule: null }));
+    render(<ShellRoleContext.Provider value="student"><PolicySimulator /></ShellRoleContext.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Đạt học phần/ }));
+    await waitFor(() => expect(screen.getByLabelText("Khóa")).toHaveProperty("value", "66"));
+    expect(screen.getByText(/Quy định này áp dụng cho khóa 67 trở về sau/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Điểm học phần/), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    expect(await screen.findByText(/chỉ áp dụng cho khóa 67 trở về sau .*chưa kết luận được cho khóa 66/)).toBeTruthy();
+    expect(api.evaluate).toHaveBeenCalledWith("T", { score: 5 }, "66");
   });
 
   it("reads a decimal comma as a decimal point and refuses what is not a number in range", async () => {

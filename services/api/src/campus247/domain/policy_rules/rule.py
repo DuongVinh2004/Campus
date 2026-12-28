@@ -226,6 +226,8 @@ def structural_issues(body: dict, vocab: Vocabulary) -> list[dict]:
     applies = body.get("applies") or {}
     if not applies.get("audiences"):
         issue("MISSING_AUDIENCES")
+    if (scope := (applies.get("cohorts") or {}).get("source")) is not None and Source.parse(scope) is None:
+        issue("SCOPE_SOURCE_INVALID")
     return issues
 
 
@@ -258,17 +260,19 @@ def verbatim_issues(body: dict, text_of_unit: Callable[[str], str | None]) -> li
         check(node.get("source"), node.get("id"), vc if numeric else None)
     for ex in body.get("exceptions") or ():
         check(ex.get("source"), ex.get("rule_id"))
+    check(((body.get("applies") or {}).get("cohorts") or {}).get("source"), "cohorts")
     return issues
 
 
 def cited_sources(body: dict) -> list[tuple[str, Source]]:
-    """(where, source) for every readable source of a rule: "conclusion", a condition's id, or an exception's rule id."""
+    """(where, source) for every readable source of a rule: "conclusion", a condition's id, an exception's rule id, or "cohorts"."""
     raw = []
     if isinstance(body.get("conclusion"), dict):
         raw.append(("conclusion", body["conclusion"].get("source")))
     if isinstance(body.get("when"), dict):
         raw += [(str(n.get("id")), n.get("source")) for n in predicates(body["when"])]
     raw += [(str(e.get("rule_id")), e.get("source")) for e in body.get("exceptions") or () if isinstance(e, dict)]
+    raw.append(("cohorts", ((body.get("applies") or {}).get("cohorts") or {}).get("source")))
     return [(where, src) for where, value in raw if (src := Source.parse(value)) is not None]
 
 

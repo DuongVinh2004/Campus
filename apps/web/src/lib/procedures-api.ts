@@ -2,7 +2,9 @@ import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClient } from "./api/client";
 import { takeAway, underOneKey } from "./one-key";
 
-export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; hint?: string | null; value_labels?: Record<string, string> }
+export interface ProcedureField { key: string; label: string; type: string; required: boolean; values: string[]; min: number | null; max: number | null; hint?: string | null; value_labels?: Record<string, string>;
+  /** Asked only when another answer calls for it. */
+  only_if?: { field: string; op: string; value: unknown } | null }
 export interface ProcedureInfo { id: string; title: string; description: string; fields: ProcedureField[]; sources: string[] }
 export interface ProcedureRun {
   id: string; procedure_id: string; title: string; service_kind?: string; state: string; fields: Record<string, unknown>; field_origin: Record<string, string>;

@@ -163,7 +163,7 @@ function OneClass({ code }: { code: string }) {
 }
 
 function Standing({ row }: { row: AdvisedStudent }) {
-  const notes = [row.absent_over > 0 && `vắng quá 20% ở ${row.absent_over} lớp`, row.failed > 0 && `${row.failed} học phần chưa đạt`, row.behind > 0 && `${row.behind} học phần chậm`].filter(Boolean).join(", ");
+  const notes = [row.absent_over > 0 && `vắng quá mức cho phép ở ${row.absent_over} lớp`, row.failed > 0 && `${row.failed} học phần chưa đạt`, row.behind > 0 && `${row.behind} học phần chậm`].filter(Boolean).join(", ");
   // "Không chạm" only when the figures were compared and none is touched; anything else says what is missing.
   const said = row.warning === "CLEAR" ? "Không chạm điều kiện" : row.warning === "OPEN" ? "Chưa đủ kết quả để xét" : row.warning === "UNKNOWN" ? "Chưa xét được" : "Chưa có kết quả học kỳ nào";
   return <>{row.warning === "TOUCHED" && <span className="campus-pill" data-tone="danger">Chạm điều kiện cảnh báo</span>} {notes && <span>{notes[0].toUpperCase() + notes.slice(1)}</span>} {row.warning !== "TOUCHED" && (!notes || row.warning !== "CLEAR") && <span className="rec-share">{said}</span>}</>;

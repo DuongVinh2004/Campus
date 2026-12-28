@@ -91,7 +91,7 @@ export function useConditionText() {
   };
 }
 
-const WHY = { NO_RULE: "prg.whyRule", HISTORY: "prg.whyHistory", NO_PROGRAMME: "prg.whyProgramme", FIGURES: "prg.whyFigures" } as const satisfies Record<string, MessageKey>;
+const WHY = { NO_RULE: "prg.whyRule", OTHER_COHORT: "prg.whyOther", NO_COHORT: "prg.whyCohort", HISTORY: "prg.whyHistory", NO_PROGRAMME: "prg.whyProgramme", FIGURES: "prg.whyFigures" } as const satisfies Record<string, MessageKey>;
 
 export function WarningPanel({ warning, own }: { warning: StudyWarning; own?: boolean }) {
   const t = useT();

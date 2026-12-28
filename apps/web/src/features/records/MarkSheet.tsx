@@ -277,7 +277,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
                     {row.exam_room === "ABSENT" && <span className="campus-pill" data-tone="warning">Phòng thi ghi vắng</span>}
                     {row.exam_later && <span className="campus-pill" data-tone="info">Được hoãn thi</span>}
                     {asks && (can.edit
-                      ? <Field label="Vắng quá 20%: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} readOnly={still} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
+                      ? <Field label="Vắng quá mức cho phép: chọn điểm F, hoặc ghi lý do không áp dụng"><input value={stand.waiver} readOnly={still} maxLength={REASON_MAX} onChange={event => set({ waiver: event.target.value })} /></Field>
                       : row.waiver && <small>Không áp dụng điểm F: {row.waiver}</small>)}</td>
                   <td data-label="Điểm học phần" data-num>{dirty ? <small>{waiting ? "đang tải lại" : "chưa lưu"}</small> : <strong>{markText(row.score_x10)}</strong>}</td>
                   <td data-label="Điểm chữ">{dirty ? "" : <strong>{row.letter ?? "–"}</strong>}{(row.version ?? 1) > 1 && <small> đã sửa</small>}</td>

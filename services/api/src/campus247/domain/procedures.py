@@ -46,6 +46,7 @@ class Field:
     # Deterministic extraction from the student's sentence (matched on the folded text, one capture group).
     extract_pattern: str | None = None
     hint: str | None = None  # an example of what to type, shown under the field and in a refusal
+    only_if: dict | None = None  # {field, op, value}: asked, and sent, only when another answer calls for it
     value_labels: tuple[tuple[str, str], ...] = ()  # enum value -> words shown to people (the value itself stays the stored code)
 
     def shown(self, value) -> str:
@@ -81,7 +82,7 @@ class Procedure:
     def catalog(self) -> dict:
         return {"id": self.id, "title": self.title, "description": self.description,
                 "fields": [{"key": f.key, "label": f.label, "type": f.type, "required": f.required, "values": list(f.values), "min": f.min, "max": f.max,
-                            "hint": f.hint, "value_labels": dict(f.value_labels)} for f in self.fields],
+                            "hint": f.hint, "value_labels": dict(f.value_labels), "only_if": f.only_if} for f in self.fields],
                 "sources": list(self.sources)}
 
 
@@ -111,10 +112,13 @@ def load_procedures(directory: Path, *, service_kinds: set[str] | None = None, u
                 raise ValueError(f"{pid}.{f['key']}: value_labels name a value that is not in values")
             fields.append(Field(f["key"], f["label"], f["type"], f.get("required", False), f.get("extract", False), f.get("pattern"),
                 tuple(f.get("values", ())), f.get("min"), f.get("max"), f.get("default"), f.get("extract_pattern"),
-                f.get("hint"), tuple(labels.items())))
+                f.get("hint"), f.get("only_if"), tuple(labels.items())))
         keys = [f.key for f in fields]
         if len(set(keys)) != len(keys):
             raise ValueError(f"{pid}: duplicate field key")
+        for only_if in (f.only_if for f in fields if f.only_if):
+            if only_if["field"] not in keys or only_if["op"] not in OPS:
+                raise ValueError(f"{pid}: only_if refers to an unknown field or operator")
         checks, stale = [], []
         for c in d.get("checks", []):
             if c["when"]["field"] not in keys or c["require"]["field"] not in keys or c["when"]["op"] not in OPS or c["require"]["op"] not in OPS:
@@ -245,8 +249,12 @@ def validate_fields(proc: Procedure, raw: dict) -> tuple[dict, list[dict]]:
     return clean, errors
 
 
+def asked(f: Field, values: dict) -> bool:
+    return f.only_if is None or (f.only_if["field"] in values and OPS[f.only_if["op"]](values[f.only_if["field"]], f.only_if["value"]))
+
+
 def missing_required(proc: Procedure, values: dict) -> list[str]:
-    return [f.key for f in proc.fields if f.required and f.key not in values and f.default is None]
+    return [f.key for f in proc.fields if f.required and asked(f, values) and f.key not in values and f.default is None]
 
 
 def with_defaults(proc: Procedure, values: dict) -> dict:
@@ -258,7 +266,7 @@ def run_checks(proc: Procedure, values: dict) -> list[dict]:
     blocked = []
     for c in proc.checks:
         w, r = c.when, c.require
-        if w["field"] not in values or r["field"] not in values:
+        if w["field"] not in values or r["field"] not in values or ((f := proc.field(r["field"])) is not None and not asked(f, values)):
             continue
         if OPS[w["op"]](values[w["field"]], w["value"]) and not OPS[r["op"]](values[r["field"]], r["value"]):
             blocked.append({"check": c.id, "message": c.message, "source": c.source})
@@ -301,7 +309,7 @@ def decide_state(proc: Procedure, values: dict) -> tuple[str, list[dict]]:
 
 
 def render_ticket(proc: Procedure, values: dict) -> dict:
-    vals = with_defaults(proc, values)
+    vals = {k: v for k, v in with_defaults(proc, values).items() if (f := proc.field(k)) is None or asked(f, values)}
     # People read the title and summary: enum codes appear in words; `fields` keeps the stored values.
     safe = {k: (proc.field(k).shown(v) if proc.field(k) else str(v)) for k, v in vals.items()}
     title = proc.title_template.format_map(_Safe(safe))[:150]

@@ -117,10 +117,28 @@ def _as_of(value) -> datetime:
     return datetime.fromisoformat(str(value)).replace(tzinfo=VN) if len(str(value)) <= 10 else datetime.fromisoformat(str(value))
 
 
+# Passed as the cohort by code that knows the case is one the rule covers (test vectors, a simulated programme, an answer that says
+# which cohorts it is for). An object, so no request can send it.
+IN_SCOPE = object()
+FIRST_COHORT_YEAR = 1955  # cohort n of HUCE entered in 1955 + n (K71 in 2026)
+
+
+def cohort_text(scope: dict) -> str:
+    """The cohorts a rule covers, as people say them; empty when it covers every one."""
+    lo, hi = scope.get("from"), scope.get("to")
+    if lo is None and hi is None:
+        return ""
+    if hi is None:
+        return f"khóa {lo} trở về sau (tuyển sinh từ năm {FIRST_COHORT_YEAR + int(lo)})"
+    if lo is None:
+        return f"khóa {hi} trở về trước (tuyển sinh đến năm {FIRST_COHORT_YEAR + int(hi)})"
+    return f"khóa {lo} đến khóa {hi}"
+
+
 def _cohort_ok(applies: dict, cohort):
     rng = applies.get("cohorts") or {}
     lo, hi = rng.get("from"), rng.get("to")
-    if lo is None and hi is None:
+    if (lo is None and hi is None) or cohort is IN_SCOPE:
         return True, False
     if cohort is None:
         return None, True

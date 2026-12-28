@@ -1,11 +1,12 @@
 id = "grade-appeal"
-version = 1
+version = 2
 title = "Phúc khảo kết quả học tập"
 service_kind = "GRADE_APPEAL"
-description = "Đề nghị chấm lại bài thi kết thúc học phần."
+description = "Đề nghị chấm lại bài thi kết thúc học phần, trong 10 ngày làm việc kể từ khi công bố điểm. Lệ phí nộp trực tuyến đúng thời hạn. Thi vấn đáp và thi thực hành không phúc khảo."
 roles = ["STUDENT"]
 # Phrases that name this procedure in a request (matched without diacritics, whole words).
 keywords = ["phúc khảo", "chấm lại", "chấm sai", "chấm nhầm", "khiếu nại điểm", "khiếu nại kết quả", "xem lại bài", "sai điểm", "cộng điểm nhầm"]
+sources = ["5db5604e84fea867"]
 checks = []
 
 [[fields]]

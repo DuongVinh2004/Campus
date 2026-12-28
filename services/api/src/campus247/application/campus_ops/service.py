@@ -15,6 +15,7 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from campus247.application.campus_ops.audit_names import OF_TRAINING, SOURCE_READ, TABLES, training_names
+from campus247.application.training.reads import ConnectionStore
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
@@ -157,6 +158,8 @@ class CampusOpsService:
         # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
         # None: no directory, so self-approval stays forbidden.
         self.accounts = accounts
+        # Refuses a case that can lead nowhere (Appeals.check); given the open connection, who sends, the kind and the fields.
+        self.check_case: Callable[[Any, IdentityContext, str, dict[str, str]], None] | None = None
         self.exam_duties: Callable[[IdentityContext, datetime, datetime], list[dict[str, Any]]] | None = None  # the records know who watches which exam room
         self.exams_put_off: Callable[[], set[tuple[str, str, str]]] | None = None  # and who may sit an exam later: (student code, class, start)
         # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
@@ -917,6 +920,8 @@ class CampusOpsService:
                 if (replay["service_kind"], replay["title"], replay["summary"], json.loads(replay["fields"] or "{}")) != (kind, title, summary, fields):
                     raise OpsError(422, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một hồ sơ khác. Hãy tải lại trang rồi gửi lại.")
                 return {**self._ticket_view(dict(replay)), "replayed": True}
+            if self.check_case is not None:
+                self.check_case(ConnectionStore(c), identity, kind, fields)
             open_count = c.execute("SELECT COUNT(*) n FROM ops_tickets_live WHERE owner_subject_id=? AND status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')",
                                    (identity.subject_id,)).fetchone()["n"]
             if open_count >= 10:

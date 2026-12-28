@@ -1,4 +1,5 @@
 """The rules of attendance, marks and transcripts, line by line of section 6 of the plan."""
+import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -91,10 +92,23 @@ def meeting(**changed):
 
 
 def test_exactly_twenty_percent_is_not_above_twenty_percent():
-    assert att.level_of(200, 1000) == 2 and att.level_of(201, 1000) == att.OVER_LIMIT
-    assert [att.level_of(m, 1000) for m in (0, 99, 100, 149, 150)] == [0, 0, 1, 1, 2]
-    assert att.level_of(50, 0) == 0, "no known length, no verdict"
-    assert (att.left_minutes(100, 1000), att.left_minutes(300, 1000)) == (100, 0)
+    assert att.level_of(200, 1000, 20) == 2 and att.level_of(201, 1000, 20) == att.OVER_LIMIT
+    assert [att.level_of(m, 1000, 20) for m in (0, 99, 100, 149, 150)] == [0, 0, 1, 1, 2]
+    assert att.level_of(50, 0, 20) == 0, "no known length, no verdict"
+    assert (att.left_minutes(100, 1000, 20), att.left_minutes(300, 1000, 20)) == (100, 0)
+
+
+def test_the_share_that_may_be_missed_is_the_one_of_the_published_rule(tmp_path):
+    """The number stands in one file, config/policy/rules/attendance-requirement.json; a rule published later is followed at once."""
+    from campus247.infrastructure.records.wiring import ATTENDANCE_RULE, absence_limit
+    body = json.loads(ATTENDANCE_RULE.read_text(encoding="utf-8"))
+    assert absence_limit()() == att.share_allowed([body]) == 20
+    published = [{"status": "PUBLISHED", "body": json.loads(json.dumps(body).replace('"value": 20', '"value": 25'))}]
+    limit = absence_limit(lambda: published)
+    assert limit() == 25 and att.level_of(240, 1000, limit()) == 2 and att.level_of(251, 1000, limit()) == att.OVER_LIMIT
+    published[0]["status"] = "RETIRED"
+    assert limit() == 20
+    assert att.share_allowed([{**body, "topic": "COURSE_PASS"}]) is None
 
 
 def test_only_absence_without_leave_counts():

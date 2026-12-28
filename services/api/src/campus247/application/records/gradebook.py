@@ -1,7 +1,7 @@
 """The mark sheet of a class: the scheme of the course, the marks, handing the sheet in.
 
 Marks are typed or read from a file, always matched by student code. Nothing here gives a student an F for absence by itself:
-above 20% the sheet asks the lecturer, who agrees or writes why not, and the answer goes to the head of department with the sheet.
+above the limit of Điều 9.3 the sheet asks the lecturer, who agrees or writes why not, and the answer goes to the head of department with the sheet.
 """
 from __future__ import annotations
 
@@ -180,11 +180,11 @@ class Gradebook:
             standing, waiver = (held["standing"], held["waiver"]) if held else (g.NORMAL, "")
             over = absences is not None and absences[e["id"]].level == OVER_LIMIT
             if over and standing not in (g.ABSENCE_F, g.RECOGNISED) and not waiver:
-                found.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message": f"{self.who(e, people)}: vắng quá 20% ({BASIS}). "
+                found.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message": f"{self.who(e, people)}: vắng quá {self.attendance.limit():g}% ({BASIS}). "
                               "Ghi điểm F do nghỉ học, hoặc ghi lý do không áp dụng." + then})
             elif not over and standing == g.ABSENCE_F:
                 found.append({"code": "NOT_OVER_LIMIT", "ref": e["id"], "message":
-                              f"{self.who(e, people)}: đang ghi điểm F do nghỉ học nhưng tỉ lệ vắng theo điểm danh không quá 20%." + then})
+                              f"{self.who(e, people)}: đang ghi điểm F do nghỉ học nhưng tỉ lệ vắng theo điểm danh không quá {self.attendance.limit():g}%." + then})
         return found
 
     def ensure_sheet(self, c: Any, section_id: str, sheet: Mapping[str, Any] | None) -> str:
@@ -502,7 +502,7 @@ class Gradebook:
             if standing == g.ABSENCE_F and absences is None:
                 plan.warnings.append(f"{name}: điểm danh không được ghi ở đây nên hệ thống không đối chiếu được tỉ lệ vắng.")
             elif standing == g.ABSENCE_F and not over:
-                plan.problems.append({"code": "NOT_OVER_LIMIT", "ref": eid, "message": f"{name}: chưa vắng quá 20% nên không ghi điểm F do nghỉ học."})
+                plan.problems.append({"code": "NOT_OVER_LIMIT", "ref": eid, "message": f"{name}: chưa vắng quá {self.attendance.limit():g}% nên không ghi điểm F do nghỉ học."})
             if waiver and (not over or standing == g.ABSENCE_F):
                 waiver = ""
             if (standing, waiver) == before:

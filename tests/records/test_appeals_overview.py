@@ -1,10 +1,12 @@
 """Requests for a new marking reach the lecturer and the office; the board's week (round 2 plan, section 13)."""
 import json
+from datetime import timedelta
 
 import pytest
 
 from campus247.application.campus_ops.service import CampusOpsService
 from campus247.application.records.overview import groups, people
+from campus247.ports.campus_ops import OpsError
 from records_helpers import refused
 
 CODE = "HS-2099-000001"  # a year the numbering of real cases does not reach
@@ -99,6 +101,48 @@ def test_words_that_name_no_course_stay_with_the_office(ap):
     assert [x["ticket_code"] for x in listed(ap, "gv_khmt")] == [CODE]
     lost = [x for x in listed(ap, "qldt") if x["section_id"] is None]
     assert len(lost) == 2 and refused(ap.ask, "gv_khmt", "grades.appeal_keep", ticket_code="HS-2099-000002", reason="Giữ nguyên điểm cũ") == (404, "NOT_FOUND")
+
+
+def test_a_request_is_refused_when_it_is_sent_late_or_names_no_published_result(ap):
+    """Ten working days from the publication (Sổ tay sinh viên 2026-2027, trang 61), checked by the server for both forms."""
+    desk = CampusOpsService(ap.store)
+    desk.check_case = ap.records.appeals.check
+    until = ap.records.transcript.in_class(ap["sv001"], ap.ai)["appeal"]["until"]
+    n = iter(range(100))
+
+    def send(who="sv001", kind="GRADE_APPEAL", **fields):
+        return desk.submit_ticket(ap[who], {"service_kind": kind, "title": "Phúc khảo", "summary": "Em xin chấm lại bài thi", "fields": fields}, f"key-{next(n)}")
+    for fields in ({"course": ap.course}, {"course": f"{ap.course}, kỳ 1"}, {"course_code": "608825", "semester": "Học kỳ 1 năm 2027-2028"}, {"course_code": "608825", "semester": "kỳ I"}):
+        made = send(**fields)
+        assert made["status"] == "SUBMITTED"
+    assert {x["section_code"] for x in listed(ap, "gv_khmt")} == {"AI-01"}
+    guided = [x for x in ap.records.appeals.listed(ap["gv_khmt"])["items"] if x["written"] == "608825"]
+    assert len(guided) == 2 and guided[0]["section_code"] == "AI-01", "a case of the guided procedure reaches the lecturer too"
+    for fields in ({"course": "môn hôm thứ hai"}, {"course": ""}, {"course_code": "478802"}, {"course_code": "608825", "semester": "kỳ 2 năm 2027-2028"},
+                   {"course_code": "608825", "semester": "kỳ 1 năm 2026-2027"}):
+        assert refused(send, **fields) == (422, "APPEAL_NO_RESULT"), fields
+    assert refused(send, "sv_other", course=ap.course) == (422, "APPEAL_NO_RESULT"), "somebody else's result is not theirs"
+    ap.clock.set(*map(int, until.split("-")), 23, 0)
+    kept = desk.submit_ticket(ap["sv002"], {"service_kind": "GRADE_APPEAL", "title": "Phúc khảo", "summary": "Em xin chấm lại bài thi", "fields": {"course": ap.course}}, "last-day")
+    ap.clock.moment += timedelta(days=1)
+    with pytest.raises(OpsError) as late:
+        send(course=ap.course)
+    assert (late.value.status, late.value.code) == (409, "APPEAL_CLOSED") and "đã hết hạn phúc khảo ngày" in late.value.detail
+    again = desk.submit_ticket(ap["sv002"], {"service_kind": "GRADE_APPEAL", "title": "Phúc khảo", "summary": "Em xin chấm lại bài thi", "fields": {"course": ap.course}}, "last-day")
+    assert again["replayed"] and again["id"] == kept["id"], "the answer to a request that did arrive in time is the same later"
+    assert send(kind="GENERAL_SUPPORT", course=ap.course)["status"] == "SUBMITTED"
+    ap.off.add("grades.appeals")
+    assert send(course="môn hôm thứ hai")["status"] == "SUBMITTED", "without the mark sheets nothing can be compared: the desk looks at it"
+
+
+def test_oral_and_practical_exams_are_not_marked_again(rw):
+    desk = CampusOpsService(rw.store)
+    desk.check_case = rw.records.appeals.check
+    rw.published()
+    with rw.store.tx() as c:
+        c.execute("UPDATE rec_grade_sheets SET scheme = replace(scheme, '\"exam_form\": \"WRITTEN\"', '\"exam_form\": \"ORAL\"')")
+    body = {"service_kind": "GRADE_APPEAL", "title": "Phúc khảo", "summary": "Em xin chấm lại bài thi", "fields": {"course": "608825"}}
+    assert refused(desk.submit_ticket, rw["sv001"], body, "k") == (409, "APPEAL_NOT_REMARKED")
 
 
 def test_a_case_that_closed_meanwhile_is_not_opened_again(ap):

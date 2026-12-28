@@ -26,7 +26,8 @@ const warning = (over: Partial<StudyWarning>): StudyWarning => ({ status: "UNKNO
 const programme = (over: Partial<Programme>): Programme => ({ programme: { name: "Chương trình thử", cohort: "K70", semesters: 9, total_credits: 150, simulated: false }, earned_credits: 30, total_credits: 150, percent: 20, required_left: 110,
   average_x100: 150, rank: null, year_level: null, semester_now: 1, failed: 0, behind: 0, outside: [], warning: warning({}), advisor: null, semesters: [], ...over });
 
-it.each([["NO_RULE", /Quy tắc cảnh báo học tập chưa được công bố/], ["HISTORY", /nên chưa kết luận được/], ["NO_PROGRAMME", /Chưa có chương trình đào tạo của khóa/]] as const)("says why nothing can be concluded: %s", (why, text) => {
+it.each([["NO_RULE", /Quy tắc cảnh báo học tập chưa được công bố/], ["HISTORY", /nên chưa kết luận được/], ["NO_PROGRAMME", /Chưa có chương trình đào tạo của khóa/],
+  ["OTHER_COHORT", /áp dụng cho khóa tuyển sinh từ năm 2022/], ["NO_COHORT", /Tài khoản chưa ghi khóa/]] as const)("says why nothing can be concluded: %s", (why, text) => {
   show(<ProgrammeView data={programme({ warning: warning({ why }), since: why === "HISTORY" ? { term_name: "Học kỳ 1", year_code: "2026-2027" } : null })} own />);
   expect(screen.getByText("Chưa xét được")).toBeTruthy();
   expect(screen.getByText(text)).toBeTruthy();

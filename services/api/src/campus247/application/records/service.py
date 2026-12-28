@@ -36,12 +36,13 @@ EXAM_REQUEST_ACTIONS = frozenset({"exam_request.create", "exam_request.cancel", 
 
 class AcademicRecords:
     def __init__(self, k: Records, contact: Callable[[str], Mapping[str, Any]] | None = None, *, judge: Judge | None = None,
-                 storage: AttachmentStoragePort | None = None, scanner: FileScanner | None = None, close_case: CloseCase | None = None):
+                 storage: AttachmentStoragePort | None = None, scanner: FileScanner | None = None, close_case: CloseCase | None = None,
+                 absence_limit: Callable[[], float]):
         """`contact(subject_id)`: what a student wrote in their own profile, for the staff who open their record. `judge`: the published rule
         on academic warnings. `storage` and `scanner`: where files of coursework are kept and checked; without both none is taken.
-        `close_case`: answers a case of the one-stop desk."""
+        `close_case`: answers a case of the one-stop desk. `absence_limit`: the share of a course that may be missed (Điều 9.3)."""
         self.k = k
-        self.attendance = Attendance(k)
+        self.attendance = Attendance(k, absence_limit)
         self.leave = Leave(k, self.attendance)
         self.classes = Classes(k, self.attendance)
         self.gradebook = Gradebook(k, self.attendance)

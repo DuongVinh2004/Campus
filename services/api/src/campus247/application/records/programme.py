@@ -13,15 +13,16 @@ from campus247.application.records.kernel import SIMULATED_LABEL, Records
 from campus247.application.records.transcript import Transcript
 from campus247.application.training.reads import curriculum_of
 from campus247.application.two_step import Row
+from campus247.domain.policy_rules.engine import IN_SCOPE
 from campus247.domain.records import programme as p
 from campus247.domain.records import transcript as rules
 from campus247.ports.identity import IdentityContext
 
 # (inputs, cohort number, programme) -> {outcome, reason, when, values}: the published rule, asked by the wiring
-Judge = Callable[[Mapping[str, Any], str | None, str | None], Mapping[str, Any]]
+Judge = Callable[[Mapping[str, Any], Any, str | None], Mapping[str, Any]]  # figures, cohort (or IN_SCOPE), programme
 
 
-def no_rule(inputs: Mapping[str, Any], cohort: str | None, program: str | None) -> Mapping[str, Any]:
+def no_rule(inputs: Mapping[str, Any], cohort: Any, program: str | None) -> Mapping[str, Any]:
     return {"outcome": "UNDETERMINED", "reason": "NO_APPLICABLE_RULE", "when": {}, "values": dict(inputs)}
 
 
@@ -111,10 +112,10 @@ class Programme:
             "failed": sum(s == p.FAILED for s in states.values()) if plan else sum(a.letter == "F" for a in stands.values()),
             "behind": sum(x["behind"] for s in by_semester.values() for x in s["items"]),
             "semesters": list(by_semester.values()), "outside": [{"course_code": c, "course_name": n} for c, n in outside],
-            "warning": self._warning(person, attempts, results, waiting, terms, total, semesters, seen, inside, history), "states": p.STATES, "label": SIMULATED_LABEL}
+            "warning": self._warning(person, attempts, results, waiting, terms, total, semesters, seen, inside, history, bool(plan and plan["simulated"])), "states": p.STATES, "label": SIMULATED_LABEL}
 
     def _warning(self, person: Mapping[str, Any], attempts: Mapping[str, rules.Attempt], results: Iterable[Row], waiting: Iterable[Row], terms: Iterable[Row],
-                 total: int, semesters: int, seen: list[str], inside: frozenset[str] | None, history: bool) -> Row | None:
+                 total: int, semesters: int, seen: list[str], inside: frozenset[str] | None, history: bool, simulated: bool) -> Row | None:
         """Điều 11.1 at the end of the last main term with a published result; None before the first."""
         with_results = {row["term_id"] for row in results}
         term = next((t for t in reversed(list(terms)) if t["id"] in with_results), None)
@@ -124,22 +125,27 @@ class Programme:
                  for x in waiting if x["term_id"] == term["id"]]
         f = p.figures(list(attempts.values()), still, term["starts_on"], first_term=term["starts_on"] == seen[0], total_credits=total, semesters=semesters, history=history)
         cohort = "".join(ch for ch in str(person.get("cohort") or "") if ch.isdigit()) or None
-        answer = self.judge(f.inputs(), cohort, person.get("program_code"))
+        # A simulated programme plays the regulation the rule comes from, whatever cohort its made-up class carries; the page says it is simulated.
+        answer = self.judge(f.inputs(), IN_SCOPE if simulated else cohort, person.get("program_code"))
         status = p.verdict(str(answer["outcome"]), f.waiting)
-        if answer["reason"] in ("NO_APPLICABLE_RULE", "RULE_STALE", "RULE_CONFLICT"):
+        if answer["reason"] in WHY_NOT:
             status = p.UNKNOWN
-        why = None if status != p.UNKNOWN else "NO_RULE" if answer["reason"] in ("NO_APPLICABLE_RULE", "RULE_STALE", "RULE_CONFLICT") else "HISTORY" if not history else "NO_PROGRAMME" if not total else "FIGURES"
+        why = None if status != p.UNKNOWN else WHY_NOT[answer["reason"]] if answer["reason"] in WHY_NOT else "HISTORY" if not history else "NO_PROGRAMME" if not total else "FIGURES"
         return {"status": status, "why": why, "history": history, "term_id": term["id"], "term_name": term["name"], "year_code": term["year_code"], "waiting": f.waiting,
                 "registered_credits": f.registered_credits, "failed_credits": f.failed_credits, "debt_credits": f.debt_credits,
                 "term_average_x100": f.term_average_x100, "total_average_x100": f.total_average_x100, "year_level": f.level, "first_term": f.first_term,
-                "conditions": p.conditions(answer["when"], answer["values"]) if why != "NO_RULE" else [], "basis": p.BASIS}
+                "conditions": p.conditions(answer["when"], answer["values"]) if answer["reason"] not in WHY_NOT else [], "basis": p.BASIS}
+
+
+# What the rule could not judge -> the reason the page gives. OTHER_COHORT: the rule stands, but not for this student's cohort (Điều 20).
+WHY_NOT = {"NO_APPLICABLE_RULE": "NO_RULE", "RULE_STALE": "NO_RULE", "RULE_CONFLICT": "NO_RULE", "OTHER_COHORT": "OTHER_COHORT", "NO_COHORT": "NO_COHORT"}
 
 
 def rule_judge(vocabulary: Any, records: Callable[[], list[dict[str, Any]]]) -> Judge:
     """The published rule `academic-warning` as a judge. Read at every question, so a rule taken back or replaced counts at once."""
     from campus247.domain.policy_rules import engine
 
-    def judge(inputs: Mapping[str, Any], cohort: str | None, program: str | None) -> Mapping[str, Any]:
+    def judge(inputs: Mapping[str, Any], cohort: Any, program: str | None) -> Mapping[str, Any]:
         clean, errors = vocabulary.validate_inputs(dict(inputs))
         if errors:
             raise ValueError(f"figures the rule does not take: {json.dumps(errors)}")
@@ -147,5 +153,10 @@ def rule_judge(vocabulary: Any, records: Callable[[], list[dict[str, Any]]]) -> 
         answer = engine.evaluate(vocabulary, rows, "ACADEMIC_WARNING", clean, cohort=cohort, program=program, with_thresholds=False)
         if answer["rule"]:
             found = next(x["body"]["when"] for x in rows if x["body"]["rule_id"] == answer["rule"]["rule_id"] and x["version"] == answer["rule"]["version"])
-        return {"outcome": answer["outcome"], "reason": answer["reason"], "when": found or {}, "values": vocabulary.resolve(clean)[0]}
+        reason = answer["reason"]
+        if reason == "NO_APPLICABLE_RULE" and engine.select_rules(rows, "ACADEMIC_WARNING", None, IN_SCOPE, program)[0]:
+            reason = "OTHER_COHORT"
+        elif answer["missing"] == ["student.cohort"]:
+            reason = "NO_COHORT"
+        return {"outcome": answer["outcome"], "reason": reason, "when": found or {}, "values": vocabulary.resolve(clean)[0]}
     return judge

@@ -79,9 +79,9 @@ def test_a_number_of_a_spreadsheet_is_read_as_its_reader_sees_it(typed, tenths):
 
 
 def test_just_above_the_limit_is_not_shown_as_the_limit():
-    assert att.percent_x10(420, 2100) == 200 and att.level_of(420, 2100) != att.OVER_LIMIT
-    assert att.percent_x10(421, 2100) == 201 and att.level_of(421, 2100) == att.OVER_LIMIT
-    assert att.percent_x10(630, 2100) == 300 and att.percent_x10(5, 0) == 0
+    assert att.percent_x10(420, 2100, 20) == 200 and att.level_of(420, 2100, 20) != att.OVER_LIMIT
+    assert att.percent_x10(421, 2100, 20) == 201 and att.level_of(421, 2100, 20) == att.OVER_LIMIT
+    assert att.percent_x10(630, 2100, 20) == 300 and att.percent_x10(5, 0, 20) == 0
 
 
 # --------------------------------------------------------------------------------- the new marking (Sổ tay sinh viên p. 61)

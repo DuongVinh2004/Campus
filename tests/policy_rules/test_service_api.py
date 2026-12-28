@@ -80,42 +80,59 @@ def test_seed_publishes_six_verified_rules_and_is_idempotent(svc):
 
 
 def test_attendance_rule_answers_with_proof_and_threshold(svc):
-    r = svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 7, "course.total_periods": 30})  # 23.3 %
+    r = svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 7, "course.total_periods": 30}, cohort="71")  # 23.3 %
     assert r["outcome"] == "NOT_SATISFIED"
     assert r["proof"]["children"][0]["children"][0]["source"]["path"].startswith("Điều 9")
     th = [t for t in r["thresholds"] if t["var"] == "attendance.absent_periods"]
     assert th and th[0]["flip_at"] == 6  # 6/30 = 20 % is not over 20 %, 7/30 is
-    ok = svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 6, "course.total_periods": 30})
+    ok = svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 6, "course.total_periods": 30}, cohort="71")
     assert ok["outcome"] == "SATISFIED"
-    assert svc.evaluate("ATTENDANCE_REQUIREMENT", {})["outcome"] == "UNDETERMINED"
+    assert svc.evaluate("ATTENDANCE_REQUIREMENT", {}, cohort="71")["outcome"] == "UNDETERMINED"
 
 
 def test_warning_rule_cases(svc):
     base = {"semester.failed_credits": 4, "semester.registered_credits": 20, "study.debt_credits": 10, "semester.is_first": False,
         "gpa.semester": 2.0, "student.year_level": 2, "gpa.cumulative": 2.0}
-    assert svc.evaluate("ACADEMIC_WARNING", base)["outcome"] == "NOT_SATISFIED"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "study.debt_credits": 25})["outcome"] == "SATISFIED"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "study.debt_credits": 24})["outcome"] == "NOT_SATISFIED"  # "vượt quá 24"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "semester.failed_credits": 10})["outcome"] == "NOT_SATISFIED"  # 50 % exactly
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "semester.failed_credits": 11})["outcome"] == "SATISFIED"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "gpa.semester": 0.9, "semester.is_first": True})["outcome"] == "NOT_SATISFIED"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "gpa.semester": 0.7, "semester.is_first": True})["outcome"] == "SATISFIED"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "student.year_level": 4, "gpa.cumulative": 1.79})["outcome"] == "SATISFIED"
-    assert svc.evaluate("ACADEMIC_WARNING", {**base, "student.year_level": 4, "gpa.cumulative": 1.8})["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", base, cohort="71")["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "study.debt_credits": 25}, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "study.debt_credits": 24}, cohort="71")["outcome"] == "NOT_SATISFIED"  # "vượt quá 24"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "semester.failed_credits": 10}, cohort="71")["outcome"] == "NOT_SATISFIED"  # 50 % exactly
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "semester.failed_credits": 11}, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "gpa.semester": 0.9, "semester.is_first": True}, cohort="71")["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "gpa.semester": 0.7, "semester.is_first": True}, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "student.year_level": 4, "gpa.cumulative": 1.79}, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("ACADEMIC_WARNING", {**base, "student.year_level": 4, "gpa.cumulative": 1.8}, cohort="71")["outcome"] == "NOT_SATISFIED"
 
 
 def test_graduation_and_demotion_and_withdrawal(svc):
     grad = {"graduation.requirements_complete": True, "gpa.cumulative": 2.0, "criminal.liability": False, "discipline.level": "NONE"}
-    assert svc.evaluate("GRADUATION_ELIGIBILITY", grad)["outcome"] == "SATISFIED"
-    assert svc.evaluate("GRADUATION_ELIGIBILITY", {**grad, "gpa.cumulative": 1.99})["outcome"] == "NOT_SATISFIED"
-    assert svc.evaluate("GRADUATION_ELIGIBILITY", {**grad, "discipline.level": "SUSPENSION"})["outcome"] == "NOT_SATISFIED"
-    assert svc.evaluate("HONORS_DEMOTION", {"gpa.cumulative": 3.5, "retake.credits": 9, "program.total_credits": 150, "discipline.level": "NONE"})["outcome"] == "SATISFIED"
-    assert svc.evaluate("HONORS_DEMOTION", {"gpa.cumulative": 3.5, "retake.credits": 7, "program.total_credits": 150, "discipline.level": "NONE"})["outcome"] == "NOT_SATISFIED"
-    assert svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 3, "warnings.total": 3, "program.kind": "BACHELOR"})["outcome"] == "SATISFIED"
-    assert svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 2, "warnings.total": 4, "program.kind": "BACHELOR"})["outcome"] == "NOT_SATISFIED"
-    assert svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 2, "warnings.total": 5, "program.kind": "ENGINEER_SPECIAL"})["outcome"] == "NOT_SATISFIED"
-    unknown_kind = svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 2, "warnings.total": 5})
+    assert svc.evaluate("GRADUATION_ELIGIBILITY", grad, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("GRADUATION_ELIGIBILITY", {**grad, "gpa.cumulative": 1.99}, cohort="71")["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("GRADUATION_ELIGIBILITY", {**grad, "discipline.level": "SUSPENSION"}, cohort="71")["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("HONORS_DEMOTION", {"gpa.cumulative": 3.5, "retake.credits": 9, "program.total_credits": 150, "discipline.level": "NONE"}, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("HONORS_DEMOTION", {"gpa.cumulative": 3.5, "retake.credits": 7, "program.total_credits": 150, "discipline.level": "NONE"}, cohort="71")["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 3, "warnings.total": 3, "program.kind": "BACHELOR"}, cohort="71")["outcome"] == "SATISFIED"
+    assert svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 2, "warnings.total": 4, "program.kind": "BACHELOR"}, cohort="71")["outcome"] == "NOT_SATISFIED"
+    assert svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 2, "warnings.total": 5, "program.kind": "ENGINEER_SPECIAL"}, cohort="71")["outcome"] == "NOT_SATISFIED"
+    unknown_kind = svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 2, "warnings.total": 5}, cohort="71")
     assert unknown_kind["outcome"] == "UNDETERMINED" and unknown_kind["missing"] == ["program.kind"]
+
+
+def test_the_rules_cover_the_cohorts_the_regulation_names(svc):
+    """Điều 20: cohorts admitted from 2022, which is K67 (K71 entered in 2026)."""
+    marks = {"grade.course_score": 5.5}
+    for topic in [t["topic"] for t in svc.topics()]:
+        older = svc.evaluate(topic, {}, cohort="66")
+        assert (older["outcome"], older["reason"], older["conclusion"]) == ("UNDETERMINED", "NO_APPLICABLE_RULE", None)
+        assert svc.form(topic)["cohorts"] == "khóa 67 trở về sau (tuyển sinh từ năm 2022)" and svc.form(topic)["needs_cohort"]
+    assert svc.evaluate("COURSE_PASS", marks, cohort="66")["outcome"] == "UNDETERMINED"
+    assert svc.evaluate("COURSE_PASS", marks, cohort="67")["outcome"] == svc.evaluate("COURSE_PASS", marks, cohort="71")["outcome"] == "SATISFIED"
+    nobody_said = svc.evaluate("COURSE_PASS", marks)
+    assert (nobody_said["outcome"], nobody_said["missing"]) == ("UNDETERMINED", ["student.cohort"])
+    body = svc.store.latest_version("course-pass")["body"]
+    assert "tuyển sinh từ năm 2022" in body["applies"]["cohorts"]["source"]["quote"]
+    unread = {**body, "applies": {**body["applies"], "cohorts": {"from": "67", "to": None, "source": {"unit_id": "x"}}}}
+    assert "SCOPE_SOURCE_INVALID" in {i["code"] for i in svc.validate_body(unread)["issues"]}
 
 
 def test_gold_cases_from_regulation_text(svc):
@@ -213,12 +230,12 @@ def test_http_public_flow_and_errors(svc):
     form = c.get("/v1/policy-simulator/topics/ATTENDANCE_REQUIREMENT/form").json()
     assert [f["var"] for f in form["fields"]] == ["attendance.absent_periods", "course.total_periods"]
     assert c.get("/v1/policy-simulator/topics/NOPE/form").status_code == 404
-    ok = c.post("/v1/policy-simulator/evaluate", json={"topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}})
+    ok = c.post("/v1/policy-simulator/evaluate", json={"topic": "ATTENDANCE_REQUIREMENT", "cohort": "71", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}})
     assert ok.status_code == 200 and ok.json()["outcome"] == "SATISFIED" and ok.json()["disclaimer_code"] == "SIMULATION_NOT_DECISION"
     bad = c.post("/v1/policy-simulator/evaluate", json={"topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": -1, "x": 1}})
     assert bad.status_code == 422 and bad.json()["code"] == "POLICY_INPUT_INVALID"
     assert {(e["var"], e["code"]) for e in bad.json()["errors"]} == {("attendance.absent_periods", "OUT_OF_RANGE"), ("x", "UNKNOWN_VARIABLE")}
-    wi = c.post("/v1/policy-simulator/what-if", json={"topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}, "vary": "attendance.absent_periods"})
+    wi = c.post("/v1/policy-simulator/what-if", json={"topic": "ATTENDANCE_REQUIREMENT", "cohort": "71", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}, "vary": "attendance.absent_periods"})
     assert wi.status_code == 200 and wi.json()["samples"][0]["outcome"] == "SATISFIED" and wi.json()["samples"][-1]["outcome"] == "NOT_SATISFIED"
     # students cannot open the authoring API
     assert c.get("/v1/policy-rules").status_code == 403
@@ -370,7 +387,7 @@ def test_vectors_of_an_unknown_rule_or_version_are_404(svc):
 def test_simulator_is_open_to_the_roles_the_access_matrix_names(svc, role):
     c = client(svc, person(sid(3000), role))
     assert c.get("/v1/policy-simulator/topics").status_code == 200
-    ok = c.post("/v1/policy-simulator/evaluate", json={"topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}})
+    ok = c.post("/v1/policy-simulator/evaluate", json={"topic": "ATTENDANCE_REQUIREMENT", "cohort": "71", "inputs": {"attendance.absent_periods": 3, "course.total_periods": 30}})
     assert ok.status_code == 200
 
 
