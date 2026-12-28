@@ -50,14 +50,14 @@ export function DutyRoster() {
       <p className="case-none">Người trực gửi ngay được thông báo khẩn, ví dụ khi có bão trong đêm. Người thứ hai xem lại sau và có thể thu hồi.</p>
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       {view && (view.items.length === 0 ? <p role="status" className="case-none">Chưa có ai trực: mọi thông báo khẩn đều chờ người thứ hai duyệt.</p> : (
-        <ul className="campus-entries">{view.items.map(turn => (
+        <ul className="campus-entries mt-3">{view.items.map(turn => (
           <li key={turn.id} className="campus-entry">
             <div className="campus-entry-what"><strong>{turn.name || "Tài khoản không còn trong danh bạ"}</strong><small>{fullDate(turn.starts_on)} đến {fullDate(turn.ends_on)}</small></div>
             {view.can_manage && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void remove(turn)}>Bỏ lịch trực</button>}
           </li>))}</ul>
       ))}
       {view?.can_manage && (
-        <div className="campus-form" data-one-save>
+        <div className="campus-form mt-4" data-one-save>
           <div className="campus-field">
             <label htmlFor="duty-person">Người trực</label>
             <select id="duty-person" value={person} onChange={e => setPerson(e.target.value)}>
