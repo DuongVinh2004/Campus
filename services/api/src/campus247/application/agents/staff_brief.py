@@ -4,7 +4,8 @@
   2. rules (tool): the verified assistant answer for the case's own title and summary, through the full chat turn
      (`tools.answer_question`), with its citations.
   3. draft reply (model, only in mode "on"): written from the verified answer and the case text. Kept only when every number,
-     date or code in it occurs in that material, it is short, has no link, and claims no decision ("đã duyệt" ...).
+     date or code in it occurs in that material, in digits or in words, it is short, has no link, claims no decision ("đã duyệt" ...)
+     and promises none ("chắc chắn sẽ được chấp nhận").
 The model never sees the student's name, code or contacts: the case text is masked first and the egress gate checks again.
 Nothing is sent, saved or changed: the officer copies what is useful into the normal reply box.
 """
@@ -20,10 +21,16 @@ from campus247.application.agents.knowledge_ops import mask_contacts
 from campus247.application.agents.spans import span
 from campus247.application.agents.tools import answer_question
 from campus247.domain.contact_values import mask_person
+from campus247.domain.learning.figures import spelled_numbers
 from campus247.observability.logs import note_failure
 
 _ATOM = re.compile(r"\b(?=\w*\d)\w+(?:[./-]\w+)*\b")
 _DECISION = re.compile(r"\bđã\s+(?:được\s+)?(?:duyệt|chấp thuận|phê duyệt|giải quyết xong|hoàn tất|đồng ý)\b", re.IGNORECASE)
+# What only the decision itself may say, and any word that vouches for it.
+_PROMISE = re.compile(r"\b(?:chắc chắn|nhất định|cam kết|cam đoan|bảo đảm|đảm bảo|hứa)\b"
+                      r"|\bsẽ\s+(?:\w+\s+){0,2}(?:duyệt|chấp thuận|chấp nhận|phê duyệt|thông qua|đồng ý)\b", re.IGNORECASE)
+_ONES = {"một": 1, "hai": 2, "ba": 3, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10}
+_COUNTED = re.compile(rf"\b({'|'.join(_ONES)})\s+(ngày|tuần|tháng|năm|giờ|phút|đồng|tín chỉ|điểm|học kỳ|học phần|bản|lần(?!\s+nữa))\b", re.IGNORECASE)
 _VN = timezone(timedelta(hours=7))   # Vietnam has no daylight saving
 STAFF_ROLES = {"SUPPORT_OFFICER", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"}
 
@@ -91,7 +98,19 @@ def check_draft(reply, material: str) -> str | None:
     known = {m.group().lower() for m in _ATOM.finditer(material)}
     if any(m.group().lower() not in known for m in _ATOM.finditer(reply)):
         return None
+    if _PROMISE.search(reply) or _spelled_beyond(reply, material):
+        return None
     return reply
+
+
+def _spelled_beyond(reply: str, material: str) -> bool:
+    """A number the draft writes in words must stand in the material too, in words or in digits, with the same unit."""
+    material = material.lower()
+    digits = {int(re.sub(r"\D", "", n)) for n in re.findall(r"\d+(?:[.,]\d{3})*", material)}
+    if spelled_numbers(reply, certain=True) - spelled_numbers(material, certain=True) - digits:
+        return True
+    return any(not re.search(rf"\b(?:{word}|0?{_ONES[word]})\s+{unit}\b", material)
+               for word, unit in ((m[1].lower(), m[2].lower()) for m in _COUNTED.finditer(unicodedata.normalize("NFC", reply))))
 
 
 DRAFT_PROMPT = """Bạn soạn NHÁP câu trả lời của cán bộ một cửa gửi sinh viên, tiếng Việt, lịch sự, tối đa 120 từ.

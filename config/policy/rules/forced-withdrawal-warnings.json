@@ -18,8 +18,14 @@
       "STUDENT"
     ],
     "cohorts": {
-      "from": null,
-      "to": null
+      "from": "67",
+      "to": null,
+      "source": {
+        "unit_id": "ec96e8a41ddbded7",
+        "version_id": "01a17057-0cbd-7504-a63c-b4c0ca345694",
+        "path": "Điều 20",
+        "quote": "được áp dụng đối với các khoá\ntuyển sinh từ năm 2022 và tương đương"
+      }
     },
     "programs": [
       "*"

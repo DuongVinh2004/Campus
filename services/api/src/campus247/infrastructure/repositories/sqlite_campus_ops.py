@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,7 +18,9 @@ from typing import Any, Iterable
 from campus247.domain.policy_rules.match import fold
 from campus247.infrastructure.repositories.sqlite_reuse import ReusableConnections
 from campus247.infrastructure.sqlite_wal import enable_wal
+from campus247.observability.ops_metrics import OPS
 from campus247.ports.campus_ops import ICT, OpsError, now_iso, uuid7  # noqa: F401 -- re-exported for callers
+from campus247.ports.store_layout import note_layout
 
 SEED_SOURCE = "LOCAL_SYNTHETIC"
 
@@ -92,8 +95,6 @@ CREATE INDEX IF NOT EXISTS ops_push_outbox_pending ON ops_push_outbox(sent_at, i
 
 
 class CampusOpsStore:
-    schema_version = 1
-
     def __init__(self, path: Path | str):
         self.path = Path(path).absolute()
         if self.path.suffix != ".sqlite3" or not self.path.parent.is_dir():
@@ -103,7 +104,10 @@ class CampusOpsStore:
         with self.tx() as c:
             for statement in [s for s in SCHEMA.split(";") if s.strip()]:
                 c.execute(statement)
-            c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('schema_version',?)", (str(self.schema_version),))
+            # 2026-12-28: the log only grows, whoever writes to the file. A trigger holds a semicolon, so it is not part of SCHEMA.
+            for change in ("UPDATE", "DELETE"):
+                c.execute(f"CREATE TRIGGER IF NOT EXISTS ops_audit_no_{change.lower()} BEFORE {change} ON ops_audit "
+                          "BEGIN SELECT RAISE(ABORT, 'ops_audit is append-only'); END")
             # Additive columns (2026-12-14): the SLA clock stops while the student is asked for information or the case
             # is resolved (SLA_CATALOG §5), and a resolved case can be reopened within a window.
             have = {r["name"] for r in c.execute("PRAGMA table_info(ops_tickets)").fetchall()}
@@ -133,6 +137,7 @@ class CampusOpsStore:
                              (SELECT MAX(e.created_at) FROM ops_ticket_events e WHERE e.ticket_id = ops_tickets.id AND e.kind = 'STATUS_CHANGE'),
                              updated_at)
                          WHERE status IN ('RESOLVED','REJECTED') AND resolved_at IS NULL""")
+            note_layout(c, "schema_version")
         self.seed()
 
     def _connect(self) -> sqlite3.Connection:
@@ -159,7 +164,13 @@ class CampusOpsStore:
         c, temporary = self._connections.checkout(self._connect)
         failed = True
         try:
-            c.execute("BEGIN IMMEDIATE")
+            asked = time.monotonic()
+            try:
+                c.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError:
+                OPS.record_write(time.monotonic() - asked, refused=True)
+                raise
+            OPS.record_write(time.monotonic() - asked)
             yield c
             c.execute("COMMIT")
             failed = False

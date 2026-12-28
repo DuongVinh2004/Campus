@@ -3,7 +3,7 @@
 // Making accounts, changing them and giving a temporary password (Vietnamese only, SYSTEM_ADMIN). A temporary password is shown once,
 // right after the confirmation: the server keeps only its digest, so closing the list without saving it means issuing a new one.
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { Copy, Download, FileSpreadsheet, KeyRound, UserPlus } from "lucide-react";
+import { Copy, Download, FileSpreadsheet, KeyRound, Smartphone, UserPlus } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { DateInput } from "@/components/shared/DateInput";
 import { CheckedForm, Field, FilePick } from "@/components/shared/fields";
@@ -73,14 +73,16 @@ function Editor({ subjectId, anyone, onClose, onDone }: { subjectId: string | nu
   );
 }
 
-const EMPTY: AccountFields = { username: "", role: "STUDENT", display_name: "", student_code: "", staff_code: "", class_code: "", program_code: "", cohort: "", department_code: "", heads_department: false, birth_date: "" };
-const FOR_STUDENT: (keyof AccountFields)[] = ["class_code", "program_code", "cohort"];
+const EMPTY: AccountFields = { username: "", role: "STUDENT", display_name: "", student_code: "", staff_code: "", class_code: "", program_code: "", cohort: "", department_code: "", heads_department: false, service_unit: "", birth_date: "" };
+// What only one role has: it is sent for that role alone, and taken away when the role is.
+const ONLY: Record<string, (keyof AccountFields)[]> = { STUDENT: ["student_code", "class_code", "program_code", "cohort"], LECTURER: ["department_code", "heads_department"], SUPPORT_OFFICER: ["service_unit"] };
+const DESK = "MOT_CUA";
 
 function AccountForm({ account, choices, onClose, onDone }: { account: AccountDetail | null; choices: AccountDetail; onClose: () => void; onDone: (result: AccountResult) => void }) {
   const write = useRecordWrite();
   useHold(write.busy);
   const start: AccountFields = account ? { ...EMPTY, username: account.username, role: account.roles.find(role => role !== "DEPARTMENT_HEAD") ?? "STUDENT", display_name: account.display_name,
-    class_code: account.class_code ?? "", program_code: account.program_code ?? "", cohort: account.cohort ?? "", department_code: account.department_code ?? "", heads_department: account.heads_department, birth_date: account.birth_date ?? "" } : EMPTY;
+    class_code: account.class_code ?? "", program_code: account.program_code ?? "", cohort: account.cohort ?? "", department_code: account.department_code ?? "", heads_department: account.heads_department, service_unit: account.service_unit ?? "", birth_date: account.birth_date ?? "" } : EMPTY;
   const [form, setForm] = useState(start);
   const set = (part: Partial<AccountFields>) => { write.clear(); setForm(now => ({ ...now, ...part })); };
   const student = form.role === "STUDENT", lecturer = form.role === "LECTURER";
@@ -88,10 +90,10 @@ function AccountForm({ account, choices, onClose, onDone }: { account: AccountDe
   // A student becomes staff, or the other way round, with a new account (the API refuses the change).
   const roles = Object.entries(choices.roles_allowed).filter(([key]) => !account || (key === "STUDENT") === (start.role === "STUDENT"));
   const save = async () => {
-    const own = (Object.keys(form) as (keyof AccountFields)[]).filter(key => student ? !["staff_code", "department_code", "heads_department"].includes(key) : ![...FOR_STUDENT, "student_code"].includes(key) && (lecturer || !["department_code", "heads_department"].includes(key)));
+    const own = (Object.keys(form) as (keyof AccountFields)[]).filter(key => !(student && key === "staff_code") && Object.entries(ONLY).every(([role, keys]) => role === form.role || !keys.includes(key)));
     const given = Object.fromEntries(own.filter(key => account ? form[key] !== start[key] : form[key] !== "" && form[key] !== false).map(key => [key, form[key]]));
-    // Leaving the lecturer role drops the department and its head with it.
-    if (account && !lecturer && start.role === "LECTURER") Object.assign(given, start.heads_department ? { heads_department: false } : {}, start.department_code ? { department_code: "" } : {});
+    // Leaving a role drops what only that role has: the department and its head, or the office.
+    if (account && start.role !== form.role) for (const key of ONLY[start.role] ?? []) if (start[key]) Object.assign(given, { [key]: key === "heads_department" ? false : "" });
     const result = await write.run(account ? accountsAdminApi.update(account.subject_id, given) : accountsAdminApi.create(given), account
       ? { title: "Lưu thay đổi của tài khoản?", confirmLabel: "Lưu thay đổi" } : { title: "Tạo tài khoản này?", confirmLabel: "Tạo tài khoản" });
     if (result) onDone(result);
@@ -110,6 +112,8 @@ function AccountForm({ account, choices, onClose, onDone }: { account: AccountDe
       {lecturer && (Object.keys(choices.departments).length > 0
         ? <Field label="Bộ môn"><select {...text("department_code")}><option value="">Chưa chọn</option>{Object.entries(choices.departments).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></Field>
         : <Field label="Mã bộ môn"><input maxLength={30} autoComplete="off" {...text("department_code")} /></Field>)}
+      {form.role === "SUPPORT_OFFICER" && choices.service_units && <Field label="Đơn vị xử lý hồ sơ" hint="Cán bộ của một phòng chỉ thấy hồ sơ đang ở phòng đó và hồ sơ mình đang giữ."><select {...text("service_unit")}>
+        {!form.service_unit && <option value="">Chưa gắn (thấy mọi hồ sơ)</option>}{Object.entries(choices.service_units).map(([key, name]) => <option key={key} value={key}>{key === DESK ? `${name} (thấy mọi hồ sơ)` : name}</option>)}</select></Field>}
       <Field label="Ngày sinh (không bắt buộc)"><DateInput value={form.birth_date} onChange={event => set({ birth_date: event.target.value })} /></Field>
       {lecturer && <label className="campus-check" data-wide><input type="checkbox" checked={form.heads_department} onChange={event => set({ heads_department: event.target.checked })} /><span>Là trưởng bộ môn: duyệt bảng điểm và phân công của bộ môn này</span></label>}
       <RecordOutcome write={write} />
@@ -117,28 +121,36 @@ function AccountForm({ account, choices, onClose, onDone }: { account: AccountDe
   );
 }
 
-/** A new temporary password, and deleting what the person wrote about themselves (for a request to delete personal data). */
+const HELP = {
+  reset: { title: "Cấp mật khẩu tạm", submit: "Cấp mật khẩu tạm", call: accountsAdminApi.resetPassword },
+  second: { title: "Gỡ xác thực hai bước", submit: "Gỡ xác thực hai bước", call: accountsAdminApi.resetSecondStep },
+  clear: { title: "Xóa thông tin liên hệ", submit: "Xóa thông tin", call: accountsAdminApi.clearContact },
+};
+
+/** A new temporary password, help for somebody who lost the phone of the second step, and deleting what the person wrote about themselves (for a request to delete personal data). */
 function Extra({ account, onDone }: { account: AccountDetail; onDone: (result: AccountResult, passwords: boolean) => void }) {
   const write = useRecordWrite();
   useHold(write.busy);
-  const [open, setOpen] = useState<"reset" | "clear" | null>(null);
+  const [open, setOpen] = useState<keyof typeof HELP | null>(null);
   const send = async (reason: string) => {
-    const reset = open === "reset";
-    const result = await write.run(reset ? accountsAdminApi.resetPassword(account.subject_id, reason) : accountsAdminApi.clearContact(account.subject_id, reason), reset
-      ? { title: "Cấp mật khẩu tạm?", confirmLabel: "Cấp mật khẩu tạm", destructive: true } : { title: "Xóa thông tin liên hệ?", confirmLabel: "Xóa thông tin", destructive: true });
-    if (result) onDone(result, reset);
+    if (!open) return;
+    const { title, submit, call } = HELP[open];
+    const result = await write.run(call(account.subject_id, reason), { title: `${title}?`, confirmLabel: submit, destructive: true });
+    if (result) onDone(result, open === "reset");
   };
+  const secondStep = account.can_reset && account.second_step;
   if (!account.can_reset && !account.has_contact) return null;
   return (
     <div className="adm-account-extra">
       {open ? (
-        <CheckedForm label={open === "reset" ? "Cấp mật khẩu tạm" : "Xóa thông tin liên hệ"} title={open === "reset" ? "Cấp mật khẩu tạm" : "Xóa thông tin liên hệ"} submit={open === "reset" ? "Cấp mật khẩu tạm" : "Xóa thông tin"} danger busy={write.busy} onEdit={write.clear}
+        <CheckedForm label={HELP[open].title} title={HELP[open].title} submit={HELP[open].submit} danger busy={write.busy} onEdit={write.clear}
           onClose={() => { setOpen(null); write.clear(); }} onSubmit={data => void send(String(data.get("reason")).trim())}>
           <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`} hint="Lý do được ghi vào nhật ký."><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field>
         </CheckedForm>
       ) : (
         <div className="rec-actions">
           {account.can_reset && <button type="button" className="fluent-btn-secondary" onClick={() => setOpen("reset")}><KeyRound size={18} aria-hidden="true" />Cấp mật khẩu tạm</button>}
+          {secondStep && <button type="button" className="fluent-btn-secondary" onClick={() => setOpen("second")}><Smartphone size={18} aria-hidden="true" />Gỡ xác thực hai bước</button>}
           {account.has_contact && <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setOpen("clear")}>Xóa thông tin liên hệ người này tự ghi</button>}
         </div>
       )}

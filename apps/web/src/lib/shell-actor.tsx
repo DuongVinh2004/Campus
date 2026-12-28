@@ -14,6 +14,8 @@ export interface ShellActor {
   displayName?: string;
   /** Signed in with a temporary password: until it is changed the API opens nothing else. */
   mustChangePassword?: boolean;
+  /** The account has to set up the second step of its sign-in first: until then the API opens nothing else. */
+  mustSetUpSecondStep?: boolean;
 }
 
 export const ShellActorContext = createContext<ShellActor | null>(null);

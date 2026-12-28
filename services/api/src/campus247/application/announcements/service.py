@@ -12,11 +12,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from campus247.application.announcements.acks import ACKED, LATEST_MATERIAL
+from campus247.application.announcements.duty import OUT as SENT_FIRST
+from campus247.application.announcements.duty import SCHEMA as DUTY_SCHEMA
+from campus247.application.announcements.duty import Duty, DutyInvalid
 from campus247.domain import announcements as dom
 from campus247.domain.announcements import AnnouncementInvalid, AudienceSpec, Recipient
 from campus247.observability.logs import note_failure
 from campus247.ports.campus_ops import OpsError, same_sending, sent_id, uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
+from campus247.ports.store_layout import note_layout
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ann_announcements(
@@ -107,13 +111,15 @@ class AnnouncementService:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self._key, self._injected, self.knowledge_sync = signing_key.encode(), injection_check or (lambda text: False), knowledge_sync
         self._snapshots: dict[str, list[Recipient]] = {}
+        self.duty = Duty(store, lambda: self.clock())
         with store.tx() as c:
-            for statement in [s for s in SCHEMA.split(";") if s.strip()]:
+            for statement in [s for s in (SCHEMA + ";" + DUTY_SCHEMA).split(";") if s.strip()]:
                 c.execute(statement)
             present = {column["name"] for column in c.execute("PRAGMA table_info(ann_announcements)").fetchall()}
             for column in ("edited_by", "submitted_by"):  # databases made before 2026-12-23
                 if column not in present:
                     c.execute(f"ALTER TABLE ann_announcements ADD COLUMN {column} TEXT")
+            note_layout(c, "announcements_schema_version")
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -380,7 +386,8 @@ class AnnouncementService:
         """One rule for the first send and for every later edit of the text."""
         return dom.needs_second_approval(flag_on=self.enabled("announcements.second_approval"), spec=spec, estimated=estimated, priority=priority)
 
-    def publish_preview(self, actor: IdentityContext, announcement_id: str) -> dict:
+    def publish_preview(self, actor: IdentityContext, announcement_id: str, first: str | None = None) -> dict:
+        """`first`: why this urgent notice is sent before the second person has read it (only somebody on duty may)."""
         row = self._row(announcement_id)
         self._own(actor, row)
         if row["status"] != "DRAFT":
@@ -399,12 +406,24 @@ class AnnouncementService:
         if stats["total"] == 0 and not spec.include_guests:
             raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Đối tượng không có người nhận.", [{"field": "audience", "code": "AUDIENCE_EMPTY"}])
         approval = self._needs_approval(spec, stats["total"], row["priority"])
+        payload = {}
+        if first is not None and approval:
+            self._check_first(actor, row, now)
+            if len(first.strip()) < 10:
+                raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Lý do gửi ngay tối thiểu 10 ký tự.", [{"field": "reason", "code": "REASON_LENGTH"}])
+            payload = {"first": first.strip()[:300]}
         # Only true when an adapter is wired: the flag alone must not promise a sync that the runtime cannot do.
         sync = bool(self.knowledge_sync is not None and self.enabled("announcements.knowledge_sync") and dom.is_public(spec) and not row["injection_flagged"])
         warnings = list(stats["warnings"]) + (["INJECTION_FLAGGED_NO_KNOWLEDGE_SYNC"] if row["injection_flagged"] else [])
-        preview_id, token, expires = self._save_preview(actor, row, "publish", self._payload_hash(row, "publish"))
+        preview_id, token, expires = self._save_preview(actor, row, "publish", self._payload_hash(row, "publish", payload), payload)
         return {"preview_id": preview_id, "confirmation_token": token, "expires_at": expires,
-                "summary": {"total": stats["total"], "publish_at": row["publish_at"], "needs_approval": approval, "knowledge_sync": sync}, "warnings": warnings}
+                "summary": {"total": stats["total"], "publish_at": row["publish_at"], "needs_approval": approval and not payload, "sent_first": bool(payload), "knowledge_sync": sync},
+                "warnings": warnings}
+
+    def _check_first(self, actor: IdentityContext, row: dict, now: datetime) -> None:
+        if not self._staff(actor) or not dom.may_send_first(priority=row["priority"], scheduled=bool(row["publish_at"] and row["publish_at"] > _iso(now)),
+                                                             on_duty=self.duty.on(actor.subject_id) is not None):
+            raise AnnouncementError(403, "NOT_ON_DUTY", "Chỉ người đang trực được gửi ngay thông báo khẩn khi chưa có người thứ hai duyệt.")
 
     def _consume(self, actor: IdentityContext, preview_id: str, token: str, action: str, c) -> dict:
         p = c.execute("SELECT * FROM ann_previews WHERE id=? AND actor_subject_id=? AND action=?", (preview_id, actor.subject_id, action)).fetchone()
@@ -444,13 +463,19 @@ class AnnouncementService:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi sau khi xem trước.")
             spec = self._spec(row)
             total = len(list(self.directory.recipients(spec)))
-            approval = self._needs_approval(spec, total, row["priority"])
-            now = self.clock()
+            now, first = self.clock(), json.loads(preview["payload"]).get("first")
+            if first:
+                self._check_first(actor, row, now)  # the duty may have ended since the preview
+            approval = self._needs_approval(spec, total, row["priority"]) and not first
             future = bool(row["publish_at"] and row["publish_at"] > _iso(now))
             action = "submit_approval" if approval else "schedule" if future else "start_publish"
             new = dom.transition("DRAFT", action)
             c.execute("UPDATE ann_announcements SET status=?,updated_at=?,submitted_by=?,row_version=row_version+1 WHERE id=?", (new, _iso(now), actor.subject_id, row["id"]))
             self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_SUBMITTED", row["id"], {"status": new})
+            if first:
+                self.duty.record(c, row["id"], actor.subject_id, first, _iso(now))
+                self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_SENT_FIRST", row["id"], {"reason": first})
+                self._tell_approvers(c, {actor.subject_id, row["author_subject_id"], row["edited_by"]}, row, "Đã gửi khẩn, chờ bạn xem lại: ")
             if new == "PENDING_APPROVAL":
                 self._tell_approvers(c, {actor.subject_id, row["author_subject_id"], row["edited_by"]}, row, "Thông báo chờ duyệt: ")
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": new}, c, preview_id)
@@ -478,7 +503,10 @@ class AnnouncementService:
             if row is None:
                 raise AnnouncementError(404, "ANNOUNCEMENT_NOT_FOUND", "Không tìm thấy thông báo.")
             row = dict(row)
+            first = self.duty.waiting(c, announcement_id)
             pending = c.execute("SELECT * FROM ann_pending_revisions WHERE announcement_id=? AND status='PENDING'", (announcement_id,)).fetchone()
+        if first is not None and row["status"] in SENT_FIRST:
+            return self._decide_first(actor, announcement_id, note, row_version, approve, sole)
         if row["status"] == "PUBLISHED" and pending is not None:
             return self._decide_revision(actor, announcement_id, note.strip(), row_version, approve, sole)
         with self.store.tx() as c:
@@ -508,6 +536,35 @@ class AnnouncementService:
                                   note or ("Thông báo sẽ được gửi đúng giờ đã hẹn." if new == "SCHEDULED" else "Thông báo đang được gửi tới người nhận."), _DESK)
         if new == "PUBLISHING":
             self.publish_step(announcement_id)
+        return {"id": announcement_id, "status": self._row(announcement_id)["status"]}
+
+    def _decide_first(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, approve: bool, sole: bool) -> dict:
+        """The second person reads what went out before them: it stands, or it is withdrawn with their note as the reason."""
+        if not approve and len(note) < 10:
+            raise AnnouncementError(422, "ANNOUNCEMENT_INVALID", "Lý do thu hồi tối thiểu 10 ký tự.", [{"field": "note", "code": "NOTE_LENGTH"}])
+        now = _iso(self.clock())
+        with self.store.tx() as c:
+            row = dict(c.execute("SELECT * FROM ann_announcements WHERE id=?", (announcement_id,)).fetchone())
+            first = self.duty.waiting(c, announcement_id)
+            if first is None or row["status"] not in SENT_FIRST:
+                raise AnnouncementError(409, "ANNOUNCEMENT_STATE", "Thông báo này đã được xem lại hoặc đã thu hồi.")
+            own = self._had_a_hand_in(actor, row)
+            if own and not sole:
+                raise AnnouncementError(409, "SAME_PERSON_APPROVAL", "Người soạn, người sửa hoặc người gửi không tự xem lại thông báo đó.")
+            if row["row_version"] != row_version:
+                raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi.")
+            self.duty.decide(c, announcement_id, actor.subject_id, approve, note, now)
+            c.execute("INSERT INTO ann_approvals VALUES(?,?,?,?,?,?)", (uuid7(), announcement_id, actor.subject_id, "APPROVED" if approve else "REJECTED", note, now))
+            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_FIRST_CONFIRMED" if approve else "ANNOUNCEMENT_FIRST_REFUSED", announcement_id,
+                             {"self_approval": True} if own else {})
+            withdrawn = not approve and dom.transition(row["status"], "withdraw") is not None
+            if withdrawn:
+                self._withdraw(c, row, actor.subject_id, note)
+            for who in {first["sent_by"], row["author_subject_id"]} - {actor.subject_id}:
+                self.store.notify(c, who, "ANNOUNCEMENT", ("Thông báo khẩn đã được xem lại: " if approve else "Thông báo khẩn bị thu hồi: ") + row["title"],
+                                  note or "Người thứ hai đồng ý với thông báo bạn đã gửi.", _DESK)
+        if withdrawn:
+            self._after_withdrawal(row)
         return {"id": announcement_id, "status": self._row(announcement_id)["status"]}
 
     def _decide_revision(self, actor: IdentityContext, announcement_id: str, note: str, row_version: int, approve: bool, sole: bool) -> dict:
@@ -797,16 +854,56 @@ class AnnouncementService:
             row = dict(c.execute("SELECT * FROM ann_announcements WHERE id=?", (preview["announcement_id"],)).fetchone())
             if dom.transition(row["status"], "withdraw") is None or row["row_version"] != preview["row_version"]:
                 raise AnnouncementError(409, "ANNOUNCEMENT_CONFLICT", "Thông báo đã đổi sau khi xem trước.")
-            reason, now = json.loads(preview["payload"])["reason"], _iso(self.clock())
-            c.execute("UPDATE ann_announcements SET status='WITHDRAWN',withdrawn_at=?,withdrawn_reason=?,updated_at=?,row_version=row_version+1 WHERE id=?", (now, reason, now, row["id"]))
-            self._discard_pending(c, row["id"], actor.subject_id, "withdrawn")
-            for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
-                self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, _page_link(row["id"]))
-            self.store.audit(c, actor.subject_id, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
+            self._withdraw(c, row, actor.subject_id, json.loads(preview["payload"])["reason"])
             result = self._remember(actor, idempotency_key, {"id": row["id"], "status": "WITHDRAWN"}, c, preview_id)
+        self._after_withdrawal(row)
+        return result
+
+    def _withdraw(self, c, row: dict, actor: str, reason: str) -> None:
+        now = _iso(self.clock())
+        c.execute("UPDATE ann_announcements SET status='WITHDRAWN',withdrawn_at=?,withdrawn_reason=?,updated_at=?,row_version=row_version+1 WHERE id=?", (now, reason, now, row["id"]))
+        self._discard_pending(c, row["id"], actor, "withdrawn")
+        for d in c.execute("SELECT recipient_subject_id FROM ann_deliveries WHERE announcement_id=?", (row["id"],)).fetchall():
+            self.store.notify(c, d[0], "ANNOUNCEMENT", "Đã thu hồi: " + row["title"], reason, _page_link(row["id"]))
+        self.store.audit(c, actor, "ANNOUNCEMENT_WITHDRAWN", row["id"], {})
+
+    def _after_withdrawal(self, row: dict) -> None:
         self._snapshots.pop(row["id"], None)
         self._revoke_knowledge(row["knowledge_version_id"], "withdrawn")
-        return result
+
+    # ------------------------------------------------------------------ people on duty
+    def _names(self) -> dict[str, str]:
+        return getattr(self.directory, "names", dict)()
+
+    def duty_view(self, actor: IdentityContext) -> dict:
+        """Who may send an urgent notice first, and whether that is the person asking. Administrators also get whom they may name."""
+        if not self._staff(actor):
+            raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền xem mục này.")
+        names, mine, manage = self._names(), self.duty.on(actor.subject_id), self._admin(actor)
+        people = [{"subject_id": who.subject_id, "name": names.get(who.subject_id, "")} for who in self.directory.all_recipients()
+                  if {role.value for role in STAFF}.intersection(who.roles) and who.subject_id != actor.subject_id] if manage else []
+        return {"until": mine["ends_on"] if mine else None, "can_manage": manage, "max_days": dom.DUTY_DAYS,
+                "items": [{**d, "name": names.get(d["subject_id"], "")} for d in self.duty.current()], "people": sorted(people, key=lambda p: p["name"])}
+
+    def duty_add(self, actor: IdentityContext, subject_id: str, starts_on: str, ends_on: str) -> dict:
+        if not self._admin(actor):
+            raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền phân công người trực.")
+        if subject_id == actor.subject_id:  # otherwise an administrator frees themselves of the second person
+            raise AnnouncementError(409, "SAME_PERSON_APPROVAL", "Người trực phải do người khác phân công.")
+        if not any(who.subject_id == subject_id and {role.value for role in STAFF}.intersection(who.roles) for who in self.directory.all_recipients()):
+            raise AnnouncementError(422, "DUTY_PERSON", "Chỉ phân công trực cho cán bộ đang có tài khoản hoạt động.")
+        try:
+            made = self.duty.add(actor.subject_id, subject_id, starts_on, ends_on, _iso(self.clock()))
+        except DutyInvalid as error:
+            raise AnnouncementError(409 if error.code == "DUTY_EXISTS" else 422, error.code, error.detail) from None
+        return {"id": made}
+
+    def duty_remove(self, actor: IdentityContext, duty_id: str) -> dict:
+        if not self._admin(actor):
+            raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền phân công người trực.")
+        if not self.duty.remove(actor.subject_id, duty_id, _iso(self.clock())):
+            raise AnnouncementError(404, "DUTY_NOT_FOUND", "Không tìm thấy lịch trực này, hoặc lịch đã được bỏ.")
+        return {"id": duty_id, "removed": True}
 
     # ------------------------------------------------------------------ reading
     def sections(self, actor: IdentityContext) -> dict:
@@ -829,7 +926,8 @@ class AnnouncementService:
             args.append(status)
         rows = self.store.query(sql + " ORDER BY created_at DESC LIMIT ? OFFSET ?", (*args, limit + 1, offset))
         waiting = {r["announcement_id"]: r["payload"] for r in self.store.query("SELECT announcement_id, payload FROM ann_pending_revisions WHERE status='PENDING'")}
-        return {"items": [{**self._public(r), **self._audience_view(r), "revision_pending": r["id"] in waiting,
+        first = self.duty.verdicts([r["id"] for r in rows[:limit]])
+        return {"items": [{**self._public(r), **self._audience_view(r), "revision_pending": r["id"] in waiting, "sent_first": first.get(r["id"]),
                            "pending_revision": json.loads(waiting[r["id"]]) if r["id"] in waiting else None,
                            "review_note": self._rejection(r)} for r in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
@@ -847,10 +945,15 @@ class AnnouncementService:
             raise AnnouncementError(403, "FORBIDDEN", "Bạn không có quyền duyệt.")
         sole = self.sole_approver(actor)  # their own items are listed too, otherwise nobody could ever decide them
         rows = self.store.query("SELECT * FROM ann_announcements WHERE status='PENDING_APPROVAL' AND deleted_at IS NULL ORDER BY created_at")
-        items = [{**self._for_review(r), "kind": "PUBLISH"} for r in rows if sole or not self._had_a_hand_in(actor, r)]
+        sent, names = self.duty.queue(), self._names()
+        items = [{**self._for_review(r), "kind": "SENT_FIRST", "sent_first": {"by": names.get(r["sent_by"], ""), "reason": r["first_reason"], "at": r["first_at"]}}
+                 for r in sent if sole or not self._had_a_hand_in(actor, r)]
+        items += [{**self._for_review(r), "kind": "PUBLISH"} for r in rows if sole or not self._had_a_hand_in(actor, r)]
         edits = self.store.query("SELECT a.*, p.author_subject_id AS editor, p.payload FROM ann_pending_revisions p JOIN ann_announcements a ON a.id=p.announcement_id "
                                  "WHERE p.status='PENDING' AND a.status='PUBLISHED' AND a.expires_at>? AND a.deleted_at IS NULL ORDER BY p.submitted_at", (_iso(self.clock()),))
         for r in edits:
+            if r["id"] in {row["id"] for row in sent}:
+                continue  # the notice itself is decided first
             if not sole and r["editor"] == actor.subject_id:
                 continue
             m = json.loads(r["payload"])

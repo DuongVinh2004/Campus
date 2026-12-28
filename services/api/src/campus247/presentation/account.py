@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from campus247.application.accounts.profile import Profiles
+from campus247.application.accounts.second_step import SecondStep
 from campus247.application.accounts.service import Accounts
 from campus247.ports.identity import IdentityContext
 from campus247.presentation.identity import get_current_identity
@@ -21,11 +22,12 @@ from campus247.presentation.tables import ReadTable, WriteTable, table_bytes, ta
 NO_STORE = {"Cache-Control": "no-store"}
 _A = "/v1/account"
 _M = "/v1/admin/accounts"
-ACCOUNT_RATE_LIMITS = (RateLimitRule(path_prefix=_A + "/password", max_requests=10, window_seconds=60, fail_closed=True),
+ACCOUNT_RATE_LIMITS = (RateLimitRule(path_prefix=_A + "/second-step", max_requests=20, window_seconds=60, fail_closed=True),
+                       RateLimitRule(path_prefix=_A + "/password", max_requests=10, window_seconds=60, fail_closed=True),
                        RateLimitRule(path_prefix=_A, max_requests=60, window_seconds=60, fail_closed=True),
                        RateLimitRule(path_prefix=_M + "/import-preview", max_requests=12, window_seconds=60, fail_closed=True),
                        RateLimitRule(path_prefix=_M + "/previews", max_requests=60, window_seconds=60, fail_closed=True))
-ACTIONS = frozenset({"account.create", "account.import", "account.update", "account.reset_password", "account.clear_contact"})
+ACTIONS = frozenset({"account.create", "account.import", "account.update", "account.reset_password", "account.reset_second_step", "account.clear_contact"})
 IdentityDependency = Callable[[Request], IdentityContext]
 # (request, identity, current, new) -> the answer, with the cookie of the new session. Given by the runtime: hashing runs in its queue.
 ChangePassword = Callable[[Request, IdentityContext, str, str], Awaitable[JSONResponse]]
@@ -36,6 +38,11 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _A + "/sessions"): ("account.profile",),
     ("POST", _A + "/sessions:sign-out-others"): ("account.profile",),
     ("DELETE", _A + "/sessions/{session_row}"): ("account.profile",),
+    ("GET", _A + "/second-step"): ("account.second_step",),
+    ("POST", _A + "/second-step:begin"): ("account.second_step",),
+    ("POST", _A + "/second-step:confirm"): ("account.second_step",),
+    ("POST", _A + "/second-step:recovery-codes"): ("account.second_step",),
+    ("POST", _A + "/second-step:turn-off"): ("account.second_step",),
     ("GET", _M + "/{subject_id}"): ("account.manage",),
     ("GET", _M + "/import-template"): ("account.manage",),
     ("POST", _M + "/import-preview"): ("account.manage",),
@@ -56,9 +63,14 @@ class PasswordBody(BaseModel):
     new: str = Field(min_length=1, max_length=200)
 
 
+class CodeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(default="", max_length=40)
+
+
 class AccountActionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["account.create", "account.update", "account.reset_password", "account.clear_contact"]
+    action: Literal["account.create", "account.update", "account.reset_password", "account.reset_second_step", "account.clear_contact"]
     payload: dict[str, Any] = Field(max_length=12)
 
 
@@ -66,8 +78,8 @@ def _json(content: Any) -> JSONResponse:
     return JSONResponse(content, headers=NO_STORE)
 
 
-def create_account_router(accounts: Accounts, profiles: Profiles, change_password: ChangePassword, write_table: WriteTable, read_table: ReadTable,
-                          identity: IdentityDependency = get_current_identity) -> APIRouter:
+def create_account_router(accounts: Accounts, profiles: Profiles, second_step: SecondStep, change_password: ChangePassword,
+                          write_table: WriteTable, read_table: ReadTable, identity: IdentityDependency = get_current_identity) -> APIRouter:
     router = APIRouter(tags=["account"])
 
     @router.get(_A + "/profile")
@@ -96,9 +108,30 @@ def create_account_router(accounts: Accounts, profiles: Profiles, change_passwor
     def close_session(session_row: str, request: Request):
         return _json(accounts.close_sessions(identity(request), session_row))
 
+    @router.get(_A + "/second-step")
+    def my_second_step(request: Request):
+        return _json(second_step.state(identity(request)))
+
+    @router.post(_A + "/second-step:begin")
+    def begin_second_step(body: CodeBody, request: Request):
+        return _json(second_step.begin(identity(request), body.code))
+
+    @router.post(_A + "/second-step:confirm")
+    def confirm_second_step(body: CodeBody, request: Request):
+        return _json(second_step.confirm(identity(request), body.code))
+
+    @router.post(_A + "/second-step:recovery-codes")
+    def new_recovery_codes(body: CodeBody, request: Request):
+        return _json(second_step.new_codes(identity(request), body.code))
+
+    @router.post(_A + "/second-step:turn-off")
+    def turn_off_second_step(body: CodeBody, request: Request):
+        return _json(second_step.turn_off(identity(request), body.code))
+
     @router.get(_M + "/import-template")
     def import_template(request: Request):
-        return table_file(write_table, accounts.template(identity(request)))
+        actor = identity(request)
+        return table_file(write_table, accounts.template(actor), actor)
 
     @router.post(_M + "/import-preview")
     async def import_accounts(request: Request):

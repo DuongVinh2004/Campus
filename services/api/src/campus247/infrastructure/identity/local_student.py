@@ -7,8 +7,10 @@ import hmac
 import json
 import secrets
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 
+from campus247.domain.accounts import session_life
 from campus247.domain.shared.values import is_valid_uuid7
 from campus247.infrastructure.identity.local_owner import ISSUER as OWNER_ISSUER
 from campus247.infrastructure.identity.token_codec import decode_segment
@@ -80,6 +82,7 @@ class LocalCampusIdentityAdapter:
         self.owner, self.student = owner, student
         self.accounts = None
         self.throttle = throttle  # shared across API processes, by name and address
+        self.is_usual = None  # (subject, address) -> whether the account signed in from there before (SignInLog.is_usual)
         if throttle is not None:  # one count is enough, and the adapters count by name alone
             for adapter in (owner, student, learning, staff, directory):
                 if adapter is not None:
@@ -143,7 +146,8 @@ class LocalCampusIdentityAdapter:
             return self._authenticate(username, password)
         if not isinstance(username, str) or len(username) > 100:
             raise ValueError("Invalid credentials")
-        self.throttle.record(username, address)
+        usual = self.is_usual is not None and self.is_usual(self.subject_of(username), address)
+        self.throttle.record(username, address, usual)
         token = self._authenticate(username, password)
         self.throttle.clear(username, address)
         return token
@@ -172,7 +176,7 @@ class LocalCampusIdentityAdapter:
             return {"subject_id": account["subject_id"], "username": account.get("username", ""), "display_name": name,
                     "roles": [str(getattr(r, "value", r)) for r in roles], "code": code, "source": source, **place}
 
-        fields = ("student_code", "staff_code", "faculty_code", "class_code", "department_code", "heads_department", "program_code", "cohort", "unit")
+        fields = ("student_code", "staff_code", "faculty_code", "class_code", "department_code", "heads_department", "program_code", "cohort", "service_unit", "unit")
         listed = [(a, "directory") for a in (self.directory.directory()["accounts"] if self.directory is not None else [])]
         listed += [(a, "learning") for a in (self.learning.directory()["accounts"] if self.learning is not None else [])]
         owner = self.owner.directory()
@@ -210,9 +214,36 @@ class LocalCampusIdentityAdapter:
 
     def resolve_token(self, token):
         identity = self._resolve(token)
+        claims = json.loads(decode_segment(token.split(".")[0]))
+        if "began" in claims:  # a renewed session is as old as its sign-in, whatever ends older sessions
+            if type(claims["began"]) is not int or not session_life.is_possible(claims["began"], claims["iat"], claims["exp"]):
+                raise ValueError("Invalid session times")
+            identity = replace(identity, auth_time=datetime.fromtimestamp(claims["began"], UTC))
         if self.accounts is not None:
             self.accounts.check(identity)
+            if self.accounts.has_second_step(identity.subject_id):
+                identity = replace(identity, mfa=True)  # setting it up closed every session that had not passed it
         return identity
+
+    def renew(self, token):
+        """The same session for another hour: same id, same beginning, signed again. None when its working day is over, or when
+        another system decides how long it lasts (the university's sign-in)."""
+        identity = self.resolve_token(token)
+        claims = json.loads(decode_segment(token.split(".")[0]))
+        key = self._signing_key(claims["iss"])
+        now, began = int(datetime.now(UTC).timestamp()), int(identity.auth_time.timestamp())
+        until = session_life.renewed_until(began, now)
+        if key is None or until is None or until <= claims["exp"]:
+            return None
+        encoded = base64.urlsafe_b64encode(json.dumps({**claims, "iat": now, "exp": until, "began": began}, sort_keys=True).encode()).decode()
+        signature = hmac.new(bytes.fromhex(key), encoded.encode(), hashlib.sha256).digest()
+        return encoded + "." + base64.urlsafe_b64encode(signature).decode()
+
+    def _signing_key(self, issuer):
+        from campus247.infrastructure.identity import local_directory, local_learning, local_staff
+        held = {local_learning.ISSUER: self.learning, OWNER_ISSUER: self.owner, local_staff.ISSUER: self.staff, ISSUER: self.student,
+                local_directory.ISSUER: self.directory}.get(issuer)
+        return None if held is None else held.directory()["signing_key"]
 
     def _resolve(self, token):
         if not isinstance(token,str) or len(token) > 4096:

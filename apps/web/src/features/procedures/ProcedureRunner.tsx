@@ -37,6 +37,15 @@ function claimPending(procedureId: string, runId: string) {
   } catch { /* storage is optional */ }
 }
 
+/** Whether a field is asked, by the answers so far (`only_if` of the playbook; the server decides again). */
+const asked = (field: ProcedureField, values: Record<string, unknown>) => {
+  const only = field.only_if;
+  if (!only) return true;
+  const said = values[only.field];
+  if (said === undefined) return false;
+  return only.op === "in" ? Array.isArray(only.value) && only.value.includes(said) : only.op === "!=" ? said !== only.value : said === only.value;
+};
+
 /** The fields a refused save names (`errors: [{ field, code }]`). */
 function wrongFields(e: unknown): string[] {
   const errors: unknown[] = e instanceof ApiClientError ? e.problem.errors ?? [] : [];
@@ -159,7 +168,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
   const next = () => act(async () => {
     if (!run || !info) return;
     const clean: Record<string, unknown> = {};
-    for (const f of info.fields) if (values[f.key] === undefined) { if (f.key in run.fields) clean[f.key] = null; }  // cleared: say so, or the old value would stay
+    for (const f of info.fields) if (values[f.key] === undefined || !asked(f, values)) { if (f.key in run.fields) clean[f.key] = null; }  // cleared: say so, or the old value would stay
       else clean[f.key] = f.type === "integer" || f.type === "number" ? Number(values[f.key]) : values[f.key];
     const read = [...assisted].filter(k => k in clean);
     const saved = await saveOver(run.id, [clean, read], before => proceduresApi.putFields(run.id, clean, (before ?? run).row_version, read));
@@ -236,7 +245,7 @@ export function ProcedureRunner({ runId, procedureId, onRun }: { runId?: string;
       <div className="campus-panel">
         {!preview && <OpenRequestNotice kind={run.service_kind} />}
         <form hidden={!!preview} onSubmit={e => { e.preventDefault(); void next(); }} className="campus-form">
-          {info.fields.map(f => <FieldInput key={f.key} field={f} value={values[f.key]} assistant={assisted.has(f.key)} wrong={wrong.includes(f.key)}
+          {info.fields.filter(f => asked(f, values)).map(f => <FieldInput key={f.key} field={f} value={values[f.key]} assistant={assisted.has(f.key)} wrong={wrong.includes(f.key)}
             onChange={v => { setValues(prev => ({ ...prev, [f.key]: v })); }} />)}
           {run.state !== "STARTED" && run.missing.length > 0 && <p className="draft-note">{t("proc.missing", { fields: run.missing.map(labelOf).join(", ") })}</p>}
           <div className="draft-foot">

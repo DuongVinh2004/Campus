@@ -1,6 +1,6 @@
 """Who sits an exam where, under which number, watched by whom, and who did not come.
 
-The exam itself (day, hour, rooms) belongs to the training office's timetable and is only read. Above 20% of absences a person is
+The exam itself (day, hour, rooms) belongs to the training office's timetable and is only read. Above the limit of absences (Điều 9.3) a person is
 marked in the list, never left out of it: that decision is not the application's (plan section 6.5). Someone recorded as absent gets
 no mark by itself: the lecturer sees it beside the mark sheet.
 """
@@ -16,7 +16,7 @@ from campus247.application.records.attendance import Attendance
 from campus247.application.records.kernel import SIMULATED_LABEL, Records
 from campus247.application.two_step import Plan, Row, Step, conflict, invalid, missing, number_of, only, reason_of, text_of
 from campus247.domain.records import exam_rooms as x
-from campus247.domain.records.attendance import LIMIT_PCT, OVER_LIMIT
+from campus247.domain.records.attendance import OVER_LIMIT
 from campus247.domain.training.model import ICT, Exam
 from campus247.domain.training.timetable import EXAM_LABELS, iso
 from campus247.ports.identity import IdentityContext
@@ -202,7 +202,7 @@ class ExamLists:
                 "stale": self._stale(r, exam, held, all_seats) if office else
                     [f"Lịch thi đã đổi phòng ({', '.join(code for code, _ in exam.rooms) or 'chưa có phòng'}). Chờ Phòng Đào tạo lập lại danh sách trước khi đến phòng thi."]
                     if held and mine and self._moved(exam, held, mine[0]) else [], "students": len(k.class_list(r, info["id"])), "sorts": x.SORTS, "duties": x.DUTIES,
-                "proctors_wanted": x.PROCTORS_WANTED, "limit_pct": LIMIT_PCT, "lecturers": sorted(lecturers, key=lambda y: str(y["display_name"])),
+                "proctors_wanted": x.PROCTORS_WANTED, "limit_pct": self.attendance.limit(), "lecturers": sorted(lecturers, key=lambda y: str(y["display_name"])),
                 "can": {"arrange": office, "record": bool(held) and self._may_record(exam, held, office) is None}, "why_not": self._may_record(exam, held, office),
                 "label": SIMULATED_LABEL}
 
@@ -238,10 +238,10 @@ class ExamLists:
         exam, info = self._exam(self.k.store, exam_id)
         said = {PRESENT: "Có mặt", ABSENT: "Vắng"}
         return {"name": f"danh-sach-thi-{view['section_code']}", "sheet": "Danh sách dự thi",
-                "title": [f"Danh sách dự {self._name(exam, info)}", f"{self._when(exam)}. {self.k.term_title(view['term_name'], view['year_code'])}. {view['status_label']}.", SIMULATED_LABEL],
+                "title": [f"Danh sách dự {self._name(exam, info)}", f"{self._when(exam)}. {self.k.term_title(view['term_name'], view['year_code'])}. {view['status_label']}.", "Bản của giám thị và Phòng Đào tạo, không dán ở nơi công cộng.", SIMULATED_LABEL],
                 "columns": ["STT", "Phòng", "Số báo danh", "Mã sinh viên", "Họ và tên", "Lớp", "Ghi chú", "Dự thi", "Ký tên"],
                 "rows": [[n, room, s["candidate_no"], s["student_code"], s["display_name"] or "", s["class_code"] or "",
-                          "; ".join(t for t in ("Được hoãn thi" if s["deferred"] else "", f"Vắng quá {LIMIT_PCT}%" if s["over_limit"] else "", s["note"]) if t), said.get(s["presence"], ""), ""]
+                          "; ".join(t for t in ("Được hoãn thi" if s["deferred"] else "", f"Vắng quá {self.attendance.limit():g}%" if s["over_limit"] else "", s["note"]) if t), said.get(s["presence"], ""), ""]
                          for n, (room, s) in enumerate(((y["room_code"], s) for y in view["rooms"] for s in y["items"]), 1)]}
 
     # ---------------------------------------------------------------------------------------------------------- build
@@ -296,7 +296,7 @@ class ExamLists:
             plan.effects.append(told + (f"; giữ số cũ, đổi {len(moved)} người, bỏ {len(gone)} người." if keep else f"; số báo danh {seats[0].candidate_no}–{max(s.candidate_no for s in seats)}."))
             over = self._over(r, info)
             if over:
-                plan.warnings.append(f"{name}: {len(over)} sinh viên vắng quá {LIMIT_PCT}% số giờ học được đánh dấu, vẫn có số báo danh.")
+                plan.warnings.append(f"{name}: {len(over)} sinh viên vắng quá {self.attendance.limit():g}% số giờ học được đánh dấu, vẫn có số báo danh.")
             published = held is not None and held["status"] == PUBLISHED
             any_published |= published
             proctors = self.proctors_of(r, held)

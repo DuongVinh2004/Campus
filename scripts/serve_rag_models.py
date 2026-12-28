@@ -8,6 +8,7 @@ import os
 import socketserver
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -19,7 +20,50 @@ REVISIONS = {"embedding": "5617a9f61b028005a4858fdac845db406aefb181",
              "reranker": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e"}
 
 
+RERANKER_IDLE_S = 600
+
+
+class OnDemand:
+    """A model that is in memory only while it is used. No question of a student goes through the reranker since retrieval ranks without
+    it; evaluation runs and the older engine still ask it, so its port answers and its weights (about 2 GB) come and go."""
+
+    def __init__(self, load, idle_s: float = RERANKER_IDLE_S, clock=time.monotonic):
+        self._load, self._idle, self._clock = load, idle_s, clock
+        self._session, self._used = None, 0.0
+
+    @property
+    def loaded(self) -> bool:
+        return self._session is not None
+
+    def wake(self) -> None:
+        if self._session is None:
+            self._session = self._load()
+        self._used = self._clock()
+
+    def run(self, *args):
+        self.wake()
+        return self._session.run(*args)
+
+    def rest(self) -> bool:
+        """Give the memory back when nobody has asked for a while. True when it did."""
+        if self._session is None or self._clock() - self._used < self._idle:
+            return False
+        self.close()
+        return True
+
+    def close(self) -> None:
+        session, self._session = self._session, None
+        if session is not None:
+            session.close()
+
+
 class LoopbackHTTPServer(HTTPServer):
+    on_demand: OnDemand | None = None
+
+    def service_actions(self):  # between two requests, on the thread that serves this port: the model is not in use here
+        if self.on_demand is not None and self.on_demand.rest():
+            print(json.dumps({"model_unloaded": PORTS[self.server_port]}), flush=True)
+
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = "localhost", self.server_address[1]
@@ -171,8 +215,8 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
             "caps": caps, "before_inference": True, "input_logged": False})
         return counts["inference"]
     try:
-        for kind, name in (("embedding", "model.onnx"), ("reranker", "reranker-logits.onnx")):
-            sessions[kind] = Session(engine, DEST / name)
+        sessions["embedding"] = Session(engine, DEST / "model.onnx")
+        sessions["reranker"] = OnDemand(lambda: Session(engine, DEST / "reranker-logits.onnx"))
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
@@ -196,8 +240,14 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
                         "usage_counts": dict(counts), "aggregate_caps": caps})
 
             def do_POST(self):
+                kind = PORTS[self.server.server_port]
+                if kind == "reranker" and self.path == "/rerank":
+                    try:
+                        sessions[kind].wake()  # before the lock: reading 2 GB must not hold up the questions of the embedding port
+                    except Exception as error:  # noqa: BLE001 -- the port stays up and says that it cannot
+                        print(json.dumps({"model_load_failure": {"kind": kind, "error_type": type(error).__name__}}), flush=True)
+                        return self.respond(503, {"error": "MODEL_RUNTIME_UNAVAILABLE"})
                 with lock:
-                    kind = PORTS[self.server.server_port]
                     reserve_http()
                     try:
                         if exceeds(counts["http"], caps["http"]) or self.headers.get("Transfer-Encoding"):
@@ -249,6 +299,8 @@ def worker(state: Path, predecessor: Path | None = None, resource_authorization:
                         retain(state, f"http-{counts['http']:05d}-failure", {"error_type": type(error).__name__, "counts": dict(counts)})
                         self.respond(503, {"error": "MODEL_RUNTIME_UNAVAILABLE"})
         servers = [LoopbackHTTPServer(("127.0.0.1", port), Handler) for port in PORTS]
+        for server in servers:
+            server.on_demand = sessions[PORTS[server.server_port]] if PORTS[server.server_port] == "reranker" else None
         for server in servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         print(json.dumps({"ready": True, "ports": list(PORTS), "models": list(REVISIONS), "caps": caps}), flush=True)

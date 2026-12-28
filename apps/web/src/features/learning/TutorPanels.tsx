@@ -14,7 +14,7 @@ interface Hint { level: 1 | 2 | 3; hint: string; quote: string; page: number; or
 type Band = "MASTERED" | "PROGRESSING" | "NEEDS_REVIEW" | "NOT_ENOUGH_DATA";
 interface MyMasteryRow { concept_id: string; label: string; p_known: number; attempts: number; band: Band }
 interface MyMasteryView { concepts: MyMasteryRow[]; review_first: { concept_id: string; label: string } | null }
-type Cell = number | string;
+type Cell = number | string | null; // null: held back, because the total would give another cell away
 interface MapConcept { concept_id: string; label: string; students: Cell; bands: Record<Band, Cell> | null; needs_review_rate: number | null }
 interface MapItem { item_id: string; prompt: string; attempts: Cell; first_try_rate: number | null }
 interface MapView { suppressed: boolean; students: Cell; concepts: MapConcept[]; items: MapItem[] }
@@ -226,8 +226,8 @@ function ConceptManager({ offeringId, documents, onChanged }: { offeringId: stri
   );
 }
 
-function cell(value: Cell): string {
-  return typeof value === "number" ? String(value) : value.replaceAll("<", "< ");
+function cell(value: Cell, held: string): string {
+  return value === null ? held : typeof value === "number" ? String(value) : value.replaceAll("<", "< ");
 }
 
 /** The lecturer's view: tutor settings, concepts and the class map (counts only; groups under 5 show "< 5"). */
@@ -254,8 +254,8 @@ export function ClassMastery({ offeringId, documents = [] }: { offeringId: strin
             <tbody>
               {map.concepts.map((row) => (
                 <tr key={row.concept_id}>
-                  <th scope="row">{row.label}</th><td>{cell(row.students)}</td>
-                  {(Object.keys(BANDS) as Band[]).map((b) => <td key={b}>{row.bands ? cell(row.bands[b]) : "—"}</td>)}
+                  <th scope="row">{row.label}</th><td>{cell(row.students, t("tut.held"))}</td>
+                  {(Object.keys(BANDS) as Band[]).map((b) => <td key={b}>{row.bands ? cell(row.bands[b], t("tut.held")) : "—"}</td>)}
                   <td>{row.needs_review_rate === null ? "—" : `${Math.round(row.needs_review_rate * 100)}%`}</td>
                 </tr>
               ))}
@@ -267,7 +267,7 @@ export function ClassMastery({ offeringId, documents = [] }: { offeringId: strin
               <caption>{t("tut.29")}</caption>
               <thead><tr><th scope="col">{t("tut.29")}</th><th scope="col">{t("tut.30")}</th></tr></thead>
               <tbody>{map.items.map((item) => (
-                <tr key={item.item_id}><th scope="row">{item.prompt}</th><td>{item.first_try_rate === null ? cell(item.attempts) : `${Math.round(item.first_try_rate * 100)}%`}</td></tr>
+                <tr key={item.item_id}><th scope="row">{item.prompt}</th><td>{item.first_try_rate === null ? cell(item.attempts, t("tut.held")) : `${Math.round(item.first_try_rate * 100)}%`}</td></tr>
               ))}</tbody>
             </table>
           )}

@@ -9,6 +9,7 @@ import { ReadAloud } from "../input/ReadAloud";
 import { AnswerEvidence } from "./AnswerEvidence";
 import { AnswerFeedback, type FeedbackRating } from "./AnswerFeedback";
 import { CaseSuggestion } from "./CaseSuggestion";
+import { OwnDetails } from "./OwnDetails";
 import type { CaseKind } from "./case-intent";
 import { AssistantContent, linkCitations } from "./ChatMarkdown";
 import type { ChatMessage } from "./ChatPanel";
@@ -157,6 +158,7 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
       </div>}
       {clarifying && onHandover && <button type="button" className="campus-text-button" onClick={onHandover}><Headset size={18} aria-hidden="true" />{t("chat.16")}</button>}
 
+      {done && asked && audience !== "staff" && <OwnDetails asked={asked} answer={body} waiting={waiting} onAsk={onAsk} />}
       {done && suggestions.length > 0 && <div className="chat-asks" role="group" aria-label={t("chat2.18")} data-testid="guidance-chips">
         <p>{t("chatm.6")}</p>
         {suggestions.map(item => <button key={item} type="button" disabled={waiting} onClick={() => onAsk(item)}>{item}</button>)}

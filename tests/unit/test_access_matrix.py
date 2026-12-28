@@ -151,7 +151,7 @@ def test_class_records_and_accounts_are_pinned():
         "leave.request": student, "leave.decide": lecturer,
         "grades.scheme": head | office, "grades.enter": lecturer, "grades.approve": {"DEPARTMENT_HEAD": uam.OTHERS}, "grades.publish": office,
         "grades.view_own": student, "student_record.view": office | {"SUPPORT_OFFICER": uam.REQUEST},
-        "account.profile": own, "account.manage": {"SYSTEM_ADMIN": uam.ALL},
+        "account.profile": own, "account.second_step": own, "account.manage": {"SYSTEM_ADMIN": uam.ALL},
         "account.password": {r: s for r, s in own.items() if r not in ("SYSTEM_ADMIN", "KNOWLEDGE_ADMIN")}}
     # The administrator of the system runs accounts and never sees a mark, an absence or a class list.
     assert not [k for k in grants if not k.startswith("account.") and {"SYSTEM_ADMIN", "KNOWLEDGE_ADMIN"} & set(grants[k])]

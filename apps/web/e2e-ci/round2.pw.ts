@@ -152,18 +152,21 @@ test("a session is called off and made up, and the class sees the new day", asyn
   const office = await as(browser, "training", "/teaching");
   await office.getByRole("button", { name: /^Duyệt/ }).click();
   await office.getByLabel("Xếp ngày, giờ hoặc phòng khác").check();
-  const day = await office.evaluate(() => { const d = new Date(Date.now() + 7 * 3600000 + 20 * 86400000); while (d.getUTCDay() !== 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); });
-  await office.getByLabel("Ngày dạy bù").fill(day); // a Sunday, when nobody has another class
+  const day = await office.evaluate(() => { // the classes of the sample meet on yesterday's weekday: any other day but Sunday is free
+    const now = Date.now() + 7 * 3600000, taken = [0, new Date(now - 86400000).getUTCDay()], d = new Date(now + 20 * 86400000);
+    while (taken.includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10); });
+  await office.getByLabel("Ngày dạy bù").fill(day);
   await office.getByLabel("Phòng", { exact: true }).selectOption({ index: 1 });
   await office.getByRole("form", { name: "Duyệt đơn" }).getByRole("button", { name: "Duyệt đơn" }).click();
   await agree(office, "Duyệt đơn");
   await expect(office.getByRole("heading", { name: "Buổi dạy bù đã xếp" })).toBeVisible();
   const student = await as(browser, "student", "/classes", PHONE);
   await openPart(student, "Lịch học");
-  await expect(student.getByText(new RegExp(`Chủ nhật.*${day.slice(8)}/${day.slice(5, 7)}`, "i"))).toBeVisible();
+  await expect(student.getByText(new RegExp(`Thứ .*${day.slice(8)}/${day.slice(5, 7)}`, "i"))).toBeVisible();
 });
 
-test("an appeal is answered by two people and closes the case", async ({ browser }) => {
+test("an appeal is marked again by somebody else, agreed to by the office, and closes the case", async ({ browser }) => {
   test.setTimeout(150_000);
   const student = await as(browser, "student", "/tickets");
   // The desk takes a few cases a minute from one person, and the journeys before this one have sent some: the same key is sent again until it is taken.
@@ -171,13 +174,25 @@ test("an appeal is answered by two people and closes the case", async ({ browser
     const r = await fetch("/v1/tickets", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "Idempotency-Key": "appeal-1" }, body: JSON.stringify({ service_kind: "GRADE_APPEAL", title: "Phúc khảo", summary: "Em xin chấm lại bài thi cuối kỳ", fields: { course } }) });
     return r.ok;
   }, COURSE), { timeout: 75_000, intervals: [5_000] }).toBe(true);
+  // The lecturer of the class reads that there is a case and can answer nothing.
   const lecturer = await as(browser, "lecturer", "/classes");
   await openPart(lecturer, "Điểm");
-  await lecturer.getByRole("button", { name: /^Giữ nguyên điểm/ }).click();
-  await lecturer.getByLabel(/^Vì sao giữ nguyên/).fill("Đã chấm lại, tổng điểm từng câu không đổi");
-  await lecturer.getByRole("button", { name: "Gửi đề nghị", exact: true }).click();
-  await agree(lecturer, "Gửi đề nghị");
-  await expect(lecturer.getByText("Chờ xác nhận giữ nguyên điểm")).toBeVisible();
+  await expect(lecturer.getByText("Bài thi do một giảng viên khác chấm lại")).toBeVisible();
+  await expect(lecturer.getByRole("button", { name: /^Giữ nguyên điểm/ })).toHaveCount(0);
+  const head = await as(browser, "head", "/grades/approvals");
+  await head.getByRole("button", { name: /^Phân công người chấm/ }).click();
+  const examiner = head.getByLabel("Người chấm phúc khảo");
+  await expect(examiner.getByRole("option", { name: "Tài khoản thử lecturer (CNPM)", exact: true })).toHaveCount(0);
+  await examiner.selectOption({ label: "Tài khoản thử lecturer-two (CNPM)" });
+  await head.getByRole("form", { name: "Phân công người chấm" }).getByRole("button", { name: "Phân công", exact: true }).click();
+  await agree(head, "Phân công");
+  await expect(head.getByText("Người chấm phúc khảo: Tài khoản thử lecturer-two")).toBeVisible();
+  const second = await as(browser, "lecturer-two", "/classes");
+  await second.getByRole("button", { name: /^Giữ nguyên điểm/ }).click();
+  await second.getByLabel(/^Vì sao giữ nguyên/).fill("Đã chấm lại, tổng điểm từng câu không đổi");
+  await second.getByRole("button", { name: "Gửi đề nghị", exact: true }).click();
+  await agree(second, "Gửi đề nghị");
+  await expect(second.getByText("Chờ xác nhận giữ nguyên điểm")).toBeVisible();
   const office = await as(browser, "training", "/grades/approvals");
   await office.getByRole("button", { name: /^Xác nhận/ }).click();
   await agree(office, "Xác nhận");

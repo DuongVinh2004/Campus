@@ -62,7 +62,7 @@ Mốc thời gian lấy từ kế hoạch năm học 2026–2027 thật trong ST
 | 7 | Công bố kế hoạch học kỳ, hướng dẫn đăng ký | Phòng QLĐT | Sinh viên xem được thời khóa biểu | Điều 6.3, 7.1 |
 | 8 | ĐKMH: xem thời khóa biểu, chọn lớp, "Lưu đăng ký" | **Sinh viên** | Đăng ký | Điều 7.2; ST tr. 26 |
 | 9 | LOPNV: QLĐT thông báo; sinh viên gửi nguyện vọng; QLĐT mở và xếp lớp; bộ môn phân công; sinh viên đăng ký; giảng viên dạy | QLĐT, sinh viên, bộ môn | Lớp mở thêm | ST tr. 27 (6 bước) |
-| 10 | Đóng đợt; lập danh sách sinh viên chưa đăng ký và sinh viên dưới mức tối thiểu | Phòng QLĐT | Danh sách để xử lý | Điều 7.3a, 7.5 |
+| 10 | Đóng đợt; lập danh sách sinh viên chưa đăng ký và sinh viên dưới mức tối thiểu | Phòng QLĐT | Danh sách để xử lý | Điều 7.3a, 19.5 |
 | 11 | Chốt danh sách lớp; phát hành lịch học, lịch dạy, chiếm phòng; tạo lớp học liệu | Phòng QLĐT | Lịch có hiệu lực | Điều 6.6 |
 | 12 | Rút bớt học phần: QLĐT thông báo điều kiện và thời gian; sinh viên gửi yêu cầu; QLĐT xử lý; QLĐT báo kết quả | Sinh viên, Phòng QLĐT | Đăng ký đã rút | Điều 7.3 (Phụ lục 2, không có bản); ST tr. 27 (4 bước) |
 | 13 | Điều chỉnh thời khóa biểu trong học kỳ: đổi phòng, đổi giờ, hủy một buổi | Phòng QLĐT | Lịch mới, thông báo | Điều 6.6 |
@@ -181,7 +181,7 @@ Mỗi phát hiện có mã, mức (`BLOCK` hoặc `WARN`), câu tiếng Việt v
 | `DUPLICATE_COURSE` | BLOCK | Hai lớp cùng một học phần trong một học kỳ | Điều 7.2 |
 | `CREDITS_ABOVE_MAX` | BLOCK | Tổng tín chỉ tính tích lũy > 3/2 mức trung bình một học kỳ | Điều 7.3b |
 | `CREDITS_BELOW_MIN` | WARN khi đăng ký; vào danh sách khi đóng đợt | Tổng < 2/3 mức trung bình | Điều 7.3a |
-| `NOT_REGISTERED` | Danh sách khi đóng đợt | Sinh viên không đăng ký. Ứng dụng chỉ lập danh sách; việc cảnh báo học tập không thuộc phạm vi | Điều 7.5 |
+| `NOT_REGISTERED` | Danh sách khi đóng đợt | Sinh viên không đăng ký. Ứng dụng chỉ lập danh sách; việc cảnh báo học tập không thuộc phạm vi | Điều 19.5 |
 | `ROUND_CLOSED` | BLOCK | Thao tác ngoài đợt đang mở cùng loại | Điều 7.1; ST tr. 27 |
 | `COREQUISITE_MISSING` | BLOCK | Đăng ký học phần B mà không đăng ký học phần song hành A trong cùng kỳ | Điều 3 |
 | `COREQUISITE_DROP` | BLOCK | Hủy A khi còn B, ở lần học đầu. Với yêu cầu rút bớt là WARN, vì Phòng QLĐT xét từng yêu cầu | Điều 3 |
@@ -388,7 +388,7 @@ Lệnh kiểm:
 3. **Giờ thi** không trùng mốc tiết. `trn_exams` lưu giờ bắt đầu và kết thúc.
 4. **Điều 6.4.** Giới hạn 15 giờ/tuần và 4 giờ/ngày chỉ áp cho lớp học tập trung. Lớp bình thường phải trải đều. Đã thêm `NOT_SPREAD` và `SPECIAL_NEEDS_DECISION`.
 5. **Điều 8.2b.** 30% tính trên tổng khối lượng của chương trình, lũy kế, không tính theo học kỳ.
-6. **Đăng ký.** Bổ sung theo Điều 3, 7.5 và lịch thật trong ST:
+6. **Đăng ký.** Bổ sung theo Điều 3, 7, 19.5 và lịch thật trong ST:
    - mỗi học kỳ có nhiều đợt (ĐKMH, lấy nguyện vọng, đăng ký LOPNV, rút bớt): `trn_rounds`;
    - học kỳ phụ chỉ mở lớp từ nguyện vọng;
    - thêm quy tắc song hành; thêm danh sách sinh viên chưa đăng ký;

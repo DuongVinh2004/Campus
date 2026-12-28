@@ -15,7 +15,7 @@ CONTACT = {"personal_email": ("Email cá nhân", 254), "phone": ("Số điện t
 EMERGENCY = {"emergency_name": ("Tên người liên hệ khẩn cấp", 100), "emergency_phone": ("Điện thoại người liên hệ khẩn cấp", 30),
              "emergency_relation": ("Quan hệ", 30)}
 READ_AS: dict[str, Callable[[str], str]] = {"personal_email": email_of, "phone": phone_of, "emergency_phone": phone_of}
-PLACE = {"class_code": "Lớp", "program_code": "Mã ngành", "cohort": "Khóa", "department_code": "Bộ môn", "faculty_code": "Khoa"}
+PLACE = {"class_code": "Lớp", "program_code": "Ngành", "cohort": "Khóa", "department_code": "Bộ môn", "faculty_code": "Khoa"}
 
 
 class Profiles:
@@ -36,7 +36,8 @@ class Profiles:
         student = identity.has_role("STUDENT")
         changeable = bool(person) and self.accounts.allows(identity, "account.password") and self.accounts.has_web_password(person)
         contact = self.contact(identity.subject_id)
-        names = {"department_code": self.accounts.department_names() if person.get("department_code") else {}, "faculty_code": self.accounts.faculty_names()}
+        names = {"department_code": self.accounts.department_names() if person.get("department_code") else {}, "faculty_code": self.accounts.faculty_names(),
+                 "program_code": self.accounts.programme_names() if person.get("program_code") else {}}
         return {
             "display_name": person.get("display_name") or identity.display_name, "roles": [r.value for r in identity.roles],
             "code": person.get("student_code") or person.get("staff_code") or identity.student_code or person.get("code") or "",

@@ -46,7 +46,7 @@ export function buildSteps(input: { year: TrainingYear | null; term: TrainingTer
       note: term?.status === "FINALIZED" && !has("ENROL") ? "Học kỳ không có đợt đăng ký." : undefined },
     { no: 9, title: "Mở lớp theo nguyện vọng", who: "Phòng Đào tạo, sinh viên", basis: "Sổ tay sinh viên tr. 27", tab: "queues", state: state(closed("WISH_ENROL"), undefined, has("WISH_COLLECT", "WISH_ENROL")),
       note: "Chỉ khi học kỳ có đợt lấy nguyện vọng." },
-    { no: 10, title: "Đóng đợt, lập danh sách chưa đăng ký và thiếu tín chỉ", who: "Phòng Đào tạo", basis: "Điều 7.3a, 7.5", tab: "rounds", state: state(closed("ENROL", "WISH_ENROL"), undefined, has("ENROL", "WISH_ENROL")),
+    { no: 10, title: "Đóng đợt, lập danh sách chưa đăng ký và thiếu tín chỉ", who: "Phòng Đào tạo", basis: "Điều 7.3a, 19.5", tab: "rounds", state: state(closed("ENROL", "WISH_ENROL"), undefined, has("ENROL", "WISH_ENROL")),
       note: "Làm khi đóng đợt đăng ký." },
     { no: 11, title: "Chốt danh sách lớp, phát hành lịch", who: "Phòng Đào tạo", basis: "Điều 6.6", tab: "publish", state: state(term?.status === "FINALIZED", term?.starts_on) },
     { no: 12, title: "Rút bớt học phần", who: "Sinh viên, Phòng Đào tạo", basis: "Điều 7.3", tab: "queues", state: state(closed("WITHDRAW"), undefined, has("WITHDRAW")), note: "Chỉ khi học kỳ có đợt rút bớt." },

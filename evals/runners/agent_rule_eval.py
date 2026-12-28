@@ -47,7 +47,8 @@ def main() -> int:
     parser.add_argument("--offline", action="store_true", help="the word matcher alone, no model")
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args()
-    from campus247.application.agents.layer import AgentLayer, conclusion_text
+    from campus247.application.agents.layer import AgentLayer, _cohort_of, conclusion_text
+    from campus247.domain.policy_rules.engine import IN_SCOPE
     from campus247.infrastructure.llm.remote_gateway import RemoteGateway, read_token
     from counting_gateway import CountingGateway
     service = rules_service()
@@ -60,7 +61,7 @@ def main() -> int:
     async def one(c):
         async with limit:
             text = await layer.rule_answer(c["question"]) or ""
-        gold = service.evaluate(c["topic"], c["inputs"])["outcome"] if c["topic"] else None
+        gold = service.evaluate(c["topic"], c["inputs"], cohort=_cohort_of(c["question"]) or IN_SCOPE)["outcome"] if c["topic"] else None
         concluded = "với số liệu bạn nêu, trường hợp này" in text
         if gold in {"SATISFIED", "NOT_SATISFIED"}:
             ok = concluded and conclusion_text(service.form(c["topic"])["conclusion"], gold) in text

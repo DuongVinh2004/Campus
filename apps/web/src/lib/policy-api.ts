@@ -6,7 +6,9 @@ export interface PolicyField {
   var: string; label: string; type: "number" | "integer" | "boolean" | "enum" | "string" | "date"; unit: string | null;
   min: number | null; max: number | null; step: number | null; values: string[]; value_labels?: Record<string, string>; input: string; help: string; source: { path: string | null };
 }
-export interface PolicyForm { topic: string; fields: PolicyField[]; conclusion: string; needs_cohort: boolean }
+export interface PolicyForm { topic: string; fields: PolicyField[]; conclusion: string; needs_cohort: boolean;
+  /** The cohorts the rule covers, in words; null when it covers every one. */
+  cohorts?: string | null }
 export type TriValue = "T" | "F" | "U";
 export interface ProofNode {
   id: string; kind: "pred" | "all" | "any" | "not"; value: TriValue; text?: string; var?: string;

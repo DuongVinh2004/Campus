@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Protocol
 
 from campus247.domain.training.model import (
@@ -45,6 +45,7 @@ RULES: dict[str, tuple[str, str]] = {
     "TIMETABLE_LATE": (WARN, "QĐ 1486 Điều 6.6; ST 2026–2027 (ĐKMH đóng 4 tuần trước học kỳ)"),
     "NOT_SPREAD": (WARN, "QĐ 1486 Điều 6.4"),
     "MEETING_OUTSIDE_TERM": (BLOCK, "QĐ 1486 Điều 6.2"),
+    "OUTSIDE_TEACHING_HOURS": (WARN, "QĐ 1486 Điều 4.1b"),
     "CONCENTRATED_LOAD": (BLOCK, "QĐ 1486 Điều 6.4; Điều 3.2a (1 giờ trên lớp = 50 phút)"),
     "SPECIAL_NEEDS_DECISION": (BLOCK, "QĐ 1486 Điều 6.4"),
     "ONLINE_SHARE": (WARN, "QĐ 1486 Điều 8.2b"),
@@ -61,7 +62,8 @@ RULES: dict[str, tuple[str, str]] = {
     "DUPLICATE_COURSE": (BLOCK, "QĐ 1486 Điều 7.2"),
     "CREDITS_ABOVE_MAX": (BLOCK, "QĐ 1486 Điều 7.3b"),
     "CREDITS_BELOW_MIN": (WARN, "QĐ 1486 Điều 7.3a"),
-    "NOT_REGISTERED": (LIST, "QĐ 1486 Điều 7.5"),
+    "NOT_REGISTERED": (LIST, "QĐ 1486 Điều 19.5"),
+    "TUITION_HOLD": (BLOCK, "QĐ 1486 Điều 19.4"),
     "ROUND_CLOSED": (BLOCK, "QĐ 1486 Điều 7.1; ST tr. 27"),
     "COREQUISITE_MISSING": (BLOCK, "QĐ 1486 Điều 3.2b"),
     "COREQUISITE_DROP": (BLOCK, "QĐ 1486 Điều 3.2b"),
@@ -85,6 +87,7 @@ ROUND_LABELS = {"ENROL": "đăng ký học phần", "WISH_COLLECT": "lấy nguy�
                 "WITHDRAW": "rút bớt học phần"}
 
 
+TEACHING_FROM, TEACHING_TO = time(6, 30), time(20, 30)  # Điều 4.1b
 WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
 
 
@@ -224,6 +227,18 @@ def meeting_outside_term(section: Section, meetings: Iterable[Meeting], term: Te
         return []
     return [finding("MEETING_OUTSIDE_TERM", f"Lớp {section.section_code} có buổi ở tuần {weeks_text(outside)}, ngoài {term.code} "
                     f"(tuần {weeks[0]}–{weeks[-1]}).", section.id)]
+
+
+def outside_teaching_hours(section: Section, sessions: Iterable[Session]) -> list[Finding]:
+    """Điều 4.1b: classes run from 6:30 to 20:30, Monday to Saturday; special activities follow rules of their own, so this
+    warns and does not refuse. The last period of the handbook's table ends at 20:55 and is warned about too."""
+    slots = {(s.day.weekday(), s.starts_at.astimezone(ICT).time(), s.ends_at.astimezone(ICT).time()) for s in sessions}
+    outside = sorted(x for x in slots if x[0] == 6 or x[1] < TEACHING_FROM or x[2] > TEACHING_TO)
+    if not outside:
+        return []
+    listed = "; ".join(f"{WEEKDAYS[day]} {start:%H:%M}–{end:%H:%M}" for day, start, end in outside)
+    return [finding("OUTSIDE_TEACHING_HOURS", f"Lớp {section.section_code} có buổi ngoài khung giờ giảng dạy 6:30–20:30, thứ Hai đến thứ Bảy: "
+                    f"{listed}.", section.id)]
 
 
 def concentrated_load(section: Section, sessions: Iterable[Session]) -> list[Finding]:
@@ -441,7 +456,7 @@ def credits_below_min(total: float, limits: CreditLimits, *, at_close: bool = Fa
 
 
 def not_registered(students: Iterable[str], registered: Collection[str]) -> list[Finding]:
-    """Close of round: students with no registration go on a list (Điều 7.5); academic warning itself is out of scope."""
+    """Close of round: students with no registration go on a list (Điều 19.5); academic warning itself is out of scope."""
     return [finding("NOT_REGISTERED", f"Sinh viên {s} không đăng ký học phần nào trong học kỳ.", s)
             for s in sorted(set(students)) if s not in registered]
 
@@ -453,10 +468,16 @@ def round_closed(kind: str, rounds: Iterable[Round], now: datetime) -> list[Find
     return [finding("ROUND_CLOSED", f"Hiện không có đợt {ROUND_LABELS.get(kind, kind)} nào đang mở.", kind)]
 
 
-def corequisite_missing(course_code: str, corequisites: Mapping[str, Collection[str]], registered: Collection[str]) -> list[Finding]:
-    """Điều 3.2b: B needs its co-requisite A registered in the same term (``corequisites[B]`` = the A codes)."""
+def tuition_hold(term_name: str, student_code: str) -> list[Finding]:
+    """Điều 19.4: who paid the tuition fee after the deadline may not register for the next term."""
+    return [finding("TUITION_HOLD", f"Phòng Đào tạo đang dừng đăng ký học tập {term_name} của bạn vì học phí nộp muộn so với thời hạn.", student_code)]
+
+
+def corequisite_missing(course_code: str, corequisites: Mapping[str, Collection[str]], registered: Collection[str],
+                        grades: GradesProvider | None = None) -> list[Finding]:
+    """Điều 3.2b: B needs its co-requisite A registered in the same term (``corequisites[B]`` = the A codes), unless A is passed already."""
     return [finding("COREQUISITE_MISSING", f"Học phần {course_code} cần đăng ký học phần song hành {a} trong cùng học kỳ.", a)
-            for a in sorted(corequisites.get(course_code, ())) if a not in registered]
+            for a in sorted(corequisites.get(course_code, ())) if a not in registered and not (grades is not None and grades.passed(a))]
 
 
 def corequisite_drop(course_code: str, corequisites: Mapping[str, Collection[str]], registered: Collection[str],

@@ -6,6 +6,7 @@ import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { ApiClientError } from "@/lib/api/client";
+import { useFeature } from "@/lib/features";
 import { confirmOnce, useSaveOver } from "@/lib/one-key";
 import { addDays, vnToday, whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type Audience, type AudienceCount, type AuthoredItem, type TaughtSection } from "../../lib/announcements-api";
@@ -64,9 +65,20 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
   const saveOver = useSaveOver<{ id: string; row_version: number }>();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Somebody on duty may send an urgent notice at once; the second person reads it afterwards.
+  const second = useFeature("announcements.second_approval") && !sections;
+  const [onDuty, setOnDuty] = useState(false);
+  const [first, setFirst] = useState(false), [why, setWhy] = useState("");
+  useEffect(() => {
+    if (!second || priority !== "URGENT") return;
+    let live = true;
+    announcementsApi.duty().then(view => { if (live) setOnDuty(!!view.until); }).catch(() => { if (live) setOnDuty(false); });  // then it waits for approval, as for everyone
+    return () => { live = false; };
+  }, [second, priority]);
 
   const expires = vnIso(until, untilTime), starts = vnIso(day, time);
   const late = !!starts && !!expires && Date.parse(starts) >= Date.parse(expires);
+  const mayFirst = onDuty && second && priority === "URGENT" && !starts, sendFirst = mayFirst && first;
   const audience: Audience = useMemo(() => kept ?? ({
     groups: [sections ? { offering_ids: picked } : everyone ? {} : { roles, faculty_codes: split(faculties), class_codes: split(classes) }],
   }), [kept, sections, picked, everyone, roles, faculties, classes]);
@@ -85,7 +97,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
   const togglePicked = (id: string) => setPicked(current => current.includes(id) ? current.filter(s => s !== id) : [...current, id]);
   const toggleRole = (role: string) => setRoles(current => current.includes(role) ? current.filter(r => r !== role) : [...current, role]);
 
-  const missing = [!title.trim() && t("annw.mTitle"), !body.trim() && t("annw.mBody"), !chosen && t("annw.mAudience"), !expires && t("annw.mExpires"), day && !time && t("annw.mSchedule")].filter(Boolean) as string[];
+  const missing = [!title.trim() && t("annw.mTitle"), !body.trim() && t("annw.mBody"), !chosen && t("annw.mAudience"), !expires && t("annw.mExpires"), day && !time && t("annw.mSchedule"), sendFirst && why.trim().length < 10 && t("annw.mFirst")].filter(Boolean) as string[];
 
   const store = async () => {
     const input = { title, body, category, priority, audience, links: base?.links ?? [], source_ref: base?.source_ref ?? {}, expires_at: new Date(expires).toISOString(),
@@ -113,11 +125,11 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
     setError(null); setNotice(null); setBusy(true);
     try {
       const created = await store();
-      const preview = await announcementsApi.publishPreview(created.id);
+      const preview = await (sendFirst ? announcementsApi.publishPreview(created.id, why.trim()) : announcementsApi.publishPreview(created.id));
       const ok = await confirm({
         title: t(starts ? "annw.askLater" : "annw.ask"),
         description: <>
-          <p>{t("annw.askNote", { n: preview.summary.total })}{preview.summary.needs_approval ? ` ${t("annw.askSecond")}` : ""}</p>
+          <p>{t("annw.askNote", { n: preview.summary.total })}{preview.summary.needs_approval ? ` ${t("annw.askSecond")}` : preview.summary.sent_first ? ` ${t("annw.askFirst")}` : ""}</p>
           {preview.warnings.filter(w => WARNING_TEXT[w]).map(w => <p key={w} className="campus-alert" data-tone="warning">{t(WARNING_TEXT[w])}</p>)}
         </>,
         details: [
@@ -126,6 +138,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
           ...(starts ? [{ label: t("annw.askWhen"), value: whenText(starts, t) }] : []),
           { label: t("annw.expires"), value: whenText(expires, t) },
           ...(ack ? [{ label: t("annw.askAck"), value: t("annw.askAckYes") }] : []),
+          ...(preview.summary.sent_first ? [{ label: t("annw.firstWhy"), value: why.trim() }] : []),
         ],
         confirmLabel: t(preview.summary.needs_approval ? "annw.sendApproval" : starts ? "annw.sendLater" : "annw.send"), cancelLabel: t("annw.edit"),
       });
@@ -134,7 +147,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
       if (!result) return;
       setError(null);
       setNotice(t(result.status === "PENDING_APPROVAL" ? "annw.pending" : result.status === "SCHEDULED" ? "annw.scheduled" : "annw.sent"));
-      setTitle(""); setBody(""); setSaved(null); setDay(""); setAck(false); setBase(undefined); setKept(null);
+      setTitle(""); setBody(""); setSaved(null); setDay(""); setAck(false); setBase(undefined); setKept(null); setFirst(false); setWhy("");
       window.dispatchEvent(new Event(ANNOUNCEMENTS_CHANGED));
     } catch (e) { failed(e); } finally { setBusy(false); }
   };
@@ -188,6 +201,12 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
             <select id="ann-priority" value={priority} onChange={e => setPriority(e.target.value as Priority)}>{PRIORITIES.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select>
           </div>
         </div>
+        {mayFirst && (
+          <div className="campus-field">
+            <label className="campus-check"><input type="checkbox" checked={first} onChange={e => setFirst(e.target.checked)} /><span>{t("annw.first")}<small>{t("annw.firstHint")}</small></span></label>
+            {first && <><label htmlFor="ann-first-why">{t("annw.firstWhy")}</label><input id="ann-first-why" value={why} maxLength={300} required onChange={e => setWhy(e.target.value)} /></>}
+          </div>
+        )}
         <div className="campus-field">
           <div className="campus-form-row" data-date>
             <div className="campus-field">

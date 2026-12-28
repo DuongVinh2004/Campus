@@ -154,7 +154,7 @@ def test_a_retired_rule_is_not_retired_again_from_an_old_preview(svc):
 def test_a_reviewer_sees_every_quote_and_the_clause_as_it_reads_now(svc):
     draft = svc.create_draft(CONTRIB, revised(svc))["id"]
     view = svc.draft_view(ADMIN, draft)
-    assert {s["target"] for s in view["sources"]} == {"conclusion", "c1"} and all(s["verbatim"] and s["now"] is None for s in view["sources"])
+    assert {s["target"] for s in view["sources"]} == {"conclusion", "c1", "cohorts"} and all(s["verbatim"] and s["now"] is None for s in view["sources"])
     svc.units["9cfbe01c0aca8f15"] = "Khoản 3 đã sửa: vượt quá 25% thời lượng"
     changed = next(s for s in svc.rule_view(ADMIN, "attendance-requirement")["sources"] if s["target"] == "c1")
     assert changed["verbatim"] is False and "25%" in changed["now"]
@@ -164,9 +164,9 @@ def test_numbers_that_contradict_each_other_are_refused_with_their_names(svc):
     with pytest.raises(PolicyInputInvalid) as caught:
         svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 40, "course.total_periods": 30})
     assert caught.value.errors[0]["code"] == "OUT_OF_RANGE" and "Tổng số tiết của học phần" in caught.value.detail
-    whole = svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 30, "course.total_periods": 30})
+    whole = svc.evaluate("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 30, "course.total_periods": 30}, cohort="71")
     assert whole["outcome"] == "NOT_SATISFIED"
-    samples = svc.what_if("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 3, "course.total_periods": 30}, "attendance.absent_periods")["samples"]
+    samples = svc.what_if("ATTENDANCE_REQUIREMENT", {"attendance.absent_periods": 3, "course.total_periods": 30}, "attendance.absent_periods", cohort="71")["samples"]
     assert samples[-1]["outcome"] == "NOT_SATISFIED" and {s["outcome"] for s in samples} == {"SATISFIED", "NOT_SATISFIED"}
 
 
@@ -180,7 +180,7 @@ def test_a_date_must_exist(day, ok):
 def test_choices_are_shown_in_words(svc):
     field = next(f for f in svc.form("FORCED_WITHDRAWAL_WARNINGS")["fields"] if f["var"] == "program.kind")
     assert field["value_labels"]["BACHELOR"] == "cử nhân"
-    proof = json.dumps(svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 1, "warnings.total": 1, "program.kind": "BACHELOR"})["proof"], ensure_ascii=False)
+    proof = json.dumps(svc.evaluate("FORCED_WITHDRAWAL_WARNINGS", {"warnings.consecutive": 1, "warnings.total": 1, "program.kind": "BACHELOR"}, cohort="71")["proof"], ensure_ascii=False)
     assert ": cử nhân — yêu cầu" in proof and "BACHELOR" not in proof
 
 

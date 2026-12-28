@@ -139,8 +139,8 @@ def test_execute_handover_node_contact_fix() -> None:
     from campus247.ports.contact import ContactConfigPort, ContactInfo, AlertPort
 
     class FakeContactPort(ContactConfigPort):
-        def get_emergency_contact(self):
-            return ContactInfo(phone="113", description="Cảnh sát")
+        def get_emergency_contacts(self):
+            return (ContactInfo(phone="113", description="Cảnh sát"),)
             
     class FakeAlertPort(AlertPort):
         def __init__(self):
@@ -161,8 +161,8 @@ def test_execute_handover_node_contact_fix() -> None:
     
     # Missing contact in port
     class EmptyContactPort(ContactConfigPort):
-        def get_emergency_contact(self):
-            return None
+        def get_emergency_contacts(self):
+            return ()
     alert_port2 = FakeAlertPort()
     next_state2 = execute_handover_node(state, contact_port=EmptyContactPort(), alert_port=alert_port2)
     assert "MISSING_EMERGENCY_CONTACT" in alert_port2.alerts
@@ -171,7 +171,7 @@ def test_execute_handover_node_contact_fix() -> None:
     # Success
     next_state3 = execute_handover_node(state, contact_port=FakeContactPort())
     assert "113" in next_state3.draft.text
-    assert "Cảnh sát" in next_state3.draft.text
+    assert "cảnh sát" in next_state3.draft.text
 
 
 def test_non_crisis_high_without_contact_does_not_claim_maintenance() -> None:

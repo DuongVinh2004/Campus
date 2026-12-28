@@ -93,6 +93,9 @@ def comes_back(store: Any) -> list[str]:
     for row in store.query("SELECT id, role, department_code, heads_department FROM acc_people WHERE origin = 'FILE'"):
         found.setdefault(row["id"], []).extend(["vai trò như trong tệp tài khoản"] * (row["role"] is not None)
                                                + ["đơn vị như trong tệp tài khoản"] * (row["department_code"] is not None or row["heads_department"] is not None))
+    if store.one("SELECT 1 AS x FROM sqlite_master WHERE name = 'acc_second_step'") is not None:
+        for row in store.query("SELECT id FROM acc_second_step WHERE confirmed_at IS NOT NULL"):
+            found.setdefault(row["id"], []).append("đăng nhập chỉ bằng mật khẩu")
     # "Đăng xuất khỏi thiết bị khác"; an ordinary sign-out is kept in the revocation list that older code reads too.
     for row in store.query("SELECT DISTINCT resource FROM ops_audit WHERE action = 'account.sessions_closed'"):
         if "phiên đã đóng" not in found.setdefault(row["resource"], []):

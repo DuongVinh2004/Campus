@@ -28,6 +28,7 @@ from campus247.application.agents import rule_reader, schedule_reader
 from campus247.application.agents.modes import mode as agent_mode
 from campus247.application.agents.my_schedule import is_private
 from campus247.application.agents.spans import span
+from campus247.application.conversation.outgoing import for_model
 
 _LOG = logging.getLogger("campus247.agents")
 _COHORT = re.compile(r"\b[Kk]\s?(\d{2,3})\b|\bkh[oó]a\s+(\d{2})\b", re.IGNORECASE)
@@ -35,6 +36,7 @@ _RESULT_WORDS = {"SATISFIED": "có", "NOT_SATISFIED": "không"}
 
 
 # One definition and one calibration for the chat card and this block (domain/policy_rules/match.py).
+from campus247.domain.policy_rules.engine import IN_SCOPE  # noqa: E402
 from campus247.domain.policy_rules.match import OFFER_MIN_PHRASES, VALUES_MIN_PHRASES  # noqa: E402
 from campus247.domain.policy_rules.match import phrase_pairs as _syllable_pairs  # noqa: E402
 
@@ -196,7 +198,7 @@ class AgentLayer:
     # ------------------------------------------------------------------ the turn
     async def run(self, turn, identity, base, screen=None):
         answer = await self._records(turn, identity) or await self._timetable(turn, identity)
-        turn = _without_private_turns(turn)  # only code reads those, and it has
+        turn = for_model(_without_private_turns(turn), identity)  # only code reads those and the words as typed, and it has
         if answer is not None:
             screened = await (screen or base)(turn)
             # Asking for another student's timetable is often read as a sensitive case; the plain refusal says more than a
@@ -256,7 +258,7 @@ class AgentLayer:
                 answer = None
             out["source"] = "gate"
             if answer is None and self.gateway is not None and schedule_reader.worth_reading(turn.query):
-                answer, out["source"] = await self._read_schedule(turn, identity)
+                answer, out["source"] = await self._read_schedule(for_model(turn, identity), identity)
             out["matched"] = answer.kind if answer else "none"
         if answer is not None and timetable_mode == "shadow":
             _LOG.warning("agent_shadow agent=timetable kind=%s", answer.kind)
@@ -325,7 +327,8 @@ class AgentLayer:
         fits = [pid for pid, item in items.items()
                 if planning.procedure_fits(turn_text, item["title"], item.get("description", ""))]
         found = dict(self.procedures.from_text(identity, turn_text[:1000]))
-        chosen = found.get("procedure_id")
+        chosen, other = found.get("procedure_id"), found.get("elsewhere") or {}
+        fits = [pid for pid in fits if pid != other.get("procedure_id")]
         if chosen not in fits:
             chosen = fits[0] if len(fits) == 1 else None
             found = dict(self.procedures.from_text(identity, turn_text[:1000], procedure_id=chosen)) if chosen else {
@@ -364,6 +367,8 @@ class AgentLayer:
         if suggestions:
             listed = "\n".join(f"- [{s['title']}](/services/procedures?procedure={s['procedure_id']})" for s in suggestions[:3])
             return ["**Việc bạn nhờ làm:** có thể là một trong các thủ tục sau, bạn chọn đúng thủ tục để làm tiếp:\n" + listed]
+        if found.get("elsewhere"):
+            return [f"**Việc bạn nhờ làm:** [{found['elsewhere']['title']}]({found['elsewhere']['href']})."]
         folded = planning._fold(turn_text)
         for pattern, text in _PAGES:
             if re.search(pattern, folded):
@@ -377,6 +382,9 @@ class AgentLayer:
         chosen = plan.procedure
         if chosen is None:
             return {"procedure_id": None, "suggestions": []}, items
+        elsewhere = dict(self.procedures.from_text(identity, turn_text[:1000])).get("elsewhere") or {}
+        if elsewhere.get("procedure_id") == chosen:  # the words mean something else than the procedure they usually name
+            return {"procedure_id": None, "suggestions": [], "elsewhere": elsewhere}, items
         found = dict(self.procedures.from_text(identity, turn_text[:1000], procedure_id=chosen))
         read = {e["field"] for e in found.get("extracted") or []}  # what code read itself stays
         proposed, left = {}, []
@@ -438,7 +446,7 @@ class AgentLayer:
             if not topic:
                 return None
             cohort = _cohort_of(question)
-            form = self.policy_rules.form(topic, cohort=cohort)
+            form = self.policy_rules.form(topic)
             values = found.get("values") if found.get("topic") == topic else None
             if values is None:
                 from campus247.domain.policy_rules.match import extract_values
@@ -477,7 +485,7 @@ class AgentLayer:
                         return None, source
                     if reading.values:
                         cohort = _cohort_of(question)
-                        form = self.policy_rules.form(reading.topic, cohort=cohort)
+                        form = self.policy_rules.form(reading.topic)
                         return self._rule_text(reading.topic, reading.values, form, cohort, invite=True), source
             except Exception:  # noqa: BLE001 -- the deterministic matcher answers
                 _LOG.exception("rule_reading_failed")
@@ -485,9 +493,14 @@ class AgentLayer:
 
     def _rule_text(self, topic: str, values: dict, form: dict, cohort, *, invite: bool) -> str | None:
         """What the published rule gives for these figures, with the condition that decided it and its clause; or, when they do
-        not decide it, which figures are still needed (`invite`)."""
-        result = self.policy_rules.evaluate(topic, values, cohort=cohort)
+        not decide it, which figures are still needed (`invite`). A question that names no cohort is answered for the cohorts of the
+        rule, and the answer says which; one about another cohort gets no conclusion."""
+        cohorts = form.get("cohorts")
+        result = self.policy_rules.evaluate(topic, values, cohort=IN_SCOPE if cohort is None and cohorts else cohort)
         label = form.get("conclusion") or topic
+        if result.get("reason") == "NO_APPLICABLE_RULE" and cohort is not None and cohorts and (values or invite):
+            return f"**Chưa kết luận được cho khóa {cohort}:** quy tắc đã duyệt «{label}» chỉ áp dụng cho {cohorts}. Hãy hỏi Phòng Đào tạo quy định của khóa bạn."
+        limited = f"Quy tắc này áp dụng cho {cohorts}. " if cohorts and cohort is None else ""
         link = "[Kiểm tra với số liệu khác](/policy/simulator)"
         if result.get("outcome") in _RESULT_WORDS and values:
             reasons = deciding_lines(result)
@@ -495,7 +508,7 @@ class AgentLayer:
                                             if r["source"] and r["source"].get("path")))
             lines = [f"**Kiểm theo quy tắc đã duyệt:** với số liệu bạn nêu, trường hợp này {conclusion_text(label, result['outcome'])}."]
             lines += [f"- {r['text']}" for r in reasons]
-            lines.append(("Căn cứ: " + where + ". " if where else "")
+            lines.append(("Căn cứ: " + where + ". " if where else "") + limited
                          + f"Đây là kết quả tham khảo từ quy tắc, không thay quyết định của trường. {link}")
             return "\n".join(lines)
         if result.get("outcome") == "UNDETERMINED" and result.get("reason") == "MISSING_INPUT" and result.get("missing") and invite:

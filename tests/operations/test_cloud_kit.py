@@ -452,8 +452,27 @@ def test_install_gets_signatures_before_starting_clamd_and_never_opens_a_scanner
 def test_every_shell_script_and_linux_config_in_the_kit_uses_unix_line_endings():
     """A CRLF in a script fails on the VM with `bash\r: No such file or directory`; git normalizes on commit, a copied tree does not."""
     for path in sorted((ROOT / "infra/cloud").rglob("*")):
-        if path.is_file() and path.suffix in {".sh", ".conf", ".service", ".timer"}:
+        if path.is_file() and (path.suffix in {".sh", ".conf", ".service", ".timer"} or path.name.startswith("52campus247")):
             assert b"\r" not in path.read_bytes(), f"{path.relative_to(ROOT)} has CRLF line endings"
+
+
+def test_security_updates_come_every_night_and_only_from_the_security_archive():
+    install = install_scripts()
+    settings = (ROOT / "infra/cloud/52campus247-security-updates").read_text(encoding="utf-8")
+    origins = settings.split("Allowed-Origins {", 1)[1].split("}", 1)[0]
+    lines = [line for line in settings.splitlines() if line.strip().startswith('"')]
+    assert len(lines) == 3 and all("security" in line for line in lines), origins
+    assert 'Unattended-Upgrade::Automatic-Reboot "false"' in settings and "#clear Unattended-Upgrade::Allowed-Origins" in settings
+    assert "/etc/apt/apt.conf.d/52campus247-security-updates" in install and "apt-daily-upgrade.timer.d/campus247.conf" in install
+    # After the backup, so that the evening's data is safe before a package is replaced.
+    backup = (ROOT / "infra/cloud/campus247-backup.timer").read_text(encoding="utf-8")
+    assert "03:10" in backup and "OnCalendar=*-*-* 04:00" in (ROOT / "infra/cloud/campus247-upgrade.conf").read_text(encoding="utf-8")
+    import deploy
+    assert deploy.matches(["infra/cloud/52campus247-security-updates"], deploy.UNITS) and deploy.matches(["infra/cloud/campus247-upgrade.conf"], deploy.UNITS)
+
+
+def test_a_new_server_keeps_its_learning_store_in_postgresql():
+    assert "--storage postgres" in (ROOT / "infra/cloud/install_learning.sh").read_text(encoding="utf-8")
 
 
 def test_the_vm_acceptance_script_exists_and_measures_what_the_design_left_open():

@@ -36,7 +36,7 @@ inputs:
   load: full
 write_scope:
   allowed_paths:
-  - release/staging-soak.yaml
+  - release/staging-soak.template.yaml
   - release/staging-alert-drill.yaml
   forbidden_paths:
   - docs/**

@@ -154,6 +154,8 @@ def _agent_blocks(state: AgentState) -> str:
 
 def prepare_chat_result(state: AgentState) -> FinalChatResult:
     result = _prepare_chat_result(state)
+    if isinstance(state, AgentState) and state.draft is not None and state.draft.care_note:
+        result = replace(result, content=f"{result.content}\n\n{state.draft.care_note}")
     if isinstance(state, AgentState) and state.agent_run_id is not None:
         from campus247.domain.shared.values import is_valid_uuid7
         if not is_valid_uuid7(state.agent_run_id):

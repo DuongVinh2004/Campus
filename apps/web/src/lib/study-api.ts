@@ -16,7 +16,7 @@ export type WarningStatus = "TOUCHED" | "CLEAR" | "OPEN" | "UNKNOWN";
 export interface StudyWarning {
   status: WarningStatus;
   /** Why nothing can be said (status UNKNOWN), and whether every earlier result of the student is known here. */
-  why?: "NO_RULE" | "HISTORY" | "NO_PROGRAMME" | "FIGURES" | null; history?: boolean; term_name: string; year_code: string; waiting: number; registered_credits: number; failed_credits: number; debt_credits: number;
+  why?: "NO_RULE" | "OTHER_COHORT" | "NO_COHORT" | "HISTORY" | "NO_PROGRAMME" | "FIGURES" | null; history?: boolean; term_name: string; year_code: string; waiting: number; registered_credits: number; failed_credits: number; debt_credits: number;
   term_average_x100: number | null; total_average_x100: number | null; year_level: number | null; first_term: boolean; conditions: Condition[]; basis: string;
 }
 export interface Advisor { display_name: string | null; department_code: string | null; contact: string }

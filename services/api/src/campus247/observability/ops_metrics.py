@@ -63,12 +63,12 @@ def _empty_minute(minute: int) -> dict[str, Any]:
     size = len(LATENCY_BUCKETS_S) + 1
     return {"minute": minute, "turns": 0, "ok": 0, "abstained": 0, "errors": {}, "first_token": [0] * size,
             "total": [0] * size, "admission_rejected": 0, "rate_limited": {}, "loop_blocked": 0, "loop_blocked_max_ms": 0,
-            "agents": {}}
+            "writes": 0, "write_refused": 0, "write_wait_max_ms": 0, "agents": {}}
 
 
 def merge_minute(into: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
-    """Add `other` into `into` (same minute). Counters add, the longest block is the maximum."""
-    for key in ("turns", "ok", "abstained", "admission_rejected", "loop_blocked"):
+    """Add `other` into `into` (same minute). Counters add, the longest block and the longest wait are the maximum."""
+    for key in ("turns", "ok", "abstained", "admission_rejected", "loop_blocked", "writes", "write_refused"):
         into[key] += other.get(key, 0)
     for key in ("errors", "rate_limited"):
         for name, count in other.get(key, {}).items():
@@ -82,7 +82,8 @@ def merge_minute(into: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
             mine[key] += counts.get(key, 0)
         for index, count in enumerate(counts.get("total", ())):
             mine["total"][index] += count
-    into["loop_blocked_max_ms"] = max(into["loop_blocked_max_ms"], other.get("loop_blocked_max_ms", 0))
+    for key in ("loop_blocked_max_ms", "write_wait_max_ms"):
+        into[key] = max(into[key], other.get(key, 0))
     return into
 
 
@@ -136,6 +137,15 @@ class OpsMetrics:
             bucket = self._bucket()
             bucket["loop_blocked"] += 1
             bucket["loop_blocked_max_ms"] = max(bucket["loop_blocked_max_ms"], int(milliseconds))
+
+    def record_write(self, waited_s: float, *, refused: bool = False) -> None:
+        """One write to the campus store and how long it waited for the others: that file takes one writer at a time, so this is
+        the number that says when it has become too small for the campus. `refused`: it gave up waiting and the person saw an error."""
+        with self._lock:
+            bucket = self._bucket()
+            bucket["writes"] += 1
+            bucket["write_refused"] += int(refused)
+            bucket["write_wait_max_ms"] = max(bucket["write_wait_max_ms"], int(waited_s * 1000))
 
     def record_agent(self, agent: str, *, used: bool, error: bool, fallback: bool, seconds: float) -> None:
         """One run of an agent. `used`: it added something to the answer; `fallback`: code decided because no model answer could be
@@ -265,6 +275,7 @@ def summarize_window(aggregated: dict[str, Any], *, minutes: int) -> dict[str, A
             "admission_rejected_rate": total["admission_rejected"] / (turns + total["admission_rejected"]) if turns + total["admission_rejected"] else 0.0,
             "rate_limited": dict(total["rate_limited"]), "loop_blocked": total["loop_blocked"],
             "loop_blocked_max_ms": total["loop_blocked_max_ms"],
+            "writes": total["writes"], "write_refused": total["write_refused"], "write_wait_max_ms": total["write_wait_max_ms"],
             "agents": {name: {**{key: row[key] for key in AGENT_COUNTS}, "p95_s_le": _finite(percentile_upper_bound(row["total"], 0.95))}
                        for name, row in sorted(total["agents"].items())}}
 

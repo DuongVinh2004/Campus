@@ -8,8 +8,8 @@ acc_credentials.at_version is the count at which that password or that end of se
 from __future__ import annotations
 
 from campus247.ports.campus_ops import CampusOpsStorePort
+from campus247.ports.store_layout import note_layout
 
-SCHEMA_VERSION = "1"
 COMMON = "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL"
 
 SCHEMA = f"""
@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS acc_sessions(
   id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, subject_id TEXT NOT NULL, expires_at TEXT NOT NULL, device TEXT NOT NULL DEFAULT '',
   network TEXT NOT NULL DEFAULT '', revoked_at TEXT, {COMMON});
 CREATE INDEX IF NOT EXISTS acc_sessions_subject ON acc_sessions(subject_id, expires_at);
+CREATE TABLE IF NOT EXISTS acc_second_step(
+  id TEXT PRIMARY KEY, username TEXT NOT NULL, secret TEXT, confirmed_at TEXT, last_period INTEGER NOT NULL DEFAULT 0, recovery TEXT NOT NULL DEFAULT '[]',
+  pending TEXT, pending_at TEXT, wrong INTEGER NOT NULL DEFAULT 0, wrong_from TEXT, at_version INTEGER NOT NULL DEFAULT 0, {COMMON}, CHECK(confirmed_at IS NULL OR secret IS NOT NULL));
 CREATE TABLE IF NOT EXISTS acc_profiles(
   id TEXT PRIMARY KEY, birth_date TEXT, personal_email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
   emergency_name TEXT NOT NULL DEFAULT '', emergency_phone TEXT NOT NULL DEFAULT '', emergency_relation TEXT NOT NULL DEFAULT '', {COMMON});
@@ -40,5 +43,9 @@ def ensure_accounts_schema(store: CampusOpsStorePort) -> None:
     with store.tx() as c:
         for statement in [s for s in SCHEMA.split(";") if s.strip()]:
             c.execute(statement)
+        if "service_unit" not in {row["name"] for row in c.execute("PRAGMA table_info(acc_people)").fetchall()}:
+            c.execute("ALTER TABLE acc_people ADD COLUMN service_unit TEXT")
+        if "at_version" not in {row["name"] for row in c.execute("PRAGMA table_info(acc_second_step)").fetchall()}:
+            c.execute("ALTER TABLE acc_second_step ADD COLUMN at_version INTEGER NOT NULL DEFAULT 0")
         c.execute("INSERT OR IGNORE INTO acc_stamp(id, version) VALUES(1, 1)")
-        c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('accounts_schema_version',?)", (SCHEMA_VERSION,))
+        note_layout(c, "accounts_schema_version")

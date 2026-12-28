@@ -40,6 +40,15 @@ describe("chat suggestion cards", () => {
     expect(policy.match).toHaveBeenCalledTimes(1);
   });
 
+  it("shows where a missed session is asked for instead of the leave of absence", async () => {
+    policy.match.mockResolvedValue({ matches: [], topic: null, values: {}, evidence: [] });
+    procedures.fromText.mockResolvedValue({ suggestions: [], procedure_id: null, extracted: [], dropped: [],
+      elsewhere: { procedure_id: "leave-of-absence", title: "Xin nghỉ một buổi học ở trang của lớp", href: "/classes" } });
+    render(<ChatSuggestionCards text="em xin nghỉ học hôm nay vì ốm" />);
+    expect((await screen.findByRole("link", { name: "Mở trang lớp" })).getAttribute("href")).toBe("/classes");
+    expect(screen.queryByRole("button", { name: "Bắt đầu cùng trợ lý" })).toBeNull();
+  });
+
   it("starts a procedure only on the button and keeps extracted values in session storage", async () => {
     policy.match.mockResolvedValue({ matches: [], topic: null, values: {}, evidence: [] });
     procedures.fromText.mockResolvedValue({ suggestions: [{ procedure_id: "student-certificate", title: "Giấy xác nhận sinh viên" }], procedure_id: "student-certificate", extracted: [{ field: "purpose", value: "vay vốn" }], dropped: [] });

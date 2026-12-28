@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 import concurrent.futures
 import dataclasses
 import json
@@ -37,7 +37,7 @@ from campus247.application.conversation.followup import followup_system_policy, 
 from campus247.ports.llm import LlmGateway, LlmRequest, LlmResponse, LlmResponseStatus
 from campus247.agent.prompts.composer import PromptBlock, PromptComposer, TrustDomain
 from campus247.observability.logs import note_failure
-from campus247.ports.contact import ContactConfigPort, AlertPort
+from campus247.ports.contact import AlertPort, ContactConfigPort, ContactInfo
 
 EMERGENCY_HANDOVER_TEXT = (
     "Hệ thống đã nhận diện tình huống khẩn cấp và kích hoạt quy trình kết nối "
@@ -107,7 +107,7 @@ def pre_safety_rules_node(state: AgentState) -> AgentState:
 def sensitive_classifier_node(
     state: AgentState,
     gateway: LlmGateway | None = None,
-    *, _response: LlmResponse | None = None,
+    *, _response: LlmResponse | None = None, _failed: bool = False,
 ) -> AgentState:
     """3. Call LLM (fake) for secondary sensitive classification."""
     # If already flagged as crisis by deterministic rules, preserve priority
@@ -141,10 +141,10 @@ def sensitive_classifier_node(
                 )
         except Exception:  # noqa: BLE001
             note_failure("chat.safety_model")
-            clf_decision = state.safety
+            clf_decision, _failed = state.safety, True
 
     flow = state.tool_flow or ToolFlowState()
-    flow = dataclasses.replace(flow, classifier_safety=clf_decision)
+    flow = dataclasses.replace(flow, classifier_safety=clf_decision, safety_model_failed=_failed)
     return dataclasses.replace(
         state,
         tool_flow=flow,
@@ -1062,18 +1062,23 @@ def prepare_handover_node(state: AgentState) -> AgentState:
     )
 
 
-def _missing_priority_channel_text(state: AgentState) -> str:
+def _priority_text(state: AgentState, contacts: Sequence[ContactInfo] = ()) -> str:
     if state.safety.is_crisis or state.safety.severity == SafetySeverity.CRITICAL:
-        # Safe template for a crisis with no approved emergency contact (GUARDRAILS: no number that is not configured,
-        # no promise that a person will answer). It must still say something useful and true, never "maintenance".
+        # GUARDRAILS: no number that is not configured, no promise that a person will answer. Without one the text must still
+        # say something useful and true, never "maintenance".
+        first = (f"hãy gọi ngay **{contacts[0].phone}** ({contacts[0].description.lower()})" if contacts
+                 else "hãy gọi ngay dịch vụ cấp cứu nơi bạn đang ở")
+        others = "".join(f"- {c.description}: **{c.phone}**{f' ({c.source})' if c.source else ''}.\n" for c in contacts[1:])
+        about = ("Trợ lý này không tự gọi hay báo cho ai thay bạn." if contacts else
+                 "Trợ lý này chưa được cấu hình đầu mối hỗ trợ khẩn cấp chính thức của trường, nên không thể tự kết nối bạn "
+                 "với cán bộ.")
         return (
             "Mình rất tiếc khi bạn đang phải trải qua cảm giác này, và bạn không phải đối mặt với nó một mình.\n\n"
-            "- Nếu bạn đang có ý định làm hại bản thân hoặc đang gặp nguy hiểm ngay lúc này, hãy gọi ngay dịch vụ cấp cứu "
-            "nơi bạn đang ở, hoặc nhờ một người ở gần giúp đỡ.\n"
+            f"- Nếu bạn đang có ý định làm hại bản thân hoặc đang gặp nguy hiểm ngay lúc này, {first}, "
+            f"hoặc nhờ một người ở gần giúp đỡ.\n{others}"
             "- Hãy nói chuyện ngay với một người bạn tin tưởng: người thân, bạn bè, giảng viên chủ nhiệm hoặc cán bộ "
             "công tác sinh viên của trường.\n\n"
-            "Trợ lý này chưa được cấu hình đầu mối hỗ trợ khẩn cấp chính thức của trường, nên không thể tự kết nối bạn "
-            "với cán bộ. Khi bạn thấy an toàn hơn, mình vẫn ở đây nếu bạn muốn hỏi về chuyện học, ví dụ quy định "
+            f"{about} Khi bạn thấy an toàn hơn, mình vẫn ở đây nếu bạn muốn hỏi về chuyện học, ví dụ quy định "
             "học lại hay cảnh báo học tập."
         )
     return (
@@ -1112,18 +1117,13 @@ def execute_handover_node(state: AgentState, contact_port: ContactConfigPort | N
         from campus247.application.multi_agent.service_adapter import prepare_unavailable_handover
         return dataclasses.replace(prepare_unavailable_handover(state), step_count=state.step_count + 1)
     if state.safety.is_crisis or state.safety.severity in (SafetySeverity.CRITICAL, SafetySeverity.HIGH):
-        if contact_port:
-            contact = contact_port.get_emergency_contact()
-            if contact:
-                text = f"Chúng tôi đã ghi nhận tình huống ưu tiên cao. Xin vui lòng liên hệ ngay {contact.description}: {contact.phone}."
+        contacts = tuple(contact_port.get_emergency_contacts()) if contact_port else ()
+        if alert_port and not contacts:
+            if contact_port:
+                alert_port.emit_operational_alert("MISSING_EMERGENCY_CONTACT", "No emergency contact configured")
             else:
-                if alert_port:
-                    alert_port.emit_operational_alert("MISSING_EMERGENCY_CONTACT", "No emergency contact configured")
-                text = _missing_priority_channel_text(state)
-        else:
-            if alert_port:
                 alert_port.emit_operational_alert("MISSING_CONTACT_PORT", "Contact port not provided")
-            text = _missing_priority_channel_text(state)
+        text = _priority_text(state, contacts)
     else:
         text = "Yêu cầu của bạn đã được chuyển đến bộ phận chuyên viên hỗ trợ sinh viên trường Đại học Xây dựng Hà Nội (HUCE)."
 
@@ -1142,8 +1142,15 @@ def output_guard_node(state: AgentState) -> AgentState:
     return dataclasses.replace(guarded, step_count=state.step_count + 1)
 
 
-def finalize_node(state: AgentState) -> AgentState:
+def finalize_node(state: AgentState, contact_port: ContactConfigPort | None = None) -> AgentState:
     """21. Ensure terminal state is reached and finalize AgentState."""
+    contacts = tuple(contact_port.get_emergency_contacts()) if contact_port else ()
+    if (contacts and state.draft is not None and state.tool_flow is not None and state.tool_flow.safety_model_failed
+            and not state.safety.is_crisis):
+        # A cry for help that the fixed rules do not know would have been answered as any other question.
+        note = ("Bước nhận biết tình huống khẩn cấp của trợ lý đang gián đoạn. Nếu bạn đang cần giúp đỡ ngay, hãy gọi "
+                + "; ".join(f"{c.phone} ({c.description.lower()})" for c in contacts) + ".")
+        state = dataclasses.replace(state, draft=dataclasses.replace(state.draft, care_note=note))
     final_terminal = state.terminal
     if final_terminal is None:
         final_terminal = Terminal.ANSWERED if state.draft is not None else Terminal.SAFE_FAILURE

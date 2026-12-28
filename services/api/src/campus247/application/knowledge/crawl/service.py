@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from starlette.datastructures import Headers, UploadFile
 
+from campus247.application.knowledge.auto_publication import UNDATED
 from campus247.application.knowledge.crawl.run import CrawlRun, RunStopped, request_key
 from campus247.application.knowledge.crawl.rules import normalize_url
 from campus247.application.knowledge.platform_models import IntakeMetadata, PlatformError
@@ -214,9 +215,10 @@ class CrawlService:
             known = {"knowledge_source_id": unfinished["id"], "version_id": stored["version_id"] if stored else None}
             if stored and stored["sha256"] == hashlib.sha256(body).hexdigest():
                 result = {"source_id": unfinished["id"], "version_id": stored["version_id"]}
-        flags, mode = [] if published else ["EFFECTIVE_FROM_ASSUMED"], source["mode"]
+        published = published if published and published <= now else None
+        flags, mode = [] if published else [UNDATED], source["mode"]
         if result is None:
-            result = await self._upload(actor, source, key, title, filename, content_type, body, content_sha, known, published if published and published <= now else None)
+            result = await self._upload(actor, source, key, title, filename, content_type, body, content_sha, known, published)
         async with self.repo.pool.acquire() as conn:
             before = [state for state in await self.auto.store.source_states(conn, result["source_id"]) if state != "SUPERSEDED"]
         if before:

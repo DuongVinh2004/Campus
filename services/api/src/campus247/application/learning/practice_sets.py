@@ -17,18 +17,20 @@ from campus247.application.learning.practice import (
     ReviewState,
     grade_choice,
     grade_short_answer,
+    is_evidence,
     next_review,
     pick_session,
     verify_item_citations,
 )
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
+from campus247.domain.small_groups import FEWEST
 
 PRACTICE_COLLECTIONS = ("practice_sets", "practice_items", "practice_attempts", "practice_reviews")  # PostgreSQL: migration 0032
 PRACTICE_READS = {"practice_sets", "practice_set", "practice_session", "practice_stats"}
 PRACTICE_WRITES = {"practice-set-create", "practice-item-save", "practice-item-remove", "practice-set-publish", "practice-set-retire", "practice-attempt-save"}
 KINDS = ("single_choice", "multi_choice", "short_answer")
-MIN_CLASS_FOR_STATS = 5
+MIN_CLASS_FOR_STATS = FEWEST
 SESSION_SIZE = 10
 MAX_ITEMS_PER_SET = 50
 
@@ -202,10 +204,10 @@ class LearningPractice:
             if item["kind"] != "short_answer":
                 # The options chosen (ids only) feed the class map's distractor counts; free text is never kept.
                 state["practice_attempts"][attempt_id]["choices"] = sorted(chosen)
-            mastery = self.record_mastery(state, item, row, actor.subject_id, correct, now) if self.mastery_on() else []
             key = f"{item['id']}:{actor.subject_id}"
             old = state.setdefault("practice_reviews", {}).get(key)
             previous = ReviewState(old["ease"], old["interval_days"], old["repetitions"], datetime.fromisoformat(old["due_at"])) if old else ReviewState()
+            mastery = self.record_mastery(state, item, row, actor.subject_id, correct, now, counts=is_evidence(previous, now)) if self.mastery_on() else []
             following = next_review(previous, correct=correct, now=now)
             state["practice_reviews"][key] = {"ease": following.ease, "interval_days": following.interval_days, "repetitions": following.repetitions,
                                               "due_at": _stamp(following.due_at)}

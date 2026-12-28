@@ -250,6 +250,24 @@ def test_marks_before_the_exam_are_shown_when_the_lecturer_says_so(rw):
     assert refused(rw.records.transcript.in_class, rw["sv010"], rw.ai) == (404, "NOT_FOUND")
 
 
+def test_a_student_is_told_when_a_mark_they_can_see_is_changed(rw):
+    def told():
+        return [(n["recipient_subject_id"], n["title"]) for n in rw.store.query("SELECT recipient_subject_id, title FROM ops_notifications WHERE title LIKE 'Điểm quá trình có thay đổi%'")]
+    rw.scheme(rw.ai)
+    rw.marks("gv_khmt", rw.ai, {"sv001": ("7", ""), "sv002": ("6", "")})
+    rw.act("gv_khmt", "grades.share", section_id=rw.ai)
+    assert told() == []
+    revision = rw.records.gradebook.sheet(rw["gv_khmt"], rw.ai)["revision"]
+    cell = {"enrolment_id": rw.enrolment["sv001", rw.ai], "component_key": "QT"}
+    preview = rw.act("gv_khmt", "grades.save", section_id=rw.ai, revision=revision, marks=[{**cell, "value": "6"}], standings=[])
+    assert preview
+    assert [who for who, _ in told()] == [rw["sv001"].subject_id], "only the student whose mark changed"
+    # An exam mark stays unseen until the publication, so nobody hears of it.
+    revision = rw.records.gradebook.sheet(rw["gv_khmt"], rw.ai)["revision"]
+    rw.act("gv_khmt", "grades.save", section_id=rw.ai, revision=revision, marks=[{**cell, "component_key": "CK", "value": "9"}], standings=[])
+    assert len(told()) == 1
+
+
 # ------------------------------------------------------------------------------------------- after the publication
 def test_a_correction_keeps_the_old_version(rw):
     rw.published()
@@ -257,7 +275,7 @@ def test_a_correction_keeps_the_old_version(rw):
     ask = dict(section_id=rw.ai, enrolment_id=eid, origin="ERROR", reason=REASON, marks=[{"component_key": "CK", "value": "9,5"}])
     assert refused(rw.ask, "gv_cnpm", "grades.change_propose", **ask) == (404, "NOT_FOUND")
     assert refused(rw.ask, "gv_khmt", "grades.change_propose", **{**ask, "marks": []}) == (409, "NOTHING_CHANGED")
-    assert refused(rw.ask, "gv_khmt", "grades.change_propose", **{**ask, "origin": "APPEAL", "ticket_code": "HS-1"}) == (409, "NO_SUCH_APPEAL")
+    assert refused(rw.ask, "gv_khmt", "grades.change_propose", **{**ask, "origin": "APPEAL", "ticket_code": "HS-1"}) == (409, "EXAMINER_ANSWERS")
     change = rw.act("gv_khmt", "grades.change_propose", **ask)["id"]
     assert refused(rw.ask, "gv_khmt", "grades.change_propose", **ask) == (409, "CHANGE_OPEN")
     assert refused(rw.ask, "gv_khmt", "grades.change_decide", id=change, approve=True)[0] == 403
@@ -273,6 +291,7 @@ def test_a_correction_keeps_the_old_version(rw):
 
 def test_an_appeal_names_a_case_of_that_student(rw):
     rw.published()
+    rw.off.add("grades.appeals")  # switched on, the examiner of the case answers it (test_appeals_overview.py)
     with rw.store.tx() as c:
         c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,created_at,updated_at,due_at,idempotency_key)
                      VALUES('t1','HS-2099-000001',?,?,'22710001','GRADE_APPEAL','Phúc khảo','Xin chấm lại bài thi','{}','IN_REVIEW','NORMAL',?,?,'x','k1')""",

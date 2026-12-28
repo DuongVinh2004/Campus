@@ -52,7 +52,7 @@ only 22 and 443. It starts nothing that calls the paid provider.
    Index builds of the worker are not in a backup: when the restored database names one that is not on this machine, the worker builds it
    again by itself (the API serves `CAMPUS247_RAG_V2_INDEX` until then).
 2. Put the provider key in `/opt/campus247/.env` (`DEEPSEEK_API_KEY=...`, mode 0600, owner `campus247`). Only the gateway reads it.
-3. Decide the daily cap and edit `[gateway]` in `infra/profiles/cloud.toml` (it ships with 5 USD and 2000 calls a day; beyond either the gateway refuses until midnight),
+3. Decide the daily cap and edit `[gateway]` in `infra/profiles/cloud.toml` (it ships with 5 USD and 7500 calls a day; beyond either the gateway refuses until midnight),
    then re-run `render_units.py` (install.sh does it) and `systemctl daemon-reload`.
 3b. Build the web frontend on the server: `sudo infra/cloud/build_frontend.sh` (pnpm 9.12.0 with the locked dependencies, then a Next.js build;
    about 1 minute, needs the npm registry). It sets `CAMPUS247_FRONTEND_NAME` in `/etc/campus247/campus247.env` to the new snapshot. Verified on Ubuntu 24.04:
@@ -85,6 +85,8 @@ sudo /opt/campus247/.venv/bin/python /opt/campus247/infra/cloud/deploy.py rollba
 - **Order:** healthy before → bundle verified → data backup → copy of everything it replaces → web built beside the running one → API and worker
   stop → files, packages, migration (`migrate --revision latest`), units, Caddyfile, only those that changed → start → eight good readings
   of `/health/ready` in a row, index warm and not stale → `infra/cloud/smoke.py`. Anything else puts the version before it back.
+- **Only what passed:** `pack` asks GitHub (`gh`, signed in) and refuses a commit whose checks did not all pass, so wait for the run on `main` after a
+  merge. `--unchecked "<reason>"` is for a repair while GitHub is away; the reason stays in `RELEASE.json`.
 - **What people notice:** the API is away for about half a minute. Caddy holds new requests until it answers; an answer that is being
   written at that moment is cut off.
 - **Database:** a migration only adds (new table, new column that may be empty). Remove or rename in a later version, when the one that

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -38,29 +38,31 @@ MARK_FIELDS = {"enrolment_id", "state", "minutes_missed", "note"}
 MAX_HISTORY = 100
 SIGNS = {PRESENT: "C", LATE: "M", EXCUSED: "P", UNEXCUSED: "K"}  # in the file of the whole term
 WARNING_TEXT = {
-    1: "đã chạm mức nhắc 10%", 2: "đã chạm mức cảnh báo 15%", OVER_LIMIT: "đã vượt 20% thời lượng học phần; theo quy chế, học phần này sẽ nhận điểm F",
+    1: "đã chạm mức nhắc 10%", 2: "đã chạm mức cảnh báo 15%", OVER_LIMIT: "đã vượt {limit:g}% thời lượng học phần; theo quy chế, học phần này sẽ nhận điểm F",
 }
 
 
 @dataclass
 class Absence:
     designed: int
+    limit_pct: float
     missed: int = 0
     counts: Counter[str] = field(default_factory=Counter)
 
     @property
     def level(self) -> int:
-        return rules.level_of(self.missed, self.designed)
+        return rules.level_of(self.missed, self.designed, self.limit_pct)
 
     def as_dict(self) -> Row:
-        return {"missed_minutes": self.missed, "designed_minutes": self.designed, "percent_x10": rules.percent_x10(self.missed, self.designed),
-                "level": self.level, "left_minutes": rules.left_minutes(self.missed, self.designed),
+        return {"missed_minutes": self.missed, "designed_minutes": self.designed, "percent_x10": rules.percent_x10(self.missed, self.designed, self.limit_pct),
+                "level": self.level, "left_minutes": rules.left_minutes(self.missed, self.designed, self.limit_pct),
                 "present": self.counts[PRESENT], "late": self.counts[LATE], "excused": self.counts[EXCUSED], "unexcused": self.counts[UNEXCUSED]}
 
 
 class Attendance:
-    def __init__(self, k: Records):
-        self.k = k
+    def __init__(self, k: Records, limit: Callable[[], float]):
+        """`limit()`: the share of a course that may be missed, as the published rule has it now."""
+        self.k, self.limit = k, limit
         k.steps["attendance.save"] = Step(("attendance.record", "attendance.correct"), "Đã lưu điểm danh", self._plan_save, self._save)
 
     # --------------------------------------------------------------------------------------------------------- shared
@@ -72,7 +74,8 @@ class Attendance:
         """enrolment -> what was missed so far. A session that was cancelled after it had been marked counts for nobody."""
         held = {x.key: x for x in (lessons if lessons is not None else self.k.lessons(r, info)) if not x.cancelled}
         designed, now_of = self.k.designed(r, info), self.k.now_of(r, info["id"])
-        found: dict[str, Absence] = {e["id"]: Absence(designed) for e in self.k.class_list(r, info["id"])}
+        limit = self.limit()
+        found: dict[str, Absence] = {e["id"]: Absence(designed, limit) for e in self.k.class_list(r, info["id"])}
         for m in r.query("""SELECT m.enrolment_id, m.state, m.minutes_missed, s.meeting_key, s.minutes FROM rec_attendance_marks m
                             JOIN rec_attendance_sheets s ON s.id = m.sheet_id WHERE s.section_id = ?""", (info["id"],)):
             if m["meeting_key"] in held and (eid := now_of.get(m["enrolment_id"])) in found:
@@ -199,7 +202,7 @@ class Attendance:
         return {"name": f"diem-danh-{info['section_code']}", "sheet": "Điểm danh",
                 "title": [f"Điểm danh lớp {info['section_code']}: {info['course_name']}", self.k.term_title(info["term_name"], info["year_code"]),
                           ", ".join(f"{SIGNS[state]}: {label.lower()}" for state, label in STATES.items())
-                          + f". Tỉ lệ vắng chỉ tính vắng không phép và số phút đi muộn đã ghi; quá {rules.LIMIT_PCT}% là vi phạm ({rules.BASIS}).", SIMULATED_LABEL],
+                          + f". Tỉ lệ vắng chỉ tính vắng không phép và số phút đi muộn đã ghi; quá {self.limit():g}% là vi phạm ({rules.BASIS}).", SIMULATED_LABEL],
                 "columns": ["STT", "Mã sinh viên", "Họ và tên", "Lớp", *(f"{datetime.fromisoformat(x['starts_at']).astimezone(ICT):%d/%m}" for x in taken),
                             *STATES.values(), "Tỉ lệ vắng (%)"],
                 "rows": [[row["no"], row["student_code"], row["display_name"] or "", (people.get(row["student_code"]) or {}).get("class_code") or "",
@@ -226,7 +229,7 @@ class Attendance:
                        "marks": marks.get(e["id"], {}), "absence": absences[e["id"]].as_dict()}
                       for no, e in enumerate(self.k.class_list(r, info["id"]), 1)],
             "can_record": self.can_record(r, identity, info), "states": STATES, "by_timetable": self.k.class_hours(info) == 0,
-            "basis": rules.BASIS, "limit_pct": rules.LIMIT_PCT}
+            "basis": rules.BASIS, "limit_pct": self.limit()}
 
     def own(self, identity: IdentityContext, section_id: str) -> Row:
         """A student's own attendance in one class."""
@@ -243,7 +246,7 @@ class Attendance:
         for x in r.query("SELECT meeting_keys, status FROM rec_leave_requests WHERE student_code = ? AND section_id = ? ORDER BY created_at",
                          (mine["student_code"], info["id"])):
             asked |= {key: x["status"] for key in json.loads(x["meeting_keys"])}
-        absence, now = self.absences(r, info, lessons=lessons).get(mine["id"]) or Absence(self.k.designed(r, info)), self.k.now()
+        absence, now = self.absences(r, info, lessons=lessons).get(mine["id"]) or Absence(self.k.designed(r, info), self.limit()), self.k.now()
         items = []
         for x in lessons:
             mark = marks.get(x.key)
@@ -254,7 +257,7 @@ class Attendance:
         usual = max(set(lengths), key=lengths.count) if lengths else 0
         summary = absence.as_dict()
         return {"items": items, "summary": {**summary, "left_sessions": summary["left_minutes"] // usual if usual else None},
-                "by_timetable": self.k.class_hours(info) == 0, "basis": rules.BASIS, "limit_pct": rules.LIMIT_PCT}
+                "by_timetable": self.k.class_hours(info) == 0, "basis": rules.BASIS, "limit_pct": self.limit()}
 
     # ----------------------------------------------------------------------------------------------------------- save
     def _plan_save(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
@@ -338,12 +341,12 @@ class Attendance:
             absence = before.get(eid)
             if absence is None or not more:
                 continue
-            level = rules.level_of(absence.missed + more, absence.designed)
+            level = rules.level_of(absence.missed + more, absence.designed, absence.limit_pct)
             if sent and (level == OVER_LIMIT) != (absence.level == OVER_LIMIT):
                 crossed += 1
                 code = enrolled[eid]["student_code"]
                 plan.warnings.append(
-                    f"{code} {(people.get(code) or {}).get('display_name') or ''}: tỉ lệ vắng {'thành quá' if level == OVER_LIMIT else 'không còn quá'} {rules.LIMIT_PCT}%. "
+                    f"{code} {(people.get(code) or {}).get('display_name') or ''}: tỉ lệ vắng {'thành quá' if level == OVER_LIMIT else 'không còn quá'} {absence.limit_pct:g}%. "
                     + ("Điểm đã công bố, giảng viên cần gửi đề nghị sửa điểm." if sent == PUBLISHED else "Bảng điểm đã gửi, cần trả lại để giảng viên xem lại."))
             if more < 0:
                 continue
@@ -355,12 +358,12 @@ class Attendance:
             to = self.k.account_of(enrolled[eid], people)
             if to:
                 plan.notices.append({"to": to, "kind": "CLASS_ATTENDANCE", "title": f"Vắng học: {info['course_name']}",
-                                     "body": f"Thời gian vắng không phép của bạn ở lớp {info['section_code']} {WARNING_TEXT[level]} ({rules.BASIS}).",
+                                     "body": f"Thời gian vắng không phép của bạn ở lớp {info['section_code']} {WARNING_TEXT[level].format(limit=absence.limit_pct)} ({rules.BASIS}).",
                                      "link": self.k.class_link(info, "attendance")})
         if crossed and info["lecturer_subject_id"]:
             plan.notices.append({"to": info["lecturer_subject_id"], "kind": "CLASS_ATTENDANCE", "title": f"Điểm danh đã sửa: {info['section_code']}",
                                  "body": f"Phòng Đào tạo sửa điểm danh lớp {info['section_code']} sau khi bảng điểm đã gửi: {crossed} sinh viên đổi qua mức vắng "
-                                         f"{rules.LIMIT_PCT}%. Mở bảng điểm để xem lại.", "link": self.k.class_link(info, "grades")})
+                                         f"{self.limit():g}%. Mở bảng điểm để xem lại.", "link": self.k.class_link(info, "grades")})
         return told
 
     def _save(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:

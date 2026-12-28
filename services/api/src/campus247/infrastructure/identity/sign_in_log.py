@@ -18,7 +18,7 @@ from typing import Any
 
 KEEP_DAYS = 90
 KEEP_ROWS = 50_000
-OUTCOMES = ("OK", "WRONG", "THROTTLED", "LOCKED")
+OUTCOMES = ("OK", "WRONG", "THROTTLED", "LOCKED", "WRONG_CODE", "CODE_ASKED")
 logger = logging.getLogger(__name__)
 
 
@@ -72,6 +72,22 @@ class SignInLog:
                 conn.close()
         except (sqlite3.Error, OSError) as error:
             logger.warning("sign_in_log_failed outcome=%s error=%s", outcome, type(error).__name__)
+
+    def is_usual(self, subject: str, address: str) -> bool:
+        """Whether this account has signed in from this network before (as long as the log is kept). False when it cannot be read."""
+        network = network_of(address)
+        if not subject or not network:
+            return False
+        try:
+            conn = self._connect()
+            try:
+                return conn.execute("SELECT 1 FROM sign_in WHERE subject = ? AND outcome = 'OK' AND network = ? LIMIT 1",
+                                    (subject, network)).fetchone() is not None
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError) as error:
+            logger.warning("sign_in_log_unread error=%s", type(error).__name__)
+            return False
 
     def recent(self, *, limit: int = 100, before: float | None = None) -> list[dict[str, Any]]:
         conn = self._connect()

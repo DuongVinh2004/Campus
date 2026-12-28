@@ -1,7 +1,7 @@
 """The mark sheet of a class: the scheme of the course, the marks, handing the sheet in.
 
 Marks are typed or read from a file, always matched by student code. Nothing here gives a student an F for absence by itself:
-above 20% the sheet asks the lecturer, who agrees or writes why not, and the answer goes to the head of department with the sheet.
+above the limit of Điều 9.3 the sheet asks the lecturer, who agrees or writes why not, and the answer goes to the head of department with the sheet.
 """
 from __future__ import annotations
 
@@ -113,6 +113,11 @@ class Gradebook:
             return {info["lecturer_subject_id"]}
         return {info["lecturer_subject_id"], sheet["submitted_by"] if sheet.get("status", SUBMITTED) in SENT else None, *(sheet.get("authors") or "").split(",")} - {""}
 
+    @staticmethod
+    def with_request(sheet: Mapping[str, Any], by: str) -> Row:
+        """The sheet for whoever decides on a correction: the one who asks for it had a part, like everybody who had one in the marks."""
+        return {**sheet, "authors": ",".join(who for who in (sheet.get("authors"), by) if who)}
+
     def needs_another(self, identity: IdentityContext, *parties: str | None) -> bool:
         """Whether somebody else has to take the last step: this person took part before, and an officer who did not is there."""
         return identity.subject_id in parties and not self.last_resort(identity, *parties)
@@ -180,11 +185,11 @@ class Gradebook:
             standing, waiver = (held["standing"], held["waiver"]) if held else (g.NORMAL, "")
             over = absences is not None and absences[e["id"]].level == OVER_LIMIT
             if over and standing not in (g.ABSENCE_F, g.RECOGNISED) and not waiver:
-                found.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message": f"{self.who(e, people)}: vắng quá 20% ({BASIS}). "
+                found.append({"code": "ABSENCE_UNANSWERED", "ref": e["id"], "message": f"{self.who(e, people)}: vắng quá {self.attendance.limit():g}% ({BASIS}). "
                               "Ghi điểm F do nghỉ học, hoặc ghi lý do không áp dụng." + then})
             elif not over and standing == g.ABSENCE_F:
                 found.append({"code": "NOT_OVER_LIMIT", "ref": e["id"], "message":
-                              f"{self.who(e, people)}: đang ghi điểm F do nghỉ học nhưng tỉ lệ vắng theo điểm danh không quá 20%." + then})
+                              f"{self.who(e, people)}: đang ghi điểm F do nghỉ học nhưng tỉ lệ vắng theo điểm danh không quá {self.attendance.limit():g}%." + then})
         return found
 
     def ensure_sheet(self, c: Any, section_id: str, sheet: Mapping[str, Any] | None) -> str:
@@ -293,7 +298,7 @@ class Gradebook:
                         "credits": info["credits"], "term_name": info["term_name"], "year_code": info["year_code"], "lecturer_name": info["lecturer_name"]},
             "status": status, "status_label": SHEET_STATES[status], "revision": sheet["revision"] if sheet else 0, "note": sheet["note"] if sheet else "",
             "scheme": scheme, "items": rows, "marks_visible": visible, "complete": done, "total": len(rows),
-            "approver": self.approver_route(info, sheet), "changes": self._changes(r, sheet, people, identity) if status == PUBLISHED else [],
+            "approver": self.approver_route(info, sheet), "changes": self._changes(r, info, sheet, people, identity) if status == PUBLISHED else [],
             "shared_at": sheet["shared_at"] if sheet else None, "submitted_at": sheet["submitted_at"] if sheet else None,
             "approved_at": sheet["approved_at"] if sheet else None, "published_at": sheet["published_at"] if sheet else None,
             "standings": g.STANDINGS, "label": SIMULATED_LABEL,
@@ -326,11 +331,13 @@ class Gradebook:
                 "reason": x["reason"], "origin": x["origin"], "origin_label": CHANGE_ORIGINS[x["origin"]], "ticket_code": x["ticket_code"],
                 "status": x["status"], "status_label": CHANGE_STATES[x["status"]], "created_at": x["created_at"], "note": x["note"]}
 
-    def _changes(self, r: Any, sheet: Mapping[str, Any] | None, people: Mapping[str, Mapping[str, Any]], identity: IdentityContext) -> list[Row]:
-        """The corrections of a published sheet, the last one first: what was asked, by whom, what became of it."""
+    def _changes(self, r: Any, info: Mapping[str, Any], sheet: Mapping[str, Any] | None, people: Mapping[str, Mapping[str, Any]], identity: IdentityContext) -> list[Row]:
+        """The corrections of a published sheet, the last one first: what was asked, by whom, what became of it. Who marked the class is
+        not told who marked a paper of it again."""
         found = r.query("SELECT * FROM rec_grade_changes WHERE sheet_id = ? ORDER BY created_at DESC, id DESC", (sheet["id"],)) if sheet else []
-        names = self.k.names() if found else {}
-        return [{**self.change_view(x, people), "by": names.get(x["proposed_by"]) or None, "applied_at": x["applied_at"],
+        names, marked = self.k.names() if found else {}, identity.subject_id in self.involved(info, sheet)
+        return [{**self.change_view(x, people), "by": None if marked and x["origin"] == "APPEAL" and x["proposed_by"] != identity.subject_id else names.get(x["proposed_by"]) or None,
+                 "applied_at": x["applied_at"],
                  "can_withdraw": x["status"] == PROPOSED and x["proposed_by"] == identity.subject_id} for x in found]
 
     def template(self, identity: IdentityContext, section_id: str) -> Row:
@@ -477,7 +484,13 @@ class Gradebook:
                         + f" của lớp {info['section_code']}."]
         kinds = {components[key].kind if sheet is not None and sheet["shared_at"] else g.EXAM for row in changed.values() for key in row}
         if g.PROCESS in kinds:
-            plan.effects.append("Điểm quá trình đang cho sinh viên xem: sinh viên thấy điểm mới ngay sau khi lưu.")
+            told = [to for eid, row in changed.items() if any(components[key].kind == g.PROCESS for key in row)
+                    and (to := self.k.account_of(enrolled[eid], people))]
+            plan.effects.append("Điểm quá trình đang cho sinh viên xem: sinh viên thấy điểm mới ngay sau khi lưu"
+                                + (f"; {len(told)} sinh viên được báo." if told else "."))
+            plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Điểm quá trình có thay đổi: {info['course_name']}",
+                             "body": f"Giảng viên lớp {info['section_code']} vừa nhập hoặc sửa điểm quá trình của bạn. Nếu thấy sai, bạn báo giảng viên "
+                                     "trước khi bảng điểm được gửi duyệt.", "link": self.k.class_link(info, "grades")} for to in told]
         if kinds != {g.PROCESS}:
             plan.effects.append("Sinh viên chưa thấy " + ("điểm thi" if g.PROCESS in kinds else "điểm này") + " cho đến khi công bố.")
         plan.data = {"info": info, "sheet": sheet, "changed": changed, "stand": stand, "cells": cells}
@@ -502,7 +515,7 @@ class Gradebook:
             if standing == g.ABSENCE_F and absences is None:
                 plan.warnings.append(f"{name}: điểm danh không được ghi ở đây nên hệ thống không đối chiếu được tỉ lệ vắng.")
             elif standing == g.ABSENCE_F and not over:
-                plan.problems.append({"code": "NOT_OVER_LIMIT", "ref": eid, "message": f"{name}: chưa vắng quá 20% nên không ghi điểm F do nghỉ học."})
+                plan.problems.append({"code": "NOT_OVER_LIMIT", "ref": eid, "message": f"{name}: chưa vắng quá {self.attendance.limit():g}% nên không ghi điểm F do nghỉ học."})
             if waiver and (not over or standing == g.ABSENCE_F):
                 waiver = ""
             if (standing, waiver) == before:

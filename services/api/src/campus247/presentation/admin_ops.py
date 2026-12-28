@@ -38,6 +38,7 @@ def render_prometheus(status: dict[str, Any]) -> str:
         _line("campus247_admission_rejected_5m", five["admission_rejected"]),
         _line("campus247_turn_p95_seconds_le_5m", five["p95_s_le"]),
         _line("campus247_loop_blocked_5m", five["loop_blocked"]),
+        _line("campus247_store_write_wait_max_ms_5m", five.get("write_wait_max_ms")), _line("campus247_store_write_refused_5m", five.get("write_refused")),
         _line("campus247_in_flight", status["load"]["in_flight"]), _line("campus247_waiting", status["load"]["waiting"]),
         _line("campus247_in_flight_limit", status["load"]["limit"]),
         _line("campus247_vector_failed_rate", status["retrieval"]["failed_rate"]),

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -64,6 +65,13 @@ class IdentityMiddleware(BaseHTTPMiddleware):
             response.headers["Cache-Control"] = "no-store"
             return response
 
+        if identity is not None and _needs_second_step(request) and must_set_up_second_step(request, identity):
+            from campus247.presentation.errors import create_problem_details
+            response = create_problem_details(request=request, status=403, code="SECOND_STEP_SETUP_REQUIRED", title="Cần bật xác thực hai bước",
+                detail="Tài khoản của bạn bắt buộc có xác thực hai bước. Thiết lập ở trang Thông tin cá nhân trước khi dùng các chức năng khác.")
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
         request.state.identity = identity
         # Request-local closure only: never serialized in run/task state.
         request.state.revalidate_identity = revalidate_identity
@@ -73,6 +81,7 @@ class IdentityMiddleware(BaseHTTPMiddleware):
 # What a session opened with a temporary password reaches: the password change, the sign-out, and the two reads the pages start with.
 WITH_TEMPORARY_PASSWORD = frozenset({"/v1/account/password", "/v1/auth/logout", "/v1/logout", "/v1/knowledge/platform/session"})
 READ_WITH_TEMPORARY_PASSWORD = frozenset({"/v1/users/me", "/v1/features", "/v1/account/profile"})
+SETTING_UP_SECOND_STEP = frozenset({"/v1/account/second-step", "/v1/account/second-step:begin", "/v1/account/second-step:confirm"})
 
 
 def _written_for_someone_else(request: Request, identity: IdentityContext) -> bool:
@@ -81,6 +90,15 @@ def _written_for_someone_else(request: Request, identity: IdentityContext) -> bo
     The header grants nothing: without it, or with one's own name in it, a write is decided as before."""
     page = request.headers.get("X-Campus-Actor")
     return bool(page) and page != identity.subject_id and request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.rstrip("/") not in SIGNING_IN_OR_OUT
+
+
+def _needs_second_step(request: Request) -> bool:
+    return request.url.path.rstrip("/") not in SETTING_UP_SECOND_STEP and _needs_own_password(request)
+
+
+def must_set_up_second_step(request: Request, identity: IdentityContext) -> bool:
+    must = getattr(getattr(request.scope.get("app"), "state", None), "must_set_up_second_step", None)
+    return callable(must) and bool(must(identity))
 
 
 SIGNING_IN_OR_OUT = frozenset({"/v1/auth/logout", "/v1/logout", "/v1/knowledge/platform/session"})
@@ -188,6 +206,9 @@ def create_identity_router(adapter: Any | None = None, environment: str = "local
             content["student_code"] = identity.student_code
         if must_change_password(request, identity):
             content["must_change_password"] = True
+        if must_set_up_second_step(request, identity):
+            content["must_set_up_second_step"] = True
+        content["session_seconds_left"] = max(0, int((identity.expires_at - datetime.now(UTC)).total_seconds()))
 
         return JSONResponse(
             status_code=200,

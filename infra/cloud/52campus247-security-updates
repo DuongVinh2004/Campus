@@ -1,0 +1,14 @@
+// Security updates of Ubuntu install themselves every night (campus247-upgrade.conf says when). Only the security pocket: PostgreSQL
+// from the PGDG archive and the pinned Python and Node.js packages change with a release of the application, never by themselves.
+// A new kernel needs a restart; that is left to a person, and infra/cloud/watchdog.py says when one has waited too long.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+#clear Unattended-Upgrade::Allowed-Origins;
+Unattended-Upgrade::Allowed-Origins {
+  "${distro_id}:${distro_codename}-security";
+  "${distro_id}ESMApps:${distro_codename}-apps-security";
+  "${distro_id}ESM:${distro_codename}-infra-security";
+};
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";

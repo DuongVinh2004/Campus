@@ -114,7 +114,7 @@ def test_the_file_never_holds_a_username(tmp_path):
     with pytest.raises(ValueError):
         worker.authenticate("sv.demo39", "sai")
     rows = sqlite3.connect(tmp_path / "t.sqlite3").execute("SELECT name FROM login_attempt").fetchall()
-    assert len(rows) == 1 and "sv.demo39" not in rows[0][0] and len(rows[0][0]) == 64
+    assert len(rows) == 2 and all("sv.demo39" not in name and len(name) == 64 for (name,) in rows)  # from this address, and from everywhere
 
 
 def test_an_oversized_name_is_refused_before_it_is_counted(tmp_path):

@@ -28,7 +28,7 @@ BASIS_SCHEME = "QĐ 1486 Điều 9.1"
 NORMAL, ABSENT_EXAM, DEFERRED, MISSING, ABSENCE_F, RECOGNISED = "NORMAL", "ABSENT_EXAM", "DEFERRED", "MISSING", "ABSENCE_F", "RECOGNISED"
 STANDINGS = {
     NORMAL: "Tính theo điểm", ABSENT_EXAM: "Vắng thi không lý do (điểm thi 0)", DEFERRED: "Hoãn thi có lý do (I)",
-    MISSING: "Chưa đủ dữ liệu (X)", ABSENCE_F: "Điểm F do nghỉ quá 20%", RECOGNISED: "Được công nhận tín chỉ (R)",
+    MISSING: "Chưa đủ dữ liệu (X)", ABSENCE_F: "Điểm F do nghỉ học quá mức cho phép", RECOGNISED: "Được công nhận tín chỉ (R)",
 }
 _FIXED = {DEFERRED: "I", MISSING: "X", ABSENCE_F: "F", RECOGNISED: "R"}
 

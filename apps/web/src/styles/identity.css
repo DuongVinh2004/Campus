@@ -354,6 +354,7 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 
 /* A tick with its sentence: the whole line is the target. */
 .campus-check { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 12px 14px; border: 1px solid var(--color-border-control); border-radius: 12px; background: var(--surface-card); font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--text-primary); cursor: pointer; }
+.campus-field > .campus-check { display: flex; } /* not the block a plain label of a field is */
 .campus-check:hover { border-color: var(--color-primary-border); }
 .campus-check:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-light); }
 .campus-check > input { flex-shrink: 0; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--color-primary); }

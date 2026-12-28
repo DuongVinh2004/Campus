@@ -1,8 +1,8 @@
 """One student's record for the staff who help them. Never a list of the school: a search needs three characters and gives at most twenty.
 
-The training office opens any record. A support officer opens it only while the student has a request with the units (open, or
-answered in the last thirty days; the requests carry no unit, so it is any of them), and sees neither marks nor the address. Every
-opening leaves one line in the log.
+The training office opens any record. A support officer opens it only while the student has a request they work on (open, or answered
+in the last thirty days): any request for the one-stop desk, those of the office for an officer of another one. They see neither marks
+nor the address. Every opening leaves one line in the log.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping
 from datetime import timedelta
 from typing import Any
 
-from campus247.application.campus_ops.service import TICKET_OPEN
+from campus247.application.campus_ops.service import TICKET_OPEN, cases_of
 from campus247.application.records.attendance import Attendance
 from campus247.application.records.kernel import SIMULATED_LABEL, Records
 from campus247.application.records.transcript import Transcript
@@ -31,11 +31,11 @@ class StudentRecords:
         """`contact(subject_id)` gives what the student wrote in their own profile (application/accounts)."""
         self.k, self.attendance, self.transcript, self.contact = k, attendance, transcript, contact
 
-    def _asking(self, r: Any) -> set[str]:
-        """Accounts and codes of the students whose requests are with the units now."""
-        since = iso(self.k.now() - RECENT)
+    def _asking(self, r: Any, identity: IdentityContext) -> set[str]:
+        """Accounts and codes of the students whose requests this officer works on now."""
+        since, (theirs, values) = iso(self.k.now() - RECENT), cases_of(identity)
         rows = r.query(f"""SELECT DISTINCT owner_subject_id, owner_code FROM ops_tickets_live
-                           WHERE status IN ({','.join('?' * len(TICKET_OPEN))}) OR updated_at >= ?""", (*TICKET_OPEN, since))
+                           WHERE {theirs} AND (status IN ({','.join('?' * len(TICKET_OPEN))}) OR updated_at >= ?)""", (*values, *TICKET_OPEN, since))
         return {str(v) for x in rows for v in (x["owner_subject_id"], x["owner_code"]) if v}
 
     def _reachable(self, r: Any, identity: IdentityContext) -> dict[str, Mapping[str, Any]]:
@@ -43,7 +43,7 @@ class StudentRecords:
         students = self.k.students()
         if self.k.reaches_all(identity, KEY):
             return students
-        asking = self._asking(r)
+        asking = self._asking(r, identity)
         return {code: p for code, p in students.items() if code in asking or p.get("subject_id") in asking}
 
     def search(self, identity: IdentityContext, q: str) -> Row:

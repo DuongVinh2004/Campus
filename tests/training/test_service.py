@@ -92,7 +92,7 @@ def test_office_board_head_office_student_flow(world):
     current = w.service.registration_current(w["sv001"])
     assert current["terms"][0]["credits"] == 3 and current["terms"][0]["sections"][0]["active"] == 1
 
-    # QLĐT closes the round: lists of students below the minimum and without registration (Điều 7.3a, 7.5).
+    # QLĐT closes the round: lists of students below the minimum and without registration (Điều 7.3a, 19.5).
     w.clock.set(2027, 7, 12, 8, 0)
     closed = w.do("qldt", "round.close", id=enrol)
     assert closed["lists"] == {"BELOW_MIN": 1, "NOT_REGISTERED": 60}

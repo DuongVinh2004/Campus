@@ -509,7 +509,7 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
                 if conversion_error:
                     raise ValueError(conversion_error)
                 return SimpleNamespace(rendition_id=uuid4().hex, pdf_path=str(preview), pdf_sha256=hashlib.sha256(self.pdf).hexdigest(),
-                    pdf_bytes=len(self.pdf), source_sha256=expected_sha256 if source_matches else '0'*64, slide_count=pages,
+                    pdf_bytes=len(self.pdf), source_sha256=expected_sha256 if source_matches else '0'*64, slide_count=pages, hidden_slides=0,
                     converter_version='fixture-converter', converter_sha256='a'*64)
         converter = Converter()
         self.service.pptx_converter = converter

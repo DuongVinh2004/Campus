@@ -9,6 +9,7 @@
        "account.create",
        "account.update",
        "account.reset_password",
+       "account.reset_second_step",
        "account.clear_contact"
       ],
       "title": "Action",
@@ -321,6 +322,19 @@
      "class_code"
     ],
     "title": "ClassBody",
+    "type": "object"
+   },
+   "CodeBody": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "default": "",
+      "maxLength": 40,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "title": "CodeBody",
     "type": "object"
    },
    "ConfirmInput": {
@@ -1166,6 +1180,18 @@
    },
    "DocumentNote": {
     "properties": {
+     "effective_from": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Effective From"
+     },
      "note": {
       "anyOf": [
        {
@@ -1216,6 +1242,32 @@
      "row_version"
     ],
     "title": "DraftUpdate",
+    "type": "object"
+   },
+   "DutyBody": {
+    "properties": {
+     "ends_on": {
+      "maxLength": 10,
+      "title": "Ends On",
+      "type": "string"
+     },
+     "starts_on": {
+      "maxLength": 10,
+      "title": "Starts On",
+      "type": "string"
+     },
+     "subject_id": {
+      "maxLength": 80,
+      "title": "Subject Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "subject_id",
+     "starts_on",
+     "ends_on"
+    ],
+    "title": "DutyBody",
     "type": "object"
    },
    "EditionDecisionInput": {
@@ -1757,7 +1809,9 @@
        "grades.change_withdraw",
        "grades.change_decide",
        "grades.change_apply",
+       "grades.appeal_assign",
        "grades.appeal_keep",
+       "grades.appeal_change",
        "grades.appeal_confirm"
       ],
       "title": "Action",
@@ -1840,6 +1894,31 @@
      }
     },
     "title": "HealthStatus",
+    "type": "object"
+   },
+   "HoldBody": {
+    "additionalProperties": false,
+    "properties": {
+     "note": {
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+     },
+     "student_codes": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Student Codes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "student_codes",
+     "note"
+    ],
+    "title": "HoldBody",
     "type": "object"
    },
    "ImportBody": {
@@ -2204,6 +2283,11 @@
    },
    "LoginBody": {
     "properties": {
+     "code": {
+      "default": "",
+      "title": "Code",
+      "type": "string"
+     },
      "password": {
       "title": "Password",
       "type": "string"
@@ -3657,70 +3741,6 @@
     "title": "SearchPreviewInput",
     "type": "object"
    },
-   "SectionBody": {
-    "additionalProperties": false,
-    "properties": {
-     "capacity": {
-      "title": "Capacity",
-      "type": "integer"
-     },
-     "concentrated": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Concentrated"
-     },
-     "course_code": {
-      "maxLength": 20,
-      "title": "Course Code",
-      "type": "string"
-     },
-     "delivery": {
-      "anyOf": [
-       {
-        "maxLength": 10,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Delivery"
-     },
-     "section_code": {
-      "maxLength": 40,
-      "title": "Section Code",
-      "type": "string"
-     },
-     "target_classes": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "maxItems": 20,
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Target Classes"
-     }
-    },
-    "required": [
-     "course_code",
-     "section_code",
-     "capacity"
-    ],
-    "title": "SectionBody",
-    "type": "object"
-   },
    "SectionUpdateBody": {
     "additionalProperties": false,
     "properties": {
@@ -3792,6 +3812,23 @@
      }
     },
     "title": "SecurityConfiguration",
+    "type": "object"
+   },
+   "SendBody": {
+    "properties": {
+     "first": {
+      "default": false,
+      "title": "First",
+      "type": "boolean"
+     },
+     "reason": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "title": "SendBody",
     "type": "object"
    },
    "SeparateIntakeInput": {
@@ -5013,6 +5050,21 @@
     "title": "TextBody",
     "type": "object"
    },
+   "campus247__presentation__registration__SectionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "section_id": {
+      "maxLength": 64,
+      "title": "Section Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "section_id"
+    ],
+    "title": "SectionBody",
+    "type": "object"
+   },
    "campus247__presentation__training__ConfirmBody": {
     "additionalProperties": false,
     "properties": {
@@ -5113,6 +5165,70 @@
      "reason"
     ],
     "title": "ReasonBody",
+    "type": "object"
+   },
+   "campus247__presentation__training__SectionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "capacity": {
+      "title": "Capacity",
+      "type": "integer"
+     },
+     "concentrated": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Concentrated"
+     },
+     "course_code": {
+      "maxLength": 20,
+      "title": "Course Code",
+      "type": "string"
+     },
+     "delivery": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delivery"
+     },
+     "section_code": {
+      "maxLength": 40,
+      "title": "Section Code",
+      "type": "string"
+     },
+     "target_classes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Classes"
+     }
+    },
+    "required": [
+     "course_code",
+     "section_code",
+     "capacity"
+    ],
+    "title": "SectionBody",
     "type": "object"
    }
   }
@@ -5257,6 +5373,141 @@
      }
     },
     "summary": "Update Profile",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step": {
+   "get": {
+    "operationId": "my_second_step_v1_account_second_step_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:begin": {
+   "post": {
+    "operationId": "begin_second_step_v1_account_second_step_begin_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Begin Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:confirm": {
+   "post": {
+    "operationId": "confirm_second_step_v1_account_second_step_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Confirm Second Step",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:recovery-codes": {
+   "post": {
+    "operationId": "new_recovery_codes_v1_account_second_step_recovery_codes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "New Recovery Codes",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/v1/account/second-step:turn-off": {
+   "post": {
+    "operationId": "turn_off_second_step_v1_account_second_step_turn_off_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CodeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Turn Off Second Step",
     "tags": [
      "account"
     ]
@@ -6460,6 +6711,82 @@
     ]
    }
   },
+  "/v1/announcements/duty": {
+   "get": {
+    "operationId": "duty_v1_announcements_duty_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Duty",
+    "tags": [
+     "Announcements"
+    ]
+   },
+   "post": {
+    "operationId": "duty_add_v1_announcements_duty_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DutyBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Duty Add",
+    "tags": [
+     "Announcements"
+    ]
+   }
+  },
+  "/v1/announcements/duty/{duty_id}": {
+   "delete": {
+    "operationId": "duty_remove_v1_announcements_duty__duty_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "duty_id",
+      "required": true,
+      "schema": {
+       "title": "Duty Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Duty Remove",
+    "tags": [
+     "Announcements"
+    ]
+   }
+  },
   "/v1/announcements/mine": {
    "get": {
     "operationId": "mine_v1_announcements_mine_get",
@@ -6866,6 +7193,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/SendBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -7924,6 +8268,23 @@
      }
     },
     "summary": "Logout"
+   }
+  },
+  "/v1/auth/renew": {
+   "post": {
+    "description": "The page asks for this while somebody works on it, so an hour does not cut them off (domain/accounts/session_life.py).",
+    "operationId": "renew_session_v1_auth_renew_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Renew Session"
    }
   },
   "/v1/capabilities": {
@@ -17241,6 +17602,46 @@
     ]
    }
   },
+  "/v1/registration/enrolments/{enrolment_id}:swap": {
+   "post": {
+    "operationId": "swap_v1_registration_enrolments__enrolment_id__swap_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "enrolment_id",
+      "required": true,
+      "schema": {
+       "title": "Enrolment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/campus247__presentation__registration__SectionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Swap",
+    "tags": [
+     "registration"
+    ]
+   }
+  },
   "/v1/registration/previews/{preview_id}:confirm": {
    "post": {
     "operationId": "confirm_v1_registration_previews__preview_id__confirm_post",
@@ -17282,6 +17683,65 @@
      }
     },
     "summary": "Confirm",
+    "tags": [
+     "registration"
+    ]
+   }
+  },
+  "/v1/registration/queue": {
+   "post": {
+    "operationId": "wait_v1_registration_queue_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/campus247__presentation__registration__SectionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Wait",
+    "tags": [
+     "registration"
+    ]
+   }
+  },
+  "/v1/registration/queue/{entry_id}": {
+   "delete": {
+    "operationId": "stop_waiting_v1_registration_queue__entry_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Stop Waiting",
     "tags": [
      "registration"
     ]
@@ -19835,6 +20295,36 @@
     ]
    }
   },
+  "/v1/training/holds/{hold_id}": {
+   "delete": {
+    "operationId": "lift_hold_v1_training_holds__hold_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hold_id",
+      "required": true,
+      "schema": {
+       "title": "Hold Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Lift Hold",
+    "tags": [
+     "training"
+    ]
+   }
+  },
   "/v1/training/makeups": {
    "post": {
     "operationId": "set_makeup_v1_training_makeups_post",
@@ -20922,6 +21412,74 @@
     ]
    }
   },
+  "/v1/training/terms/{term_id}/holds": {
+   "get": {
+    "operationId": "holds_v1_training_terms__term_id__holds_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "term_id",
+      "required": true,
+      "schema": {
+       "title": "Term Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Holds",
+    "tags": [
+     "training"
+    ]
+   },
+   "post": {
+    "operationId": "set_holds_v1_training_terms__term_id__holds_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "term_id",
+      "required": true,
+      "schema": {
+       "title": "Term Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HoldBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Set Holds",
+    "tags": [
+     "training"
+    ]
+   }
+  },
   "/v1/training/terms/{term_id}/reports/{kind}": {
    "get": {
     "operationId": "term_report_v1_training_terms__term_id__reports__kind__get",
@@ -21075,7 +21633,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SectionBody"
+        "$ref": "#/components/schemas/campus247__presentation__training__SectionBody"
        }
       }
      },
@@ -21215,7 +21773,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SectionBody"
+        "$ref": "#/components/schemas/campus247__presentation__training__SectionBody"
        }
       }
      },

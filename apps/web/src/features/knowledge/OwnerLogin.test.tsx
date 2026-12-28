@@ -55,6 +55,31 @@ describe("cookie session login", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("asks for the code of the phone after the right password, and keeps both for the second request", async () => {
+    const assign = vi.fn(), realWindow = window;
+    vi.stubGlobal("window", new Proxy(realWindow, { get: (target, key) => key === "location" ? { search: "", assign } : Reflect.get(target, key) }));
+    const answers = [
+      new Response(JSON.stringify({ code: "SECOND_STEP_REQUIRED", detail: "Nhập mã" }), { status: 401 }),
+      new Response(JSON.stringify({ code: "SECOND_STEP_WRONG", detail: "Mã này vừa được dùng. Chờ" }), { status: 401 }),
+      new Response(JSON.stringify({ roles: ["TRAINING_OFFICER"] }), { status: 200 }),
+    ];
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () => answers.shift()!);
+    render(<OwnerLogin />);
+    fireEvent.change(screen.getByLabelText("Tài khoản"), { target: { value: "qldt" } });
+    fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "mat-khau" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Đăng nhập" }).closest("form")!);
+    const box = await screen.findByLabelText("Mã xác thực");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByLabelText("Mật khẩu")).toBeNull();
+    fireEvent.change(box, { target: { value: "123 456" } });
+    fireEvent.submit(box.closest("form")!);
+    expect((await screen.findByRole("alert")).textContent).toContain("vừa được dùng");
+    fireEvent.submit(box.closest("form")!);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/training"));
+    expect(fetcher.mock.calls.map(call => JSON.parse(String(call[1]?.body)))).toEqual([
+      { username: "qldt", password: "mat-khau" }, { username: "qldt", password: "mat-khau", code: "123 456" }, { username: "qldt", password: "mat-khau", code: "123 456" }]);
+  });
+
   it("says that an administrator locked the account, instead of blaming the password", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ detail: "Tài khoản đã bị khóa. Hãy liên hệ quản trị viên." }), { status: 403 }));
     render(<OwnerLogin />);

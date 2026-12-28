@@ -25,6 +25,10 @@ class WithdrawalBody(_Body):
     reason: str | None = Field(default=None, max_length=1000)
 
 
+class SectionBody(_Body):
+    section_id: str = Field(max_length=64)
+
+
 class WishBody(_Body):
     term_id: str = Field(max_length=64)
     course_code: str = Field(max_length=20)
@@ -46,6 +50,18 @@ def create_registration_router(service: TrainingService,
     @router.delete(base + "/enrolments/{enrolment_id}")
     def cancel(enrolment_id: str, request: Request):
         return _json(service.preview(identity(request), "enrol.cancel", {"id": enrolment_id}))
+
+    @router.post(base + "/enrolments/{enrolment_id}:swap")
+    def swap(enrolment_id: str, body: SectionBody, request: Request):
+        return _json(service.preview(identity(request), "enrol.swap", {**_payload(body), "id": enrolment_id}))
+
+    @router.post(base + "/queue")
+    def wait(body: SectionBody, request: Request):
+        return _json(service.preview(identity(request), "queue.join", _payload(body)))
+
+    @router.delete(base + "/queue/{entry_id}")
+    def stop_waiting(entry_id: str, request: Request):
+        return _json(service.preview(identity(request), "queue.leave", {"id": entry_id}))
 
     @router.get(base + "/withdrawals")
     def withdrawals(request: Request):

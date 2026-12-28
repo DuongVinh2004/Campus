@@ -111,12 +111,12 @@ def import_demo(store: CampusOpsStorePort, students: Sequence[tuple[str, str]], 
         course_ids = {code: _get_or_insert(c, "trn_courses", {"code": code}, {
             "name": name, "credits": credits, "department_code": demo_training.course_department(code), "counts_toward_credits": 1},
             counts, stamp) for code, (name, credits) in sem.COURSES.items()}
-        for faculty, faculty_name in sem.FACULTIES.items():
+        for faculty, field in sem.FIELDS.items():
             classes = [k for k, (f, _) in sem.CLASSES.items() if f == faculty]
             items = [(n, code) for n, term in enumerate(sem.TERMS, start=1)
                      for code in sorted({k for cls in classes for _, _, k, _ in term.slots[cls]})]
             curriculum_id = _get_or_insert(c, "trn_curricula", {"program_code": faculty, "cohort": COHORT}, {
-                "name": f"Chương trình {faculty_name} {COHORT} ({demo_training.SIMULATED_LABEL}, chỉ HK1 và HK2)",
+                "name": f"Chương trình {field} {COHORT} ({demo_training.SIMULATED_LABEL}, chỉ HK1 và HK2)",
                 "degree": DEGREES[faculty], "semesters": len(sem.TERMS), "simulated": 1,
                 "total_credits": sum(sem.COURSES[code][1] for _, code in items)}, counts, stamp)
             for n, code in items:

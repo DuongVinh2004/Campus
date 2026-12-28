@@ -85,14 +85,15 @@ def due_coursework(records: AcademicRecords) -> list[Row]:
 
 
 def due_appeals(records: AcademicRecords) -> list[Row]:
-    """A student asked for a new marking: the lecturer who has to answer hears of the case, once."""
+    """A student asked for a new marking: whoever names the examiner hears of the case, once."""
     k = records.k
     if not k.enabled("grades.appeals"):
         return []
     since = iso(k.now() - timedelta(days=LATE_DAYS))
-    return [{"key": f"records:appeal:{case['code']}|{info['lecturer_subject_id']}", "to": info["lecturer_subject_id"], "kind": NOTIFY, "title": f"Có đơn phúc khảo: {info['course_name']}",
-             "body": f"Hồ sơ {case['code']}, lớp {info['section_code']}. Mở bảng điểm của lớp để trả lời.", "link": k.class_link(info, "grades")}
-            for case, info in records.appeals.unanswered() if case["created_at"] >= since and info["lecturer_subject_id"] and k.is_active(str(info["lecturer_subject_id"]))]
+    return [{"key": f"records:appeal:{case['code']}|{person}", "to": person, "kind": NOTIFY, "title": f"Có đơn phúc khảo: {info['course_name']}",
+             "body": f"Hồ sơ {case['code']}, lớp {info['section_code']}. Phân công một giảng viên khác với người đã chấm.", "link": "/grades/approvals"}
+            for case, info in records.appeals.without_examiner() if case["created_at"] >= since
+            for person in records.gradebook.deciders(info, records.gradebook.sheet_of(k.store, info["id"]), "")]
 
 
 def remind(records: AcademicRecords) -> int:

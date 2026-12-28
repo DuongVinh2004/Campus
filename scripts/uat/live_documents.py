@@ -153,7 +153,12 @@ def main() -> int:
     text, cites = asked()
     check("Chưa duyệt thì trợ lý chưa dùng", title not in cites and "3 ngày" not in text, (text, cites[:300]))
     got = chief.request("POST", f"{DOCUMENTS}/{one}/approve", json={"note": "Đã đối chiếu bản gốc."})
-    check("Quản trị tri thức duyệt", got.status_code == 200, (got.status_code, got.text))
+    check("Chưa có ngày hiệu lực thì chưa duyệt được", got.status_code == 422 and got.json().get("code") == "EFFECTIVE_DATE_REQUIRED", (got.status_code, got.text))
+    today = datetime.now(UTC).strftime("%Y-%m-%dT00:00:00+00:00")
+    got = chief.request("POST", f"{DOCUMENTS}/{one}/approve", json={"note": "Đã đối chiếu bản gốc.", "effective_from": today})
+    if not check("Quản trị tri thức ghi ngày và duyệt", got.status_code == 200, (got.status_code, got.text)):
+        return done(args)
+    one = got.json()["version_id"]  # the date makes a new version of the same document
     twice = chief.request("POST", f"{DOCUMENTS}/{one}/approve", json={"note": "Đã đối chiếu bản gốc."})
     check("Duyệt lần hai được báo là đã xong", twice.status_code == 409, (twice.status_code, twice.text))
     row = until(chief, one, {"ACTIVE", "NEEDS_ATTENTION"}, args.wait)
@@ -191,7 +196,7 @@ def main() -> int:
         check("Trong lúc bản mới chờ duyệt, trợ lý vẫn theo bản cũ", "3 ngày" in text, text)
         change = json.dumps(chief.request("GET", f"{DOCUMENTS}/{two}/changes").json(), ensure_ascii=False)
         check("Người duyệt thấy đúng chỗ đổi: 3 ngày thành 5 ngày", "3 ngày" in change and "5 ngày" in change, change[:500])
-        chief.request("POST", f"{DOCUMENTS}/{two}/approve", json={"note": "Bản mới đúng."})
+        two = chief.request("POST", f"{DOCUMENTS}/{two}/approve", json={"note": "Bản mới đúng.", "effective_from": today}).json().get("version_id", two)
         row = until(chief, two, {"ACTIVE", "NEEDS_ATTENTION"}, args.wait)
         text, cites = asked()
         check("Trợ lý trả lời theo bản mới, không còn số cũ", row.get("state") == "ACTIVE" and "5 ngày" in text and "3 ngày" not in text, (row.get("state"), text, cites[:300]))

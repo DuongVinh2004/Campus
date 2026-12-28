@@ -17,6 +17,7 @@ const base = (over: Routes = {}): Routes => ({
   "GET /v1/training/years/y1/terms": () => [term()],
   "GET /v1/training/terms/t1/sections": () => [section()],
   "GET /v1/training/terms/t1/rounds": () => [],
+  "GET /v1/training/terms/t1/holds": () => ({ items: [] }),
   "GET /v1/training/terms/t1/sync": () => ({ term_id: "t1", pending: {}, total: 0, errors: [] }),
   "GET /v1/training/departments": () => [{ code: "CNPM", name: "Bộ môn Công nghệ phần mềm" }],
   "GET /v1/training/terms/t1/days-off": () => ({ term_id: "t1", starts_on: "2027-01-11", ends_on: "2027-05-16", source: "Lịch nghiệp vụ",
@@ -453,6 +454,33 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(within(card).getByText(/Gửi thông báo tới 30 sinh viên/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Mở đợt" }));
     await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-o:confirm"));
+  });
+
+  it("stops registration for a pasted list of students, and lets one of them register again", async () => {
+    const held = { id: "h1", student_code: "SV0001", display_name: "Nguyễn Minh An", class_code: "71KHMT1", note: "Nợ học phí HK1, liên hệ phòng 201", created_at: "2026-12-20T03:00:00+00:00" };
+    const api = fakeApi(base({
+      "GET /v1/training/years": () => [year({ status: "APPROVED" })],
+      "GET /v1/training/terms/t1/holds": () => ({ items: [held] }),
+      "POST /v1/training/terms/t1/holds": () => preview({ preview_id: "pv-h", effects: ["Dừng đăng ký học tập Học kỳ II của 2 sinh viên (Điều 19.4)."] }),
+      "DELETE /v1/training/holds/h1": () => preview({ preview_id: "pv-l" }),
+      "POST /v1/training/previews/pv-[hl]:confirm": () => ({ id: "t1" }),
+    }));
+    show("rounds");
+    expect(await screen.findByText("Nguyễn Minh An (SV0001)")).toBeInTheDocument();
+    expect(screen.getByText(/không được đăng ký học tập ở học kỳ tiếp theo \(QĐ 1486 Điều 19\.4\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Nhập danh sách" }));
+    const form = screen.getByRole("form", { name: "Nhập danh sách dừng đăng ký" });
+    fireEvent.change(within(form).getByLabelText(/Mã sinh viên/), { target: { value: "SV0002\nSV0003, SV0002" } });
+    fireEvent.change(within(form).getByLabelText(/Lời nhắn/), { target: { value: "Nợ học phí HK1, liên hệ phòng 201" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Dừng đăng ký" }));
+    const card = await dialog();
+    expect(within(card).getByText(/của 2 sinh viên/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Dừng đăng ký" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-h:confirm"));
+    expect(api.writes()[0].body).toEqual({ student_codes: ["SV0002", "SV0003"], note: "Nợ học phí HK1, liên hệ phòng 201" });
+    fireEvent.click(await screen.findByRole("button", { name: "Cho đăng ký lại SV0001" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Cho đăng ký lại" }));
+    await waitFor(() => expect(api.writes().map(c => c.path)).toContain("/v1/training/previews/pv-l:confirm"));
   });
 
   it("reopens a round that was closed by mistake", async () => {

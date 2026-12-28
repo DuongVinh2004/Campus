@@ -18,6 +18,10 @@ export interface OpsWindow {
   rate_limited: Record<string, number>;
   loop_blocked: number;
   loop_blocked_max_ms: number;
+  /** Writes to the campus store: how many, the longest wait for the others, and how many gave up. */
+  writes?: number;
+  write_wait_max_ms?: number;
+  write_refused?: number;
   /** Per agent: turns it looked at, times it added something, errors, and turns decided by code because no model answer could be used. */
   agents?: Record<string, OpsAgent>;
 }
@@ -72,7 +76,7 @@ export interface OpsStatus {
   backup: { configured: boolean; last?: OpsBackupRecord | null; offsite?: OpsBackupRecord | null; offsite_check?: OpsBackupRecord | null; rehearsal?: OpsBackupRecord | null };
   quality?: OpsQuality;
   /** Counts of the sign-in log for the last minutes; absent or empty when the server keeps none. */
-  sign_in?: { minutes?: number; ok?: number; wrong?: number; throttled?: number; locked?: number; names_refused?: number; admin_new_network?: number };
+  sign_in?: { minutes?: number; ok?: number; wrong?: number; throttled?: number; locked?: number; wrong_code?: number; names_refused?: number; admin_new_network?: number };
   series: { minute: number[]; turns: number[]; errors: number[]; p95_s_le: Array<number | null> };
 }
 

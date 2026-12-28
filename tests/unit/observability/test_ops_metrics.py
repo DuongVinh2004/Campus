@@ -75,6 +75,18 @@ class TestRecording:
         minute = m.snapshot()["minutes"][0]
         assert (minute["loop_blocked"], minute["loop_blocked_max_ms"]) == (3, 3400)
 
+
+def test_the_longest_wait_for_the_store_and_the_writes_that_gave_up_are_kept_across_workers():
+    one, two = OpsMetrics(clock=lambda: 600.0), OpsMetrics(clock=lambda: 600.0)
+    one.record_write(0.004)
+    one.record_write(2.5)
+    two.record_write(15.0, refused=True)
+    into = om._empty_minute(10)
+    for worker in (one, two):
+        om.merge_minute(into, worker._minutes[10])
+    om.merge_minute(into, {"minute": 10, "turns": 1})  # a worker of the build before this one
+    assert (into["writes"], into["write_refused"], into["write_wait_max_ms"]) == (3, 1, 15000)
+
     def test_old_minutes_fall_out_of_the_ring(self):
         clock = Clock()
         m = OpsMetrics(clock, window_minutes=60)

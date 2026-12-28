@@ -15,7 +15,7 @@ lịch và quyết định nằm ở `docs/04-architecture/PHASE2_GCP_PLAN_20261
 | IP tĩnh | Trỏ bản ghi A của tên miền vào đây |
 | Service account của VM | Chỉ có quyền ghi log, ghi metric, đọc **đúng 2 secret**, ghi bucket backup |
 | Secret Manager | `campus247-deepseek-api-key`, `campus247-restic-password`. Terraform chỉ tạo chỗ chứa; giá trị do chủ dự án tự thêm |
-| Bucket `campus-516213-campus247-backups` | Chặn truy cập công khai, bật versioning, phiên bản cũ xóa sau 30 ngày. Restic mã hóa dữ liệu trước khi gửi lên |
+| Bucket `campus-516213-campus247-backups` | Chặn truy cập công khai, bật versioning, phiên bản cũ xóa sau 30 ngày; thứ gì bị xóa (kể cả bởi máy chủ) vẫn khôi phục được trong 30 ngày, và máy chủ không có quyền rút ngắn hạn này. Restic mã hóa dữ liệu trước khi gửi lên |
 | VM `campus247-server` | Mặc định `e2-custom-4-8192`, ổ `pd-balanced` 100 GB, Shielded VM, OS Login, máy chạy thường (không spot), ổ được giữ lại khi xóa VM |
 | Snapshot | Hằng ngày 02:00 ICT, giữ 7 ngày |
 | Budget (tùy chọn) | Gửi email ở mức 50%, 80% và 100%. Chỉ tạo khi điền `billing_account_id` và `budget_amount` |

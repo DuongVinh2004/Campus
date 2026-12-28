@@ -15,12 +15,13 @@ import json
 import logging
 import time
 import unicodedata
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
+from campus247.application.knowledge.applicability import applicability_version
 from campus247.application.knowledge.extraction_notes import assess, job_error_text
 from campus247.application.knowledge.platform_models import (
-    ConfirmInput, IntakeMetadata, PlatformError, PreviewInput, ReviewInput, digest, json_value,
+    ApplicabilityInput, ConfirmInput, IntakeMetadata, PlatformError, PreviewInput, ReviewInput, digest, json_value,
 )
 from campus247.application.knowledge.release_members import member_reads
 from campus247.application.knowledge.version_changes import compare
@@ -31,6 +32,10 @@ from campus247.ports.identity import IdentityContext, IdentityRole
 
 LOGGER = logging.getLogger("campus247.auto_publication")
 
+VIETNAM = timezone(timedelta(hours=7))
+UNDATED = "EFFECTIVE_FROM_ASSUMED"  # nobody has said since when the document applies; it holds the moment it was sent until somebody does
+DATED = "EFFECTIVE_FROM_CONFIRMED"  # the approver wrote the date down
+DATED_COPY_EXISTS = "DATED_COPY_EXISTS"  # the undated version of which DATED is the copy
 ATTEST_TEXT = "Tôi xác nhận đây là văn bản chính thức, đúng nguồn và đúng phạm vi áp dụng."
 TRANSIENT = {"STALE_GENERATION", "STALE_RELEASE_BASE", "PREVIEW_CONSUMED", "MODEL_BUDGET_UNAVAILABLE"}
 STATE_LABELS = {
@@ -122,10 +127,12 @@ class AutoPublicationService:
             raise PlatformError(403, "DIRECT_PUBLISH_FORBIDDEN", "Vai trò của bạn chỉ được gửi duyệt, không đăng trực tiếp.")
         if publish_directly and not attested:
             raise PlatformError(422, "ATTESTATION_REQUIRED", "Cần tick xác nhận văn bản chính thức trước khi đăng trực tiếp.")
+        if publish_directly and metadata.effective_from is None:  # nobody comes after them who could ask
+            raise PlatformError(422, "EFFECTIVE_DATE_REQUIRED", "Hãy ghi ngày văn bản bắt đầu có hiệu lực trước khi đăng trực tiếp.")
         flags, requested = [], metadata
         if metadata.effective_from is None:
             metadata = metadata.model_copy(update={"effective_from": datetime.now(UTC) - timedelta(minutes=1)})
-            flags.append("EFFECTIVE_FROM_ASSUMED")
+            flags.append(UNDATED)
         try:
             result = await self.platform.upload(actor, metadata, file, key, artifact=artifact, requested=requested)
         except PlatformError as error:
@@ -208,7 +215,23 @@ class AutoPublicationService:
         if row["origin"] != "CRAWL" and str(row["author_id"]) != actor.subject_id:
             await self._tell([row["author_id"]], title, body)
 
-    async def approve(self, actor, version_id, note=None):
+    async def _with_date(self, actor, row, version, effective_from):
+        """The same document with the date its approver read in it. What was reviewed is never rewritten, so the date makes a new
+        version (nothing is read or embedded again) and the undated one gives way to it."""
+        old = str(row["version_id"])
+        day = effective_from.astimezone(VIETNAM).strftime("%d/%m/%Y")
+        made = await applicability_version(self.platform, actor, old, ApplicabilityInput(expected_revision=version["revision"], effective_from=effective_from,
+            basis=f"Người duyệt ghi ngày bắt đầu hiệu lực theo văn bản: {day}."), f"approve-date:{old}:{effective_from.isoformat()}", author=str(row["author_id"]))
+        async with self.repo.transaction() as conn:
+            self._changed(await self.store.transition(conn, old, "SUPERSEDED", from_states={"AWAITING_REVIEW"}, actor_id=actor.subject_id,
+                flags=[*row["flags"], DATED_COPY_EXISTS], detail={"replaced_by": made["version_id"], "effective_from": effective_from.isoformat()}))
+            await self.store.create(conn, version_id=made["version_id"], source_id=made["source_id"], mode=row["mode"], state="AWAITING_REVIEW",
+                author_id=str(row["author_id"]), author_role=row["author_role"], origin=row["origin"], attestation=row["attestation"],
+                flags=[DATED if flag == UNDATED else flag for flag in row["flags"]])
+            await self.store.transition(conn, made["version_id"], "AWAITING_REVIEW", actor_id=actor.subject_id, checks=row["checks"], detail={"dated_from": old})
+            return made["version_id"], await self.store.get(conn, made["version_id"]), await self.repo.version(conn, made["version_id"])
+
+    async def approve(self, actor, version_id, note=None, effective_from=None):
         self.platform.admin(actor)
         await self.store.ensure()
         async with self.repo.pool.acquire() as conn:
@@ -223,6 +246,13 @@ class AutoPublicationService:
                 raise PlatformError(409, "NEWER_VERSION_EXISTS", "Tài liệu này đã có bản mới hơn " + ("đang chờ duyệt: hãy duyệt bản đó, hoặc từ chối nó trước nếu vẫn muốn dùng bản này."
                     if newer[0]["state"] == "AWAITING_REVIEW" else "được duyệt; duyệt bản cũ sẽ làm chatbot quay lại nội dung cũ. Nếu đúng ý, hãy thêm lại tệp này như một bản mới."))
             version = await self.repo.version(conn, version_id)
+        undated = UNDATED in (row.get("flags") or [])
+        if undated and effective_from is None:
+            raise PlatformError(422, "EFFECTIVE_DATE_REQUIRED", "Tài liệu chưa có ngày hiệu lực. Hãy ghi ngày bắt đầu hiệu lực theo văn bản rồi duyệt.")
+        if effective_from is not None and not undated:
+            raise PlatformError(422, "EFFECTIVE_DATE_KNOWN", "Tài liệu này đã có ngày hiệu lực do người gửi ghi. Nếu ngày đó sai, hãy từ chối để người gửi ghi lại.")
+        if undated:
+            version_id, row, version = await self._with_date(actor, row, version, effective_from)
         note = (note or "").strip() or "Đã đối chiếu bản trích với văn bản nguồn."
         if own and row["mode"] == "DIRECT":
             # A direct publisher needs no second person; this document only waited for them to compare the text a machine read
@@ -377,6 +407,8 @@ class AutoPublicationService:
         sole = admin and self.platform.sole_approver(actor)  # may then decide their own document, as approve() and reject() allow
         items = []
         for row in rows:
+            if DATED_COPY_EXISTS in (row["flags"] or []):
+                continue  # the same document stands in the list with its date
             items.append({
                 "version_id": str(row["version_id"]), "source_id": str(row["source_id"]), "title": spaced_title(row["title"]), "filename": row["filename"],
                 "canonical_uri": row["canonical_uri"], "mode": row["mode"], "origin": row["origin"], "state": row["state"],
@@ -524,6 +556,10 @@ class AutoPublicationService:
         if store is None:
             return None
         report = store.load(str(version_id))
+        if report is None:  # read before its approver wrote the date down
+            async with self.repo.pool.acquire() as conn:
+                undated = await self.store.undated(conn, version_id)
+            report = store.load(undated) if undated else None
         if report is None or report.get("retrieval") is not None or retrieval_check is None:
             return report
         async with self.repo.pool.acquire() as conn:
@@ -581,7 +617,7 @@ class AutoPublicationService:
             if failed:
                 await self._attention(conn, row, "CHECK_FAILED", "; ".join(f"Chưa đạt “{CHECK_LABELS[n]}”: {checks[n]['detail']}" for n in failed),
                                       resume="PROCESSING", checks=checks)
-            elif row["mode"] == "REVIEW" or checks["reading"].get("needs_person"):
+            elif row["mode"] == "REVIEW" or checks["reading"].get("needs_person") or UNDATED in (row["flags"] or []):
                 done = await self.store.transition(conn, row["version_id"], "AWAITING_REVIEW", from_states={"PROCESSING"}, actor_id="system:auto-publisher",
                                                    checks=checks, attempts=0)
                 if done and row["origin"] == "CRAWL":

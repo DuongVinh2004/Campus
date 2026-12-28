@@ -14,6 +14,8 @@ export interface RegistrationEnrolment {
 }
 /** Credit limits of the student's programme for one term (QĐ 1486 Điều 7.3): average, minimum, maximum. */
 export interface CreditLimits { average: number; minimum: number; maximum: number; basis?: string }
+/** A place in the line for a full class; `position` counts from 1. */
+export interface WaitingPlace { id: string; section_id: string; section_code: string; course_code: string; course_name: string; position: number | null; created_at?: string }
 export interface RegistrationTerm extends TrainingTerm {
   sections: TrainingSection[];
   enrolments: RegistrationEnrolment[];
@@ -21,6 +23,10 @@ export interface RegistrationTerm extends TrainingTerm {
   periods?: Period[];
   /** Active credits that count toward the programme (certificate courses excluded, Điều 3). */
   credits: number;
+  /** Set while the training office has stopped the student's registration for this term over a late fee. */
+  hold?: { note: string; since: string; basis: string } | null;
+  /** The full classes this student waits for, one for a course at most. */
+  queue?: WaitingPlace[];
 }
 export interface RegistrationCurrent {
   student_code: string;
@@ -38,6 +44,11 @@ export const registrationApi = {
   /** "Lưu đăng ký": one to ten sections of one term at once. */
   enrol: (sectionIds: string[]) => writeAction("POST", `${R}/enrolments`, { section_ids: sectionIds }),
   cancel: (enrolmentId: string) => writeAction("DELETE", `${R}/enrolments/${encodeURIComponent(enrolmentId)}`),
+  /** Out of one class and into another of the same course, in one confirmation. */
+  swap: (enrolmentId: string, sectionId: string) => writeAction("POST", `${R}/enrolments/${encodeURIComponent(enrolmentId)}:swap`, { section_id: sectionId }),
+  /** The line for a full class: the server puts the first one in it as soon as a seat is free. */
+  wait: (sectionId: string) => writeAction("POST", `${R}/queue`, { section_id: sectionId }),
+  stopWaiting: (placeId: string) => writeAction("DELETE", `${R}/queue/${encodeURIComponent(placeId)}`),
   withdrawals: async () => items(await trainingRequest<Withdrawal[] | { items: Withdrawal[] }>("GET", `${R}/withdrawals`)),
   requestWithdrawal: (enrolmentId: string, reason: string) => writeAction("POST", `${R}/withdrawals`, { enrolment_id: enrolmentId, reason }),
   /** Takes back a request the office has not decided yet. */

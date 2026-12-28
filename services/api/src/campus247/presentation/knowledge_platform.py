@@ -8,7 +8,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 from starlette.responses import JSONResponse, Response
 
 from campus247.application.knowledge.platform_models import (
@@ -31,6 +31,7 @@ class SearchPreviewInput(BaseModel):
 
 class DocumentNote(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
+    effective_from: AwareDatetime | None = None  # asked of the approver when the sender left it out
 
 
 class DocumentRejection(BaseModel):
@@ -209,7 +210,7 @@ def create_knowledge_platform_router(platform, runtime, context_factory, upload_
 
     @router.post("/v1/knowledge/platform/documents/{version_id}/approve")
     async def approve_document(version_id: UUID, body: DocumentNote, request: Request):
-        return JSONResponse(await pipeline().approve(actor(request), str(version_id), body.note), headers={"Cache-Control": "no-store"})
+        return JSONResponse(await pipeline().approve(actor(request), str(version_id), body.note, body.effective_from), headers={"Cache-Control": "no-store"})
 
     @router.post("/v1/knowledge/platform/documents/{version_id}/reject")
     async def reject_document(version_id: UUID, body: DocumentRejection, request: Request):

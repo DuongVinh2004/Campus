@@ -511,7 +511,8 @@ def ops(args) -> None:
 
 # -------------------------------------------------------------------------------------------------------- verify
 def remove_ops(args) -> None:
-    """Delete exactly the rows this batch created (ids from its receipt); nothing else is touched."""
+    """Delete exactly the rows this batch created (ids from its receipt); nothing else is touched. The lines it wrote in the audit log
+    stay: the log only grows."""
     receipt_path = RECEIPTS / "ops-receipt.json"
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     if receipt["seed_batch"] != sem.BATCH:
@@ -522,7 +523,7 @@ def remove_ops(args) -> None:
     try:
         removed = {}
         # children before parents (foreign keys)
-        for table in ("ops_ticket_events", "ops_notifications", "ops_audit", "ops_room_bookings", "ops_tickets", "ops_schedule", "ops_rooms"):
+        for table in ("ops_ticket_events", "ops_notifications", "ops_room_bookings", "ops_tickets", "ops_schedule", "ops_rooms"):
             ids = receipt["tables"].get(table, [])
             n = 0
             for chunk in range(0, len(ids), 500):

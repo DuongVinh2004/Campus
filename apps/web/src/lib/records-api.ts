@@ -117,7 +117,7 @@ export interface AttendanceMark { enrolment_id: string; state: AttendanceState; 
 
 /** What waits for a person in their classes. A student's own result is announced without the mark. */
 export type WaitingKind = "GRADES_RETURNED" | "GRADES_DUE" | "LEAVE" | "NOT_TAKEN" | "PUBLISHED" | "ABSENCE" | "TO_APPROVE" | "TO_PUBLISH" | "TO_CORRECT"
-  | "ASSIGNMENT_DUE" | "ASSIGNMENT_TO_MARK" | "EXAM_WATCH" | "EXAM_WATCH_MOVED" | "EXAM_RECORD" | "APPEALS" | "APPEALS_OFFICE" | "DEFERRALS" | "TEACHING_REQUESTS";
+  | "ASSIGNMENT_DUE" | "ASSIGNMENT_TO_MARK" | "EXAM_WATCH" | "EXAM_WATCH_MOVED" | "EXAM_RECORD" | "APPEALS" | "APPEALS_ASSIGN" | "APPEALS_OFFICE" | "DEFERRALS" | "TEACHING_REQUESTS";
 export interface WaitingItem {
   kind: WaitingKind; section_id?: string; section_code?: string; course_name?: string; count?: number; due_on?: string; days_left?: number; at?: string;
   level?: 1 | 2 | 3; percent_x10?: number; assignment_id?: string; title?: string; due_at?: string; exam_id?: string; room_code?: string; starts_at?: string;
@@ -205,8 +205,12 @@ export interface Transcript {
 /** A request for a new marking that waits. `step`: nobody answered yet, a new mark is on its way, or keeping the mark waits for the office. */
 export interface Appeal {
   ticket_code: string; created_at: string; student_code: string; display_name: string | null; written: string; section_id: string | null; section_code: string | null;
-  course_name: string | null; lecturer_name: string | null; enrolment_id: string | null; score_x10: number | null; letter: string | null; step: "OPEN" | "CHANGE" | "KEEP";
+  course_name: string | null; lecturer_name: string | null; enrolment_id: string | null; score_x10: number | null; letter: string | null; step: "OPEN" | "ASSIGNED" | "CHANGE" | "KEEP";
   answer: { id: string; reason: string; status: "PROPOSED" | "CONFIRMED" | "RETURNED"; note: string } | null; can_answer: boolean; can_confirm: boolean;
+  /** Who marks the paper again; null while nobody was named, and for whoever marked the class. `examines`: it is the person who asks. */
+  examiner_name: string | null; examines: boolean; can_assign: boolean; candidates: { subject_id: string; display_name: string | null; department_code: string | null }[];
+  /** The parts of the exam, for the examiner. */
+  exam: { key: string; label: string; score_x10: number | null }[]; /** The examiner's own proposal nobody answered yet. */ change_id: string | null;
 }
 export type ChangeOrigin = "ERROR" | "APPEAL" | "COMPLETION";
 
@@ -237,6 +241,8 @@ export const gradesApi = {
   applyChange: (id: string) => grade("change_apply", { id }),
   appeals: () => get<{ items: Appeal[]; all: boolean }>("/v1/grades/appeals"),
   keepMark: (ticket_code: string, reason: string) => grade("appeal_keep", { ticket_code, reason }),
+  changeAppealed: (ticket_code: string, marks: { component_key: string; value: string }[], reason: string) => grade("appeal_change", { ticket_code, marks, reason }),
+  assignExaminer: (ticket_code: string, examiner_subject_id: string, reason: string) => grade("appeal_assign", { ticket_code, examiner_subject_id, ...(reason ? { reason } : {}) }),
   answerKeep: (id: string, approve: boolean, note: string) => grade("appeal_confirm", { id, approve, ...(note ? { note } : {}) }),
 };
 

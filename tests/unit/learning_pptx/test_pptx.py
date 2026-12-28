@@ -80,6 +80,18 @@ def test_valid_package_bounded_and_hash_checked(tmp_path):
     assert metadata.source_sha256 == digest(source)
 
 
+def test_hidden_slides_are_counted_apart_and_never_the_whole_file(tmp_path):
+    slide = b'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"%s/>'
+    source = presentation(tmp_path, {"ppt/slides/slide2.xml": slide % b' show="0"', "ppt/slides/slide3.xml": slide % b' show="1"',
+                                     "ppt/slides/slide4.xml": slide % b' show="false"'})
+    metadata = validate_pptx(source, digest(source))
+    assert (metadata.slide_count, metadata.hidden_slides) == (2, 2)
+    (tmp_path / "all").mkdir()
+    nothing = presentation(tmp_path / "all", {"ppt/slides/slide1.xml": slide % b' show="0"'})
+    with pytest.raises(PptxConversionError, match="PPTX_ALL_SLIDES_HIDDEN"):
+        validate_pptx(nothing, digest(nothing))
+
+
 def chart_workbook(additions=None):
     parts = {
         '[Content_Types].xml': b'<Types><Override ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>',
@@ -204,7 +216,7 @@ async def test_retains_original_and_distinct_immutable_renditions_pending_pdf_va
     assert not job.network_allowed
     assert job.limits.memory_mib == 512 and job.limits.cpu_seconds == 90
     assert "--headless" in job.command
-    assert 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}' in job.command
+    assert 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"false"}}' in job.command
     assert "--norestore" not in job.command and "--nolockcheck" not in job.command
     assert all(str(job.cwd) in value for value in job.environment.values())
 

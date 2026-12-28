@@ -5,6 +5,7 @@ side renamed. Answers of the assistant and the pages in a browser are not covere
 """
 import json
 import sys
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -189,6 +190,23 @@ def test_a_locked_account_is_out_at_once(app, visitor, person):
         came_back = lecturer.get("/v1/users/me").status_code
         ok(lecturer.post(smoke.SESSION, json=credentials))  # the tests after this one use this session
     assert came_back == 401  # whoever held the old session has to sign in again
+
+
+def test_the_second_step_from_the_phone_to_the_next_sign_in(visitor, person):
+    from campus247.domain.accounts.second_step import code_at
+    board = person("board")
+    begun = ok(board.post("/v1/account/second-step:begin", json={"code": ""}))
+    codes = ok(board.post("/v1/account/second-step:confirm", json={"code": code_at(begun["secret"], int(time.time()) // 30)}))["recovery_codes"]
+    try:
+        typed = {"username": "board", "password": deployed_app.PASSWORD}
+        asked = visitor.post("/v1/knowledge/platform/session", json=typed)
+        assert (asked.status_code, asked.json()["code"]) == (401, "SECOND_STEP_REQUIRED")
+        assert "set-cookie" not in asked.headers and visitor.get("/v1/users/me").status_code == 401
+        assert visitor.post("/v1/knowledge/platform/session", json=typed | {"code": "000000"}).json()["code"] == "SECOND_STEP_WRONG"
+        ok(visitor.post("/v1/knowledge/platform/session", json=typed | {"code": codes[0]}))
+        assert visitor.get("/v1/users/me").status_code == 200
+    finally:
+        ok(board.post("/v1/account/second-step:turn-off", json={"code": codes[1]}))
 
 
 @pytest.mark.parametrize("path", ["/v1/admin/accounts", "/v1/admin/audit", "/v1/admin/sign-ins", "/v1/admin/operations/status", "/v1/admin/features"])

@@ -59,4 +59,4 @@ def test_runtime_boundary_and_rate_limits():
     assert "abuse_rules.extend(TRAINING_RATE_LIMITS)" in source
     platform = (ROOT / "scripts/knowledge_platform.py").read_text(encoding="utf-8")
     assert 'feature_service.wire_at_startup("training.office", wire_training)' in platform
-    assert 'gated("training_outbox"' in platform
+    assert 'gated("training_outbox"' in platform and 'gated("training_round_reminders"' in platform
