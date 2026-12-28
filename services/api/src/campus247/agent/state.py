@@ -98,6 +98,7 @@ class DraftResponse:
     rejected_counts: dict[str, int] = field(default_factory=dict)
     # Server-written blocks of the agent layer (application/agents/layer.py), shown after the answer; never model text.
     agent_blocks: tuple[str, ...] = ()
+    care_note: str = ""  # whom to call, under any kind of answer, when the step that looks for danger did not run
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,7 @@ class ToolFlowState:
     result_data: Any | None = None
     candidates: list[Any] | None = None
     classifier_safety: Any | None = None
+    safety_model_failed: bool = False  # only the fixed rules looked for danger in this turn
     coordinator_status: str | None = None
     idempotency_key: str | None = None
     correlation_id: str | None = None

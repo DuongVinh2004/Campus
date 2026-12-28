@@ -28,6 +28,7 @@ from campus247.application.agents import rule_reader, schedule_reader
 from campus247.application.agents.modes import mode as agent_mode
 from campus247.application.agents.my_schedule import is_private
 from campus247.application.agents.spans import span
+from campus247.application.conversation.outgoing import for_model
 
 _LOG = logging.getLogger("campus247.agents")
 _COHORT = re.compile(r"\b[Kk]\s?(\d{2,3})\b|\bkh[oó]a\s+(\d{2})\b", re.IGNORECASE)
@@ -197,7 +198,7 @@ class AgentLayer:
     # ------------------------------------------------------------------ the turn
     async def run(self, turn, identity, base, screen=None):
         answer = await self._records(turn, identity) or await self._timetable(turn, identity)
-        turn = _without_private_turns(turn)  # only code reads those, and it has
+        turn = for_model(_without_private_turns(turn), identity)  # only code reads those and the words as typed, and it has
         if answer is not None:
             screened = await (screen or base)(turn)
             # Asking for another student's timetable is often read as a sensitive case; the plain refusal says more than a
@@ -257,7 +258,7 @@ class AgentLayer:
                 answer = None
             out["source"] = "gate"
             if answer is None and self.gateway is not None and schedule_reader.worth_reading(turn.query):
-                answer, out["source"] = await self._read_schedule(turn, identity)
+                answer, out["source"] = await self._read_schedule(for_model(turn, identity), identity)
             out["matched"] = answer.kind if answer else "none"
         if answer is not None and timetable_mode == "shadow":
             _LOG.warning("agent_shadow agent=timetable kind=%s", answer.kind)

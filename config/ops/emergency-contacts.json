@@ -1,0 +1,8 @@
+{
+  "notes": "Đầu mối trợ lý đưa ra khi người dùng gặp nguy hiểm. Ghi theo thứ tự nên gọi; mỗi số phải có nơi công bố.",
+  "contacts": [
+    {"description": "Cấp cứu y tế", "phone": "115"},
+    {"description": "Trạm Y tế của trường", "phone": "0399.375.675 hoặc 0243.869.1834",
+     "source": "Sổ tay sinh viên HUCE năm học 2026–2027, trang 65"}
+  ]
+}
