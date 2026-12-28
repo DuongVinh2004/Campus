@@ -2,6 +2,7 @@
 import configparser
 import importlib.util
 import logging
+import os
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -37,10 +38,27 @@ def space(free_pct):
     return lambda path: SimpleNamespace(free=free_pct, total=100)
 
 
-def run(tmp_path, minute, down=(), free_pct=40, ready=None, environ=None, restarts=None):
+def run(tmp_path, minute, down=(), free_pct=40, ready=None, environ=None, restarts=None, patches=None):
     # Disk space is injected: the real drive's free space must not decide whether a test passes.
     return watchdog.check(tmp_path / "state", tmp_path, environ=environ or {}, client=client(down, ready), now=T0 + timedelta(minutes=minute),
-                          usage=space(free_pct), restarts=lambda: restarts or {})
+                          usage=space(free_pct), restarts=lambda: restarts or {},
+                          patches=lambda now: patches or {"upgraded_days": None, "reboot_days": None})
+
+
+def test_the_operating_system_says_when_it_stops_being_patched(tmp_path):
+    def day(minute, upgraded, reboot=None):
+        return run(tmp_path, minute, patches={"upgraded_days": upgraded, "reboot_days": reboot})
+    assert day(0, 1.0) == [] and day(5, 6.9, reboot=29.0) == []
+    assert day(10, 7.5) == ["watchdog_security_updates"]
+    assert run(tmp_path, 15) == []  # a machine that does not say changes nothing
+    assert "watchdog_reboot" in day(20, 0.2, reboot=31.0)
+
+
+def test_the_age_of_a_stamp_is_read_from_the_file(tmp_path):
+    stamp = tmp_path / "stamp"
+    stamp.touch()
+    os.utime(stamp, (T0.timestamp() - 3 * 86400,) * 2)
+    assert watchdog.patch_state(T0, stamp, tmp_path / "absent") == {"upgraded_days": 3.0, "reboot_days": None}
 
 
 def ready_body(warm="ready", release="ready", snapshot="complete", stale=False, worker="ready"):

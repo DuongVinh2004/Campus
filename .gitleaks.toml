@@ -1,0 +1,11 @@
+title = "Campus 24/7"
+
+# The rules that come with gitleaks, all of them. What they get wrong here is listed place by place in .gitleaksignore.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "an idempotency key is made for one request and opens nothing"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['(?i)idempotency[_-]key"?\s*[:=]']

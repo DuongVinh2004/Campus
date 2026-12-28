@@ -45,6 +45,14 @@ if [ "$SKIP_SERVICES" != 1 ]; then
   systemctl daemon-reload
   systemctl enable campus247-reader.socket >/dev/null
   systemctl restart campus247-reader.socket
+  # Security updates of the operating system, every night.
+  command -v unattended-upgrade >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades
+  install -m 0644 "$ROOT/infra/cloud/52campus247-security-updates" /etc/apt/apt.conf.d/52campus247-security-updates
+  install -d /etc/systemd/system/apt-daily-upgrade.timer.d
+  install -m 0644 "$ROOT/infra/cloud/campus247-upgrade.conf" /etc/systemd/system/apt-daily-upgrade.timer.d/campus247.conf
+  systemctl daemon-reload
+  systemctl enable apt-daily.timer apt-daily-upgrade.timer >/dev/null
+  systemctl restart apt-daily-upgrade.timer
   # Watchdog outside the application, and an alert when a long-running unit fails for good.
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.service" /etc/systemd/system/
   install -m 0644 "$ROOT/infra/cloud/campus247-watchdog.timer" /etc/systemd/system/

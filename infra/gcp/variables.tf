@@ -61,6 +61,16 @@ variable "backup_retention_days" {
   default     = 30
 }
 
+variable "backup_soft_delete_days" {
+  description = "Days in which anything deleted from the backup bucket can be restored, whoever deleted it (7 to 90)."
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.backup_soft_delete_days >= 7 && var.backup_soft_delete_days <= 90
+    error_message = "Google Cloud Storage keeps deleted objects for 7 to 90 days."
+  }
+}
+
 variable "billing_account_id" {
   description = "Billing account for the budget alert (e.g. 013A90-XXXXXX-XXXXXX). Empty = no budget resource."
   type        = string

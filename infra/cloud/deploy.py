@@ -53,7 +53,7 @@ NEVER = ("*credentials*.json", "*bootstrap-password*", ".env", ".env.*", "*.pem"
 WEB = ("apps/web/*", "packages/*", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "scripts/knowledge_platform_frontend.py")
 PACKAGES = ("uv.lock", "pyproject.toml")
 MIGRATIONS = ("services/api/migrations/*",)
-UNITS = ("infra/cloud/render_units.py", "infra/cloud/install_units.sh", "infra/cloud/*.service", "infra/cloud/*.timer", "infra/cloud/*.socket", "infra/cloud/*.conf",
+UNITS = ("infra/cloud/render_units.py", "infra/cloud/install_units.sh", "infra/cloud/*.service", "infra/cloud/*.timer", "infra/cloud/*.socket", "infra/cloud/*.conf", "infra/cloud/52campus247-security-updates",
          "infra/cloud/backup.sh", "infra/cloud/restore.sh", "infra/cloud/rehearse.sh", "infra/profiles/*", "scripts/runtime_profile.py")
 PROXY = ("infra/cloud/Caddyfile.example",)
 GATEWAY = ("scripts/gateway_sidecar.py", "services/api/src/campus247/infrastructure/llm/*", "services/api/src/campus247/observability/logs.py",
@@ -204,7 +204,8 @@ class Host:
     def installed_by_kit(self) -> list[Path]:
         """What install_units.sh writes: units with their drop-ins, the journal and rotation settings, the commands."""
         units = [p for p in (self.etc / "systemd/system").rglob("*") if p.is_file() and p.relative_to(self.etc / "systemd/system").parts[0].startswith("campus247-")]
-        single = [self.etc / "systemd/journald.conf.d/campus247.conf", self.etc / "logrotate.d/campus247", self.etc / "campus247/watchdog.env"]
+        single = [self.etc / "systemd/journald.conf.d/campus247.conf", self.etc / "systemd/system/apt-daily-upgrade.timer.d/campus247.conf",
+                  self.etc / "apt/apt.conf.d/52campus247-security-updates", self.etc / "logrotate.d/campus247", self.etc / "campus247/watchdog.env"]
         return sorted([*units, *(p for p in single if p.is_file()), *self.sbin.glob("campus247-*")])
 
     def python(self, *args: str) -> list[str]:

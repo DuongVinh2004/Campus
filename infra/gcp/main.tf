@@ -113,6 +113,12 @@ resource "google_storage_bucket" "backups" {
   versioning {
     enabled = true
   }
+  # The server may delete objects (restic removes its own old snapshots and locks), so somebody who took it over could empty this bucket,
+  # old versions included. What is deleted stays restorable for this long, and only a project owner can shorten it: the server's
+  # account has no right on the bucket itself.
+  soft_delete_policy {
+    retention_duration_seconds = var.backup_soft_delete_days * 86400
+  }
   lifecycle_rule {
     condition {
       days_since_noncurrent_time = var.backup_retention_days

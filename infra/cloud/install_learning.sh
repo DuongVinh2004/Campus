@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Learning materials on the cloud host (owner decision 2026-12-07: on).
 #   sudo bash infra/cloud/install_learning.sh [/opt/campus247] [campus247]
-# Makes, once, a new learning state folder: synthetic learning accounts (credentials.json, mode 0600, never printed), a SQLite
-# store, a blob folder, and a config whose uploads are scanned by the packaged clamd. Learning explanations (AI) are allowed only
-# on the synthetic fixture PDF made here. Then it points the environment file at that config. Restart the API afterwards.
+# Makes, once, a new learning state folder: synthetic learning accounts (credentials.json, mode 0600, never printed), a blob folder, an
+# empty store in the learning tables of the runtime database (restored and migrated before this), and a config whose uploads are scanned
+# by the packaged clamd. Learning explanations (AI) are allowed only on the synthetic fixture PDF made here. Then it points the
+# environment file at that config. Restart the API afterwards.
 set -euo pipefail
 ROOT=${1:-/opt/campus247}
 RUN_USER=${2:-campus247}
@@ -34,7 +35,7 @@ out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%
 open(sys.argv[1], "wb").write(out)
 PY
   sudo -u "$RUN_USER" env PYTHONPATH="$ROOT/services/api/src:$ROOT/scripts" "$PY" -B scripts/learning_local_setup.py \
-    --directory "$DIR_REL" --tenant "$TENANT" --synthetic-fixture "$FIXTURE" --second-student
+    --directory "$DIR_REL" --tenant "$TENANT" --synthetic-fixture "$FIXTURE" --second-student --storage postgres
   chmod 600 "$DIR/credentials.json"
   # Cloud: uploads go through the packaged clamd; the fixture hash is the only source learning explanations may use.
   sudo -u "$RUN_USER" "$PY" - "$DIR/config.json" <<'PY'

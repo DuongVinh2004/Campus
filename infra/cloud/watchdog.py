@@ -7,7 +7,8 @@ It probes the API (/health/ready), the gateway (/health), the two model servers 
 the malware scanner's socket, the HTTPS proxy (as a browser reaches it, with its certificate) and the free disk space, and judges
 the results with the same alert engine as the application (a probe must fail for two minutes before anything is sent, and recovery
 needs two good minutes). It also counts how often systemd restarted each unit: a service that dies and comes back every few
-seconds answers most probes and never enters the failed state. What only somebody outside can see (this machine is off, its
+seconds answers most probes and never enters the failed state. It also says when the operating system has stopped installing its
+security updates, or has waited a month for the restart that some of them need. What only somebody outside can see (this machine is off, its
 address changed) is the uptime check of infra/gcp/main.tf. Channels and their secrets come from the same environment variables as the application
 (see services/api/src/campus247/observability/alert_notifiers.py). It imports only that package's stdlib-and-httpx modules, never
 the application itself.
@@ -60,6 +61,8 @@ OPTIONAL = {
     "proxy": ("Địa chỉ công khai không trả lời qua HTTPS", Severity.CRITICAL, "CAMPUS247_DOMAIN"),
     "certificate": ("Chứng chỉ HTTPS sắp hết hạn", Severity.WARNING, "CAMPUS247_DOMAIN"),
 }
+UPGRADED, REBOOT_WANTED = Path("/var/lib/apt/periodic/unattended-upgrades-stamp"), Path("/run/reboot-required")
+UPDATE_DAYS, REBOOT_DAYS = 7, 30  # security updates run every night; a new kernel may wait for a quiet evening, not for ever
 CERTIFICATE_DAYS = 14  # Caddy renews about 30 days before the end: below this, renewing has been failing for two weeks
 UNITS = tuple(f"campus247-{name}.service" for name in ("api", "gateway", "models", "worker", "frontend", "asr"))
 RESTARTS, RESTART_WINDOW_S = 3, 900  # this many restarts by systemd within the window is a service that does not stay up
@@ -142,6 +145,18 @@ def optional_state(environ, client: httpx.Client, now: datetime) -> dict:
             "certificate": None if days is None else days >= CERTIFICATE_DAYS}  # no certificate at all: the proxy rule speaks
 
 
+def age_days(path: Path, now: datetime) -> float | None:
+    try:
+        return (now.timestamp() - path.stat().st_mtime) / 86400
+    except OSError:
+        return None
+
+
+def patch_state(now: datetime, upgraded: Path = UPGRADED, reboot_wanted: Path = REBOOT_WANTED) -> dict:
+    """When security updates last ran, and how long a restart for them has been waiting; None where this machine does not say."""
+    return {"upgraded_days": age_days(upgraded, now), "reboot_days": age_days(reboot_wanted, now)}
+
+
 def systemd_restarts() -> dict[str, int]:
     """How often systemd itself restarted each unit since it was last started by hand."""
     try:
@@ -189,6 +204,10 @@ def rules() -> list[Rule]:
                    else Reading(not status["probes"][name], f"còn dưới {CERTIFICATE_DAYS} ngày" if name == "certificate" else "3 phút liên tiếp không đạt", severity)),
                    for_s=0 if name == "certificate" else 120)
               for name, (title, severity, _) in OPTIONAL.items()]
+    built.append(Rule("watchdog_security_updates", "Bản vá bảo mật của hệ điều hành không tự cài nữa", lambda status: None if (status.get("patches") or {}).get("upgraded_days") is None
+                      else Reading(status["patches"]["upgraded_days"] > UPDATE_DAYS, f"lần cuối cách đây {status['patches']['upgraded_days']:.0f} ngày", Severity.WARNING)))
+    built.append(Rule("watchdog_reboot", "Máy chủ cần khởi động lại để dùng bản vá", lambda status: None if status.get("patches") is None
+                      else Reading((status["patches"]["reboot_days"] or 0) > REBOOT_DAYS, f"đã chờ {status['patches']['reboot_days'] or 0:.0f} ngày", Severity.WARNING)))
     built.append(Rule("watchdog_restarts", "Một dịch vụ chết đi sống lại liên tục", lambda status: None if status.get("loops") is None
                       else Reading(bool(status["loops"]), ", ".join(status["loops"]) or "các dịch vụ chạy ổn định", Severity.CRITICAL)))
     built.append(Rule("watchdog_disk", "Sắp hết dung lượng đĩa", lambda status: Reading(not status["probes"]["disk"], f"còn dưới {DISK_CRITICAL_PCT:g}%", Severity.CRITICAL)))
@@ -196,10 +215,11 @@ def rules() -> list[Rule]:
 
 
 def check(state_dir: Path, disk_path: Path, environ=os.environ, client: httpx.Client | None = None, now: datetime | None = None,
-          usage=shutil.disk_usage, restarts=systemd_restarts) -> list[str]:
+          usage=shutil.disk_usage, restarts=systemd_restarts, patches=patch_state) -> list[str]:
     now = now or datetime.now(timezone.utc)
     with (client or httpx.Client(trust_env=False)) as http:
         status = {"probes": probe_all(http, disk_path, usage) | optional_state(environ, http, now)}
+    status["patches"] = patches(now)
     counts = restarts()
     status["loops"] = restart_loops(state_dir, counts, now) if counts else None
     manager = AlertManager(state_dir, build_notifier(environ), rules=rules())

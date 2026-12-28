@@ -48,6 +48,34 @@ def built_class(env):  # noqa: F811
     return room, config
 
 
+def test_a_new_server_starts_with_an_empty_store_in_postgres(tmp_path, database):  # noqa: F811
+    """What install_learning.sh asks for: no SQLite file is made, and a database that is not ready or not empty is left alone."""
+    from learning_local_setup import setup
+    folder = tmp_path / "learning"
+    mark_schema(database, "0033")
+    with pytest.raises(SystemExit, match="needs 0034"):
+        setup(folder, "tenant-new", postgres=database)
+    mark_schema(database, "0034")
+    setup(folder, "tenant-new", postgres=database)
+    config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    assert config["storage"] == "postgres" and config["database_name"] == database["database"] and "database_file" not in config
+    assert not list(folder.glob("*.sqlite3"))
+    with pytest.raises(SystemExit, match="already has a learning store"):
+        setup(tmp_path / "again", "tenant-new", postgres=database)
+    assert not (tmp_path / "again").exists()
+
+    async def read():
+        pool = await asyncpg.create_pool(**database, min_size=1, max_size=1)
+        try:
+            service, _ = load_local_learning(folder / "config.json", workspace=ROOT, tenant_id="tenant-new", postgres_pool=pool,
+                                             verified_database_name=database["database"], verified_schema_revision="0034")
+            async with service.repository.transaction() as state:
+                return {name: len(rows) for name, rows in state.items() if rows}
+        finally:
+            await pool.close()
+    assert set(asyncio.run(read())) <= {"identities"}
+
+
 def test_check_reports_and_refuses_an_old_schema_without_writing(env, database):  # noqa: F811
     room, config = built_class(env)
     mark_schema(database, "0032")
