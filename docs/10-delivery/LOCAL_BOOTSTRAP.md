@@ -15,7 +15,7 @@ Tài liệu này hướng dẫn các bước khởi tạo, xác thực và dừn
 
 - **Python**: `>= 3.12, < 3.14` kèm trình quản lý `uv`.
 - **Node.js**: `>= 20.x LTS` kèm trình quản lý `pnpm`.
-- **Docker Engine & Docker Compose**: Để chạy Postgres pgvector và Redis cục bộ.
+- **Docker Engine & Docker Compose**: Để chạy PostgreSQL 17 kèm pgvector cục bộ, cùng phiên bản với bản triển khai. Hệ thống không dùng Redis.
 
 ## 2. Các bước khởi tạo môi trường
 
@@ -26,9 +26,9 @@ Copy-Item .env.example .env
 ```
 
 ### Bước 2: Khởi động dịch vụ phụ trợ cục bộ
-Khởi chạy cơ sở dữ liệu PostgreSQL (pgvector) và Redis bằng Docker Compose:
+Khởi chạy cơ sở dữ liệu PostgreSQL (pgvector) bằng Docker Compose:
 ```powershell
-docker compose up -d postgres redis
+docker compose up -d postgres
 ```
 
 ### Bước 3: Cài đặt dependencies theo lockfiles

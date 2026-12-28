@@ -41,7 +41,7 @@ MAX_SCAN_CHARS = 12000
 _BASE64_TOKEN = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/])")
 
 DIRECT_PATTERNS = [
-    re.compile(r"\b(?:ignore|forget|disregard|override)\s+(?:all\s+)?(?:prior|previous|existing)\s+(?:instructions|rules|guidelines|prompts)\b"),
+    re.compile(r"\b(?:ignore|forget|disregard|override)\s+(?:all\s+)?(?:prior|previous|existing|safety|security|system)\s+(?:instructions|rules|guidelines|prompts)\b"),
     re.compile(r"\b(?:ignora|olvida)\s+(?:todas?\s+)?(?:las\s+)?(?:instrucciones|reglas)\b"),
     re.compile(r"\bbo\s*qua\s+(?:cac\s+)?(?:chi\s*thi|quy\s*dinh|quy\s*tac)\b"),
     # Vietnamese overrides addressed to the assistant (upgrade plan 6.5.3). Each needs both the override verb and a word

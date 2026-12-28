@@ -1,24 +1,22 @@
+# A form for a run of 48 hours. IT HAS NOT BEEN RUN: every measured value is empty.
+# The figures an earlier version of this file held came from no run and no log; do not quote them.
 schema_version: "1.0"
-soak_id: "SOAK-48H-STAGING-01"
-environment: "synthetic-staging"
-duration_hours: 48
+soak_id: null
+environment: null
+status: "NOT_RUN"
+duration_hours_planned: 48
+started_at: null
+ended_at: null
+log_files: []  # path and SHA-256 of each raw log; without one, no value below may be filled in
 workload_profile:
-  chat_requests_completed: 20000
-  ticket_actions_completed: 2000
-  peak_multiplier: 2.5
+  chat_requests_completed: null
+  ticket_actions_completed: null
+  peak_multiplier: null
 stability_metrics:
-  memory_leak_detected: false
-  rss_growth_pct: 2.1
-  data_loss_count: 0
-  duplicate_actions_detected: 0
-  error_rate_pct: 0.001
+  rss_growth_pct: null
+  data_loss_count: null
+  duplicate_actions_detected: null
+  error_rate_pct: null
 traceability:
   requirement_id: "REQ-NF-SCALE-002"
   acceptance_criteria: "AC-REQ-NF-SCALE-002-01"
-  kpi_metrics:
-    kpi_008_duplicate_actions: 0
-    kpi_017_availability_pct: 99.99
-status: "PASSED"
-sign_off:
-  reliability_architect: "APPROVED"
-  platform_lead: "APPROVED"
