@@ -33,7 +33,7 @@ ALSO_ON = ("classes.workspace", "classes.attendance", "grades.book", "grades.tra
            "grades.programme", "advising.workspace", "classes.assignments", "exams.lists", "exams.deferrals", "grades.appeals", "training.teaching_changes", "overview.weekly", "chat.source_pages")
 PASSWORD = "only-for-this-throwaway-folder"  # noqa: S105 -- the accounts below exist in a temporary folder only
 # name -> role; every one of them signs in with PASSWORD
-ACCOUNTS = {"admin": "KNOWLEDGE_OWNER", "student": "STUDENT", "student-two": "STUDENT", "lecturer": "LECTURER", "head": "LECTURER",
+ACCOUNTS = {"admin": "KNOWLEDGE_OWNER", "student": "STUDENT", "student-two": "STUDENT", "lecturer": "LECTURER", "lecturer-two": "LECTURER", "head": "LECTURER",
             "officer": "SUPPORT_OFFICER", "training": "TRAINING_OFFICER", "board": "ACADEMIC_BOARD"}
 SYSTEM_ADMIN = "sysadmin"  # lives in the learning file, the one place that role comes from; signs in with PASSWORD too
 
@@ -49,7 +49,7 @@ def write_accounts(folder: Path, tenant: str) -> None:
     (folder / "owner-identity.json").write_text(json.dumps({
         "tenant": tenant, "issuer": local_owner.ISSUER, "username": "admin", "owner_id": generate_uuid7(), "agent_id": generate_uuid7(),
         "signing_key": secrets.token_hex(32), **_password()}), encoding="utf-8")
-    extra = {"head": {"department_code": "CNPM", "heads_department": True}, "lecturer": {"department_code": "CNPM"}}
+    extra = {"head": {"department_code": "CNPM", "heads_department": True}, "lecturer": {"department_code": "CNPM"}, "lecturer-two": {"department_code": "CNPM"}}
     accounts = [{"username": name, "role": role, "subject_id": generate_uuid7(), "display_name": f"Tài khoản thử {name}",
                  "student_code" if role == "STUDENT" else "staff_code": f"SIM-{index:04d}", **extra.get(name, {}), **_password()}
                 for index, (name, role) in enumerate(ACCOUNTS.items()) if name != "admin"]
