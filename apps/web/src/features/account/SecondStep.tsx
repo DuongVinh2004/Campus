@@ -15,7 +15,7 @@ import { fullDate } from "@/lib/vn-date";
 type Work = "phone" | "codes" | "off";
 
 /** The part of the account page. `forced`: the account has to have it, and nothing else is open until it does. */
-export function SecondStep({ forced, onDone }: { forced?: boolean; onDone?: () => void }) {
+export function SecondStep({ forced, onDone, onTurnedOn }: { forced?: boolean; onDone?: () => void; onTurnedOn?: () => void }) {
   const t = useT();
   const mine = useLoad("account-second-step", accountApi.secondStep);
   const [work, setWork] = useState<Work | null>(null);
@@ -39,6 +39,7 @@ export function SecondStep({ forced, onDone }: { forced?: boolean; onDone?: () =
     const made = await accountApi.confirmSecondStep(code);
     setCodes(made.recovery_codes); stop();
     announceSessionChange(); // the other devices of this account were signed out
+    onTurnedOn?.();
   });
   const saved = () => { setCodes(null); if (onDone) onDone(); else mine.reload(); };
 

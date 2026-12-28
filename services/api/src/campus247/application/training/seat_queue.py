@@ -196,8 +196,13 @@ class SeatQueue(TrainingService):
         return done
 
     def _apply_withdrawal_decide(self, c: Any, r: Any, identity: IdentityContext, p: Mapping[str, Any], plan: Plan) -> dict:
-        done = super()._apply_withdrawal_decide(c, r, identity, p, plan)
-        self._seats_freed(c, r, [plan.extra["enrolment"]["section_id"]])
+        done, enrolment = super()._apply_withdrawal_decide(c, r, identity, p, plan), plan.extra["enrolment"]
+        line = self._place_in_line(r, enrolment["student_code"], enrolment) if p["decision"] == "APPROVED" else None
+        if line is not None:  # out of the course means out of its line as well: the next seat would bring them back
+            self._update(c, "trn_waitlist", line["id"], {"status": "LEFT"})
+            self._tell_waiting(c, line, f"Bạn không còn chờ lớp {line['section_code']}",
+                               f"{self._course_name(r, line['course_code'])}: bạn đã rút học phần này nên không còn trong danh sách chờ của lớp {line['section_code']}.")
+        self._seats_freed(c, r, [enrolment["section_id"]])
         return done
 
     def _plan_section_update(self, r: Any, identity: IdentityContext, p: Mapping[str, Any]) -> Plan:

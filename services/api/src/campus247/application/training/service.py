@@ -2407,11 +2407,17 @@ class TrainingService:
                     + [line for x in rows for line in self._still_waiting(r, student, x)] + ([FOLLOWS_LATER] if join.term.status == "FINALIZED" else []),
                     extra={"term_id": join.term.id, "rows": [(x["id"], x["course_code"], bool(x["from_wishes"])) for x in rows]})
 
+    @staticmethod
+    def _place_in_line(r, student: str, row: Mapping[str, Any]) -> dict[str, Any] | None:
+        """The one line of this course (`row`: anything with its term and code) the student stands in."""
+        return r.one("""SELECT w.*, s.section_code FROM trn_waitlist w JOIN trn_sections s ON s.id = w.section_id WHERE w.term_id=? AND w.course_code=?
+                        AND w.student_code=? AND w.status='WAITING' AND w.deleted_at IS NULL""", (row["term_id"], row["course_code"], student))
+
     def _still_waiting(self, r, student: str, row: Mapping[str, Any]) -> list[str]:
         """Somebody in the line for another class of the course is moved there when their turn comes: say so while they can still choose."""
-        line = r.one("""SELECT s.section_code FROM trn_waitlist w JOIN trn_sections s ON s.id = w.section_id WHERE w.term_id=? AND w.course_code=?
-                        AND w.student_code=? AND w.section_id<>? AND w.status='WAITING' AND w.deleted_at IS NULL""",
-                     (row["term_id"], row["course_code"], student, row["id"]))
+        line = self._place_in_line(r, student, row)
+        if line is not None and line["section_id"] == row["id"]:
+            line = None
         return [f"Bạn vẫn đang chờ lớp {line['section_code']} của học phần này: tới lượt, hệ thống chuyển bạn sang lớp đó và bạn rời lớp {row['section_code']}. "
                 "Không muốn chuyển thì thôi chờ."] if line else []
 
@@ -2502,7 +2508,9 @@ class TrainingService:
         if grades is None or not grades.passed(row["course_code"]):
             findings += rules.corequisite_drop(row["course_code"], curriculum["coreqs"] if curriculum else {}, others,
                                                [x for x in others if grades is not None and grades.attempted(x)])
-        return Plan(findings, [f"Hủy đăng ký {self._course_name(r, row['course_code'])}."] + ([FOLLOWS_LATER] if self._term_finalized(r, row["term_id"]) else []),
+        line = self._place_in_line(r, row["student_code"], row)
+        return Plan(findings, [f"Hủy đăng ký {self._course_name(r, row['course_code'])}."] + (
+                    [f"Bạn vẫn đang chờ lớp {line['section_code']} của học phần này: tới lượt, hệ thống vẫn ghi bạn vào lớp đó. Không muốn học nữa thì thôi chờ."] if line else []) + ([FOLLOWS_LATER] if self._term_finalized(r, row["term_id"]) else []),
                     _rev("trn_enrolments", row), {"enrolment": row})
 
     def _apply_enrol_cancel(self, c, r, identity, p, plan) -> dict:
@@ -2559,7 +2567,9 @@ class TrainingService:
         minimum = notice.get("min_credits_after")
         if minimum is not None and self._credits(r, left) < minimum:
             findings.append(_below_notice(self._credits(r, left), minimum, row["id"], BLOCK))
-        return Plan(findings, [f"Gửi yêu cầu rút {self._course_name(r, row['course_code'])} tới Phòng Đào tạo; đăng ký còn hiệu lực đến khi có kết quả."],
+        line = self._place_in_line(r, row["student_code"], row)
+        return Plan(findings, [f"Gửi yêu cầu rút {self._course_name(r, row['course_code'])} tới Phòng Đào tạo; đăng ký còn hiệu lực đến khi có kết quả."]
+                    + ([f"Nếu được chấp nhận, bạn cũng thôi chờ lớp {line['section_code']} của học phần này."] if line else []),
                     _rev("trn_enrolments", row), {"reason": reason or "", "term_id": row["term_id"]})
 
     def _apply_withdrawal_create(self, c, r, identity, p, plan) -> dict:

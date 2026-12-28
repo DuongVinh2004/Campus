@@ -67,10 +67,11 @@ function Profile() {
   const t = useT();
   const mine = useLoad("account", accountApi.profile);
   const [saved, setSaved] = useState<AccountProfile | null>(null);
+  const [ended, setEnded] = useState(0); // a new password or second step signs the other devices out: their list is read again
   if (mine.error || mine.forbidden) return <LoadError message={mine.error ?? t("me.noAccess")} onRetry={mine.reload} />;
   const me = saved ?? mine.data;
   if (!me) return <Loading label={t("me.loading")} />;
-  const reload = () => { setSaved(null); mine.reload(); };
+  const reload = () => { setSaved(null); setEnded(n => n + 1); mine.reload(); };
   const newer = async () => { const now = await accountApi.profile(); setSaved(now); return now; };
   return (
     <div className="tr-office rec acc">
@@ -79,8 +80,8 @@ function Profile() {
       <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />
       {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} />}
       <Password me={me} onDone={reload} />
-      {me.username && <SecondStep />}
-      <Sessions />
+      {me.username && <SecondStep onTurnedOn={() => setEnded(n => n + 1)} />}
+      <Sessions key={ended} />
       <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
     </div>
   );

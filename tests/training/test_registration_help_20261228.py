@@ -150,6 +150,23 @@ def test_who_asked_to_drop_the_course_is_not_moved_into_another_class(full):
     assert "nhưng bạn đã xin rút học phần này" in w.notices("sv002")[-1]["body"]
 
 
+def test_who_dropped_the_course_is_out_of_its_line_too(full):
+    w = full
+    w.do("sv002", "enrol.create", section_ids=[w.other])
+    w.do("sv002", "queue.join", section_id=w.small)
+    assert any("vẫn đang chờ lớp AI-01" in line for line in w.preview("sv002", "enrol.cancel", id=mine(w, "sv002", w.other))["effects"])
+    w.do("qldt", "round.open", id=w.store.one("SELECT id FROM trn_rounds WHERE kind='WITHDRAW'")["id"])
+    with w.store.tx() as c:
+        c.execute("UPDATE trn_rounds SET notice='{}' WHERE kind='WITHDRAW'")  # no least number of credits in this round
+    asked = {"enrolment_id": mine(w, "sv002", w.other), "reason": "Em muốn rút bớt học phần này ạ"}
+    assert any("thôi chờ lớp AI-01" in line for line in w.preview("sv002", "withdrawal.create", **asked)["effects"])
+    w.do("sv002", "withdrawal.create", **asked)
+    w.do("qldt", "withdrawal.decide", id=w.store.one("SELECT id FROM trn_withdrawals")["id"], decision="APPROVED")
+    assert "không còn trong danh sách chờ của lớp AI-01" in w.notices("sv002")[-1]["body"]
+    w.do("sv001", "enrol.cancel", id=mine(w, "sv001", w.small))
+    assert held(w, "sv002") == set()
+
+
 def test_two_who_want_each_others_class_do_not_go_round_for_ever(full):
     w = full
     w.do("qldt", "section.update", id=w.other, capacity=1)

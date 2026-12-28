@@ -7,7 +7,7 @@ import { SecondStep } from "./SecondStep";
 const CODES = ["abcde-fghjk", "mnpqr-stuvw"];
 const off = { on: false, since: null, recovery_left: 0, required: false };
 const on = { on: true, since: "2026-12-28T03:00:00+00:00", recovery_left: 7, required: false };
-const open = (state: object, routes: Routes = {}, props: { forced?: boolean; onDone?: () => void } = {}) => {
+const open = (state: object, routes: Routes = {}, props: { forced?: boolean; onDone?: () => void; onTurnedOn?: () => void } = {}) => {
   const api = fakeApi({
     "GET /v1/account/second-step": () => state, "POST /v1/account/second-step:begin": () => ({ secret: "ABCDEFGH", link: "otpauth://totp/x?secret=ABCDEFGH" }),
     "POST /v1/account/second-step:confirm": () => ({ recovery_codes: CODES }), "POST /v1/account/second-step:recovery-codes": () => ({ recovery_codes: CODES }),
@@ -20,8 +20,8 @@ beforeEach(() => { vi.stubGlobal("BroadcastChannel", undefined); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("shows the square and the key, confirms with a code, then shows the recovery codes once", async () => {
-  const done = vi.fn();
-  const api = open({ ...off, required: true }, {}, { forced: true, onDone: done });
+  const done = vi.fn(), turnedOn = vi.fn();
+  const api = open({ ...off, required: true }, {}, { forced: true, onDone: done, onTurnedOn: turnedOn });
   fireEvent.click(await screen.findByRole("button", { name: "Bật xác thực hai bước" }));
   expect(await screen.findByRole("img", { name: /Mã QR/ })).toBeTruthy();
   expect(screen.getByText("ABCD EFGH")).toBeTruthy();
@@ -30,6 +30,7 @@ it("shows the square and the key, confirms with a code, then shows the recovery 
   const codes = await screen.findByTestId("recovery-codes");
   expect(within(codes).getAllByRole("listitem").map(li => li.textContent)).toEqual(CODES);
   expect(screen.queryByText("ABCD EFGH")).toBeNull();
+  expect(turnedOn).toHaveBeenCalledOnce(); // the list of devices next to it is read again
   expect(done).not.toHaveBeenCalled(); // not before the person says they are kept
   fireEvent.click(within(codes).getByRole("button", { name: "Tôi đã lưu" }));
   expect(done).toHaveBeenCalled();
