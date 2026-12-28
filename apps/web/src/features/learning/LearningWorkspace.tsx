@@ -138,6 +138,7 @@ export function LearningWorkspace() {
   const [readerGeneration, setReaderGeneration] = useState(0);
   const [ocrNavigation, setOcrNavigation] = useState<{ generation: number; sequence: number; page: number; quote?: string }>();
   const [studyRequest, setStudyRequest] = useState<{ sequence: number; selection: ReaderSelection }>();
+  const [studyDraft, setStudyDraft] = useState<{ versionId: string; sequence: number; text: string }>();
   const readerEpoch = useRef(0);
   const revalidateInterrupted = useRef(false);
   const [selection,setSelection]=useState<ReaderSelection|null>(null);
@@ -485,6 +486,14 @@ export function LearningWorkspace() {
     setIdeaCitation(undefined);
     bringIntoView("learning-reader-page");
   }
+  /** Open a lecture with a question in the assistant's box, for the student to send or change. */
+  function askIn(versionId: string, page: number, text: string) {
+    openDocument(versionId, async () => {
+      await openVersion(versionId, page, undefined, versionId === readerId ? readerSessionId : undefined);
+      setStudyDraft(previous => ({ versionId, sequence: (previous?.sequence ?? 0) + 1, text }));
+      setTimeout(() => bringIntoView("lecture-tutor", "lecture-tutor-question"), 300); // the panel of another lecture is drawn first
+    });
+  }
   /** On a narrow screen the tutor stands below the page it cites: go there, or the button seems to do nothing. */
   function bringIntoView(id: string, focus?: string) {
     requestAnimationFrame(() => {
@@ -523,7 +532,7 @@ export function LearningWorkspace() {
       return next;
     });
   }
-  async function closeReader() { await flushReaderState(); setStudyRequest(undefined); setReader(null); }
+  async function closeReader() { await flushReaderState(); setStudyRequest(undefined); setStudyDraft(undefined); setReader(null); }
   async function flushReaderState(id = readerId) {
     if (!session.canAccess.current) return;
     const sync = id && readerSync.current.get(id);
@@ -950,7 +959,7 @@ export function LearningWorkspace() {
           sessionId={sessionId} materials={materials} instructions={instructions} zoneId={offering?.timezone || CAMPUS_TIMEZONE}
           canManage={manageable} source={exitReaderSource} refresh={exitRevision} onRows={acceptExitRows} onSelect={selectExitTicket} />}
         {activeSession && actorId && offering?.capabilities.practice && has("learning.practice") && <SessionPracticeSets key={`practice:${actorId}:${sessionId}`} actorId={actorId}
-          sessionId={sessionId} materials={materials} canManage={manageable} offeringId={offering?.id} />}
+          sessionId={sessionId} materials={materials} canManage={manageable} offeringId={offering?.id} onAsk={askIn} />}
         {activeSession && offering?.capabilities.page_feedback && has("learning.page_feedback") && <SessionPageFeedback
           key={`feedback:${actorId}:${activeSession.id}`} actorId={actorId} sessionId={activeSession.id}
           startsAt={activeSession.starts_at} timeZone={timeZone} canOpen={manageable}
@@ -1006,7 +1015,8 @@ export function LearningWorkspace() {
         </div>
         <aside className={styles.readerSide} aria-label={t("lwx.side")}>
         {readerId && canAsk && reader.capabilities.study_assistant && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
-          versionId={readerId} pageNo={readerPage} capability={reader.capabilities.study_assistant} request={studyRequest} onSource={openStudySource} />}
+          versionId={readerId} pageNo={readerPage} capability={reader.capabilities.study_assistant} request={studyRequest} onSource={openStudySource}
+          draft={studyDraft?.versionId === readerId ? studyDraft : undefined} onElsewhere={askIn} />}
         {readerId && !canAsk && reader.capabilities.study_assistant && !reader.capabilities.study_assistant.settings && has("learning.study_assistant") && !reader.capabilities.explain
           && <p className={styles.muted}>{t("sta.offHere")}</p>}
         {readerId && reader.capabilities.study_assistant?.settings && has("learning.study_assistant") && reader.material_id && <LectureTutorSettings key={`study:${readerId}`} actorId={actorId}

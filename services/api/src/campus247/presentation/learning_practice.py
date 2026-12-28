@@ -1,6 +1,8 @@
 """Request shapes and routes for practice questions."""
 from typing import Annotated, Literal
 
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from uuid import UUID
 
@@ -19,6 +21,12 @@ class LearningPracticeCitation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     page_no: int = Field(strict=True, ge=1, le=500)
     quote: Annotated[str, StringConstraints(strip_whitespace=True, min_length=12, max_length=500)]
+
+
+class LearningPracticeDraftInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    first_page: int | None = Field(default=None, strict=True, ge=1, le=500)
+    last_page: int | None = Field(default=None, strict=True, ge=1, le=500)
 
 
 def practice_input_models(model):
@@ -43,7 +51,7 @@ def practice_input_models(model):
     }
 
 
-def register_practice_routes(router, read_endpoint, write_endpoint):
+def register_practice_routes(router, read_endpoint, write_endpoint, actor, service):
     for path, kind, target in (
         ("/sessions/{session_id}/practice-sets", "practice_sets", "session_id"),
         ("/practice-sets/{set_id}", "practice_set", "set_id"),
@@ -60,3 +68,12 @@ def register_practice_routes(router, read_endpoint, write_endpoint):
         ("/practice-items/{item_id}/attempts", "POST", "practice-attempt-save", "item_id"),
     ):
         router.add_api_route(path, write_endpoint(action, target), methods=[method], name=f"learning_{action}")
+
+    @router.post("/practice-sets/{set_id}/drafts", name="learning_practice_drafts")
+    async def drafts(request: Request, set_id: UUID, body: LearningPracticeDraftInput):
+        """Questions a model proposes for a draft set; nothing is stored until the lecturer saves one (PUT .../items)."""
+        from campus247.features import runtime
+        current = actor(request, write=True)
+        result = await service.draft_practice(current, str(set_id), body.model_dump(), still_valid=lambda: actor(request, write=True),
+                                              model_allowed=runtime.value("learning.study_assistant", False) is True)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})

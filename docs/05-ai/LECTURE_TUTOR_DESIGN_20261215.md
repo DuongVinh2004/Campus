@@ -40,7 +40,7 @@ Push và deploy vẫn cần duyệt riêng.
   - Tắt là có hiệu lực ngay với sinh viên.
 - **"Trang sinh viên hay hỏi"**
   - Cho mỗi trang: số câu hỏi, số sinh viên, số câu bài giảng chưa đáp ứng.
-  - Chỉ hiện trang có **từ 3 sinh viên khác nhau** hỏi trở lên; các trang còn lại chỉ gộp thành một con số.
+  - Chỉ hiện trang có **từ 5 sinh viên khác nhau** hỏi trở lên; các trang còn lại chỉ gộp thành một con số.
   - Không bao giờ lưu hay hiện ai hỏi gì.
 
 ## 2. Luồng xử lý (server)

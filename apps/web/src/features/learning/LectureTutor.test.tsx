@@ -191,3 +191,48 @@ describe("LectureTutor after the review of 25/12/2026", () => {
     expect(pageRanges([5, 1, 2])).toBe("1–2, 5");
   });
 });
+
+describe("LectureTutor beyond the open lecture", () => {
+  const send = (text: string) => { fireEvent.change(screen.getByLabelText("Câu hỏi cho trợ giảng"), { target: { value: text } }); fireEvent.click(screen.getByRole("button", { name: "Gửi câu hỏi" })); };
+  const other = "0193a5b2-0000-7000-8000-000000000009";
+
+  it("points to another lecture of the class and takes the question along", async () => {
+    fetchMock.mockResolvedValueOnce(json(answer({ status: "NOT_IN_MATERIAL", answer: "x", citations: [], follow_ups: [],
+      elsewhere: [{ version_id: other, title: "Bài 5", page_no: 2, heading: "Độ võng" }] })));
+    const onElsewhere = vi.fn();
+    setup({ onElsewhere });
+    send("độ võng là gì");
+    fireEvent.click(await screen.findByRole("button", { name: "Bài 5, trang 2: Độ võng" }));
+    expect(onElsewhere).toHaveBeenCalledWith(other, 2, "độ võng là gì");
+  });
+
+  it("says that it cannot see a picture, and names the pages it could not read", async () => {
+    fetchMock.mockResolvedValueOnce(json(answer({ status: "FIGURE", answer: "x", citations: [], follow_ups: [], unreadable_pages: [2] })))
+      .mockResolvedValueOnce(json(answer({ unreadable_pages: [2, 3] })));
+    setup();
+    send("hình vẽ gì");
+    expect(await screen.findByText(/không xem được hình vẽ/)).toBeInTheDocument();
+    send("trang 2, 3 và 4 nói gì");
+    expect(await screen.findByText(/Trang 2–3 không có chữ để đọc/)).toBeInTheDocument();
+  });
+
+  it("reports a wrong answer once, with its pages only, and not for a lecturer", async () => {
+    fetchMock.mockResolvedValueOnce(json(answer())).mockResolvedValueOnce(json({}, 500)).mockResolvedValueOnce(json({ reported: true }));
+    const view = setup();
+    send("σ là gì");
+    fireEvent.click(await screen.findByRole("button", { name: "Báo câu trả lời sai" }));
+    expect(await screen.findByText("Chưa báo được. Bạn thử lại sau.", { selector: "p span" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Báo câu trả lời sai" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Báo câu trả lời sai" })).toBeNull());
+    expect(bodies()[2]).toEqual({ pages: [3] });
+    view.unmount();
+    setup({ capability: { ...capability, settings: { enabled: true, modes: ["ask"], revision: 1 } } });
+    expect(screen.queryByRole("button", { name: "Báo câu trả lời sai" })).toBeNull();
+  });
+
+  it("puts a question brought from elsewhere into the box without sending it", () => {
+    setup({ draft: { sequence: 1, text: "Em chưa hiểu câu này" } });
+    expect(screen.getByLabelText("Câu hỏi cho trợ giảng")).toHaveValue("Em chưa hiểu câu này");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

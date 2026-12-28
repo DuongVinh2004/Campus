@@ -2208,6 +2208,39 @@
     "title": "LearningHintInput",
     "type": "object"
    },
+   "LearningPracticeDraftInput": {
+    "additionalProperties": false,
+    "properties": {
+     "first_page": {
+      "anyOf": [
+       {
+        "maximum": 500.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "First Page"
+     },
+     "last_page": {
+      "anyOf": [
+       {
+        "maximum": 500.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Page"
+     }
+    },
+    "title": "LearningPracticeDraftInput",
+    "type": "object"
+   },
    "LinkExistingInput": {
     "additionalProperties": false,
     "properties": {
@@ -4016,6 +4049,27 @@
      "page_no"
     ],
     "title": "StudyQuestionInput",
+    "type": "object"
+   },
+   "StudyReportInput": {
+    "additionalProperties": false,
+    "properties": {
+     "pages": {
+      "items": {
+       "maximum": 500.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "title": "Pages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "pages"
+    ],
+    "title": "StudyReportInput",
     "type": "object"
    },
    "StudyTurn": {
@@ -13907,6 +13961,48 @@
     ]
    }
   },
+  "/v1/learning/practice-sets/{set_id}/drafts": {
+   "post": {
+    "description": "Questions a model proposes for a draft set; nothing is stored until the lecturer saves one (PUT .../items).",
+    "operationId": "learning_practice_drafts_v1_learning_practice_sets__set_id__drafts_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "set_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Set Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LearningPracticeDraftInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Learning Practice Drafts",
+    "tags": [
+     "Learning"
+    ]
+   }
+  },
   "/v1/learning/practice-sets/{set_id}/items": {
    "put": {
     "operationId": "learning_practice_item_save_v1_learning_practice_sets__set_id__items_put",
@@ -15655,6 +15751,46 @@
      }
     },
     "summary": "Learning Study Question",
+    "tags": [
+     "Learning"
+    ]
+   }
+  },
+  "/v1/learning/versions/{version_id}/study-reports": {
+   "post": {
+    "operationId": "learning_study_report_v1_learning_versions__version_id__study_reports_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "version_id",
+      "required": true,
+      "schema": {
+       "title": "Version Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StudyReportInput"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Learning Study Report",
     "tags": [
      "Learning"
     ]

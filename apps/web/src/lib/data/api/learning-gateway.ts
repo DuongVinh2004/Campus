@@ -31,18 +31,20 @@ export type StudyMode = typeof STUDY_MODES[number];
 export interface StudySettings { enabled: boolean; modes: StudyMode[]; revision: number; updated_at?: string | null }
 export interface StudyCapability { available: boolean; modes: StudyMode[]; manage?: boolean; settings?: StudySettings; real_materials_allowed?: boolean;
   /** False when saving "on" would be refused for this document. */ can_enable?: boolean }
-export type StudyStatus = "ANSWERED" | "NOT_IN_MATERIAL" | "OUT_OF_SCOPE" | "UNVERIFIED" | "CLARIFY" | "HOMEWORK";
+export type StudyStatus = "ANSWERED" | "NOT_IN_MATERIAL" | "OUT_OF_SCOPE" | "UNVERIFIED" | "CLARIFY" | "HOMEWORK" | "FIGURE";
+/** A page of another lecture of the class that holds what this one does not. */
+export interface StudyElsewhere { version_id: string; title: string; page_no: number; heading: string }
 export interface StudyCitation { page_no: number; quote: string; kind: "PAGE" | "LECTURER_NOTE"; source: "PDF" | "OCR" | "LECTURER" }
 export interface StudyAnswer {
   status: StudyStatus; mode: StudyMode; answer: string | null; citations: StudyCitation[]; follow_ups: string[];
   quiz: { id: string; question: string; page_no: number }[]; verdict: "CORRECT" | "PARTIAL" | "INCORRECT" | null;
-  illustrative: boolean; related_pages?: { page_no: number; heading: string }[]; /** Pages a summary was written from. */ covered_pages?: number[]; remaining_today: number; elapsed_ms?: number;
+  illustrative: boolean; related_pages?: { page_no: number; heading: string }[]; /** Pages a summary was written from. */ covered_pages?: number[]; /** Pages asked about that hold no text. */ unreadable_pages?: number[]; elsewhere?: StudyElsewhere[]; remaining_today: number; elapsed_ms?: number;
 }
 /** Every list is there, empty or not: a reply that left one out (a refusal has no quiz) must not take the page down. */
 export const wholeAnswer = (answer: StudyAnswer): StudyAnswer => ({ ...answer, citations: answer.citations ?? [], follow_ups: answer.follow_ups ?? [], quiz: answer.quiz ?? [] });
 export interface StudyTurn { role: "student" | "assistant"; text: string }
 export interface StudyQuestion { mode: StudyMode; question: string; page_no: number; quote?: string; history?: StudyTurn[]; scope?: "page" | "section" | "document"; student_answer?: string }
-export interface StudyInsights { version_id: string; material_id: string; min_learners: number; pages: { page_no: number; asks: number; unanswered: number; learners: number }[]; asks_on_hidden_pages: number }
+export interface StudyInsights { version_id: string; material_id: string; min_learners: number; pages: { page_no: number; asks: number; unanswered: number; learners: number; reported?: number }[]; asks_on_hidden_pages: number; reports_on_hidden_pages?: number }
 export interface LearningOcrAnchor { x: number; y: number; width: number; height: number }
 export type LearningOcrBlockType = "PARAGRAPH" | "HEADING" | "LIST" | "TABLE" | "FORMULA" | "FIGURE" | "PLACEHOLDER";
 export interface LearningOcrDecision {
@@ -196,6 +198,8 @@ export class LearningGateway {
   studyAsk(versionId: string, body: StudyQuestion, signal?: AbortSignal) {
     return this.write<StudyAnswer>(`/versions/${learningId(versionId)}/study-questions`, body, "POST", undefined, {}, signal).then(wholeAnswer);
   }
+  /** "This answer is wrong": a number for the lecturer, without the question or who said so. */
+  studyReport(versionId: string, pages: number[]) { return this.write<{ reported: boolean }>(`/versions/${learningId(versionId)}/study-reports`, { pages }); }
   studyInsights(versionId: string, signal?: AbortSignal) { return this.request<StudyInsights>(`/versions/${learningId(versionId)}/study-insights`, { signal }); }
   capabilities(signal?: AbortSignal) { return this.request<LearningCapabilities>("/capabilities", { signal }); }
   offerings(admin = false, signal?: AbortSignal) { return this.list<LearningOffering>(admin ? "/admin/offerings" : "/offerings", signal); }

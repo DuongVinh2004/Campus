@@ -55,12 +55,13 @@ export function LectureTutorSettings({ actorId, materialId, versionId, capabilit
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
     <details onToggle={e => { if ((e.target as HTMLDetailsElement).open && !insights) void loadInsights(); }}>
       <summary>{t("sta.insights.title")}</summary>
-      <p className={styles.muted}>{t("sta.insights.note", { k: insights?.min_learners ?? 3 })}</p>
+      <p className={styles.muted}>{t("sta.insights.note", { k: insights?.min_learners ?? 5 })}</p>
       {insightsError && <p role="alert">{insightsError}</p>}
       {insights && (insights.pages.length ? <ul className={styles.tutorInsights}>{insights.pages.map(p => <li key={p.page_no}>
         <button type="button" className="campus-text-button" onClick={() => onOpenPage(p.page_no)}>{t("sta.page", { p: p.page_no })}</button>
-        <span>{t("sta.insights.row", { n: p.asks, s: p.learners, u: p.unanswered })}</span></li>)}</ul> : <p>{t("sta.insights.empty")}</p>)}
+        <span>{t("sta.insights.row", { n: p.asks, s: p.learners, u: p.unanswered })}{p.reported ? `, ${t("sta.insights.reported", { n: p.reported })}` : ""}</span></li>)}</ul> : <p>{t("sta.insights.empty")}</p>)}
       {insights && insights.asks_on_hidden_pages > 0 && <p className={styles.muted}>{t("sta.insights.hidden", { n: insights.asks_on_hidden_pages, k: insights.min_learners })}</p>}
+      {insights && (insights.reports_on_hidden_pages ?? 0) > 0 && <p className={styles.muted}>{t("sta.insights.hiddenReports", { n: insights.reports_on_hidden_pages! })}</p>}
       {insights && <button type="button" className="campus-text-button" onClick={() => void loadInsights()}>{t("sta.insights.refresh")}</button>}
     </details>
   </section>;

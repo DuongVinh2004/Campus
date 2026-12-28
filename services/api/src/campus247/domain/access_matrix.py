@@ -104,7 +104,7 @@ MATRIX: tuple[Permission, ...] = (
        note="Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày."),
     _p("learning.study_assistant_manage", "Học liệu", "Bật, tắt trợ giảng AI cho học liệu; xem trang sinh viên hay hỏi",
        LECTURER=MEMBER,
-       note="Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi."),
+       note="Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 5 sinh viên hỏi."),
     # ---- Đào tạo (Phòng Quản lý đào tạo, Ban giám hiệu, bộ môn)
     _p("training.year_plan", "Đào tạo", "Soạn, trình kế hoạch năm học", TRAINING_OFFICER=ALL, SYSTEM_ADMIN=ALL),
     _p("training.year_approve", "Đào tạo", "Duyệt hoặc trả lại kế hoạch năm học; quyết định học kỳ phụ, lịch đặc thù",
