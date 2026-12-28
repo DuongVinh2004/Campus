@@ -11,7 +11,9 @@ export async function signIn(page: Page, username: string, password = PASSWORD) 
 }
 
 export async function as(browser: Browser, username: string, path: string, options?: BrowserContextOptions) {
-  const page = await (await browser.newContext(options)).newPage();
+  // Firefox has no mobile emulation; the narrow screen and the touch events stay.
+  const supported = options && browser.browserType().name() === "firefox" ? { ...options, isMobile: undefined } : options;
+  const page = await (await browser.newContext(supported)).newPage();
   await signIn(page, username);
   await page.waitForURL(url => !url.pathname.startsWith("/login"));
   await page.goto(path);

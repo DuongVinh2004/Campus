@@ -180,6 +180,15 @@ jobs:
       - name: The same journeys in a browser
         run: |
           E2E_PYTHON="$PWD/.venv/bin/python" pnpm --filter web exec playwright test -c playwright.ci.config.ts
+      # A run of its own for each: the journeys change the accounts of the application they start.
+      - name: The same journeys in Firefox and in the engine of Safari
+        run: |
+          pnpm --filter web exec playwright install --with-deps firefox webkit
+          for browser in firefox webkit; do
+            echo "== $browser"
+            E2E_BROWSER=$browser E2E_PYTHON="$PWD/.venv/bin/python" pnpm --filter web exec playwright test -c playwright.ci.config.ts || failed="$failed $browser"
+          done
+          test -z "$failed"
       - name: Keep the screenshots of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
