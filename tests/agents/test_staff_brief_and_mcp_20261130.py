@@ -35,6 +35,17 @@ def test_a_draft_needs_known_numbers_no_link_and_no_decision():
     assert check_draft("Chào em, xem hướng dẫn tại https://huce.edu.vn trong 03 ngày làm việc.", material) is None
 
 
+@pytest.mark.parametrize(("draft", "kept"), [
+    ("Chào em, hồ sơ của bạn chắc chắn sẽ được chấp nhận.", False), ("Chào em, đơn của em sẽ được Phòng duyệt sớm thôi nhé.", False),
+    ("Chào em, Phòng cam kết giải quyết đúng hạn cho em.", False), ("Chào em, lệ phí là ba mươi nghìn đồng, em nộp tại Phòng.", True),
+    ("Chào em, lệ phí là năm mươi nghìn đồng, em nộp tại Phòng.", False), ("Chào em, em nhận kết quả trong hai tuần nhé.", False),
+    ("Chào em, em nhận kết quả trong ba ngày làm việc nhé.", True), ("Chào em, em nộp một bản sao và chờ kết quả nhé.", True),
+    ("Chào em, năm học này em có một số giấy tờ cần nộp, cảm ơn em một lần nữa.", True)])
+def test_a_draft_promises_nothing_and_spells_no_number_of_its_own(draft, kept):
+    material = "Nộp 01 bản sao. Lệ phí 30.000 đồng. Trả kết quả trong 03 ngày làm việc."
+    assert (check_draft(draft, material) is not None) is kept
+
+
 class DraftGateway:
     def __init__(self):
         self.sent = []

@@ -477,7 +477,13 @@ class Gradebook:
                         + f" của lớp {info['section_code']}."]
         kinds = {components[key].kind if sheet is not None and sheet["shared_at"] else g.EXAM for row in changed.values() for key in row}
         if g.PROCESS in kinds:
-            plan.effects.append("Điểm quá trình đang cho sinh viên xem: sinh viên thấy điểm mới ngay sau khi lưu.")
+            told = [to for eid, row in changed.items() if any(components[key].kind == g.PROCESS for key in row)
+                    and (to := self.k.account_of(enrolled[eid], people))]
+            plan.effects.append("Điểm quá trình đang cho sinh viên xem: sinh viên thấy điểm mới ngay sau khi lưu"
+                                + (f"; {len(told)} sinh viên được báo." if told else "."))
+            plan.notices = [{"to": to, "kind": NOTIFY, "title": f"Điểm quá trình có thay đổi: {info['course_name']}",
+                             "body": f"Giảng viên lớp {info['section_code']} vừa nhập hoặc sửa điểm quá trình của bạn. Nếu thấy sai, bạn báo giảng viên "
+                                     "trước khi bảng điểm được gửi duyệt.", "link": self.k.class_link(info, "grades")} for to in told]
         if kinds != {g.PROCESS}:
             plan.effects.append("Sinh viên chưa thấy " + ("điểm thi" if g.PROCESS in kinds else "điểm này") + " cho đến khi công bố.")
         plan.data = {"info": info, "sheet": sheet, "changed": changed, "stand": stand, "cells": cells}

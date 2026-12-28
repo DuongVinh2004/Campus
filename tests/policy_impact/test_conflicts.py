@@ -34,6 +34,14 @@ def test_twenty_conflicts_found_and_twenty_decoys_ignored():
     assert {c["subject"] for c in found} == {f"hoc phi nganh {i}" for i in range(20)}
 
 
+def test_one_amount_written_in_several_ways_is_no_conflict():
+    same = ["30.000 đồng", "30.000đ", "30 000 VNĐ", "30,000 VND", "30 nghìn đồng", "30000 đồng Việt Nam", "0,03 triệu đồng"]
+    assert find_fact_conflicts([fact(str(i), value=v, unit=f"u{i}") for i, v in enumerate(same)]) == []
+    for other in ("300.000 đồng", "30.500đ", "30 triệu đồng", "30.000"):
+        assert len(find_fact_conflicts([fact("a", value="30.000đ", unit="ua"), fact("b", value=other, unit="ub")])) == 1, other
+    assert find_fact_conflicts([fact("a", value="1,5 triệu đồng", unit="ua"), fact("b", value="1.500.000 đồng/tháng".removesuffix("/tháng"), unit="ub")]) == []
+
+
 def contact(i, value, unit, sort="phone", office="Phòng Đào tạo", subject=None):
     return fact(i, kind="contact", subject=subject or office, value=value, unit=unit) | {
         "attributes": {"contact_type": sort} | ({"organization": office} if office else {})}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from decimal import Decimal
 from itertools import combinations
 
 
@@ -11,8 +12,19 @@ def _fold(text: str) -> str:
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Mn").split())
 
 
+_MONEY = re.compile(r"(\d{1,3}(?:[ .,]\d{3})+|\d+(?:[.,]\d+)?)\s*(nghin|ngan|trieu|ty)?\s*(?:dong|vnd|d)\b(?:\s+viet nam\b)?")
+_TIMES = {"nghin": 1_000, "ngan": 1_000, "trieu": 1_000_000, "ty": 1_000_000_000}
+
+
+def _amount(m: re.Match[str]) -> str:
+    grouped = re.fullmatch(r"\d{1,3}(?:[ .,]\d{3})+", m[1])
+    number = Decimal(re.sub(r"[ .,]", "", m[1]) if grouped else m[1].replace(",", "."))
+    return f"{(number * _TIMES.get(m[2], 1)).normalize():f} vnd"
+
+
 def _value(text: str) -> str:
-    return re.sub(r"[\s.,;:]+", "", _fold(text))
+    """"30.000 đồng", "30.000đ", "30.000 VNĐ" and "30 nghìn đồng" are the same amount."""
+    return re.sub(r"[\s.,;:]+", "", _MONEY.sub(_amount, _fold(text)))
 
 
 def _overlap(a: list, b: list) -> bool:
