@@ -103,6 +103,10 @@ class CampusOpsStore:
         with self.tx() as c:
             for statement in [s for s in SCHEMA.split(";") if s.strip()]:
                 c.execute(statement)
+            # 2026-12-28: the log only grows, whoever writes to the file. A trigger holds a semicolon, so it is not part of SCHEMA.
+            for change in ("UPDATE", "DELETE"):
+                c.execute(f"CREATE TRIGGER IF NOT EXISTS ops_audit_no_{change.lower()} BEFORE {change} ON ops_audit "
+                          "BEGIN SELECT RAISE(ABORT, 'ops_audit is append-only'); END")
             c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('schema_version',?)", (str(self.schema_version),))
             # Additive columns (2026-12-14): the SLA clock stops while the student is asked for information or the case
             # is resolved (SLA_CATALOG §5), and a resolved case can be reopened within a window.

@@ -144,6 +144,8 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
   .rec-candidates thead { display: table-header-group; }
   .rec-exam-room ~ .campus-data-note { display: block; }
   .rec-candidates .rec-sign { display: table-cell; min-width: 110px; }
+  /* The copy for the door says where to sit and nothing about anybody: no code, no absence, no deferral, no note. */
+  html:has(.rec-print-head[data-copy="door"]) :is(.rec-not-on-door, .rec-candidates .rec-sign) { display: none !important; }
   .rec-candidates .rec-not-yet { display: none; } /* left empty for the invigilator's pen */
 }
 @media (max-width: 420px) {

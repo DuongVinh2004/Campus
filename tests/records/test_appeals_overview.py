@@ -183,6 +183,7 @@ def test_the_week_with_every_other_switch_off(rw):
 def test_one_small_group_takes_the_next_with_it():
     hidden = {"count": None, "fewer_than": None}
     assert groups({"a": 1, "b": 40, "c": 9, "d": 0}) == {"a": people(1), "b": people(40), "c": hidden, "d": people(0)}
+    assert groups({"a": 1, "b": 5}) == {"a": hidden, "b": hidden}, "at least five of six would leave one"
     assert groups({"a": 1, "b": 2, "c": 9}) == {"a": people(1), "b": people(2), "c": people(9)} and groups({"a": 3, "b": 0}) == {"a": people(3), "b": people(0)}
 
 

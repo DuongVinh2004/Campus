@@ -198,6 +198,25 @@ it("lets a proctor write who did not come, with codes beside every name", async 
   expect(screen.queryByRole("button", { name: "Phân công giám thị" })).toBeNull();
 });
 
+it("prints for the door only what a candidate needs to find the seat, and the rest for the proctors", async () => {
+  here.roles = ["LECTURER"]; here.query = "id=x1";
+  const deferred = exam(); deferred.rooms[0].items[1] = { ...deferred.rooms[0].items[1], deferred: true, note: "Đến muộn" };
+  fakeApi({ "GET /v1/exam-lists/x1": () => deferred });
+  const { container } = show(<ExamsHome />);
+  await screen.findByText("Sinh viên 1");
+  const print = vi.spyOn(window, "print").mockImplementation(() => { printed.push(container.querySelector(".rec-print-head")!.getAttribute("data-copy")!); });
+  const printed: string[] = [];
+  fireEvent.click(screen.getByRole("button", { name: "In bản dán cửa phòng" }));
+  fireEvent.click(screen.getByRole("button", { name: "In bản cho giám thị" }));
+  fireEvent(window, new Event("afterprint"));
+  expect(printed).toEqual(["door", "proctors"]);
+  expect(container.querySelector(".rec-print-head")!.getAttribute("data-copy")).toBe("door");
+  const onDoor = container.querySelector(".rec-candidates")!.cloneNode(true) as HTMLElement; // as records.css prints it
+  onDoor.querySelectorAll(".rec-not-on-door, .rec-sign").forEach(part => part.remove());
+  expect(onDoor.textContent).toBe("Số báo danhHọ và tênLớp001Sinh viên 166002Sinh viên 266");
+  print.mockRestore();
+});
+
 it("shows a student the number and room, and what is missing before the list is published", async () => {
   const mine = { ...exam(), past: false, published: true, candidate_no: "012", room_code: "H3-201", rooms: ["H3-201"] };
   fakeApi({ "GET /v1/exam-lists/me": () => ({ items: [mine, { ...mine, exam_id: "x2", course_name: "Triết học", published: false, candidate_no: null, room_code: null }] }) });

@@ -238,7 +238,7 @@ class ExamLists:
         exam, info = self._exam(self.k.store, exam_id)
         said = {PRESENT: "Có mặt", ABSENT: "Vắng"}
         return {"name": f"danh-sach-thi-{view['section_code']}", "sheet": "Danh sách dự thi",
-                "title": [f"Danh sách dự {self._name(exam, info)}", f"{self._when(exam)}. {self.k.term_title(view['term_name'], view['year_code'])}. {view['status_label']}.", SIMULATED_LABEL],
+                "title": [f"Danh sách dự {self._name(exam, info)}", f"{self._when(exam)}. {self.k.term_title(view['term_name'], view['year_code'])}. {view['status_label']}.", "Bản của giám thị và Phòng Đào tạo, không dán ở nơi công cộng.", SIMULATED_LABEL],
                 "columns": ["STT", "Phòng", "Số báo danh", "Mã sinh viên", "Họ và tên", "Lớp", "Ghi chú", "Dự thi", "Ký tên"],
                 "rows": [[n, room, s["candidate_no"], s["student_code"], s["display_name"] or "", s["class_code"] or "",
                           "; ".join(t for t in ("Được hoãn thi" if s["deferred"] else "", f"Vắng quá {self.attendance.limit():g}%" if s["over_limit"] else "", s["note"]) if t), said.get(s["presence"], ""), ""]
