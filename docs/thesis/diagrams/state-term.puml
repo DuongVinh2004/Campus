@@ -1,0 +1,24 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 17
+hide empty description
+state "Kế hoạch năm học" as Y {
+  state "DRAFT" as D
+  state "SUBMITTED" as SU
+  state "APPROVED" as AP
+  [*] --> D : tạo kế hoạch
+  D --> SU : trình
+  SU --> D : trả lại,\nkèm lý do
+  SU --> AP : duyệt
+  AP --> D : điều chỉnh,\nkèm lý do
+}
+state "Học kỳ" as H {
+  state "PLANNING" as PL
+  state "PUBLISHED" as PU
+  state "FINALIZED" as FI
+  [*] --> PL : thêm học kỳ
+  PL --> PU : công bố thời khóa biểu\n[năm học đã duyệt,\nkhông còn lỗi chặn]
+  PU --> FI : chốt danh sách lớp\n[không còn đợt\nđăng ký mở,\nmọi lớp có giảng viên]
+  FI --> FI : đổi từng buổi, dạy bù,\nđổi giảng viên
+}
+@enduml

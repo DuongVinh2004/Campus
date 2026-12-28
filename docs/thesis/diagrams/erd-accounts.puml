@@ -1,0 +1,64 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 44
+entity "acc_people" as P {
+  * id <<PK>>
+  --
+  * origin (FILE | APP)
+  username <<UNIQUE>>
+  role, display_name
+  student_code <<UNIQUE>>
+  staff_code <<UNIQUE>>
+  class_code, program_code, cohort
+  department_code, heads_department
+}
+entity "acc_credentials" as C {
+  * id <<PK>>
+  --
+  salt, password_hash
+  * must_change
+  temp_expires_at
+  changed_at, changed_by
+  sessions_valid_from
+}
+entity "acc_sessions" as S {
+  * id <<PK>>
+  --
+  * token_hash <<UNIQUE>>
+  * subject_id
+  * expires_at
+  * device, network
+  revoked_at
+}
+entity "acc_profiles" as F {
+  * id <<PK>>
+  --
+  birth_date
+  * personal_email, phone, address
+  * emergency_name, emergency_phone,
+    emergency_relation
+}
+entity "ops_account_locks" as L {
+  * subject_id <<PK>>
+  --
+  * locked_at, locked_by
+  * reason
+}
+entity "acc_previews" as V {
+  * id <<PK>>
+  --
+  * actor, session_id
+  * action, payload, payload_hash
+  * expires_at
+  used_at, idempotency_key
+}
+C |o..|| P
+P ||..o| F
+S }o..|| P
+P ||..o| L
+P ||..o{ V
+C -[hidden]right- S
+@enduml

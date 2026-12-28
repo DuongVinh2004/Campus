@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+skinparam maxMessageSize 330
+hide footbox
+autonumber
+actor "Sinh viên" as SV
+participant "Trình đọc\n(web)" as W
+participant "LearningService" as S
+database "Kho\nhọc liệu" as DB
+participant "LectureIndex" as IX
+participant "LlmGateway" as G
+SV -> W : hỏi trên trang đang mở
+activate W
+W -> S : study_ask(version_id, mode,\nquestion, page_no, quote)
+activate S
+S -> DB : kiểm quyền lớp, tính năng,\nchế độ; trừ một lượt trong ngày
+DB --> S : phiên bản, bản chữ đã duyệt,\nghi chú của giảng viên
+S -> IX : study_index(snapshot)
+IX --> S : chỉ mục (từ bộ nhớ đệm\nhoặc dựng mới)
+S -> IX : search(câu hỏi, vector, k = 12)
+IX --> S : các đoạn kèm số trang
+S -> S : ghép ngữ cảnh: trang được nhắc,\ntrang đang mở, đoạn tìm được,\ntrang liền kề
+S -> G : sinh câu trả lời
+G --> S : JSON: các câu và câu trích
+S -> S : _study_check(): đối chiếu từng\ncâu trích với chữ của trang
+opt có câu cần kiểm ngữ nghĩa
+  S -> G : _study_verify()
+  G --> S : câu nào được nguồn đỡ
+end
+alt mọi câu quan trọng có nguồn
+  S -> S : status = ANSWERED
+else chưa đạt
+  S -> S : NOT_IN_MATERIAL hoặc\nUNVERIFIED, kèm trang liên quan
+end
+S -> DB : kiểm lại quyền, phiên đăng nhập
+S -> DB : _study_record(): số đếm theo trang,\nkhông có nội dung câu hỏi
+S --> W : câu trả lời, trích dẫn\ntheo trang, số lượt còn lại
+deactivate S
+W --> SV : hiển thị; bấm trích dẫn\nđể nhảy tới trang
+deactivate W
+@enduml

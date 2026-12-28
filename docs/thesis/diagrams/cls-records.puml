@@ -1,0 +1,78 @@
+@startuml
+!include _style.iuml
+skinparam classAttributeIconSize 0
+skinparam nodesep 12
+skinparam ranksep 40
+hide empty members
+class AcademicRecords {
+  attendance: Attendance
+  leave: Leave
+  transcript: Transcript
+  programme: Programme
+  advising: Advising
+  appeals: Appeals
+  assignments: Assignments
+  exam_lists: ExamLists
+  exam_requests: ExamRequests
+  +preview(…)
+  +confirm(…)
+}
+class TwoStep {
+  previews
+  steps: Step[*]
+  +preview(identity, action, payload)
+  +confirm(identity, preview_id, key)
+  +require(identity, keys)
+  +insert(…), update(…)
+}
+class Records {
+  +students()
+  +now_of(section_id)
+}
+class Accounts
+class Step {
+  keys, label
+  plan(), write(), prepare()
+}
+class Plan {
+  effects, problems, warnings
+  expect, data, notices
+}
+class Gradebook {
+  +sheet(identity, section_id)
+  +import_preview(…)
+  +approver_route(…)
+}
+class Publishing {
+  +due_of(info): date
+  +queue(identity, term_id)
+  +appeal(…)
+}
+class TrainingService {
+  +preview(identity, action, payload)
+  +confirm(identity, preview_id, key)
+  +restore(identity, kind, row_id)
+}
+class "rules" as R <<module>> {
+  RULES: 42 quy tắc
+  finding(code, message, ref)
+}
+interface CampusOpsStorePort {
+  +tx()
+  +query(), one()
+  +audit(), notify()
+}
+TwoStep <|-- Records
+TwoStep <|-- Accounts
+TwoStep *-- "*" Step
+Step ..> Plan : <<create>>
+AcademicRecords --> "1" Records : k
+AcademicRecords *-- Gradebook
+AcademicRecords *-- Publishing
+Publishing --> "1" Gradebook : book
+Plan -[hidden]- R
+Accounts -[hidden]- TrainingService
+TwoStep --> "1" CampusOpsStorePort : store
+TrainingService --> "1" CampusOpsStorePort : store
+TrainingService ..> R : <<use>>
+@enduml

@@ -63,5 +63,13 @@
   "qd1486": "Trường Đại học Xây dựng Hà Nội, \"Quy chế đào tạo trình độ đại học,\" ban hành kèm theo Quyết định số 1486, ngày 06/11/2023.",
   "qd2114": "Trường Đại học Xây dựng Hà Nội, \"Quy chế đảm bảo an toàn thông tin,\" ban hành kèm theo Quyết định số 2114/QĐ-ĐHXDHN, ngày 31/12/2024.",
   "qd483": "Trường Đại học Xây dựng Hà Nội, \"Quy định về tổ chức thực hiện và đánh giá đồ án tốt nghiệp,\" ban hành kèm theo Quyết định số 483/QĐ-ĐHXDHN, ngày 20/3/2026.",
-  "uml25": "Object Management Group, \"OMG Unified Modeling Language (OMG UML), version 2.5.1,\" formal/2017-12-05, Dec. 2017."
+  "uml25": "Object Management Group, \"OMG Unified Modeling Language (OMG UML), version 2.5.1,\" formal/2017-12-05, Dec. 2017.",
+  "rfc7914": "C. Percival and S. Josefsson, \"The scrypt password-based key derivation function,\" IETF, RFC 7914, Aug. 2016.",
+  "rfc2104": "H. Krawczyk, M. Bellare, and R. Canetti, \"HMAC: Keyed-hashing for message authentication,\" IETF, RFC 2104, Feb. 1997.",
+  "sandhu1996": "R. S. Sandhu, E. J. Coyne, H. L. Feinstein, and C. E. Youman, \"Role-based access control models,\" *Computer*, vol. 29, no. 2, pp. 38–47, 1996.",
+  "kung1981": "H. T. Kung and J. T. Robinson, \"On optimistic methods for concurrency control,\" *ACM Transactions on Database Systems*, vol. 6, no. 2, pp. 213–226, 1981.",
+  "richardson2018": "C. Richardson, *Microservices Patterns: With Examples in Java*. Shelter Island, NY, USA: Manning Publications, 2018.",
+  "claessen2000": "K. Claessen and J. Hughes, \"QuickCheck: A lightweight tool for random testing of Haskell programs,\" in *Proceedings of the Fifth ACM SIGPLAN International Conference on Functional Programming (ICFP '00)*, 2000, pp. 268–279.",
+  "jia2011": "Y. Jia and M. Harman, \"An analysis and survey of the development of mutation testing,\" *IEEE Transactions on Software Engineering*, vol. 37, no. 5, pp. 649–678, 2011.",
+  "shostack": "A. Shostack, *Threat Modeling: Designing for Security*. Indianapolis, IN, USA: Wiley, 2014."
 }

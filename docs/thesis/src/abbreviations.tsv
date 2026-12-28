@@ -42,3 +42,6 @@ ISO/IEC	International Organization for Standardization / International Electrote
 RFC	Request for Comments	Tài liệu chuẩn Internet do IETF công bố
 SSH	Secure Shell	Giao thức đăng nhập từ xa có mã hóa
 SSRF	Server-Side Request Forgery	Giả mạo yêu cầu từ phía máy chủ
+ADR	Architecture Decision Record	Bản ghi quyết định kiến trúc
+RBAC	Role-Based Access Control	Kiểm soát truy cập theo vai trò
+STRIDE	Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege	Sáu nhóm mối đe dọa: giả mạo, sửa đổi, chối bỏ, lộ thông tin, từ chối dịch vụ, leo thang quyền

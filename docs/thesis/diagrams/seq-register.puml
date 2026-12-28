@@ -1,0 +1,46 @@
+@startuml
+!include _style.iuml
+skinparam maxMessageSize 330
+hide footbox
+autonumber
+actor "Sinh viên" as SV
+participant "Web" as W
+participant "TrainingService" as T
+participant "rules.py" as R
+database "campus-ops" as DB
+SV -> W : chọn các lớp học phần
+W -> T : preview("enrol.create", các lớp)
+activate T
+T -> DB : đọc học kỳ, đợt đăng ký, lớp,\nđăng ký hiện có, chương trình
+T -> R : còn chỗ, trùng học phần, trùng giờ,\ntiên quyết, song hành, số tín chỉ
+R --> T : danh sách phát hiện (chặn, cảnh báo)
+T -> DB : lưu bản xem trước (hạn 10 phút)
+T --> W : preview_id, hệ quả, phát hiện
+deactivate T
+W --> SV : bản xem trước
+alt còn phát hiện mức chặn
+  W --> SV : nút xác nhận bị khóa,\nnêu lý do và điều khoản
+else không còn
+  SV -> W : xác nhận
+  W -> T : confirm(preview_id, Idempotency-Key)
+  activate T
+  T -> DB : BEGIN IMMEDIATE
+  activate DB
+  opt khóa đã dùng cho bản xem trước này
+    T --> W : trả lại kết quả lần trước
+  end
+  T -> T : còn hạn, đúng người, đúng phiên
+  T -> R : chạy lại toàn bộ quy tắc\ntrên dữ liệu lúc này
+  R --> T : phát hiện
+  alt lớp vừa hết chỗ hoặc dữ liệu đã đổi
+    T --> W : 409 kèm mã quy tắc
+  else đạt
+    T -> DB : ghi đăng ký, nhật ký, kết quả
+    T -> DB : COMMIT
+    deactivate DB
+    T --> W : đăng ký đã lưu, cảnh báo nếu có
+  end
+  deactivate T
+  W --> SV : kết quả
+end
+@enduml

@@ -1,0 +1,79 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+skinparam nodesep 34
+skinparam ranksep 40
+entity "ops_rooms" as R {
+  * id <<PK>>
+  --
+  * code <<UNIQUE>>, name
+  * building, floor, capacity
+  * kind, features, status
+}
+entity "ops_room_bookings" as B {
+  * id <<PK>>
+  --
+  * room_id <<FK>>
+  * code <<UNIQUE>>
+  * owner_subject_id
+  * starts_at, ends_at
+  * purpose, status
+  * idempotency_key
+}
+entity "ops_schedule" as S {
+  * id <<PK>>
+  --
+  * owner_key, kind
+  * course_code, course_name
+  * starts_at, ends_at
+  * location, instructor
+}
+entity "ops_notifications" as N {
+  * id <<PK>>
+  --
+  * recipient_subject_id
+  * kind, title, body, link
+  read_at
+}
+entity "ann_announcements" as A {
+  * id <<PK>>
+  --
+  * code <<UNIQUE>>, title, body
+  * category, priority
+  * author_subject_id
+  * audience, audience_hash
+  publish_at
+  * expires_at
+  * requires_ack, status, revision
+}
+entity "ann_revisions" as AR {
+  * announcement_id <<PK, FK>>
+  * revision <<PK>>
+  --
+  * title, body, change_note
+  * material
+}
+entity "ann_deliveries" as AD {
+  * announcement_id <<PK, FK>>
+  * recipient_subject_id <<PK>>
+  --
+  * role, delivered_at
+  read_at, read_revision
+  acked_at, acked_revision
+}
+entity "ann_approvals" as AP {
+  * id <<PK>>
+  --
+  * announcement_id
+  * approver_subject_id
+  * verdict, note
+}
+R ||--o{ B
+R -[hidden]right- AR
+AR }o--|| A
+A ||--o{ AD
+A ||..o{ AP
+B -[hidden]- S
+AP -[hidden]- N
+@enduml

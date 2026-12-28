@@ -1,0 +1,48 @@
+@startuml
+!include _style.iuml
+skinparam maxMessageSize 330
+skinparam defaultFontSize 16
+hide footbox
+autonumber
+actor "Người dùng" as U
+participant "Trình duyệt" as W
+participant "PasswordSignIn" as S
+participant "Bộ điều hợp\ndanh bạ" as D
+participant "SharedLogin\nThrottle" as T
+database "Nhật ký,\nphiên" as DB
+U -> W : tên đăng nhập,\nmật khẩu
+W -> S : đăng nhập
+activate S
+S -> D : authenticate(tên,\nmật khẩu, địa chỉ mạng)
+activate D
+D -> T : đếm lần thử theo\ntên và địa chỉ
+alt quá 5 lần một phút hoặc 40 lần một giờ
+  D --> S : LoginRateLimited
+  S -> DB : ghi THROTTLED
+  S --> W : bị giới hạn, thử lại sau
+else còn lượt
+  D -> D : scrypt(mật khẩu, muối), so sánh\nvới thời gian không đổi
+  alt sai tên hoặc mật khẩu
+    D --> S : từ chối
+    S -> DB : ghi WRONG
+    S --> W : một thông báo chung\ncho cả hai trường hợp
+  else đúng
+    D --> S : mã phiên ký HMAC,\nhạn 1 giờ
+    deactivate D
+    alt tài khoản bị khóa
+      S -> DB : ghi LOCKED
+      S --> W : tài khoản đã bị khóa
+    else bình thường
+      S -> DB : ghi OK; lưu giá trị băm\ncủa phiên, thiết bị
+      S --> W : cookie HttpOnly,\nSameSite=Strict
+    end
+  end
+end
+deactivate S
+== Mỗi yêu cầu sau đó ==
+W -> D : cookie phiên
+activate D
+D -> D : đúng chữ ký, còn hạn, chưa thu hồi;\nmở sau lần đổi mật khẩu gần nhất;\ntài khoản không bị khóa
+D --> W : danh tính, vai trò, đơn vị (hoặc 401, 403)
+deactivate D
+@enduml

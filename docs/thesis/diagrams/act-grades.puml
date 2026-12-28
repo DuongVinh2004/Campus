@@ -1,0 +1,46 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 18
+|Giảng viên|
+|Trưởng bộ môn|
+|Chuyên viên đào tạo|
+|Sinh viên|
+|Trưởng bộ môn|
+start
+:Đặt cơ cấu điểm;
+|Giảng viên|
+:Nhập điểm,\ntrả lời đề nghị\nđiểm F do vắng;
+repeat
+  :Gửi duyệt;
+  |Trưởng bộ môn|
+  :Xem bảng điểm;
+backward :Trả lại,\nkèm lý do;
+repeat while (Đồng ý?) is ([không]) not ([có])
+:Duyệt bảng điểm;
+|Chuyên viên đào tạo|
+:Công bố điểm;
+|Sinh viên|
+:Xem kết quả;
+if (Xin phúc khảo\ntrong 10 ngày\nlàm việc?) then ([có])
+  :Gửi hồ sơ\nphúc khảo;
+  |Giảng viên|
+  :Chấm lại, đề nghị\nsửa điểm hoặc\ngiữ nguyên;
+  |Trưởng bộ môn|
+  if (Đề nghị\nsửa điểm?) then ([có])
+    :Duyệt\nđề nghị;
+    |Chuyên viên đào tạo|
+    :Áp dụng, tạo\nphiên bản\nkết quả mới;
+    |Trưởng bộ môn|
+  else ([không])
+    |Chuyên viên đào tạo|
+    :Xác nhận\ngiữ nguyên;
+    |Trưởng bộ môn|
+  endif
+  |Chuyên viên đào tạo|
+  :Đóng hồ sơ,\nbáo sinh viên;
+else ([không])
+endif
+|Sinh viên|
+:Kết quả\nchính thức;
+stop
+@enduml

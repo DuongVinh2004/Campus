@@ -28,7 +28,7 @@ QTHT -up-|> QTT
 rectangle "Hệ thống Campus 24/7" {
   usecase "UC1. Hỏi đáp học vụ\ncó trích dẫn" as UC1
   usecase "UC2. Báo câu trả lời\nthiếu thông tin" as UC2
-  usecase "UC10. Xem phòng trống,\nđọc thông báo" as UC10
+  usecase "UC10. Xem, đặt phòng;\nnhận, gửi thông báo" as UC10
   usecase "UC3. Gửi và theo dõi\nhồ sơ thủ tục" as UC3
   usecase "UC14. Đăng ký học phần" as UC14
   usecase "UC8. Đọc học liệu,\nhỏi trợ giảng AI" as UC8

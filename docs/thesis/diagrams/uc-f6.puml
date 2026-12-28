@@ -1,0 +1,52 @@
+@startuml
+!include _style.iuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam defaultFontSize 17
+actor "Người dùng\nđã đăng nhập" as ND
+actor "Sinh viên" as SV
+actor "Giảng viên" as GV
+actor "Cán bộ\nphòng ban" as CB
+actor "Quản trị\ntri thức" as QTT
+actor "Quản trị\nhệ thống" as QTHT
+SV -up-|> ND
+GV -up-|> ND
+rectangle "Phòng, thông báo, tài khoản, quản trị" {
+  usecase "Xem phòng trống" as S1
+  usecase "Đọc thông báo,\nchọn loại nhắc việc" as S2
+  usecase "Kiểm tra điều kiện\ntheo quy chế" as S3
+  usecase "Tự quản lý tài khoản\nvà phiên đăng nhập" as S4
+  usecase "Gửi yêu cầu về\ndữ liệu cá nhân" as S5
+  usecase "Đặt phòng tự học,\nphòng họp nhóm" as S6
+  usecase "Gửi yêu cầu mượn\nphòng giảng dạy" as S7
+  usecase "Soạn, gửi\nthông báo" as S8
+  usecase "Duyệt yêu cầu\nmượn phòng" as S9
+  usecase "Duyệt thông báo\ndiện rộng, khẩn" as S10
+  usecase "Bật, tắt tính năng" as S11
+  usecase "Xem nhật ký,\nkhóa tài khoản" as S12
+  usecase "Tạo tài khoản, cấp\nmật khẩu tạm" as S13
+  usecase "Xử lý yêu cầu về\ndữ liệu cá nhân" as S14
+}
+ND -- S1
+ND -- S2
+ND -- S3
+ND -- S4
+ND -- S5
+SV -- S6
+GV -- S6
+GV -- S7
+GV -- S8
+S6 -- CB
+S7 -- CB
+S8 -- CB
+S9 -- CB
+S10 -- CB
+S8 -- QTT
+S10 -- QTT
+S11 -- QTT
+S12 -- QTT
+QTHT -up-|> QTT
+S9 -- QTHT
+S13 -- QTHT
+S14 -- QTHT
+@enduml

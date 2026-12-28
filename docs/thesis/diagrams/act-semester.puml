@@ -1,0 +1,35 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 18
+|Chuyên viên đào tạo|
+start
+repeat
+  :Soạn năm học, học kỳ,\nđợt đăng ký;
+  :Trình kế hoạch;
+  |Ban giám hiệu|
+  :Xem kế hoạch\nvà các vi phạm;
+backward :Trả lại,\nkèm lý do;
+repeat while (Đồng ý?) is ([không]) not ([có])
+:Duyệt kế hoạch;
+|Chuyên viên đào tạo|
+:Mở lớp, xếp buổi học,\nlịch thi;
+|Trưởng bộ môn|
+:Phân công\ngiảng viên;
+|Chuyên viên đào tạo|
+:Công bố thời khóa biểu,\nmở đợt đăng ký;
+|Sinh viên|
+:Chọn lớp,\nxác nhận\nđăng ký;
+|Chuyên viên đào tạo|
+:Đóng đợt, xem báo cáo;
+if (Lớp quá ít người,\nthiếu lớp?) then ([có])
+  :Hủy lớp hoặc\nmở thêm lớp;
+else ([không])
+endif
+|Trưởng bộ môn|
+:Phân công nốt\nlớp còn thiếu;
+|Chuyên viên đào tạo|
+:Chốt học kỳ;
+|Sinh viên|
+:Nhận lịch học;
+stop
+@enduml

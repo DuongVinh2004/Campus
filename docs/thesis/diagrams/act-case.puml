@@ -1,0 +1,36 @@
+@startuml
+!include _style.iuml
+skinparam defaultFontSize 18
+|Sinh viên|
+start
+:Chọn thủ tục,\nđiền nội dung,\nđính tệp;
+:Xem bản\nxem trước,\nxác nhận;
+|Hệ thống|
+:Kiểm tra, quét tệp,\ntạo hồ sơ SUBMITTED,\nhạn 7 ngày;
+|Cán bộ|
+:Nhận xử lý\n(IN_REVIEW);
+while (Đủ thông tin\nđể kết luận?) is ([thiếu])
+  :Yêu cầu bổ sung\n(NEED_INFO);
+  |Hệ thống|
+  :Dừng đồng hồ,\nbáo sinh viên;
+  |Sinh viên|
+  :Phản hồi hoặc\ngửi thêm tệp;
+  |Hệ thống|
+  :Chạy tiếp đồng hồ,\nđưa về hàng xử lý;
+  |Cán bộ|
+endwhile ([đủ])
+:Trả lời, kết luận\n(RESOLVED hoặc\nREJECTED);
+|Hệ thống|
+:Ghi sự kiện,\nbáo sinh viên;
+|Sinh viên|
+:Đọc kết quả;
+if (Đã giải quyết\nnhưng chưa ổn?) then ([đúng])
+  :Mở lại trong\n14 ngày;
+  |Cán bộ|
+  :Xử lý tiếp,\nkết luận lại;
+  |Sinh viên|
+else ([không])
+endif
+:Đánh giá\ntừ 1 đến 5;
+stop
+@enduml

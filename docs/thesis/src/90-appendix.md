@@ -184,7 +184,7 @@ Bảng: Điểm cuối của vòng khép kín tri thức {#tbl:api-tt widths=15,
 | POST | /v1/answer-gap-reports/delete | Rút báo cáo bằng mã biên nhận |
 | GET | /v1/knowledge/gap-reports | Danh sách nhóm báo cáo (quản trị tri thức) |
 | POST | /v1/knowledge/gap-reports/decision | Ghi quyết định cho báo cáo |
-| GET | /v1/knowledge/answer-quality | Nhóm đánh giá không hữu ích và lần từ chối |
+| GET | /v1/knowledge/answer-quality | Đánh giá theo văn bản được trích và nhóm lượt từ chối |
 | POST | /v1/knowledge/answer-quality/gaps/{cluster_key}/decision | Ghi quyết định cho một nhóm |
 
 Bảng: Điểm cuối của trợ giảng {#tbl:api-hl widths=15,50,35}
@@ -285,7 +285,7 @@ pnpm --filter web exec tsc --noEmit
 pnpm --filter web test
 ```
 
-Kiểm thử đầu cuối trên một bản sao tại máy (mục 6.2.4), gồm dựng bản sao, chạy các luồng nghiệp vụ, thử lại các lỗi đã sửa trên trình duyệt rồi dừng:
+Kiểm thử đầu cuối trên một bản sao tại máy (mục 6.2.5), gồm dựng bản sao, chạy các luồng nghiệp vụ, thử lại các lỗi đã sửa trên trình duyệt rồi dừng:
 
 ```bash
 python scripts/uat/stack.py up --worker

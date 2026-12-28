@@ -15,7 +15,8 @@ rectangle "Nghiệp vụ đào tạo và hồ sơ học tập" {
   usecase "Gửi đơn xin nghỉ" as U152
   usecase "Xem điểm, tiến độ\nchương trình" as U171
   usecase "Phúc khảo kết quả\nhọc phần" as U164
-  usecase "Nộp bài tập, xem\nchỗ thi, xin hoãn thi" as U182
+  usecase "Nộp bài tập,\nxem chỗ thi" as U182
+  usecase "Xin hoãn thi" as U184
   usecase "Điểm danh,\nduyệt đơn nghỉ" as U151
   usecase "Giao, chấm\nbài tập" as U181
   usecase "Xin nghỉ dạy,\ndạy bù" as U134
@@ -25,6 +26,7 @@ rectangle "Nghiệp vụ đào tạo và hồ sơ học tập" {
   usecase "Đặt cơ cấu\nđiểm" as U165
   usecase "Duyệt bảng điểm" as U162
   usecase "Soạn kế hoạch,\nxếp thời khóa biểu" as U131
+  usecase "Mở, đóng đợt,\nchốt học kỳ" as U135
   usecase "Công bố điểm" as U163
   usecase "Lập danh sách\ndự thi" as U183
   usecase "Phân công\ncố vấn" as U173
@@ -36,6 +38,7 @@ SV -- U152
 SV -- U171
 SV -- U164
 SV -- U182
+SV -- U184
 U151 -- GV
 U181 -- GV
 U172 -- GV
@@ -47,6 +50,8 @@ U165 -- BM
 U162 -- BM
 U131 -- DT
 U163 -- DT
+U135 -- DT
+U184 -- DT
 U183 -- DT
 U142 -- DT
 U133 -- DT

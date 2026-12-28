@@ -1,0 +1,40 @@
+@startuml
+!include _style.iuml
+skinparam maxMessageSize 330
+skinparam defaultFontSize 16
+hide footbox
+autonumber
+actor "Quản trị\ntri thức" as QT
+participant "AutoPublication\nService" as W
+participant "Knowledge\nPlatform" as P
+database "PostgreSQL" as DB
+participant "IndexBuilder" as B
+participant "API (mỗi\ntiến trình)" as A
+QT -> W : duyệt tài liệu
+W -> DB : READY_TO_PUBLISH
+== Tiến trình nền, mỗi lượt quét ==
+W -> W : gom lô: 30 s không có thêm\ntài liệu, chờ tối đa 5 phút
+W -> P : build_batch_release\n(các phiên bản)
+activate P
+P -> DB : khóa con trỏ, kiểm từng\nthành viên, ghi bản phát\nhành, băm và niêm phong
+P --> W : release_id, thế hệ đã đọc
+deactivate P
+W -> P : preview(activate,\nrelease_id, thế hệ)
+P --> W : preview_id,\nmã xác nhận HMAC
+W -> P : confirm(preview_id,\nmã xác nhận)
+activate P
+P -> DB : kiểm lại chữ ký, thế hệ,\ndanh sách, ngày hiệu lực;\nđổi con trỏ, thế hệ + 1
+P --> W : hoàn tất
+deactivate P
+W -> DB : tài liệu chuyển INDEXING
+W -> B : build(chỉ mục đang phục vụ)
+B --> W : thư mục chỉ mục mới
+W -> DB : đăng ký chỉ mục READY
+== Mỗi tiến trình API, 5 s một lần ==
+A -> DB : con trỏ, chỉ mục\nđã đăng ký
+A -> A : nạp, làm nóng, rồi thay\nchỉ mục đang phục vụ
+A -> DB : báo đã nạp
+== Lượt quét kế tiếp ==
+W -> DB : mọi tiến trình đã báo?
+W -> DB : tài liệu chuyển ACTIVE,\nbản cũ chuyển SUPERSEDED
+@enduml

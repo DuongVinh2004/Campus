@@ -1,0 +1,28 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam nodesep 60
+left to right direction
+entity "conversation" as C {
+  * id <<PK>>
+  --
+  * owner
+  * record
+}
+entity "message" as M {
+  * id <<PK>>
+  --
+  * conversation_id <<FK>>
+  * sequence
+  * record
+}
+entity "conversation_turn" as T {
+  * client_id <<PK>>
+  --
+  * conversation_id <<FK>>
+  * owner
+  * receipt
+}
+C ||--o{ M
+C ||--o{ T
+@enduml

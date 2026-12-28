@@ -1,0 +1,101 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+skinparam nodesep 34
+skinparam ranksep 40
+entity "courses" as C {
+  * record_key <<PK>>
+  --
+  * code <<UNIQUE>>
+}
+entity "terms" as T {
+  * record_key <<PK>>
+}
+entity "offerings" as O {
+  * record_key <<PK>>
+  --
+  * course_id <<FK>>
+  * term_id <<FK>>
+  * section_code
+}
+entity "members" as M {
+  * record_key <<PK>>
+  --
+  * offering_id <<FK>>
+  * actor_subject_id
+  * role
+}
+entity "sessions" as S {
+  * record_key <<PK>>
+  --
+  * offering_id <<FK>>
+  * sequence_no
+}
+entity "materials" as MA {
+  * record_key <<PK>>
+  --
+  * offering_id <<FK>>
+  current_published_version_id <<FK>>
+}
+entity "links" as L {
+  * record_key <<PK>>
+  --
+  * session_id <<FK>>
+  * material_id <<FK>>
+}
+entity "versions" as V {
+  * record_key <<PK>>
+  --
+  * material_id <<FK>>
+  * version_no
+  * blob_id <<FK>>
+  * sha256, byte_size
+}
+entity "blobs" as B {
+  * record_key <<PK>>
+  --
+  * storage_key
+  * sha256, byte_size
+}
+entity "ocr_releases" as OR {
+  * record_key <<PK>>
+  --
+  * version_id <<FK>>
+}
+entity "exit_tickets" as X {
+  * record_key <<PK>>
+  --
+  * session_id <<FK>>
+  * version_id <<FK>>
+  * status
+}
+entity "practice_sets" as P {
+  * record_key <<PK>>
+  --
+  * session_id <<FK>>
+  * version_id <<FK>>
+  * status
+}
+entity "study_insights" as I {
+  * record_key <<PK, FK>>
+  --
+  * offering_id
+  * payload.pages
+}
+C ||--o{ O
+T ||--o{ O
+O ||--o{ M
+O ||--o{ S
+O ||--o{ MA
+S ||--o{ L
+MA ||--o{ L
+MA ||--|{ V
+B ||--o{ V
+V ||--o{ OR
+V ||--o{ X
+S ||--o{ X
+V ||--o{ P
+S ||--o{ P
+V ||--o| I
+@enduml
