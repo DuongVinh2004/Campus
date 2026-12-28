@@ -127,6 +127,17 @@ describe("ChatPage Authentication & Session Boundary (TASK-WEB-AUTH-002)", () =>
     expect(screen.queryByText(/429|Rate limit/)).toBeNull();
   });
 
+  it("says the same when the limit is met on opening the conversation, before the question is sent", async () => {
+    const sent = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({ ok: false, status: 429, headers: new Headers(), json: async () => ({ detail: "Rate limit exceeded. Maximum 30 requests per 60s." }) } as unknown as Response);
+    render(<ChatPage />);
+    fireEvent.change(screen.getByLabelText(/Đặt câu hỏi/i), { target: { value: "Xin chào" } });
+    fireEvent.click(screen.getByRole("button", { name: /Gửi/i }));
+    await waitFor(() => expect(screen.getAllByText(/thao tác quá nhanh/).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/có thể đã lưu/)).toBeNull();
+    expect(sent.mock.calls.filter(([url]) => String(url).includes("messages:stream"))).toHaveLength(0);
+  });
+
   it("tells the student the system is busy when admission control refuses the turn (503 + Retry-After)", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce({
