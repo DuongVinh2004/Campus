@@ -572,7 +572,7 @@ declare("QUYCHE", """
 @flow("QUYCHE")
 def regulation(w):
     c, s = w.check, w.student
-    ask = lambda topic, inputs: s.post("/v1/policy-simulator/evaluate", json={"topic": topic, "inputs": inputs})  # noqa: E731
+    ask = lambda topic, inputs: s.post("/v1/policy-simulator/evaluate", json={"topic": topic, "cohort": "70", "inputs": inputs})  # noqa: E731
     value = lambda answer: (answer.json().get("proof") or {}).get("value")  # noqa: E731
     honest = True
     for number, (topic, inputs, want, _) in enumerate(REGULATION, 101):
