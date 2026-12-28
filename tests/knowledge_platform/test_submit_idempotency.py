@@ -106,6 +106,17 @@ def test_the_same_key_with_different_content_is_still_a_conflict(change):
         submit(**change)
 
 
+def test_a_direct_publisher_says_since_when_the_document_applies():
+    repo, store = Repo(), Store()
+    service = AutoPublicationService(KnowledgePlatform(repo, Storage(), None), store)
+    now = datetime.now(UTC)
+    actor = IdentityContext(generate_uuid7(), "a", "test", (IdentityRole.KNOWLEDGE_ADMIN,), "a", now, now + timedelta(hours=1), tenant_id=TENANT, session_id="s")
+    metadata = IntakeMetadata(title="Quy định", owner_unit="Đơn vị", canonical_uri="https://example.test/a", programs=["PUBLIC"], audiences=["STUDENT"])
+    with pytest.raises(PlatformError, match="EFFECTIVE_DATE_REQUIRED"):
+        asyncio.run(service.submit(actor, None, metadata, "key", publish_directly=True, attested=True))
+    assert repo.dates == []
+
+
 def test_a_request_with_a_date_keeps_the_fingerprint_already_stored_for_it():
     repo, _, submit = world()
     submit(day=DAY)

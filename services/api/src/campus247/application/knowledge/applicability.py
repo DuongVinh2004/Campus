@@ -6,7 +6,9 @@ from campus247.application.retrieval.profile import load_retrieval_profile
 from campus247.domain.shared.values import generate_uuid7
 
 
-async def applicability_version(platform,actor,version_id,body,key):
+async def applicability_version(platform,actor,version_id,body,key,*,author=None):
+    """`author`: who the copy belongs to when that is not `actor`. The person approving a document writes down its date; the document
+    stays its sender's, so the approver is still the second person."""
     platform.admin(actor)
     repo=platform.repo
     async with repo.transaction() as conn:
@@ -45,7 +47,7 @@ async def applicability_version(platform,actor,version_id,body,key):
         await conn.execute("""INSERT INTO knowledge_ingest_version
             (version_id,tenant_id,original_id,filename,created_by,metadata_sha256,processor_profile,
              rendition_id,rendition_sha256,review_state) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'NEEDS_REVIEW')""",
-            identifier,repo.tenant,previous["original_id"],previous["filename"],actor.subject_id,metadata_hash,
+            identifier,repo.tenant,previous["original_id"],previous["filename"],author or actor.subject_id,metadata_hash,
             previous["processor_profile"],previous["rendition_id"],previous["rendition_sha256"])
         # A technical/metadata copy does not become an unmapped legacy edition
         # or invent a new business issuance. Keep the exact existing lineage.

@@ -199,6 +199,12 @@ class AutoPublicationStore:
             WHERE own.id=$2 ORDER BY v.created_at DESC"""), self.tenant, version_id, release_id)
         return [] if not rows or await self.by_editions(conn, rows[0]["source_id"]) else [dict(r) for r in rows]
 
+    async def undated(self, conn, version_id):
+        """The version this one is the dated copy of, or None."""
+        found = await conn.fetchval("""SELECT detail->>'dated_from' FROM knowledge_auto_publication_event WHERE tenant_id=$1 AND version_id=$2
+            AND detail ? 'dated_from' LIMIT 1""", self.tenant, version_id)
+        return str(found) if found else None
+
     async def source_states(self, conn, source_id):
         """The states of the versions of a document, newest first."""
         return [row["state"] for row in await conn.fetch("""SELECT state FROM knowledge_auto_publication WHERE tenant_id=$1 AND source_id=$2

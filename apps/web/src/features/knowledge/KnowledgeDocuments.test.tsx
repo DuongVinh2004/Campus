@@ -69,8 +69,42 @@ it("draws nothing below the fields while neither the roles nor the listing are k
 const fillIn = (container: HTMLElement, file = new File(["nội dung"], "a.txt", { type: "text/plain" })) => {
   for (const [name, value] of [["title", "Quy định thử"], ["owner_unit", "Phòng thử"], ["canonical_uri", "https://huce.edu.vn/a"]])
     fireEvent.change(container.querySelector(`input[name="${name}"]`)!, { target: { value } });
+  fireEvent.change(container.querySelector('input[name="effective_from"]')!, { target: { value: "2026-11-01T00:00" } });
   fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
 };
+
+it("asks a direct publisher since when the document applies, and lets a sender leave that to the approver", async () => {
+  listing.can_publish_directly = true;
+  const { container } = render(<KnowledgeDocuments />);
+  const button = await screen.findByRole("button", { name: "Đăng tài liệu" });
+  fillIn(container);
+  fireEvent.click(screen.getByRole("checkbox"));
+  const day = container.querySelector('input[name="effective_from"]')!;
+  fireEvent.change(day, { target: { value: "" } });
+  fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toContain("ngày bắt đầu hiệu lực");
+  expect(calls.some(c => c.init?.method === "POST")).toBe(false);
+  fireEvent.click(screen.getByLabelText("Gửi một quản trị viên khác duyệt"));
+  expect(day).not.toBeRequired();
+});
+
+it("approves a document without a date only once the approver has written the date down", async () => {
+  listing = { items: [item({ can_approve: true, can_reject: true, flags: ["EFFECTIVE_FROM_ASSUMED"] })], generation: 1, can_publish_directly: true };
+  render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
+  expect(await screen.findByText(/Chưa có ngày hiệu lực\. Người duyệt ghi ngày/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Duyệt kèm ghi chú" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Duyệt" }));
+  const form = screen.getByRole("form", { name: "Ghi chú cho Quy định thử" });
+  fireEvent.click(within(form).getByRole("button", { name: "Duyệt với ngày này" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.change(within(form).getByLabelText("Bắt đầu hiệu lực"), { target: { value: "2027-08-15" } });
+  fireEvent.click(within(form).getByRole("button", { name: "Duyệt với ngày này" }));
+  const card = await screen.findByRole("dialog", { name: "Duyệt và phát hành tài liệu?" });
+  expect(card.textContent).toContain("15/08/2027");
+  fireEvent.click(within(card).getByRole("button", { name: "Duyệt và phát hành" }));
+  await waitFor(() => expect(calls.some(c => c.url.endsWith("/v1/approve"))).toBe(true));
+  expect(JSON.parse(String(calls.find(c => c.url.endsWith("/v1/approve"))!.init!.body))).toEqual({ note: null, effective_from: "2027-08-15T00:00:00+07:00" });
+});
 
 it("a direct publisher must tick the attestation before anything is sent", async () => {
   listing.can_publish_directly = true;
@@ -317,14 +351,16 @@ it("a document with possible personal data is never ticked together with others,
   const personal = { name: "personal_data", label: "Có phần giống dữ liệu cá nhân, người duyệt cần xem", ok: true, look: true, detail: "số điện thoại (3)" };
   listing = { items: [item({ can_approve: true, version_id: "v1", title: "Danh bạ khoa", checks: [personal] }),
     item({ can_approve: true, version_id: "v2", title: "Mức học phí mới", flags: ["NEW_VERSION_OF_SERVED", "EFFECTIVE_FROM_ASSUMED"] }),
-    item({ can_approve: true, version_id: "v3", title: "Lịch nghỉ Tết" })], generation: 1, can_publish_directly: true };
+    item({ can_approve: true, version_id: "v3", title: "Lịch nghỉ Tết", flags: ["NEW_VERSION_OF_SERVED"] })], generation: 1, can_publish_directly: true };
   render(<ConfirmProvider><KnowledgeDocuments /></ConfirmProvider>);
   fireEvent.click(await screen.findByText("Duyệt nhiều tài liệu cùng lúc (3 đang chờ)"));
   const boxOf = (title: string) => within(screen.getAllByText(title).map(node => node.closest("label")).find(Boolean)!).getByRole("checkbox") as HTMLInputElement;
   expect(boxOf("Danh bạ khoa").disabled).toBe(true);
-  expect(boxOf("Mức học phí mới").closest("label")!.textContent).toContain("Lưu ý: thay bản đang dùng; chưa nhập ngày hiệu lực, lấy lúc thêm");
+  expect(boxOf("Mức học phí mới").closest("label")!.textContent).toContain("Chưa có ngày hiệu lực, cần duyệt riêng để ghi ngày");
+  expect(boxOf("Mức học phí mới").disabled).toBe(true);  // its date is written down one document at a time
+  expect(boxOf("Lịch nghỉ Tết").closest("label")!.textContent).toContain("Lưu ý: thay bản đang dùng");
   fireEvent.click(screen.getByRole("button", { name: "Chọn hết" }));
-  expect(screen.getByRole("button", { name: "Duyệt 2 tài liệu đã chọn" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Duyệt 1 tài liệu đã chọn" })).toBeTruthy();
   const check = screen.getByText("Có phần giống dữ liệu cá nhân, người duyệt cần xem").closest("li")!;
   expect(check.textContent).toContain("Cần xem");
   expect(check.textContent).toContain("số điện thoại (3)");

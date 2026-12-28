@@ -15,7 +15,7 @@ import { MAX_UPLOAD } from "./UploadForm";
 import { knowledgeErrorText } from "@/lib/knowledge-errors";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 import { useT } from "@/lib/i18n";
-import { whenIn } from "@/lib/vn-date";
+import { fullDate, whenIn } from "@/lib/vn-date";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 
 const base = "/v1/knowledge/platform/documents";
@@ -62,8 +62,11 @@ const urgency = (item: PipelineItem) => item.can_approve || item.state === "NEED
 const toLookAt = (item: PipelineItem) => item.checks.filter(check => check.ok && check.detail && (check.look || check.name === "reading"))
   .map(check => `${check.name === "personal_data" ? "Có phần giống dữ liệu cá nhân" : "Cần đối chiếu"}: ${check.detail}`).join(". ");
 
+/** Nobody has said since when the document applies: its approver has to read that in it and write it down. */
+const undated = (item: PipelineItem) => item.state === "AWAITING_REVIEW" && item.flags.includes("EFFECTIVE_FROM_ASSUMED");
+
 /** What else changes with the approval, in a few words for the list where several are approved at once. */
-const facts = (item: PipelineItem) => [item.flags.includes("NEW_VERSION_OF_SERVED") && "thay bản đang dùng", item.flags.includes("EFFECTIVE_FROM_ASSUMED") && "chưa nhập ngày hiệu lực, lấy lúc thêm"].filter(Boolean).join("; ");
+const facts = (item: PipelineItem) => [item.flags.includes("NEW_VERSION_OF_SERVED") && "thay bản đang dùng", undated(item) && "chưa có ngày hiệu lực"].filter(Boolean).join("; ");
 
 // A document sent for direct publication has no approval step, except when its text was read from a scan and has to be compared first.
 const stepsOf = (item: PipelineItem): readonly string[] => item.mode === "DIRECT" && item.state !== "AWAITING_REVIEW" ? STEPS.filter(step => step !== "AWAITING_REVIEW") : STEPS;
@@ -85,6 +88,7 @@ export function KnowledgeDocuments() {
   const [attested, setAttested] = useState(false);
   const [asking, setAsking] = useState<{ id: string; action: Action } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [dates, setDates] = useState<Record<string, string>>({});
   useUnsaved(Object.values(notes).some(note => note.trim())); // also of a document the search leaves out just now
   const key = useRef<string | null>(null);
   const messages = useRef<HTMLDivElement>(null);
@@ -164,15 +168,15 @@ export function KnowledgeDocuments() {
   } as const;
 
   /** `note`: only from a form for this very action. What was written to refuse a document must not go out with "Duyệt". */
-  async function act(item: PipelineItem, action: Action, note = "") {
+  async function act(item: PipelineItem, action: Action, note = "", day = "") {
     if (action !== "retry") {
-      const ok = await confirm({ ...ASK[action], details: [{ label: "Tài liệu", value: item.title }, ...(note ? [{ label: "Ghi chú", value: note }] : [])] });
+      const ok = await confirm({ ...ASK[action], details: [{ label: "Tài liệu", value: item.title }, ...(day ? [{ label: "Bắt đầu hiệu lực", value: fullDate(day) }] : []), ...(note ? [{ label: "Ghi chú", value: note }] : [])] });
       if (!ok) return;
     }
     setBusy(true); setError(""); setNotice("");
     try {
       await call(`${base}/${item.version_id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: action === "retry" ? undefined : JSON.stringify({ note: note || null }) });
+        body: action === "retry" ? undefined : JSON.stringify({ note: note || null, ...(day ? { effective_from: `${day}T00:00:00+07:00` } : {}) }) });
       setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" }));
       say("notice", action === "approve" ? "Đã duyệt. Hệ thống tự phát hành và cập nhật trợ lý." : action === "reject" ? "Đã từ chối tài liệu."
         : action === "revoke" ? "Đã thu hồi. Trợ lý không dùng tài liệu này nữa." : "Đang thử lại.");
@@ -205,7 +209,7 @@ export function KnowledgeDocuments() {
           {item.flags.includes("NEW_VERSION_OF_SERVED") && item.state !== "ACTIVE" && !ENDED.includes(item.state) && <span>Đây là bản mới của tài liệu trợ lý đang dùng. Khi phát hành, bản này thay bản cũ.</span>}
           {item.state === "WAITING_EFFECTIVE" && item.replaces_newer && <span className="campus-warn">Trợ lý đang dùng một bản thêm sau bản này. Tới ngày trên, bản này sẽ thay bản đó; nếu không đúng ý, hãy từ chối bản này.</span>}
           {item.state === "AWAITING_REVIEW" && toLookAt(item) && <span className="campus-warn">{toLookAt(item)}.</span>}
-          {item.flags.includes("EFFECTIVE_FROM_ASSUMED") && item.state === "AWAITING_REVIEW" && <span className="campus-warn">Chưa nhập ngày hiệu lực nên hệ thống lấy lúc thêm tài liệu. Người duyệt cần xác nhận.</span>}
+          {undated(item) && <span className="campus-warn">Chưa có ngày hiệu lực. Người duyệt ghi ngày theo văn bản rồi mới phát hành được.</span>}
           {item.review_note && <span>Ghi chú khi duyệt: {item.review_note}</span>}
         </div>
         <span className="campus-pill" data-tone={status.tone}>{status.text}</span>
@@ -215,18 +219,20 @@ export function KnowledgeDocuments() {
         )}
         {problem && <p role="alert" className="campus-alert" data-tone="danger">{whatNow(knowledgeErrorText(item.error_detail, item.error_code), item.can_retry)}</p>}
         <div className="campus-entry-actions">
-          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} onClick={() => void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
+          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} aria-expanded={undated(item) ? open === "approve" : undefined} onClick={() => undated(item) ? ask("approve") : void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
           {item.can_reject && <button type="button" className="fluent-btn-secondary" aria-expanded={open === "reject"} onClick={() => ask("reject")}>Từ chối</button>}
-          {item.can_approve && <button type="button" className="campus-text-button" aria-expanded={open === "approve"} onClick={() => ask("approve")}>Duyệt kèm ghi chú</button>}
+          {item.can_approve && !undated(item) && <button type="button" className="campus-text-button" aria-expanded={open === "approve"} onClick={() => ask("approve")}>Duyệt kèm ghi chú</button>}
           {item.can_revoke && <button type="button" className="campus-text-button" data-tone="danger" aria-expanded={open === "revoke"} onClick={() => ask("revoke")}>Thu hồi</button>}
         </div>
         {open && (
           <div className="campus-entry-form">
-            <CheckedForm label={`Ghi chú cho ${item.title}`} submit={open === "approve" ? "Duyệt kèm ghi chú" : open === "reject" ? "Từ chối tài liệu" : "Thu hồi tài liệu"} danger={open !== "approve"} busy={busy}
-              onClose={() => { setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" })); }} onSubmit={() => void act(item, open, note)}>
+            <CheckedForm label={`Ghi chú cho ${item.title}`} submit={open === "approve" ? undated(item) ? "Duyệt với ngày này" : "Duyệt kèm ghi chú" : open === "reject" ? "Từ chối tài liệu" : "Thu hồi tài liệu"} danger={open !== "approve"} busy={busy}
+              onClose={() => { setAsking(null); setNotes(old => ({ ...old, [item.version_id]: "" })); }} onSubmit={() => void act(item, open, note, open === "approve" && undated(item) ? dates[item.version_id] : "")}>
+              {open === "approve" && undated(item) && <Field label="Bắt đầu hiệu lực" hint="Theo điều khoản thi hành của văn bản. Ngày còn ở phía trước thì hệ thống chờ tới ngày đó mới phát hành.">
+                <DateInput required data-need="ngày bắt đầu hiệu lực" value={dates[item.version_id] || ""} onChange={event => setDates(old => ({ ...old, [item.version_id]: event.target.value }))} /></Field>}
               <Field wide label={open === "revoke" ? "Lý do thu hồi" : open === "reject" ? "Lý do từ chối" : "Ghi chú khi duyệt"} hint={open === "reject" ? "Người gửi sẽ thấy lý do này." : undefined}>
-                <textarea rows={2} maxLength={1000} required data-min={open === "approve" ? undefined : 5} data-need={open === "revoke" ? "Lý do thu hồi (ít nhất 5 ký tự)" : open === "reject" ? "Lý do từ chối (ít nhất 5 ký tự)" : undefined}
+                <textarea rows={2} maxLength={1000} required={!(open === "approve" && undated(item))} data-min={open === "approve" ? undefined : 5} data-need={open === "revoke" ? "Lý do thu hồi (ít nhất 5 ký tự)" : open === "reject" ? "Lý do từ chối (ít nhất 5 ký tự)" : undefined}
                   value={notes[item.version_id] || ""} onChange={event => setNotes(old => ({ ...old, [item.version_id]: event.target.value }))} />
               </Field>
             </CheckedForm>
@@ -257,7 +263,7 @@ export function KnowledgeDocuments() {
           <Field label="Tên tài liệu"><input name="title" value={draft.title} onChange={set("title")} required data-min={3} data-need="Tên tài liệu (ít nhất 3 ký tự)" maxLength={300} /></Field>
           <Field label="Đơn vị ban hành"><input name="owner_unit" value={draft.owner_unit} onChange={set("owner_unit")} required data-min={2} maxLength={160} /></Field>
           <Field label="Địa chỉ trang gốc"><input name="canonical_uri" type="url" value={draft.canonical_uri} onChange={set("canonical_uri")} required pattern="https://.*" data-need="Địa chỉ trang gốc (bắt đầu bằng https://)" placeholder="https://…huce.edu.vn/…" /></Field>
-          <Field label="Bắt đầu hiệu lực" hint="Để trống thì tính từ lúc gửi."><DateInput type="datetime-local" name="effective_from" value={draft.effective_from} onChange={set("effective_from")} /></Field>
+          <Field label="Bắt đầu hiệu lực" hint={publishDirectly ? "Theo điều khoản thi hành của văn bản." : "Chưa rõ thì để trống, người duyệt sẽ ghi ngày theo văn bản."}><DateInput type="datetime-local" name="effective_from" required={publishDirectly} data-need="ngày bắt đầu hiệu lực" value={draft.effective_from} onChange={set("effective_from")} /></Field>
           <FilePick label="Tệp PDF, Word (.docx) hoặc TXT" name="file" accept=".pdf,.docx,.txt" hint="Tối đa 50 MB. Tệp chữ dùng bảng mã UTF-8." required file={file} onFile={setFile} />
           {canDirect && (
             <div className="campus-field" data-wide role="group" aria-label="Cách đưa tài liệu vào hệ thống">
@@ -286,7 +292,7 @@ export function KnowledgeDocuments() {
         <WorkerNotice worker={listing?.worker} />
         {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query} />}
         {listing && (!!search || !!listing.items.length) && <SearchField label="Tìm trong danh sách" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} onChange={setSearch} />}
-        {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item), facts: facts(item) }))} />}
+        {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item) || (undated(item) ? "Chưa có ngày hiệu lực, cần duyệt riêng để ghi ngày" : ""), facts: facts(item) }))} />}
         {!listing ? <AsyncState status={loadError ? "error" : "loading"} errorMessage={loadError} loadingMessage="Đang tải…" onRetry={() => void load()} />
           : !items.length && query ? <p role="status" className="campus-note">Không có tài liệu nào khớp “{query}”.</p>
           : !items.length ? <div className="campus-empty-state"><FileText aria-hidden="true" /><h2>Chưa có tài liệu nào</h2><p>Tài liệu bạn gửi sẽ hiện ở đây cùng từng bước xử lý.</p></div>
