@@ -15,7 +15,9 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from campus247.application.campus_ops.audit_names import OF_TRAINING, SOURCE_READ, TABLES, training_names
+from campus247.application.training.reads import ConnectionStore
 from campus247.domain.access_matrix import SELF_SERVICE_ROOM_KINDS, allows, sole_approver
+from campus247.domain.service_units import DEFAULT_UNIT, UNITS, only_units
 from campus247.domain.business_calendar import BusinessCalendar, CalendarError
 from campus247.domain.policy_rules.match import fold
 from campus247.domain.training.timetable import room_codes
@@ -60,11 +62,6 @@ SLA_DAYS = 7
 # starts it again and pushes the due time by the stopped span (SLA_CATALOG §5: pause only for waiting_student, reopen continues).
 CLOCK_STOPPED = ("NEED_INFO", "RESOLVED")
 REOPEN_DAYS = 14
-# Queues by unit (2026-12-15). Every case starts at the one-stop desk; an officer moves it to the unit that owns it.
-# The names are generic office names for the simulated campus, not HUCE's organisation chart.
-UNITS = {"MOT_CUA": "Bộ phận Một cửa", "DAO_TAO": "Phòng Đào tạo", "CTSV": "Phòng Công tác sinh viên",
-         "TAI_CHINH": "Phòng Tài chính - Kế toán", "KHAO_THI": "Phòng Khảo thí và Đảm bảo chất lượng"}
-DEFAULT_UNIT = "MOT_CUA"
 NUDGE_EVERY = timedelta(hours=24)
 RATING_KINDS = ("RESOLVED", "REJECTED")
 TEMPLATE_BLANKS = {"{ho_ten}": "Họ tên sinh viên", "{ma_ho_so}": "Mã hồ sơ", "{loai_thu_tuc}": "Loại thủ tục"}  # filled by the web from the case
@@ -103,6 +100,20 @@ def _iso(value: datetime) -> str:
 
 def is_staff(identity: IdentityContext) -> bool:
     return bool(STAFF_ROLES.intersection(identity.roles))
+
+
+def works_on(identity: IdentityContext, ticket: Any) -> bool:
+    """An officer whose office has this case, or who holds it (domain/service_units.py)."""
+    only = only_units(identity.roles, identity.unit_ids)
+    return is_staff(identity) and (only is None or (ticket["unit"] or DEFAULT_UNIT) in only or ticket["assignee_subject_id"] == identity.subject_id)
+
+
+def cases_of(identity: IdentityContext) -> tuple[str, list[str]]:
+    """The same rule for a query over the cases: a condition and its values; "1" for whoever reads all of them."""
+    only = only_units(identity.roles, identity.unit_ids)
+    if only is None:
+        return "1", []
+    return f"(COALESCE(NULLIF(unit, ''), ?) IN ({','.join('?' * len(only))}) OR assignee_subject_id = ?)", [DEFAULT_UNIT, *sorted(only), identity.subject_id]
 
 
 def require_staff(identity: IdentityContext) -> None:
@@ -157,6 +168,8 @@ class CampusOpsService:
         # The account directory (rows with subject_id and roles), used to tell whether an approver is the only one.
         # None: no directory, so self-approval stays forbidden.
         self.accounts = accounts
+        # Refuses a case that can lead nowhere (Appeals.check); given the open connection, who sends, the kind and the fields.
+        self.check_case: Callable[[Any, IdentityContext, str, dict[str, str]], None] | None = None
         self.exam_duties: Callable[[IdentityContext, datetime, datetime], list[dict[str, Any]]] | None = None  # the records know who watches which exam room
         self.exams_put_off: Callable[[], set[tuple[str, str, str]]] | None = None  # and who may sit an exam later: (student code, class, start)
         # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
@@ -331,7 +344,7 @@ class CampusOpsService:
         now = datetime.now(timezone.utc)
         if starts <= now:
             raise OpsError(422, "IN_THE_PAST", "Không đặt được khung giờ đã qua.")
-        if starts > now + timedelta(days=HORIZON_DAYS):
+        if d > now.astimezone(ICT).date() + timedelta(days=HORIZON_DAYS):  # days of the calendar, as the page offers them, whatever the hour
             raise OpsError(422, "TOO_FAR", f"Chỉ đặt trước tối đa {HORIZON_DAYS} ngày.")
         return starts, ends
 
@@ -917,6 +930,8 @@ class CampusOpsService:
                 if (replay["service_kind"], replay["title"], replay["summary"], json.loads(replay["fields"] or "{}")) != (kind, title, summary, fields):
                     raise OpsError(422, "IDEMPOTENCY_KEY_REUSED", "Khóa chống gửi trùng này đã dùng cho một hồ sơ khác. Hãy tải lại trang rồi gửi lại.")
                 return {**self._ticket_view(dict(replay)), "replayed": True}
+            if self.check_case is not None:
+                self.check_case(ConnectionStore(c), identity, kind, fields)
             open_count = c.execute("SELECT COUNT(*) n FROM ops_tickets_live WHERE owner_subject_id=? AND status IN ('SUBMITTED','IN_REVIEW','NEED_INFO')",
                                    (identity.subject_id,)).fetchone()["n"]
             if open_count >= 10:
@@ -943,9 +958,12 @@ class CampusOpsService:
 
     def ticket_detail(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
         row = self.store.one("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,))
-        staff = is_staff(identity)
-        if row is None or (row["owner_subject_id"] != identity.subject_id and not staff):
+        if row is None or (row["owner_subject_id"] != identity.subject_id and not works_on(identity, row)):
             raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
+        return self._detail(identity, row)
+
+    def _detail(self, identity: IdentityContext, row: dict[str, Any]) -> dict[str, Any]:
+        ticket_id, staff = row["id"], is_staff(identity)
         attachments = [{"id": a["id"], "filename": a["filename"], "media_type": a["media_type"], "byte_size": a["byte_size"],
                         "created_at": a["created_at"], "uploader_display": a["uploader_display"],
                         "uploader_role_label": ROLE_LABELS.get(a["uploader_role"], "Hệ thống"),
@@ -959,6 +977,8 @@ class CampusOpsService:
 
     def _allowed(self, t: dict[str, Any], identity: IdentityContext) -> list[str]:
         if is_staff(identity):
+            if not works_on(identity, t):
+                return []  # they have just passed it on to another office
             if t["status"] not in TICKET_OPEN:
                 return ["note"]
             if t["assignee_subject_id"] is None:
@@ -1081,10 +1101,12 @@ class CampusOpsService:
             return ",".join("?" * len(values))
 
         unit_of = "COALESCE(NULLIF(unit, ''), ?)"
+        only = only_units(identity.roles, identity.unit_ids)
+        condition, args = cases_of(identity)
+        where = [condition]
         unit_counts = {r["u"]: r["n"] for r in self.store.query(
-            f"SELECT {unit_of} AS u, COUNT(*) AS n FROM ops_tickets_live WHERE status IN ({marks(TICKET_OPEN)}) GROUP BY u",
-            (DEFAULT_UNIT, *TICKET_OPEN))}
-        where, args = ["1"], []
+            f"SELECT {unit_of} AS u, COUNT(*) AS n FROM ops_tickets_live WHERE {where[-1]} AND status IN ({marks(TICKET_OPEN)}) GROUP BY u",
+            (DEFAULT_UNIT, *args, *TICKET_OPEN))}
         if unit:
             where.append(f"{unit_of} = ?")
             args += [DEFAULT_UNIT, unit]
@@ -1116,7 +1138,8 @@ class CampusOpsService:
             "CASE WHEN is_open THEN (priority='HIGH') END DESC, CASE WHEN is_open THEN due_at END, "
             "CASE WHEN NOT is_open THEN COALESCE(resolved_at, updated_at) END DESC, created_at LIMIT ?", (*TICKET_OPEN, *args, STAFF_QUEUE_LIMIT))
         return {"items": [self._ticket_view(r) for r in rows], "counts": counts, "overdue": overdue,
-                "units": [{"key": k, "label": v, "open": unit_counts.get(k, 0)} for k, v in UNITS.items()]}
+                "own_units": None if only is None else [UNITS[k] for k in sorted(only)],
+                "units": [{"key": k, "label": v, "open": unit_counts.get(k, 0)} for k, v in UNITS.items() if only is None or k in only or k in unit_counts]}
 
     def staff_claim(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
         require_staff(identity)
@@ -1189,7 +1212,7 @@ class CampusOpsService:
             raise OpsError(422, "REASON_REQUIRED", "Cần ghi lý do nhận thay hồ sơ (5 đến 300 ký tự).")
         with self.store.tx() as c:
             t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
-            if t is None:
+            if t is None or not works_on(identity, t):
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             t = dict(t)
             if t["status"] not in TICKET_OPEN:
@@ -1233,7 +1256,7 @@ class CampusOpsService:
     def _workable(c, identity: IdentityContext, ticket_id: str):
         """The open case this officer may work on: unclaimed or their own."""
         t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
-        if t is None:
+        if t is None or not works_on(identity, t):
             raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
         if t["status"] not in TICKET_OPEN:
             raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng.")
@@ -1247,7 +1270,8 @@ class CampusOpsService:
         if not 1 <= len(text) <= 2000:
             raise OpsError(422, "INVALID_BODY", "Ghi chú cần từ 1 đến 2000 ký tự.")
         with self.store.tx() as c:
-            if c.execute("SELECT 1 FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone() is None:
+            t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
+            if t is None or not works_on(identity, t):
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             if not self._reply_kept(c, ticket_id, identity, text, key):
                 self._add_event(c, ticket_id, identity, "NOTE", text, "INTERNAL", key=key)
@@ -1363,7 +1387,7 @@ class CampusOpsService:
             raise OpsError(422, "REASON_REQUIRED", "Cần ghi lý do chuyển đơn vị (5 đến 300 ký tự).")
         with self.store.tx() as c:
             t = c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone()
-            if t is None:
+            if t is None or not works_on(identity, t):
                 raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
             t = dict(t)
             if t["status"] not in TICKET_OPEN:
@@ -1381,7 +1405,8 @@ class CampusOpsService:
             self.store.notify(c, t["owner_subject_id"], "TICKET", f"Hồ sơ {t['code']} được chuyển đến {UNITS[unit]}",
                               "Đơn vị phụ trách sẽ tiếp tục xử lý hồ sơ của bạn.", f"/tickets?id={ticket_id}")
             self.store.audit(c, identity.subject_id, "ticket.transfer", ticket_id, {"from": current, "to": unit})
-        return self.ticket_detail(identity, ticket_id)
+            after = dict(c.execute("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,)).fetchone())
+        return self._detail(identity, after)  # shown this once, also to an officer whose office no longer has it
 
     # ------------------------------------------------------- staff: reply templates
     def _seed_templates(self) -> None:

@@ -236,7 +236,7 @@ class MyRecords:
         lines = [f"**Điểm danh của bạn: {self.records.k.term_title(study[0]['term_name'], study[0]['year_code'])}**"]
         lines += [f"- {name}: vắng không phép {without} buổi ({_percent(x10)} thời lượng), có phép {allowed} buổi" + (f", đi muộn {late} buổi" if late else "")
                   for x10, name, without, allowed, late in sorted(rows, key=lambda r: (-r[0], r[1]))]
-        lines += [f"Vắng không phép quá {rules.LIMIT_PCT}% thời lượng một học phần thì học phần đó nhận điểm F ({rules.BASIS}).", self._source("trang [Lớp của tôi](/classes)")]
+        lines += [f"Vắng không phép quá {self.records.attendance.limit():g}% thời lượng một học phần thì học phần đó nhận điểm F ({rules.BASIS}).", self._source("trang [Lớp của tôi](/classes)")]
         return Answer(ABSENCE, "\n".join(lines), {"classes": [i["id"] for i in study]}, (wanted,) if wanted else ())
 
     def _marks(self, identity, info) -> Answer:

@@ -26,6 +26,7 @@ const ISSUES: Record<string, string> = {
   BAD_OPERATOR_FOR_TYPE: "Phép so sánh không hợp với loại giá trị", ENUM_VALUE_UNKNOWN: "Giá trị không có trong danh sách", UNIT_MISMATCH: "Sai đơn vị tính", PREDICATE_SOURCE_MISSING: "Điều kiện chưa có đoạn căn cứ",
   TOO_MANY_PREDICATES: "Quá nhiều điều kiện", NO_PREDICATES: "Chưa có điều kiện nào", BAD_EXCEPTION: "Trường hợp ngoại lệ chưa đúng", MISSING_AUDIENCES: "Chưa ghi luật áp dụng cho ai",
   UNIT_NOT_FOUND: "Không tìm thấy đoạn quy chế được trích", QUOTE_NOT_VERBATIM: "Đoạn trích không khớp nguyên văn quy chế", VALUE_NOT_IN_QUOTE: "Con số không có trong đoạn trích",
+  SCOPE_SOURCE_INVALID: "Phạm vi khóa chưa có đoạn căn cứ",
 };
 type RuleBody = { conclusion?: { label?: string } };
 
@@ -38,7 +39,7 @@ const pretty = (json: string) => { try { return JSON.stringify(JSON.parse(json),
 function issueText(issue: unknown): string {
   if (typeof issue === "string") return ISSUES[issue] ?? issue;
   const { code, target, detail } = issue as { code?: string; target?: string | null; detail?: string };
-  return `${ISSUES[code ?? ""] ?? "Cần kiểm tra lại"}${target ? ` (ở ${target === "conclusion" ? "phần kết luận" : `điều kiện ${target}`})` : ""}${detail ? `. ${detail}` : ""}`;
+  return `${ISSUES[code ?? ""] ?? "Cần kiểm tra lại"}${target ? ` (ở ${target === "conclusion" ? "phần kết luận" : target === "cohorts" ? "phạm vi khóa" : `điều kiện ${target}`})` : ""}${detail ? `. ${detail}` : ""}`;
 }
 
 /** Confirm step shared by publish and retire: the change is shown first, nothing happens until the button is pressed. */
@@ -76,7 +77,7 @@ function Quotes({ sources }: { sources: RuleSource[] }) {
     <ul aria-label="Căn cứ nguyên văn" className="kb-quotes">{sources.map((s, i) => (
       <li key={i}>
         <blockquote className="kb-quote">{s.quote}</blockquote>
-        <small>{s.target === "conclusion" ? "Căn cứ của kết luận" : `Điều kiện ${s.target}`}, {s.path.replace(/\s*>\s*/g, ", ")}</small>
+        <small>{s.target === "conclusion" ? "Căn cứ của kết luận" : s.target === "cohorts" ? "Phạm vi khóa" : `Điều kiện ${s.target}`}, {s.path.replace(/\s*>\s*/g, ", ")}</small>
         {!s.verbatim && <div className="campus-alert" data-tone="warning"><div><strong>{s.now ? "Đoạn này không còn đúng nguyên văn. Quy chế hiện ghi:" : "Đoạn này không còn trong bản quy chế đang dùng."}</strong>{s.now && <p>{s.now}</p>}</div></div>}
       </li>))}</ul>
   );

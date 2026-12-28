@@ -582,6 +582,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         directory=directory_adapter, throttle=SharedLoginThrottle(checked_path(identity_root / "login-throttle.sqlite3", ROOT)))
     from campus247.infrastructure.identity.sign_in_log import SignInLog
     sign_in_log = SignInLog(checked_path(identity_root / "sign-in-log.sqlite3", ROOT))
+    campus_adapter.is_usual = sign_in_log.is_usual
     if learning_service is not None:
         learning_service.directory = campus_adapter.learning_directory
     from campus247.infrastructure.repositories.sqlite_actor_state import SQLiteActorStateStore
@@ -728,14 +729,19 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         rows = ops_service.store.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL ORDER BY name") if app.state.training else []
         return {r["code"]: r["name"] for r in rows}
 
-    def programme_codes():
-        rows = ops_service.store.query("SELECT DISTINCT program_code FROM trn_curricula WHERE deleted_at IS NULL") if app.state.training else []
-        return {str(r["program_code"]) for r in rows}
+    def programme_names():  # the newest cohort's curriculum names the field
+        rows = ops_service.store.query("SELECT program_code, name FROM trn_curricula WHERE deleted_at IS NULL ORDER BY cohort") if app.state.training else []
+        return {str(r["program_code"]): str(r["name"]) for r in rows}
 
     app.state.training = None
     account_service = Accounts(ops_service.store, people=campus_adapter.people, authenticate=campus_adapter.authenticate, network_of=network_of,
-                               can_create=lambda: campus_adapter.directory is not None, departments=department_names, programmes=programme_codes)
+                               can_create=lambda: campus_adapter.directory is not None, departments=department_names, programmes=programme_names)
     account_profiles = Profiles(account_service)
+    from campus247.application.accounts.second_step import SecondStep
+    from campus247.infrastructure.identity.secret_box import SecretBox, shared_key
+    second_step = SecondStep(account_service, SecretBox(shared_key(checked_path(identity_root / "second-step.key", ROOT))),
+                             required=lambda: feature_service.enabled("account.second_step"))
+    app.state.must_set_up_second_step = second_step.must_set_up
     ops_service.on_unlock = account_service.end_sessions
     app.state.must_change_password = account_overlay.must_change
     app.state.session_closed = account_service.closed
@@ -915,6 +921,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             calendar=load_business_calendar(ROOT / "config/ops/business-calendar.json"), enabled=feature_service.enabled, contact=account_profiles.contact,
             # The rules are loaded further down; they are asked when somebody opens a page.
             judge=lambda *asked: rule_judge(app.state.policy_rules.vocab, app.state.policy_rules.records)(*asked),
+            published_rules=lambda: app.state.policy_rules.records(),
             storage=FileAttachmentStorage(checked_path(identity_root / "assignment-files", ROOT)), scanner=ops_scanner(), close_case=ops_service.close_from_records)
         app.include_router(create_progress_router(records, write_table))
         app.include_router(create_assignments_router(records))
@@ -923,6 +930,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         app.include_router(create_grades_router(records, write_table, read_table))
         app.state.academic_records = records
         ops_service.exam_duties, ops_service.exams_put_off = records.exam_lists.watched, records.exam_requests.put_off
+        ops_service.check_case = records.appeals.check
 
     app.state.academic_records = None
     feature_service.wire_at_startup("classes.workspace", wire_classes)
@@ -1276,6 +1284,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                         from campus247.application.training.outbox import run_outbox
                         jobs.append(gated("training_outbox", lambda: run_outbox(
                             ops_service.store, training_sync.run if training_sync is not None else None)))
+                        from campus247.application.training.round_reminders import run_round_reminders
+                        jobs.append(gated("training_round_reminders", lambda: run_round_reminders(application.state.training)))
                     if learning_service is not None:
                         jobs.append(gated("learning_worker", learning_worker))
                         if learning_service.accessible_text_pipeline is not None:
@@ -1312,6 +1322,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     class LoginBody(BaseModel):
         username: str
         password: str
+        code: str = ""
     # The app builds endpoint annotations at registration time under postponed annotations.
     globals().update(Request=Request, LoginBody=LoginBody)
     # Password hashing is slow on purpose (50-160 ms); on the event loop each sign-in froze every other request of this
@@ -1319,22 +1330,25 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from concurrent.futures import ThreadPoolExecutor
     from campus247.presentation.fair_queue import FairQueue, QueueFull
     from campus247.application.identity.sign_in import PasswordSignIn
-    from campus247.ports.identity import AccountLocked, LoginRateLimited, TemporaryPasswordExpired
+    from campus247.ports.identity import AccountLocked, LoginRateLimited, SecondStepRequired, SecondStepWrong, TemporaryPasswordExpired
     EXPIRED_PASSWORD = "Mật khẩu tạm đã hết hạn. Liên hệ quản trị hệ thống để được cấp mật khẩu mới."  # noqa: S105 -- a message
     sign_in = FairQueue(ThreadPoolExecutor(max_workers=1, thread_name_prefix="campus-sign-in"))
-    password_sign_in = PasswordSignIn(campus_adapter, ops_service.is_locked, sign_in_log, account_service)
+    password_sign_in = PasswordSignIn(campus_adapter, ops_service.is_locked, sign_in_log, account_service, second_step)
 
     def too_many_sign_ins():
         return HTTPException(503, "Đang có quá nhiều người đăng nhập cùng lúc. Bạn thử lại sau ít giây.", headers={"Retry-After": "5"})
 
     def too_many_guesses():
-        return HTTPException(429, "Bạn đã nhập sai nhiều lần. Chờ một phút rồi thử lại; nếu vẫn chưa được, bạn chờ thêm hoặc liên hệ quản trị hệ thống.",
+        return HTTPException(429, "Tài khoản này vừa bị nhập sai nhiều lần. Chờ một phút rồi thử lại; nếu vẫn chưa được, bạn thử từ mạng vẫn thường dùng hoặc liên hệ quản trị hệ thống.",
                              headers={"Retry-After": "60"})
 
     def signed_in(token, actor, request):
         response = JSONResponse({"user_id": actor.subject_id, "roles": [r.value for r in actor.roles],
             "is_synthetic_identity": actor.is_synthetic, "identity_provider":"local", "university_identity_verified":False,
-            "must_change_password": account_overlay.must_change(actor.subject_id)}, headers={"Cache-Control":"no-store"})
+            "must_change_password": account_overlay.must_change(actor.subject_id), "must_set_up_second_step": second_step.must_set_up(actor)}, headers={"Cache-Control":"no-store"})
+        return with_session(response, token, request)
+
+    def with_session(response, token, request):
         # Secure whenever the request arrived over HTTPS (directly, or through the reverse proxy that sets X-Forwarded-Proto).
         response.set_cookie("auth_token", token, httponly=True, samesite="strict", max_age=3600, secure=request.url.scheme == "https")
         return response
@@ -1345,7 +1359,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
         def change_and_enter():
             account_service.change_password(actor, current, new, address)
-            return password_sign_in(account_service.sign_in_name(actor), new, address, agent)
+            return password_sign_in(account_service.sign_in_name(actor), new, address, agent, entered=True)
         try:
             return signed_in(*await sign_in.run(address, change_and_enter), request)
         except QueueFull:
@@ -1360,7 +1374,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
     from campus247.infrastructure.records.workbook import read_table as read_accounts_table, write_table as write_accounts_table
     from campus247.presentation.account import create_account_router
     from campus247.ports.campus_ops import OpsError
-    app.include_router(create_account_router(account_service, account_profiles, change_password, write_accounts_table, read_accounts_table))
+    app.include_router(create_account_router(account_service, account_profiles, second_step, change_password, write_accounts_table, read_accounts_table))
 
     @app.post("/v1/knowledge/platform/session")
     async def local_session(body: LoginBody, request: Request):
@@ -1370,11 +1384,15 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             raise HTTPException(403)
         if request.headers.get("origin", str(request.base_url).rstrip("/")).rstrip("/") != str(request.base_url).rstrip("/"):
             raise HTTPException(403)
-        if len(body.username)>100 or len(body.password)>200:
+        if len(body.username)>100 or len(body.password)>200 or len(body.code)>40:
             raise HTTPException(401)
         try:
             address = request.client.host if request.client else ""
-            token, actor = await sign_in.run(address, password_sign_in, body.username, body.password, address, request.headers.get("user-agent", ""))
+            token, actor = await sign_in.run(address, password_sign_in, body.username, body.password, address, request.headers.get("user-agent", ""), body.code)
+        except SecondStepRequired:
+            raise OpsError(401, "SECOND_STEP_REQUIRED", "Nhập mã trong ứng dụng xác thực trên điện thoại của bạn.") from None
+        except SecondStepWrong as told:
+            raise OpsError(401, "SECOND_STEP_WRONG", str(told)) from None
         except QueueFull:
             raise too_many_sign_ins() from None
         except AccountLocked:
@@ -1389,6 +1407,21 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
 
     from campus247.application.assistance.state_storage import StateScope
     from campus247.presentation.identity import get_current_identity
+
+    @app.post("/v1/auth/renew")
+    def renew_session(request: Request):
+        """The page asks for this while somebody works on it, so an hour does not cut them off (domain/accounts/session_life.py)."""
+        actor, token = get_current_identity(request), request.cookies.get("auth_token", "")
+        try:
+            renewed = campus_adapter.renew(token) if token else None
+            until = campus_adapter.resolve_token(renewed).expires_at if renewed else actor.expires_at
+            if renewed:
+                account_service.extended(actor, until)
+        except ValueError:  # closed in another tab at the same moment
+            raise HTTPException(401) from None
+        left = max(0, int((until - datetime.now(UTC)).total_seconds()))
+        response = JSONResponse({"renewed": bool(renewed), "seconds_left": left}, headers={"Cache-Control": "no-store"})
+        return with_session(response, renewed, request) if renewed else response
 
     from campus247.application.assistance.durable_services import ConfirmedPreview
     from campus247.application.assistance.state_storage import StorageConflict, StorageCorrupt, StorageUnavailable
@@ -1628,8 +1661,10 @@ def serve_workers(port, workers, generation=False, frontend_port=None):
     import uvicorn
     os.environ["CAMPUS247_SERVE_CONFIG"] = json.dumps({"generation": generation, "frontend_port": frontend_port, "api_port": port})
     # lifespan="on": a worker whose application cannot start exits (the supervisor restarts it) instead of serving errors.
+    # Health check: the default kills a worker that is silent for 5 s, with every conversation in it, and the others then carry
+    # its load and go the same way (six workers in 90 s, two-hour run of 2026-12-23). 30 s is a worker that really hangs.
     uvicorn.run("knowledge_platform:worker_app", factory=True, host="127.0.0.1", port=port, workers=workers,
-                access_log=False, log_config=_log_config(), lifespan="on")
+                access_log=False, log_config=_log_config(), lifespan="on", timeout_worker_healthcheck=30)
 
 
 async def until_stopped(work):

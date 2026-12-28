@@ -149,8 +149,8 @@ def test_a_new_scheme_never_shows_students_an_exam_mark_early(rw):
 def test_a_support_officer_sees_the_classes_of_a_student_without_the_attendance(rw):
     rw.mark("gv_khmt", rw.ai, 1, {"sv001": "UNEXCUSED"})
     with rw.store.tx() as c:
-        c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,created_at,updated_at,due_at,idempotency_key)
-                     VALUES('t','HS','%s','x','22710001','STUDENT_CERTIFICATE','x','x','{}','IN_REVIEW','NORMAL','x','x','x','k')""" % rw["sv001"].subject_id)
+        c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,priority,created_at,updated_at,due_at,idempotency_key,unit)
+                     VALUES('t','HS','%s','x','22710001','STUDENT_CERTIFICATE','x','x','{}','IN_REVIEW','NORMAL','x','x','x','k','CTSV')""" % rw["sv001"].subject_id)
     support = rw.records.student_records.open(rw["support"], "22710001")
     assert support["classes"] and all(c["absence"] is None for c in support["classes"]) and support["transcript"] is None
     assert any(c["absence"] for c in rw.records.student_records.open(rw["qldt"], "22710001")["classes"])

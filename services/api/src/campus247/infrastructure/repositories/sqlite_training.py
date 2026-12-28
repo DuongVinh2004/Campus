@@ -26,8 +26,8 @@ from campus247.domain.training.periods import (
 )
 from campus247.domain.training.timetable import timetable_rows
 from campus247.ports.campus_ops import CampusOpsStorePort, now_iso, uuid7
+from campus247.ports.store_layout import note_layout
 
-SCHEMA_VERSION = "1"
 SOURCES = "('TRAINING_OFFICE','IMPORTED_DEMO','KHGD_PDF')"
 COMMON = ("created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, deleted_at TEXT, "
           f"source TEXT NOT NULL CHECK(source IN {SOURCES})")
@@ -115,6 +115,16 @@ CREATE TABLE IF NOT EXISTS trn_wishes(
   id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), course_code TEXT NOT NULL, student_code TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('OPEN','FULFILLED','DECLINED')), {COMMON});
 CREATE INDEX IF NOT EXISTS trn_wishes_term_course ON trn_wishes(term_id, course_code, status);
+CREATE TABLE IF NOT EXISTS trn_holds(
+  id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), student_code TEXT NOT NULL, note TEXT NOT NULL,
+  set_by TEXT NOT NULL, {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS trn_holds_one ON trn_holds(term_id, student_code) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS trn_waitlist(
+  id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), section_id TEXT NOT NULL REFERENCES trn_sections(id),
+  course_code TEXT NOT NULL, student_code TEXT NOT NULL, subject_id TEXT,
+  status TEXT NOT NULL CHECK(status IN ('WAITING','PLACED','PASSED','LEFT','CLOSED')), note TEXT NOT NULL DEFAULT '', {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS trn_waitlist_one ON trn_waitlist(term_id, course_code, student_code) WHERE status = 'WAITING' AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS trn_waitlist_line ON trn_waitlist(section_id, status, created_at);
 CREATE TABLE IF NOT EXISTS trn_previews(
   id TEXT PRIMARY KEY, actor TEXT NOT NULL, session_id TEXT NOT NULL, action TEXT NOT NULL, payload_hash TEXT NOT NULL,
   findings TEXT NOT NULL DEFAULT '[]', expires_at TEXT NOT NULL, used_at TEXT, {COMMON});
@@ -182,7 +192,7 @@ def ensure_training_schema(store: CampusOpsStorePort) -> None:
                 c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_stamp_{change.lower()} AFTER {change} ON {table} "
                           f"BEGIN UPDATE trn_timetable_stamp SET stamp = {NEW_STAMP}; END")
         _seed_period_sets(c)
-        c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('training_schema_version',?)", (SCHEMA_VERSION,))
+        note_layout(c, "training_schema_version")
 
 
 def demo_ca4_periods() -> tuple[Period, ...]:

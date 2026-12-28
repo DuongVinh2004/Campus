@@ -8,7 +8,7 @@ from __future__ import annotations
 import operator
 import random
 
-from campus247.domain.policy_rules.engine import _breakpoints, _grid, evaluate
+from campus247.domain.policy_rules.engine import IN_SCOPE, _breakpoints, _grid, evaluate
 from campus247.domain.policy_rules.rule import predicates
 from campus247.domain.policy_rules.variables import Vocabulary
 
@@ -119,7 +119,7 @@ def check_vectors(vocab: Vocabulary, body: dict, vectors: list[dict]) -> list[di
     rec = {"body": body, "version": 1, "status": "PUBLISHED"}
     bad = []
     for v in vectors:
-        r = evaluate(vocab, [rec], body["topic"], v["inputs"], as_of="2026-01-01", with_thresholds=False)
+        r = evaluate(vocab, [rec], body["topic"], v["inputs"], as_of="2026-01-01", cohort=IN_SCOPE, with_thresholds=False)
         if r["outcome"] != v["expected"]:
             bad.append({"vector_id": v["vector_id"], "inputs": v["inputs"], "expected": v["expected"], "actual": r["outcome"]})
     return bad

@@ -51,6 +51,12 @@ Tài liệu này ghi baseline ngôn ngữ, runtime và thư viện của Campus 
 | `tailwindcss` | Utility-first CSS styling | MIT | Styling & Responsive |
 | `@axe-core/react` | Kiểm tra khả năng tiếp cận WCAG cục bộ | MPL-2.0 | Accessibility testing |
 
+## Công cụ chỉ chạy trong kiểm tra tự động
+
+| Công cụ | Mục đích sử dụng | Giấy phép | Ghim |
+|---|---|---|---|
+| `gitleaks` 8.30.1 | Tìm khóa và mật khẩu trong mọi commit | MIT | SHA-256 của bản phát hành `linux_x64`, trong `.github/workflows/security.yaml` |
+
 ## 4. Nguyên tắc an toàn chuỗi cung ứng (Supply Chain Policy)
 
 - Cấm thư viện sử dụng giấy phép copyleft nghiêm ngặt (GPLv3, AGPL) trong mã nguồn phân phối thương mại.

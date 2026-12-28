@@ -70,7 +70,8 @@ MATRIX: tuple[Permission, ...] = (
     # ---- Thủ tục một cửa
     _p("service.submit", "Thủ tục một cửa", "Gửi yêu cầu thủ tục, theo dõi, nhắc, hủy, mở lại", STUDENT=OWN),
     _p("service.handle", "Thủ tục một cửa", "Hàng đợi, nhận xử lý, trả lời, chuyển đơn vị, ghi chú, mẫu trả lời",
-       SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL),
+       SUPPORT_OFFICER=ALL, SYSTEM_ADMIN=ALL,
+       note="Cán bộ của Bộ phận Một cửa làm trên mọi hồ sơ. Cán bộ được gắn với một phòng chỉ thấy hồ sơ đang ở phòng đó và hồ sơ mình đang giữ."),
     _p("service.case_brief", "Thủ tục một cửa", "Tóm tắt hồ sơ bằng AI cho người xử lý",
        SUPPORT_OFFICER=ALL, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL),
     # ---- Lịch
@@ -136,8 +137,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("leave.decide", "Lớp học", "Duyệt hoặc từ chối đơn xin nghỉ của lớp mình dạy", LECTURER=MEMBER),
     _p("grades.scheme", "Điểm", "Đặt cơ cấu điểm của học phần trong học kỳ", DEPARTMENT_HEAD=MEMBER, TRAINING_OFFICER=ALL,
        note="Đã có điểm thì chỉ Phòng Quản lý đào tạo mở lại được cơ cấu, kèm lý do."),
-    _p("grades.enter", "Điểm", "Nhập điểm, gửi duyệt, đề nghị sửa điểm của lớp mình dạy", LECTURER=MEMBER),
-    _p("grades.approve", "Điểm", "Duyệt hoặc trả lại bảng điểm và đề nghị sửa điểm của bộ môn mình", DEPARTMENT_HEAD=OTHERS,
+    _p("grades.enter", "Điểm", "Nhập điểm, gửi duyệt, đề nghị sửa điểm của lớp mình dạy", LECTURER=MEMBER,
+       note="Đơn phúc khảo do giảng viên được phân công chấm lại, không phải người đã dạy, nhập hay gửi điểm của lớp."),
+    _p("grades.approve", "Điểm", "Duyệt hoặc trả lại bảng điểm và đề nghị sửa điểm, phân công người chấm phúc khảo của bộ môn mình", DEPARTMENT_HEAD=OTHERS,
        note="Không duyệt bảng điểm lớp mình dạy: lớp đó đi thẳng tới Phòng Quản lý đào tạo."),
     _p("grades.publish", "Điểm", "Công bố điểm, áp dụng sửa điểm, đặt hạn nhập điểm", TRAINING_OFFICER=ALL,
        note="Người công bố khác người duyệt; nếu cả hệ thống chỉ còn một chuyên viên thì được làm cả hai và nhật ký ghi rõ."),
@@ -167,7 +169,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("account.profile", "Tài khoản", "Xem thông tin cá nhân, sửa liên hệ, xem và đóng phiên đăng nhập", **_EVERYONE_OWN),
     _p("account.password", "Tài khoản", "Tự đổi mật khẩu", **{r: OWN for r in BASE_ROLES if r not in (SYSTEM_ADMIN, KNOWLEDGE_ADMIN)},
        note="Hai loại tài khoản quản trị đổi mật khẩu bằng tệp trên máy chủ, để luôn còn một đường vào."),
-    _p("account.manage", "Tài khoản", "Tạo, sửa tài khoản, cấp mật khẩu tạm", SYSTEM_ADMIN=ALL),
+    _p("account.second_step", "Tài khoản", "Bật, đổi, tắt xác thực hai bước của mình", **_EVERYONE_OWN,
+       note="Khi công tắc Bắt buộc xác thực hai bước bật, tài khoản quản trị, người duyệt và công bố điểm phải thiết lập trước khi dùng chức năng khác."),
+    _p("account.manage", "Tài khoản", "Tạo, sửa tài khoản, cấp mật khẩu tạm, gỡ xác thực hai bước khi mất điện thoại", SYSTEM_ADMIN=ALL),
     # ---- Thông báo
     _p("announcement.read", "Thông báo", "Đọc thông báo gửi tới mình", **_EVERYONE_OWN),
     _p("announcement.compose", "Thông báo", "Soạn và gửi thông báo (có xem trước, xác nhận)",
@@ -176,7 +180,9 @@ MATRIX: tuple[Permission, ...] = (
     _p("announcement.approve", "Thông báo", "Duyệt thông báo cần người thứ hai duyệt (gửi diện rộng, khẩn)",
        SUPPORT_OFFICER=OTHERS, KNOWLEDGE_ADMIN=OTHERS, SYSTEM_ADMIN=OTHERS,
        note="Không tự duyệt thông báo của mình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt "
-            "và nhật ký ghi rõ là tự duyệt."),
+            "và nhật ký ghi rõ là tự duyệt. Người đang trực gửi thông báo khẩn trước, người thứ hai xem lại sau và có thể thu hồi."),
+    _p("announcement.duty", "Thông báo", "Phân công người trực được gửi ngay thông báo khẩn",
+       KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL, note="Không tự phân công cho mình; mỗi lần phân công có hạn và có nhật ký."),
     # ---- Tri thức
     _p("knowledge.add_document", "Tri thức", "Thêm tài liệu nguồn cho trợ lý",
        KNOWLEDGE_CONTRIBUTOR=REQUEST, KNOWLEDGE_ADMIN=ALL, SYSTEM_ADMIN=ALL,

@@ -92,7 +92,9 @@ class MyStudy:
             lines.append({p.TOUCHED: f"Số liệu {term} chạm điều kiện: {'; '.join(touched)}.", p.CLEAR: f"Số liệu {term} không chạm điều kiện nào.",
                           p.OPEN: f"Chưa đủ kết quả để xét: {term} còn {w['waiting']} học phần chưa công bố điểm."}.get(w["status"], "Hiện chưa đối chiếu được với quy chế."))
             if w["why"]:
-                lines.append({"NO_RULE": "Quy tắc cảnh báo học tập chưa được công bố trên hệ thống.", "HISTORY": "Kết quả các kỳ trước của bạn chưa có ở đây.",
+                lines.append({"NO_RULE": "Quy tắc cảnh báo học tập chưa được công bố trên hệ thống.",
+                              "OTHER_COHORT": "Quy chế 1486 áp dụng cho khóa tuyển sinh từ năm 2022; hệ thống chưa có quy định của khóa bạn.",
+                              "NO_COHORT": "Tài khoản của bạn chưa ghi khóa nên chưa biết áp dụng quy chế nào.", "HISTORY": "Kết quả các kỳ trước của bạn chưa có ở đây.",
                               "NO_PROGRAMME": "Chưa có chương trình của khóa bạn nên chưa biết trình độ năm thứ mấy."}.get(w["why"], "Còn thiếu số liệu để xét."))
             lines.append(f"Đây là đối chiếu số liệu với {w['basis']}, không phải quyết định. Trường mới là nơi quyết định cảnh báo học tập.")
         return Answer(WARNING, "\n".join([*lines, self._source("trang [Chương trình của tôi](/programme)")]), {})

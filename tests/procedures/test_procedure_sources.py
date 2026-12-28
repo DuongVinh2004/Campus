@@ -2,6 +2,7 @@
 import json
 import logging
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -19,11 +20,11 @@ from campus247.ports.identity import IdentityRole  # noqa: E402
 
 CONFIG = ROOT / "config" / "procedures"
 ALL = {"student-certificate", "grade-appeal", "leave-of-absence"}
-QUOTE = "đã phải học tối thiểu 01 học kỳ ở Trường"
+QUOTES = [c["source"]["quote"] for path in CONFIG.glob("*.toml") for c in tomllib.loads(path.read_text(encoding="utf-8"))["checks"]]
 
 
 def matching(unit_id):
-    return "Sinh viên " + QUOTE + " và không thuộc diện khác."
+    return "Sinh viên " + "; ".join(QUOTES) + " và không thuộc diện khác."
 
 
 def reworded(unit_id):
@@ -49,7 +50,7 @@ def test_a_playbook_with_a_stale_citation_is_off_and_logged_and_the_others_stay(
 
 @pytest.mark.parametrize("units", [reworded, missing])
 def test_the_strict_check_used_by_tests_still_fails(units):
-    with pytest.raises(ValueError, match="leave-of-absence"):
+    with pytest.raises(ValueError, match="leave-of-absence|grade-appeal"):
         load_procedures(CONFIG, unit_text=units, strict=True)
 
 
@@ -66,14 +67,14 @@ def test_runs_of_a_switched_off_playbook_stay_listed_without_its_content(tmp_pat
     before = ProcedureService(store, ops, load_procedures(CONFIG, unit_text=matching), signing_key="k")
     leave = before.start(student, "leave-of-absence")
     blocked = before.put_fields(student, leave["id"], {"reason_kind": "PERSONAL", "completed_semesters": 0}, leave["row_version"])
-    assert blocked["state"] == "BLOCKED" and QUOTE in json.dumps(blocked, ensure_ascii=False)
+    assert blocked["state"] == "BLOCKED" and "tối thiểu 01 học kỳ ở Trường" in json.dumps(blocked, ensure_ascii=False)
     other = before.start(student, "student-certificate")
 
     after = ProcedureService(store, ops, load_procedures(CONFIG, unit_text=reworded), signing_key="k")
     assert "leave-of-absence" not in {p["id"] for p in after.catalog()["items"]}
     runs = {run["id"]: run for run in after.list_runs(student)["items"]}
     assert set(runs) == {leave["id"], other["id"]} and runs[other["id"]]["title"]
-    assert QUOTE not in json.dumps(after.get(student, leave["id"]), ensure_ascii=False)
+    assert "tối thiểu 01 học kỳ ở Trường" not in json.dumps(after.get(student, leave["id"]), ensure_ascii=False)
     for refused in (lambda: after.start(student, "leave-of-absence"), lambda: after.submit_preview(student, leave["id"]),
                     lambda: after.put_fields(student, leave["id"], {"completed_semesters": 2}, blocked["row_version"])):
         with pytest.raises(OpsError) as error:

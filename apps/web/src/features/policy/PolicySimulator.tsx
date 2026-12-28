@@ -8,6 +8,7 @@ import { AsyncState } from "../../components/AsyncState";
 import { DateInput } from "../../components/shared/DateInput";
 import { useOpened } from "../../lib/use-opened";
 import { useShellRole } from "../../lib/shell-actor";
+import { accountApi } from "../../lib/account-api";
 import { policyApi, POLICY_PREFILL_KEY, type PolicyField, type PolicyForm, type PolicyResult, type PolicyTopic, type ProofNode } from "../../lib/policy-api";
 
 /**
@@ -165,6 +166,11 @@ export function PolicySimulator() {
   const [form, setForm] = useState<PolicyForm | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [cohort, setCohort] = useState("");  // asked for only when a rule applies to some cohorts
+  const own = useRef("");  // the cohort on the student's own account, filled in for them
+  useEffect(() => {
+    if (role !== "student") return;
+    accountApi.profile().then(p => { const mine = p.place.find(x => x.key === "cohort")?.value.replace(/\D/g, "") ?? ""; own.current = mine; setCohort(was => was || mine); }).catch(() => undefined);
+  }, [role]);
   const [result, setResult] = useState<PolicyResult | null>(null);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
@@ -189,7 +195,7 @@ export function PolicySimulator() {
   const filled = useRef<Record<string, { values: Record<string, unknown>; cohort: string }>>({});
   useEffect(() => { if (topic) filled.current[topic] = { values, cohort }; }, [topic, values, cohort]);
   const open = useCallback((next: string, prefill?: Record<string, unknown>) => {
-    const was = prefill ? { values: prefill, cohort: "" } : filled.current[next] ?? { values: {}, cohort: "" };
+    const was = prefill ? { values: prefill, cohort: own.current } : filled.current[next] ?? { values: {}, cohort: own.current };
     setTopic(next); setForm(null); setResult(null); setValues(was.values); setVary(""); setCohort(was.cohort); setStale(false); setError("");
     address(next);
     policyApi.form(next).then(setForm).catch(e => setError(message(e)));
@@ -280,7 +286,7 @@ export function PolicySimulator() {
                 <label htmlFor="rule-cohort">Khóa</label>
                 <input id="rule-cohort" type="text" inputMode="numeric" maxLength={2} value={cohort} placeholder="Để trống nếu chưa biết" aria-describedby="rule-cohort-hint"
                   onChange={e => { setCohort(e.target.value.replace(/\D/g, "")); setStale(true); }} />
-                <small id="rule-cohort-hint">Hai số của khóa, ví dụ 66. Quy định này khác nhau theo khóa.</small>
+                <small id="rule-cohort-hint">Hai số của khóa, ví dụ 71. {form.cohorts ? `Quy định này áp dụng cho ${form.cohorts}.` : "Quy định này khác nhau theo khóa."}</small>
               </div>
             )}
             {form.fields.map(f => <FieldInput key={f.var} field={f} value={values[f.var]} onChange={v => change(f.var, v)} />)}
@@ -301,7 +307,8 @@ export function PolicySimulator() {
               {stale && !busy && <div role="status" className="campus-alert" data-tone="warning"><p>Số liệu đã thay đổi. Bấm “Kiểm tra lại” để cập nhật kết quả.</p></div>}
               {result.outcome === "UNDETERMINED" && (
                 <div className="rule-part">
-                  {result.reason && REASON_TEXT[result.reason] && <p>{REASON_TEXT[result.reason]}</p>}
+                  {result.reason === "NO_APPLICABLE_RULE" && cohort && form.cohorts ? <p>Quy định đã nhập chỉ áp dụng cho {form.cohorts}, nên chưa kết luận được cho khóa {cohort}.</p>
+                    : result.reason && REASON_TEXT[result.reason] && <p>{REASON_TEXT[result.reason]}</p>}
                   {result.missing.length > 0 && <p>Còn thiếu: <strong>{result.missing.map(m => m === "student.cohort" ? "Khóa" : form.fields.find(f => f.var === m)?.label ?? m).join("; ")}</strong>.</p>}
                   {result.refer_to && <p>Bạn có thể hỏi Phòng Đào tạo để được xác nhận.{who === "bạn" && <> <Link href="/tickets?kind=GENERAL_SUPPORT">Gửi câu hỏi cho cán bộ</Link></>}</p>}
                 </div>

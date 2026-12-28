@@ -74,7 +74,8 @@ def create_progress_router(records: AcademicRecords, write_table: WriteTable, id
 
     @router.get(_A + "/warnings:export")
     def export_warned(request: Request):
-        return table_file(write_table, records.advising.export(identity(request)))
+        actor = identity(request)
+        return table_file(write_table, records.advising.export(actor), actor)
 
     @router.post(_A + "/previews")
     def preview(body: AdvisingActionBody, request: Request):

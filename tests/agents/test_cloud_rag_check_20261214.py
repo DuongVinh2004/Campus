@@ -42,8 +42,8 @@ def _crisis_state():
 
 def test_a_crisis_without_an_approved_contact_gets_a_safe_reply_and_no_invented_number():
     class NoContact:
-        def get_emergency_contact(self):
-            return None
+        def get_emergency_contacts(self):
+            return ()
 
     text = execute_handover_node(_crisis_state(), contact_port=NoContact()).draft.text
     assert "bảo trì" not in text

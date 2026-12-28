@@ -376,10 +376,10 @@ def test_taking_files_back_does_not_reset_the_day(cw, monkeypatch):
     import campus247.application.records.assignment_files as module
     monkeypatch.setattr(module, "MAX_BYTES_PER_DAY", 3 * len(PDF))
     x = give(cw)
+    # The log is written with the clock of the computer; this class year has its own.
+    monkeypatch.setattr("campus247.infrastructure.repositories.sqlite_campus_ops.now_iso", lambda: cw.records.k.stamp())
     for _ in range(3):
         cw.records.files.remove(cw["sv001"], upload(cw, "sv001", x)["id"])
-    with cw.store.tx() as c:  # the log is written with the clock of the computer, this class year has its own
-        c.execute("UPDATE ops_audit SET at = ? WHERE action = 'assignment.file'", (cw.records.k.stamp(),))
     assert refused(upload, cw, "sv001", x)[1] == "FILE_DAILY_LIMIT"
     upload(cw, "sv002", x)
     cw.records.files.scanner.answer = ScanRejected("infected")

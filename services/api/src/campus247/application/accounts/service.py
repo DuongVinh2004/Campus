@@ -16,7 +16,8 @@ from typing import Any
 
 from campus247.application.two_step import Plan, Row, Step, TwoStep, conflict, invalid, missing, only, reason_of
 from campus247.domain.accounts import passwords as rules
-from campus247.domain.accounts.people import birth_date_of
+from campus247.domain.accounts.people import birth_date_of, field_of_study
+from campus247.domain.service_units import UNITS
 from campus247.domain.shared.plain_text import has_hidden, plain
 from campus247.domain.training.timetable import iso
 from campus247.ports.campus_ops import CampusOpsStorePort, uuid7
@@ -27,9 +28,12 @@ ROLES = {"STUDENT": "Sinh viên", "LECTURER": "Giảng viên", "SUPPORT_OFFICER"
          "ACADEMIC_BOARD": "Ban giám hiệu"}
 FIELDS = {"username": "tên đăng nhập", "role": "vai trò", "display_name": "họ tên", "student_code": "mã sinh viên", "staff_code": "mã cán bộ",
           "class_code": "lớp", "program_code": "ngành", "cohort": "khóa", "department_code": "bộ môn", "heads_department": "trưởng bộ môn",
+          "service_unit": "đơn vị xử lý hồ sơ",
           "birth_date": "ngày sinh"}
-OF_STUDENT, OF_LECTURER = ("student_code", "class_code", "program_code", "cohort"), ("department_code", "heads_department")
-CHANGEABLE = ("display_name", "role", "class_code", "program_code", "cohort", "department_code", "heads_department", "birth_date")
+OF_ROLE = {"STUDENT": ("student_code", "class_code", "program_code", "cohort"), "LECTURER": ("department_code", "heads_department"),
+           "SUPPORT_OFFICER": ("service_unit",)}
+CHANGEABLE = ("display_name", "role", "class_code", "program_code", "cohort", "department_code", "heads_department", "service_unit", "birth_date")
+RIGHTS = ("role", "department_code", "heads_department", "service_unit")  # what decides what somebody may read and do
 WRITTEN_BY_THE_PERSON = ("personal_email", "phone", "address", "emergency_name", "emergency_phone", "emergency_relation")
 MAX_IMPORT, HASHERS = 200, 4
 KEEP_SESSIONS = timedelta(days=7)
@@ -69,10 +73,10 @@ class Accounts(TwoStep):
 
     def __init__(self, store: CampusOpsStorePort, *, people: Callable[[], Iterable[Mapping[str, Any]]], authenticate: Authenticate,
                  can_create: Callable[[], bool] = lambda: True, departments: Callable[[], Mapping[str, str]] | None = None,
-                 programmes: Callable[[], set[str]] = set, network_of: Callable[[str], str] = lambda address: "", clock: Callable[[], datetime] | None = None):
+                 programmes: Callable[[], Mapping[str, str]] = dict, network_of: Callable[[str], str] = lambda address: "", clock: Callable[[], datetime] | None = None):
         """`people` as LocalCampusIdentityAdapter.people(); `authenticate(username, password, address)` checks a password with the
         shared count of wrong guesses and returns a session token; `departments()` names the departments, when they are known;
-        `programmes()` gives the codes of the study programmes the training office keeps."""
+        `programmes()` gives the code and the curriculum's name of the study programmes the training office keeps."""
         super().__init__(store, clock)
         self._programmes = programmes
         self._people, self._authenticate, self._can_create, self._departments, self._network = people, authenticate, can_create, departments, network_of
@@ -80,6 +84,7 @@ class Accounts(TwoStep):
         self.steps["account.import"] = Step(("account.manage",), "Đã tạo các tài khoản", self._plan_import, self._import, self._hashes)
         self.steps["account.update"] = Step(("account.manage",), "Đã lưu tài khoản", self._plan_update, self._update)
         self.steps["account.clear_contact"] = Step(("account.manage",), "Đã xóa thông tin liên hệ", self._plan_clear, self._clear)
+        self.steps["account.reset_second_step"] = Step(("account.manage",), "Đã gỡ xác thực hai bước", self._plan_unset, self._unset)
         self.steps["account.reset_password"] = Step(("account.manage",), "Đã cấp mật khẩu tạm", self._plan_reset, self._reset, self._hashes)
 
     # ------------------------------------------------------------------------------------------------------ who it is
@@ -111,6 +116,9 @@ class Accounts(TwoStep):
     def faculty_names(self) -> Mapping[str, str]:
         """code -> name, as the accounts of its lecturers carry it: the only list of faculties there is."""
         return {str(p["faculty_code"]): str(p["unit"]) for p in self._people() if p.get("faculty_code") and p.get("unit") and p.get("department_code")}
+
+    def programme_names(self) -> Mapping[str, str]:
+        return {code: field_of_study(name) or code for code, name in self._programmes().items()}
 
     def _managed(self, subject_id: Any, *, password: bool = False) -> Mapping[str, Any]:
         person = self.person(subject_id)
@@ -186,8 +194,8 @@ class Accounts(TwoStep):
                 problems.append(f"Thiếu {FIELDS[code_key]}, hoặc mã có ký tự không hợp lệ.")
             elif values[code_key].casefold() in taken["code"]:
                 problems.append(f"{FIELDS[code_key].capitalize()} {values[code_key]} đã thuộc một tài khoản khác.")
-        for key in (*OF_STUDENT, *OF_LECTURER):
-            if values[key] and key not in (OF_STUDENT if role == "STUDENT" else OF_LECTURER if role == "LECTURER" else ()):
+        for key in (key for keys in OF_ROLE.values() for key in keys):
+            if values[key] and key not in OF_ROLE.get(role, ()):
                 problems.append(f"{ROLES.get(role, 'Vai trò này')} không có mục “{FIELDS[key]}”.")
         for key in ("class_code", "program_code", "cohort", "department_code"):
             if values[key] and not _CODE.fullmatch(values[key]):
@@ -195,6 +203,8 @@ class Accounts(TwoStep):
         known = self.department_names()
         if values["department_code"] and known and values["department_code"] not in known:
             problems.append(f"Không có bộ môn mang mã {values['department_code']}.")
+        if values["service_unit"] and values["service_unit"] not in UNITS:
+            problems.append(f"Đơn vị xử lý hồ sơ phải là một trong: {', '.join(UNITS.values())}.")
         if values["heads_department"] and not values["department_code"]:
             problems.append("Trưởng bộ môn cần có bộ môn.")
         if values["birth_date"]:
@@ -206,7 +216,7 @@ class Accounts(TwoStep):
 
     def _doubts(self, rows: Iterable[Mapping[str, Any]]) -> list[str]:
         """A programme nobody has entered yet may still come, so it is said and not refused; its students would find no programme."""
-        known = self._programmes()
+        known = set(self._programmes())
         unknown = sorted({str(v["program_code"]) for v in rows if v["program_code"]} - known) if known else []
         return [f"Chưa có chương trình đào tạo nào mang mã ngành {', '.join(unknown)}. Kiểm tra lại mã: sinh viên sẽ không xem được chương trình của mình."] if unknown else []
 
@@ -274,7 +284,7 @@ class Accounts(TwoStep):
         twice = {FIELDS[key] for key in head if key and head.count(key) > 1}
         if twice:
             raise invalid(f"Cột “{', '.join(sorted(twice))}” xuất hiện hai lần. Mỗi thông tin một cột.", "NO_COLUMNS")
-        named = {plain(label): key for key, label in ROLES.items()}
+        named, offices = ({plain(label): key for key, label in labels.items()} for labels in (ROLES, UNITS))
         yes = {**dict.fromkeys(("x", "co", "1", "true"), True), **dict.fromkeys(("", "khong", "0", "false"), False)}
         found: list[Row] = []
         numbers: dict[int, str] = {}
@@ -282,6 +292,8 @@ class Accounts(TwoStep):
             values = {key: ("" if v is None else str(v).strip()) for key, v in zip(head, row, strict=False) if key}
             if any(values.values()):
                 values["role"] = named.get(plain(values.get("role")), str(values.get("role", "")).upper())
+                if office := values.get("service_unit"):
+                    values["service_unit"] = offices.get(plain(office), office)
                 heads = values.get("heads_department", "")
                 found.append({**values, "row": no, "heads_department": yes.get(plain(heads), heads)})
                 numbers |= {no: str(v) for key, v in zip(head, row, strict=False) if key in ("student_code", "staff_code") and type(v) is int}
@@ -342,7 +354,7 @@ class Accounts(TwoStep):
         row = r.one("SELECT revision FROM acc_people WHERE id = ?", (person["subject_id"],))
         plan.expect = {"person": row["revision"] if row else 0}
         plan.effects = [f"Sửa {', '.join(FIELDS[key] for key in changed)} của {person['display_name']} ({person['code']})."]
-        if {"role", "heads_department", "department_code"} & set(changed):
+        if set(RIGHTS) & set(changed):
             plan.effects.append("Quyền thay đổi nên mọi phiên đang đăng nhập của người này sẽ kết thúc.")
         if "program_code" in changed and not problems:
             plan.warnings += self._doubts([values])
@@ -363,11 +375,11 @@ class Accounts(TwoStep):
             self.update(c, "acc_people", subject, fields)
         if "birth_date" in changed:
             self._set_birth(c, subject, values["birth_date"])
-        if {"role", "heads_department", "department_code"} & set(changed):
+        if set(RIGHTS) & set(changed):
             self.end_sessions(c, subject)
         self._bump(c)
         # What decides somebody's rights is written down as it was and as it is; a name or a birthday is not copied into the log.
-        rights = {f"{key}_{when}": state[key] for key in ("role", "department_code", "heads_department") if key in changed
+        rights = {f"{key}_{when}": state[key] for key in RIGHTS if key in changed
                   for when, state in (("before", plan.data["before"]), ("after", values))}
         return {"subject_id": subject, "_audit": {"resource": subject, "fields": changed, **rights}}
 
@@ -410,6 +422,42 @@ class Accounts(TwoStep):
         once = {"username": person["username"], "display_name": person["display_name"], "code": person["code"], "temporary_password": password, "expires_at": until}
         return {"subject_id": person["subject_id"], "_once": {"accounts": [once]}, "_audit": {"resource": person["subject_id"], "reason": plan.data["reason"]}}
 
+    # -------------------------------------------------------------------------------------- the second step of a sign-in
+    def has_second_step(self, subject_id: str) -> bool:
+        return self.store.one("SELECT 1 AS found FROM acc_second_step WHERE id = ? AND confirmed_at IS NOT NULL", (subject_id,)) is not None
+
+    def changed(self, c: Any) -> None:
+        """Something the API processes hold in memory about accounts is no longer so (account_overlay.py)."""
+        self._bump(c)
+
+    def drop_second_step(self, c: Any, subject_id: str) -> None:
+        c.execute("DELETE FROM acc_second_step WHERE id = ?", (subject_id,))
+        self._bump(c)
+
+    def _plan_unset(self, r: Any, identity: IdentityContext, payload: Row) -> Plan:
+        """For somebody who lost the phone and the recovery codes. The administrators' own is taken off on the server only
+        (scripts/reset_second_step.py): one stolen administrator session must not open the others."""
+        only(payload, {"subject_id", "reason"})
+        person, reason = self._managed(payload.get("subject_id"), password=True), reason_of(payload)
+        if person["subject_id"] == identity.subject_id:
+            raise conflict("OWN_ACCOUNT", "Bạn đổi điện thoại của mình ở trang Thông tin cá nhân.")
+        held = r.one("SELECT revision FROM acc_second_step WHERE id = ? AND confirmed_at IS NOT NULL", (person["subject_id"],))
+        if held is None:
+            raise conflict("SECOND_STEP_OFF", "Tài khoản này chưa bật xác thực hai bước.")
+        return Plan(effects=[f"Gỡ xác thực hai bước của {person['display_name']} ({person['username']}). Mọi phiên đang đăng nhập của người này kết thúc.",
+                             "Lần sau người này đăng nhập chỉ cần mật khẩu, rồi thiết lập lại với điện thoại mới."],
+                    warnings=["Chỉ gỡ sau khi đã kiểm tra đúng người (gặp trực tiếp, hoặc qua kênh liên lạc của trường)."],
+                    expect={"second_step": held["revision"]}, data={"person": person, "reason": reason},
+                    notices=[{"to": person["subject_id"], "kind": NOTIFY, "title": "Xác thực hai bước của bạn đã được gỡ",
+                              "body": "Quản trị hệ thống vừa gỡ xác thực hai bước của tài khoản này. Nếu bạn không yêu cầu, hãy báo ngay cho quản trị hệ thống.",
+                              "link": "/account"}])
+
+    def _unset(self, c: Any, r: Any, identity: IdentityContext, payload: Row, plan: Plan) -> Row:
+        subject = plan.data["person"]["subject_id"]
+        self.drop_second_step(c, subject)
+        self.end_sessions(c, subject)
+        return {"subject_id": subject, "_audit": {"resource": subject, "reason": plan.data["reason"]}}
+
     # ------------------------------------------------------------------------------------------------- one's own password
     def sign_in_name(self, identity: IdentityContext) -> str:
         return str(self._managed(identity.subject_id, password=True)["username"])
@@ -444,18 +492,28 @@ class Accounts(TwoStep):
         return int(row["version"]) if row else 0
 
     def opened(self, identity: IdentityContext, address: str, user_agent: str, mark: int) -> None:
-        """Record a session that just began. ValueError when the password changed, or the sessions were ended, since `mark`: the
-        check of the old password and the change may have run at the same moment."""
+        """Record a session that just began. ValueError when the password changed, the second step was turned on, or the sessions were
+        ended, since `mark`: the check of the old password and the change may have run at the same moment."""
         now = self.now()
         with self.store.tx() as c:
-            held = c.execute("SELECT at_version FROM acc_credentials WHERE id = ?", (identity.subject_id,)).fetchone()
-            if held is not None and held["at_version"] > mark:
-                raise ValueError("The password changed during the sign-in")
+            held = c.execute("SELECT max(at_version) AS at_version FROM (SELECT at_version FROM acc_credentials WHERE id = ? UNION ALL SELECT at_version FROM acc_second_step WHERE id = ?)",
+                             (identity.subject_id, identity.subject_id)).fetchone()
+            if held is not None and (held["at_version"] or 0) > mark:
+                raise ValueError("How this account signs in changed during the sign-in")
             c.execute("DELETE FROM acc_sessions WHERE expires_at < ?", (iso(now - KEEP_SESSIONS),))
             c.execute("""INSERT INTO acc_sessions(id, token_hash, subject_id, expires_at, device, network, created_at, updated_at, source)
                          VALUES(?,?,?,?,?,?,?,?,'APP') ON CONFLICT(token_hash) DO NOTHING""",
                       (uuid7(), hashlib.sha256(identity.session_id.encode()).hexdigest(), identity.subject_id, iso(identity.expires_at),
                        device_of(user_agent), self._network(address), iso(now), iso(now)))
+
+    def extended(self, identity: IdentityContext, until: datetime) -> None:
+        """A session goes on until then. ValueError when it was closed: a sign-out and a renewal may run at the same moment."""
+        token = hashlib.sha256(identity.session_id.encode()).hexdigest()
+        with self.store.tx() as c:
+            row = c.execute("SELECT id, revoked_at FROM acc_sessions WHERE token_hash = ?", (token,)).fetchone()
+            if row is None or row["revoked_at"]:
+                raise ValueError("Session closed")
+            self.update(c, "acc_sessions", row["id"], {"expires_at": iso(until)})
 
     def _live(self, identity: IdentityContext) -> list[Row]:
         self.require(identity, "account.profile")
@@ -501,9 +559,9 @@ class Accounts(TwoStep):
         person = self.person(subject_id)
         held, profile = self.credentials(self.store, subject_id), self.store.one("SELECT * FROM acc_profiles WHERE id = ?", (subject_id,)) or {}
         return {**{key: person.get(key) for key in ("subject_id", "username", "display_name", "roles", "code", "class_code", "program_code", "cohort",
-                                                    "department_code", "source")},
+                                                    "department_code", "service_unit", "source")},
                 "heads_department": bool(person.get("heads_department")), "birth_date": profile.get("birth_date"), **self.describe(person),
                 "has_contact": any(profile.get(key) for key in WRITTEN_BY_THE_PERSON),
                 "must_change": bool(held and held["must_change"]), "temp_expires_at": held["temp_expires_at"] if held and held["must_change"] else None,
-                "password_changed_at": held["changed_at"] if held else None, "roles_allowed": ROLES,
-                "departments": dict(self.department_names())}
+                "second_step": self.has_second_step(subject_id), "password_changed_at": held["changed_at"] if held else None, "roles_allowed": ROLES,
+                "departments": dict(self.department_names()), "service_units": UNITS}

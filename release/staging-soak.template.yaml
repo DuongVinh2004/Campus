@@ -1,0 +1,22 @@
+# A form for a run of 48 hours. IT HAS NOT BEEN RUN: every measured value is empty.
+# The figures an earlier version of this file held came from no run and no log; do not quote them.
+schema_version: "1.0"
+soak_id: null
+environment: null
+status: "NOT_RUN"
+duration_hours_planned: 48
+started_at: null
+ended_at: null
+log_files: []  # path and SHA-256 of each raw log; without one, no value below may be filled in
+workload_profile:
+  chat_requests_completed: null
+  ticket_actions_completed: null
+  peak_multiplier: null
+stability_metrics:
+  rss_growth_pct: null
+  data_loss_count: null
+  duplicate_actions_detected: null
+  error_rate_pct: null
+traceability:
+  requirement_id: "REQ-NF-SCALE-002"
+  acceptance_criteria: "AC-REQ-NF-SCALE-002-01"

@@ -15,6 +15,7 @@ import asyncio
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import Any
 
 
@@ -36,7 +37,7 @@ class QueryVectorCache:
         if entry is None:
             self.misses += 1
             future = asyncio.ensure_future(self._embed(query))
-            future.add_done_callback(lambda done: done.cancelled() or done.exception())  # never "exception never retrieved"
+            future.add_done_callback(partial(self._keep_vector_only, query))
             entry = self._entries[query] = (now, future)
             while len(self._entries) > self._max:
                 self._entries.popitem(last=False)
@@ -50,6 +51,20 @@ class QueryVectorCache:
                 if self._entries.get(query) is entry:
                     self._entries.pop(query, None)  # a failed call is not kept
             raise
+
+    def _keep_vector_only(self, query: str, done: asyncio.Future) -> None:
+        """Replace the finished task by its vector.
+
+        A finished task still holds the context it ran in, and with it everything the turn that asked had in memory (rows,
+        graph state). 2048 of those per worker were about 0.8 GB; the longer full garbage collections went with them.
+        """
+        if done.cancelled() or done.exception() is not None:   # reading it also avoids "exception never retrieved"
+            return
+        entry = self._entries.get(query)
+        if entry is not None and entry[1] is done:
+            vector = done.get_loop().create_future()
+            vector.set_result(done.result())
+            self._entries[query] = (entry[0], vector)
 
     def prefetch(self, query: str) -> None:
         """Start embedding `query` now without waiting; errors stay inside the shared future."""

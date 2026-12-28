@@ -39,7 +39,7 @@ def test_blocked_instruction_override_is_refusal_without_contact_or_transfer_cla
     class Contact:
         calls = 0
 
-        def get_emergency_contact(self):
+        def get_emergency_contacts(self):
             self.calls += 1
 
     contact = Contact()

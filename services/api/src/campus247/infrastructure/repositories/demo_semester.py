@@ -30,6 +30,9 @@ FACULTIES = {
     "KX": "Khoa Kinh tế và Quản lý xây dựng",
 }
 
+# Faculty code -> the field its simulated programme is named after; the programme has the code of its faculty.
+FIELDS = {"CNTT": "Công nghệ thông tin", "XD": "Kỹ thuật xây dựng", "KT": "Kiến trúc", "KX": "Kinh tế xây dựng"}
+
 # Course code -> (name, credits)
 COURSES = {
     "IT3090": ("Cơ sở dữ liệu", 3), "IT3080": ("Mạng máy tính", 3), "IT3120": ("Trí tuệ nhân tạo", 3),

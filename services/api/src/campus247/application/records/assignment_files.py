@@ -11,6 +11,7 @@ from typing import Any
 from campus247.application.campus_ops.attachments import clean_filename
 from campus247.application.records.assignments import SUBMIT, Assignments
 from campus247.application.two_step import Row, missing
+from campus247.domain.image_metadata import without_metadata
 from campus247.domain.records import assignments as a
 from campus247.domain.training.timetable import iso
 from campus247.ports.campus_ops import OpsError, same_sending, sent_id
@@ -67,7 +68,7 @@ class AssignmentFiles:
         return self.of.file_view(row)
 
     async def upload(self, identity: IdentityContext, assignment_id: str, filename: str, data: bytes, key: str = "") -> Row:
-        store, file_id = self.k.store, sent_id(identity.subject_id, "assignment-file", key)
+        store, file_id, data = self.k.store, sent_id(identity.subject_id, "assignment-file", key), without_metadata(data)
         if key and (kept := await asyncio.to_thread(self._kept, store, identity, assignment_id, file_id, hashlib.sha256(data).hexdigest())):
             return kept
         await asyncio.to_thread(self._admit, store, identity, assignment_id, filename, data)

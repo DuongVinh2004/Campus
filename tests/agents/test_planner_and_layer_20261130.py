@@ -203,6 +203,20 @@ async def test_a_turn_that_only_asks_for_the_work_gets_the_prepared_procedure_in
 
 
 @pytest.mark.asyncio
+async def test_a_missed_session_is_not_prepared_as_a_leave_of_absence():
+    procedures = Procedures(None)
+    procedures.catalog = lambda: {"items": [{"id": "leave-of-absence", "title": "Nghỉ học tạm thời", "description": "Xin nghỉ học tạm thời."}]}
+    procedures.from_text = lambda identity, text, procedure_id=None, proposed=None: {"procedure_id": procedure_id, "suggestions": [], "extracted": [],
+        "elsewhere": None if procedure_id else {"procedure_id": "leave-of-absence", "title": "Xin nghỉ một buổi học ở trang của lớp", "href": "/classes"}}
+    ask = "Làm đơn xin nghỉ học hôm nay giúp em"
+    for gateway in (None, PlanGateway(reading(action_quote=ask, question="", procedure_id="leave-of-absence"))):
+        layer = AgentLayer(procedures=procedures, gateway=gateway, mode=lambda name: "on" if name == "planner" else "off")
+        state, _ = await run(layer, ask)
+        assert "procedure=" not in _agent_blocks(state), gateway
+    assert "[Xin nghỉ một buổi học ở trang của lớp](/classes)" in _agent_blocks(state)
+
+
+@pytest.mark.asyncio
 async def test_work_with_no_online_procedure_points_to_the_page_that_does_it():
     ask = "Đặt giúp em một phòng học nhóm chiều thứ sáu"
     layer = AgentLayer(procedures=Procedures(None), mode=lambda name: "on" if name == "planner" else "off",
@@ -265,6 +279,19 @@ async def test_a_double_negative_conclusion_is_stated_plainly():
     assert conclusion_question("Thuộc diện buộc thôi học") == "có thuộc diện buộc thôi học không"
     assert conclusion_question("Không bị điểm F do nghỉ học") == "có bị điểm F do nghỉ học không"
     assert conclusion_question("Hạng tốt nghiệp bị giảm") == "có thuộc diện «Hạng tốt nghiệp bị giảm» không"
+
+
+@pytest.mark.asyncio
+async def test_a_conclusion_says_which_cohorts_it_is_for_and_none_is_given_for_an_earlier_one():
+    """Điều 20: the regulation covers cohorts admitted from 2022 (K67)."""
+    layer = AgentLayer(policy_rules=rules(), mode=lambda name: "on",
+                       gateway=read_as("ATTENDANCE_REQUIREMENT", ("attendance.absent_ratio", 25, "nghỉ không phép 25%")))
+    ask = "Em {}nghỉ không phép 25% số tiết của môn thì có bị điểm F không?"
+    scope = "áp dụng cho khóa 67 trở về sau (tuyển sinh từ năm 2022)"
+    unnamed, covered, earlier = [await layer.rule_answer(ask.format(who)) for who in ("", "học K70, ", "học K66, ")]
+    assert "**bị điểm F" in unnamed and scope in unnamed
+    assert "**bị điểm F" in covered and scope not in covered
+    assert "Chưa kết luận được cho khóa 66" in earlier and scope in earlier and "**bị điểm F" not in earlier and "Phòng Đào tạo" in earlier
 
 
 @pytest.mark.asyncio

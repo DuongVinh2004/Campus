@@ -1,8 +1,10 @@
 """Every route of the classes and the marks, asked as every role: 403 exactly when the access matrix gives none of the route's
 permissions, 404 for somebody else's class. The routes are read from the routers, so one that is not declared here fails."""
+import io
 import re
 
 import pytest
+from openpyxl import load_workbook
 from fastapi import FastAPI, Request
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -97,7 +99,7 @@ def test_every_action_is_refused_to_a_role_without_its_permission(web):
                 allowed = any(access_matrix.allows(web[who].roles, key) for key in web.records.k.steps[action].keys)
                 assert (response.status_code == 403) == (not allowed), f"{action} as {label}: {response.text[:200]}"
                 asked += 1
-    assert asked == 9 * 36
+    assert asked == 9 * 38
 
 
 def test_a_preview_belongs_to_the_person_and_the_side_that_made_it(web):
@@ -121,3 +123,19 @@ def test_files_over_the_wire(web):
     assert (big.status_code, big.json()["code"]) == (413, "FILE_TOO_LARGE")
     got = web.client.get(f"/v1/grades/sections/{web.ai}:export", headers={"X-Test-User": "gv_khmt"})
     assert got.headers["content-disposition"].startswith("attachment") and any("22710001" in row for row in read_table(got.content))
+
+
+def test_a_file_with_records_says_who_took_it_out_and_the_marks_can_be_read_back(web):
+    paths = [("gv_khmt", f"/v1/classes/{web.ai}/students:export"), ("gv_khmt", f"/v1/classes/{web.ai}/attendance:export"),
+             ("gv_khmt", f"/v1/grades/sections/{web.ai}:export")]
+    for who, path in paths:
+        got = web.client.get(path, headers={"X-Test-User": who})
+        assert got.status_code == 200, path
+        sheet = load_workbook(io.BytesIO(got.content)).worksheets[0]
+        line = next(str(row[0]) for row in sheet.iter_rows(values_only=True) if str(row[0]).startswith("Người xuất: "))
+        assert re.fullmatch(rf"Người xuất: {re.escape(web[who].display_name)}, lúc \d\d:\d\d ngày \d\d/\d\d/\d{{4}}", line), path
+        assert sheet.oddFooter.left.text == line, path  # also on every page that is printed
+    head = next(row for row in read_table(got.content) if "Mã sinh viên" in row)  # the last one: the marks, sent back as they are
+    assert head[1] == "Mã sinh viên"
+    back = web.client.post(f"/v1/grades/sections/{web.ai}:import-preview?revision=0", content=got.content, headers={"X-Test-User": "gv_khmt"})
+    assert back.status_code == 200 and not [p for p in back.json()["problems"] if p["code"] in ("NO_CODE_COLUMN", "NO_MARK_COLUMN")], back.text

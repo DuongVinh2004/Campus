@@ -54,8 +54,8 @@ class Waiting:
             self.exam_lists.waiting(r, identity, say)
         if k.enabled("grades.book"):
             self._sheets(r, identity, {key: i for key, i in infos.items() if HEADS in ties[key] or OFFICE in ties[key]}, say)
-        if k.enabled("grades.appeals") and k.allows(identity, "grades.enter", "grades.publish"):
-            self.appeals.waiting(identity, infos, say)
+        if k.enabled("grades.appeals") and k.allows(identity, "grades.enter", "grades.approve", "grades.publish"):
+            self.appeals.waiting(identity, say)
         self._office(r, identity, say)
         return {"items": found}
 

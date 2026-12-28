@@ -103,6 +103,9 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _T + "/terms/{term_id}/wishes"): ("training.schedule",),
     ("POST", _T + "/terms/{term_id}/wishes:open-section"): _act("wishes.open_section"),
     ("POST", _T + "/terms/{term_id}/wishes:decline"): _act("wishes.decline"),
+    ("GET", _T + "/terms/{term_id}/holds"): ("training.schedule",),
+    ("POST", _T + "/terms/{term_id}/holds"): _act("hold.set"),
+    ("DELETE", _T + "/holds/{hold_id}"): _act("hold.lift"),
     ("GET", _T + "/terms/{term_id}/reports/{kind}"): ("training.schedule",),
     ("GET", _T + "/terms/{term_id}/sync"): ("training.schedule",),
     ("GET", _T + "/assignments"): ("training.assign",),
@@ -118,6 +121,9 @@ ROUTE_KEYS: dict[tuple[str, str], tuple[str, ...] | None] = {
     ("GET", _R + "/current"): ("registration.enrol",),
     ("POST", _R + "/enrolments"): _act("enrol.create"),
     ("DELETE", _R + "/enrolments/{enrolment_id}"): _act("enrol.cancel"),
+    ("POST", _R + "/enrolments/{enrolment_id}:swap"): _act("enrol.swap"),
+    ("POST", _R + "/queue"): _act("queue.join"),
+    ("DELETE", _R + "/queue/{entry_id}"): _act("queue.leave"),
     ("GET", _R + "/withdrawals"): ("registration.enrol",),
     ("POST", _R + "/withdrawals"): _act("withdrawal.create"),
     ("DELETE", _R + "/withdrawals/{withdrawal_id}"): _act("withdrawal.retract"),
@@ -266,6 +272,11 @@ class SectionBody(_Body):
 class WishDeclineBody(_Body):
     course_code: str = Field(max_length=20)
     reason: str = Field(max_length=1000)
+
+
+class HoldBody(_Body):
+    student_codes: list[str] = Field(min_length=1, max_length=500)
+    note: str = Field(max_length=1000)
 
 
 class SectionUpdateBody(_Body):
@@ -625,6 +636,18 @@ def create_training_router(service: TrainingOffice, identity: IdentityDependency
     @router.post(base + "/terms/{term_id}/wishes:decline")
     def decline_wishes(term_id: str, body: WishDeclineBody, request: Request):
         return preview(request, "wishes.decline", body, term_id=term_id)
+
+    @router.get(base + "/terms/{term_id}/holds")
+    def holds(term_id: str, request: Request):
+        return _json({"items": service.list_holds(identity(request), term_id)})
+
+    @router.post(base + "/terms/{term_id}/holds")
+    def set_holds(term_id: str, body: HoldBody, request: Request):
+        return preview(request, "hold.set", body, term_id=term_id)
+
+    @router.delete(base + "/holds/{hold_id}")
+    def lift_hold(hold_id: str, request: Request):
+        return preview(request, "hold.lift", id=hold_id)
 
     @router.get(base + "/terms/{term_id}/reports/{kind}")
     def term_report(term_id: str, kind: str, request: Request):

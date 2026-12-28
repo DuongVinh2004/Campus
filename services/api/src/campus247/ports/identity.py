@@ -81,6 +81,14 @@ class LoginRateLimited(ValueError):
     """Too many wrong passwords for this name from this address."""
 
 
+class SecondStepRequired(ValueError):
+    """The password was right; the account also wants a code from its owner's phone."""
+
+
+class SecondStepWrong(ValueError):
+    """The password was right, the code was not. The text says what to do, in the words of the page."""
+
+
 class IdentityProviderPort(Protocol):
     async def extract_identity(self, token: str) -> IdentityContext:
         ...

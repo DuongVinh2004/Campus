@@ -196,6 +196,14 @@ describe("learning workspace authorization and publication",()=>{
     press(1); fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rời trang" }));
     await waitFor(() => expect(api.reader).toHaveBeenLastCalledWith(other)); expect(await screen.findByLabelText("Câu hỏi cho trợ giảng")).toHaveValue("");
   });
+  it.each([[true, 3], [true, 0], [false, 3]])("tells the lecturer, and nobody else, how many hidden slides were left out (manages: %s, hidden: %s)", async (manage, hidden_slides) => {
+    api.offerings.mockResolvedValue([{ ...offering, capabilities: { read: true, manage } }]);
+    api.materials.mockResolvedValue([{ id: "m1", offering_id: offeringId, title: "Bài giảng SQL", visibility: "VISIBLE", revision: 1, current_published_version_id: null, versions: [{ id: versionId, version_no: 1, processing_state: "READY",
+      publication_state: "DRAFT", page_count: 9, hidden_slides, has_text_layer: true, revision: 1, source_media_type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" }] }]);
+    render(<ConfirmProvider><LearningWorkspace /></ConfirmProvider>);
+    expect(await screen.findByText("PowerPoint · Đọc bằng bản PDF chuyển đổi")).toBeTruthy();
+    expect(screen.queryAllByText(/^Đã bỏ 3 trang đang ẩn trong PowerPoint/)).toHaveLength(manage && hidden_slides ? 1 : 0);
+  });
   it.each([true,false])("opens a deep link and trusts only a linked session (linked hint: %s)", async linked => {
     const secondSession = {id:"019a0000-0000-7000-8000-000000000005",offering_id:offeringId,title:"Buổi hai",sequence_no:2};
     const firstSession = {id:sessionId,offering_id:offeringId,title:"Buổi một",sequence_no:1};

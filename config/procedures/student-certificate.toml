@@ -1,5 +1,5 @@
 id = "student-certificate"
-version = 1
+version = 2
 title = "Giấy xác nhận sinh viên đang học"
 service_kind = "STUDENT_CERTIFICATE"
 description = "Xin giấy xác nhận đang học để nộp cho cơ quan, ngân hàng hoặc làm thủ tục khác."
@@ -8,13 +8,37 @@ roles = ["STUDENT"]
 keywords = ["giấy xác nhận", "xác nhận sinh viên", "xác nhận đang học", "chứng nhận", "giấy chứng minh", "đóng dấu xác nhận", "đang theo học"]
 checks = []
 
+# The school has five papers (student handbook 2026-2027, page 37). The first four purposes use its general one, which also names a
+# semester; each of the others is the form of the body that asks for it.
 [[fields]]
 key = "purpose"
-label = "Mục đích sử dụng"
+label = "Loại giấy và mục đích"
 type = "enum"
-values = ["Xin visa", "Vay vốn", "Hoãn nghĩa vụ quân sự", "Hồ sơ cơ quan", "Khác"]
+values = ["Xin visa", "Hoãn nghĩa vụ quân sự", "Hồ sơ cơ quan", "Khác", "Vay vốn", "Ưu đãi giáo dục", "Vé tháng xe buýt", "Nhà ở Pháp Vân - Tứ Hiệp"]
+value_labels = { "Xin visa" = "Giấy chung của trường: xin visa", "Hoãn nghĩa vụ quân sự" = "Giấy chung của trường: hoãn nghĩa vụ quân sự", "Hồ sơ cơ quan" = "Giấy chung của trường: nộp hồ sơ cho cơ quan", "Khác" = "Giấy chung của trường: lý do khác", "Vay vốn" = "Vay vốn Ngân hàng Chính sách xã hội", "Ưu đãi giáo dục" = "Hưởng chế độ ưu đãi giáo dục", "Vé tháng xe buýt" = "Làm vé tháng xe buýt", "Nhà ở Pháp Vân - Tứ Hiệp" = "Đăng ký nhà ở Pháp Vân - Tứ Hiệp" }
+hint = "Giấy làm vé xe buýt và đăng ký nhà ở: khi có lịch hẹn, bạn mang theo hai ảnh 3x4."
 required = true
 extract = true
+
+[[fields]]
+key = "semester"
+label = "Học kỳ cần xác nhận"
+hint = "Ví dụ: kỳ 1 năm 2026-2027."
+type = "string"
+pattern = "^[0-9A-Za-zÀ-ỹ /.-]{3,40}$"
+required = true
+only_if = { field = "purpose", op = "in", value = ["Xin visa", "Hoãn nghĩa vụ quân sự", "Hồ sơ cơ quan", "Khác"] }
+extract = true
+extract_pattern = '((?:hoc )?ky (?:\d+|i{1,3}) (?:nam (?:hoc )?)?\d{4}\s*-\s*\d{4})'
+
+[[fields]]
+key = "benefit_form"
+label = "Mẫu ưu đãi"
+type = "enum"
+values = ["CIRCULAR_36", "DECREE_131", "UNSURE"]
+value_labels = { CIRCULAR_36 = "Mẫu số 02 theo Thông tư 36", DECREE_131 = "Mẫu số 4 theo Nghị định 131", UNSURE = "Chưa rõ, nhờ cán bộ chọn giúp" }
+required = true
+only_if = { field = "purpose", op = "=", value = "Ưu đãi giáo dục" }
 
 [[fields]]
 key = "copies"
@@ -35,4 +59,4 @@ max = 300
 
 [ticket]
 title_template = "Giấy xác nhận sinh viên — {purpose}"
-summary_fields = ["purpose", "copies", "note"]
+summary_fields = ["purpose", "semester", "benefit_form", "copies", "note"]

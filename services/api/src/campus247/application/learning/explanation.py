@@ -2,6 +2,7 @@
 import asyncio
 import json
 
+from campus247.application.conversation.outgoing import typed_for_model
 from campus247.domain.learning import LearningError, require
 from campus247.domain.shared.values import generate_uuid7
 from campus247.ports.llm import (
@@ -41,6 +42,7 @@ class LearningExplanation:
         require(actor.is_synthetic and row["original_sha256"] in self.ai_source_hashes,
                 403, "LEARNING_AI_SOURCE_NOT_APPROVED", "Trang này chưa được cho phép gửi đến dịch vụ giải thích.")
         require(isinstance(question, str) and 0 < len(question.strip()) <= 2000, 422, "INVALID_QUESTION", "Câu hỏi phải có từ 1 đến 2000 ký tự.")
+        question = typed_for_model(question, actor)
         await self.blobs.verify(row["storage_key"], row["sha256"], row["byte_size"])
         source = await self.blobs.extract_page(row["storage_key"], page_no)
         require(bool(source.strip()), 409, "NO_TEXT_SOURCE", "Trang này chưa có lớp chữ; chưa thể giải thích có nguồn.")

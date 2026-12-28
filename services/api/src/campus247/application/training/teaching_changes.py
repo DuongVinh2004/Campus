@@ -14,9 +14,9 @@ from typing import Any
 
 from campus247.application.training import outbox
 from campus247.application.training.reads import load_rooms, load_snapshot
+from campus247.application.training.seat_queue import SeatQueue
 from campus247.application.training.service import (
     Plan,
-    TrainingService,
     _bool,
     _conflict,
     _day,
@@ -41,7 +41,7 @@ NOTIFY = "TEACHING_CHANGE"
 PLACE = ("day", "period_from", "period_to", "room_code")
 
 
-class TrainingOffice(TrainingService):
+class TrainingOffice(SeatQueue):
     """The training office with the sessions that are called off and made up."""
 
     # --------------------------------------------------------------------------------------------------------- shared

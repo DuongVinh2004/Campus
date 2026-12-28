@@ -54,7 +54,7 @@ def _learning(key, title, *patterns, **kw) -> FeatureDefinition:
 _LRN = "/v1/learning"
 FEATURES: tuple[FeatureDefinition, ...] = (
     # ---- locked core
-    _f("core.auth", "Đăng nhập và phiên", "core", locked=True, api_prefixes=("/v1/auth/logout", "/v1/users/me", "/v1/knowledge/platform/session", "/v1/account/password"), pages=("login",), client_visible=False),
+    _f("core.auth", "Đăng nhập và phiên", "core", locked=True, api_prefixes=("/v1/auth/logout", "/v1/auth/renew", "/v1/users/me", "/v1/knowledge/platform/session", "/v1/account/password", "/v1/account/second-step"), pages=("login",), client_visible=False),
     _f("core.health", "Kiểm tra sức khỏe", "core", locked=True, api_prefixes=("/health",), client_visible=False),
     _f("core.privacy", "Quyền riêng tư", "core", locked=True, api_prefixes=("/v1/privacy/",), pages=("privacy",), nav_keys=("privacy",), client_visible=False),
     _f("core.features", "Trang bật, tắt tính năng", "core", locked=True, api_prefixes=("/v1/features", "/v1/admin/features"), pages=("admin/features",), client_visible=False),
@@ -158,10 +158,10 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("announcements.publish", "Soạn và gửi thông báo chính thức", "announcements", default=False, depends_on=("notifications.inbox",), api_prefixes=("/v1/announcements",), pages=("announcements/manage",), nav_keys=("announcementsManage",),
        jobs=("announcement_publisher", "announcement_reconcile", "announcement_expiry", "announcement_ack_reminders")),
     _f("announcements.inbox", "Xem thông báo chính thức", "announcements", default=False, depends_on=("notifications.inbox",),
-       api_patterns=(r"^/v1/announcements/(mine|public)$", r"^/v1/announcements/(?!drafts$|authored$|approvals$)[^/:]+$", r"^/v1/announcements/[^/:]+/ack$"), pages=("announcements",), nav_keys=("announcements",)),
+       api_patterns=(r"^/v1/announcements/(mine|public)$", r"^/v1/announcements/(?!drafts$|authored$|approvals$|duty$)[^/:]+$", r"^/v1/announcements/[^/:]+/ack$"), pages=("announcements",), nav_keys=("announcements",)),
     _f("announcements.knowledge_sync", "Đưa thông báo vào nguồn của trợ lý", "announcements", default=False, depends_on=("announcements.publish", "knowledge.documents"), limitation="Chưa nối với nguồn của trợ lý: bật lên chưa đưa thông báo vào nguồn."),
     _f("announcements.second_approval", "Gửi toàn trường cần người thứ hai duyệt", "announcements", default=False, depends_on=("announcements.publish",),
-       api_patterns=(r"^/v1/announcements/approvals$", r"^/v1/announcements/[^/:]+:(approve|reject)$")),
+       api_patterns=(r"^/v1/announcements/approvals$", r"^/v1/announcements/duty(/[^/:]+)?$", r"^/v1/announcements/[^/:]+:(approve|reject)$")),
     _f("announcements.chat_tool", "Trợ lý tra thông báo", "announcements", kind="ai", default=False, depends_on=("announcements.inbox", "chat.assistant"), tools=("announcements_lookup",), limitation="Chưa có công cụ tra thông báo cho trợ lý: bật lên chưa có tác dụng."),
     _f("policy.graph_v2", "Đồ thị quy chế trên chỉ mục mới", "policy", default=False, depends_on=("knowledge.policy_graph",), limitation="Phần này chưa làm xong: bật lên chưa có tác dụng."),
     _f("policy.rules", "Luật từ quy chế", "policy", default=False, depends_on=("knowledge.sources",), api_prefixes=("/v1/policy-rules",), pages=("knowledge/policy-rules",), jobs=("policy_rule_staleness",)),
@@ -189,7 +189,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     # untouched while it is off; switching it on later needs a restart.
     _f("training.office", "Phòng Đào tạo: kế hoạch năm học, thời khóa biểu, phân công", "training", default=False, startup_wired=True,
        api_prefixes=("/v1/training",), pages=("training",), nav_keys=("training", "trainingApprovals", "trainingAssignments"),
-       jobs=("training_outbox",),
+       jobs=("training_outbox", "training_round_reminders"),
        limitation="Năm học, lớp học phần, phân công và tài khoản đào tạo là dữ liệu mô phỏng; chưa nối hệ thống đào tạo thật của HUCE."),
     _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
        api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),
@@ -231,6 +231,9 @@ FEATURES: tuple[FeatureDefinition, ...] = (
        pages=("overview",), nav_keys=("overview",)),
     _f("account.profile", "Thông tin cá nhân, đổi mật khẩu, phiên đăng nhập", "account", default=False,
        api_prefixes=("/v1/account",), pages=("account",), nav_keys=("account",)),
+    _f("account.second_step", "Bắt buộc xác thực hai bước", "account", default=False,
+       description="Quản trị, người duyệt và người công bố điểm phải có mã trên điện thoại khi đăng nhập. Tài khoản đã bật thì luôn được hỏi mã, "
+                   "kể cả khi công tắc này tắt."),
     _f("account.management", "Tạo, sửa tài khoản và cấp mật khẩu tạm", "account", default=False, depends_on=("account.profile",),
        api_patterns=(r"^/v1/admin/accounts/(?!([^/]+/lock)?$).+",),
        limitation="Chưa nối đăng nhập một lần (SSO) của HUCE và chưa có dịch vụ gửi email."),

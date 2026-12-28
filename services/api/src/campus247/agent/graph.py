@@ -32,6 +32,7 @@ from campus247.agent.nodes.definitions import (
     route_intent_node,
     sensitive_classifier_node,
 )
+from campus247.ports.contact import ContactConfigPort
 from campus247.agent.state import (
     AgentState,
     DraftResponse,
@@ -94,6 +95,7 @@ def build_agent_graph(
     knowledge_only: bool = False,
     rag_v2_node: Any | None = None,
     parallel_classify: bool = False,
+    contact_port: ContactConfigPort | None = None,
 ) -> Any:
     """Builds and compiles the 21-node LangGraph StateGraph with all conditional routes."""
     if retrieval_context is not None and not isinstance(retrieval_context, RetrievalContext):
@@ -176,7 +178,7 @@ def build_agent_graph(
     if multi_agent_node is not None or knowledge_only:
         def checked_handover(state):
             from campus247.application.multi_agent.service_adapter import prepare_unavailable_handover
-            result = execute_handover_node(state)
+            result = execute_handover_node(state, contact_port)
             if knowledge_only and result.terminal == Terminal.HANDED_OVER:
                 if state.safety.is_crisis or state.safety.severity in {SafetySeverity.HIGH,SafetySeverity.CRITICAL}:
                     return dataclasses.replace(result,terminal=Terminal.ABSTAINED,
@@ -186,10 +188,10 @@ def build_agent_graph(
                 not state.safety.is_crisis and state.safety.severity == SafetySeverity.NORMAL) else result
         builder.add_node("execute_handover", checked_handover)
     else:
-        builder.add_node("execute_handover", execute_handover_node)
+        builder.add_node("execute_handover", partial(execute_handover_node, contact_port=contact_port))
 
     builder.add_node("output_guard", output_guard_node)
-    builder.add_node("finalize", finalize_node)
+    builder.add_node("finalize", partial(finalize_node, contact_port=contact_port))
     if rag_v2_node is not None:
         async def answer_v2(state):
             return await rag_v2_node(state, context=retrieval_context)
@@ -442,6 +444,7 @@ class CampusAgentWorkflow:
         rag_engine: str = "v1",
         rag_v2_node: Any | None = None,
         parallel_classify: bool = False,
+        contact_port: ContactConfigPort | None = None,
     ) -> None:
         from campus247.agent.budget import RunBudget
         self._search_fn = search_fn or (lambda q: [])
@@ -458,6 +461,7 @@ class CampusAgentWorkflow:
             raise ValueError("configured v2 engine requires its initialized service binding")
         self._rag_v2_node = rag_v2_node if rag_engine == "v2" else None
         self._parallel_classify = parallel_classify
+        self._contact_port = contact_port
         self._app = build_agent_graph(
             search_fn=self._search_fn,
             gateway=self._gateway,
@@ -468,6 +472,7 @@ class CampusAgentWorkflow:
             claim_verifier=self._claim_verifier,
             knowledge_only=self._knowledge_only,
             rag_v2_node=self._rag_v2_node,
+            contact_port=self._contact_port,
         )
 
     def _prepare(self, input_val, retrieval_context, *, async_mode=False, gateway=None, multi_agent_node=None, service_draft_node=None):
@@ -503,6 +508,7 @@ class CampusAgentWorkflow:
             knowledge_only=self._knowledge_only,
             rag_v2_node=self._rag_v2_node,
             parallel_classify=self._parallel_classify,
+            contact_port=self._contact_port,
         )
         return turn, initial_state, app
 
@@ -546,7 +552,7 @@ class CampusAgentWorkflow:
             async with asyncio.timeout(timeout_s):
                 classified = await async_io.sensitive_classifier_node(state, self._gateway)
         except TimeoutError:
-            classified = sensitive_classifier_node(state)
+            classified = sensitive_classifier_node(state, _failed=True)
         return merge_safety_node(classified)
 
     def _finish(self, raw_res, initial_state, turn):

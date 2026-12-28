@@ -25,7 +25,7 @@ def web(aw):
     async def change_password(request, actor, current, new):
         aw.a.accounts.change_password(actor, current, new)
         return JSONResponse({"changed": True})
-    aw.router = account.create_account_router(aw.a.accounts, aw.a.profiles, change_password, write_table, read_table)
+    aw.router = account.create_account_router(aw.a.accounts, aw.a.profiles, aw.a.second_step, change_password, write_table, read_table)
     app.include_router(aw.router)
     app.include_router(create_identity_router())
 
@@ -33,6 +33,7 @@ def web(aw):
     def rooms(request: Request):
         return {"who": get_current_identity(request).subject_id}
     app.state.must_change_password = aw.a.overlay.must_change
+    app.state.must_set_up_second_step = aw.a.second_step.must_set_up
     app.add_middleware(IdentityMiddleware, adapter=aw.a.adapter)
     aw.app, aw.client = app, TestClient(app)
     return aw

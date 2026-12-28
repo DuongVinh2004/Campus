@@ -52,7 +52,7 @@ try {
     console.log("resuming with", versionId, old?.state);
   }
   const metadata = { title: `QA-${STAMP} Giờ làm việc Phòng Thí nghiệm Hư Cấu`, owner_unit: "QA", canonical_uri: uri, programs: ["PUBLIC"],
-    audiences: ["STUDENT", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"], effective_from: null, publish_directly: true, attested: true };
+    audiences: ["STUDENT", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"], effective_from: new Date(Date.now() - 60000).toISOString(), publish_directly: true, attested: true };
   const sent = resume ? { status: () => 202, json: async () => ({ version_id: versionId }) } : await api.post(BASE + "/v1/knowledge/platform/documents", {
     headers: { "Idempotency-Key": crypto.randomUUID() },
     multipart: { metadata: JSON.stringify(metadata), file: { name: "qa-release-trial.txt", mimeType: "text/plain", buffer: Buffer.from(TEXT, "utf8") } } });

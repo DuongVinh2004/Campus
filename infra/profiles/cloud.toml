@@ -15,10 +15,11 @@ max_connections = 40
 # The gateway refuses a call beyond either cap until midnight. The amounts are the owner's to change.
 port = 8025
 daily_usd_cap = "5.00"
-daily_call_cap = 2000
-# Questions one person may ask the assistant in 24 hours; 0 = no limit. A question makes 4 to 5 calls, so one
-# account can use about a quarter of the calls above and never all of them.
-ai_turns_per_person = 100
+# 7,500 calls cost about 4.95 USD at the price of December 2026 (0.00066 USD a call): both caps are reached together.
+daily_call_cap = 7500
+# Questions one person may ask the assistant in 24 hours; 0 = no limit. A question makes 4 to 5 calls, so it takes
+# more than forty people who use all of theirs to reach the calls above (owner, 28 December 2026; it was 100 of 2,000).
+ai_turns_per_person = 40
 
 [memory]
 reserve_mb = 768

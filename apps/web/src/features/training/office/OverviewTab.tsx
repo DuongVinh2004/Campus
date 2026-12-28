@@ -4,7 +4,7 @@
 // the published plan. The step to do next leads; the steps that do not apply to this term are folded away.
 import React from "react";
 import { ArrowRight, Check, CircleAlert } from "lucide-react";
-import { ROUND_KIND_LABEL, ROUND_STATE_LABEL, roundState, trainingApi, viDate, viDateTime } from "@/lib/training-api";
+import { ROUND_KIND_LABEL, ROUND_STATE_LABEL, roundLate, roundState, trainingApi, viDate, viDateTime } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
 import { Loading, LoadError, shortTerm, syncText, useLoad } from "../shared";
@@ -51,7 +51,7 @@ export function OverviewTab({ year, term, onOpenTab }: OfficeContext) {
             <ul className="campus-lines">{rounds.map(r => {
               const state = roundState(r);
               return <li key={r.id}><strong>{ROUND_KIND_LABEL[r.kind]}</strong><span>{viDate(r.planned_from)} – {viDate(r.planned_to)}</span>
-                <span className="campus-pill" data-tone={ROUND_TONE[state]}>{ROUND_STATE_LABEL[state]}</span></li>;
+                <span className="campus-pill" data-tone={roundLate(r) ? "warning" : ROUND_TONE[state]}>{roundLate(r) ? "Quá ngày, chưa đóng" : ROUND_STATE_LABEL[state]}</span></li>;
             })}</ul>
           )}
           <button type="button" className="campus-text-button" onClick={() => onOpenTab("rounds")}>Xem các đợt</button>

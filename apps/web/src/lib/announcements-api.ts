@@ -9,7 +9,7 @@ export interface AnnouncementSummary {
   revision: number; expires_at: string; requires_ack: boolean; ack_deadline: string | null; published_at: string | null; row_version: number;
   read?: boolean; acked?: boolean;
   /** Approval queue: a first send, or an edit of a notice already sent. */
-  kind?: "PUBLISH" | "REVISION";
+  kind?: "PUBLISH" | "REVISION" | "SENT_FIRST";
   revision_pending?: boolean;
   /** The edit that waits for a second person, as its author wrote it. */
   pending_revision?: { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null; change_note: string } | null;
@@ -18,12 +18,20 @@ export type AnnouncementLink = { label: string; url?: string };
 /** What an author sees of their own: the whole text, so a draft can be taken up again. `review_note` says why it came back. */
 export interface AuthoredItem extends AnnouncementSummary {
   body: string; links: AnnouncementLink[]; source_ref?: { document_no?: string }; audience: Audience; section_labels?: Record<string, string>; publish_at: string | null; review_note: string;
+  /** An urgent notice sent by somebody on duty before the second person read it, and what that person decided since. */
+  sent_first?: "WAITING" | "CONFIRMED" | "REFUSED" | null;
 }
 /** One entry of the approval queue: the whole of what is waiting. `proposed` is the new text of an edit (kind REVISION). */
 export interface ApprovalItem extends AnnouncementSummary {
   body: string; links: AnnouncementLink[]; publish_at?: string | null; audience: Audience; section_labels?: Record<string, string>; audience_total: number; injection_flagged?: boolean;
   proposed?: { title: string; body: string; links: AnnouncementLink[]; expires_at: string; ack_deadline: string | null; change_note: string; material: boolean; injection_flagged: boolean };
+  /** Kind SENT_FIRST: who on duty sent it, why, and when. */
+  sent_first?: { by: string; reason: string; at: string };
 }
+/** One turn of somebody who may send an urgent notice before the second person has read it. Days are inclusive. */
+export interface DutyTurn { id: string; subject_id: string; name: string; starts_on: string; ends_on: string }
+/** `until`: the last day the signed-in person is on duty, null when they are not. `people`: whom an administrator may name. */
+export interface DutyView { until: string | null; can_manage: boolean; max_days: number; items: DutyTurn[]; people: { subject_id: string; name: string }[] }
 export interface AnnouncementDetail extends AnnouncementSummary {
   body: string; links: { label: string; url?: string }[]; source_ref: { document_no?: string };
   viewer: "recipient" | "manager"; needs_ack?: boolean; revisions?: { revision: number; change_note: string; material: number; at: string }[];
@@ -41,7 +49,7 @@ export interface PendingAck { subject_id: string; display_name: string; class_co
 export interface StatsGroup { key: string; delivered: number; read: number; acked: number }
 export interface AnnouncementStats { delivered: number; read: number; acked: number; read_rate: number; by_faculty: StatsGroup[]; by_cohort: StatsGroup[]; timeline: { hour: string; reads: number }[] }
 export interface WithdrawPreview { preview_id: string; confirmation_token: string; expires_at: string; summary: { delivered: number; knowledge_revoked: boolean } }
-export interface PublishPreview { preview_id: string; confirmation_token: string; summary: { total: number; needs_approval: boolean; knowledge_sync: boolean; publish_at: string | null }; warnings: string[] }
+export interface PublishPreview { preview_id: string; confirmation_token: string; summary: { total: number; needs_approval: boolean; sent_first?: boolean; knowledge_sync: boolean; publish_at: string | null }; warnings: string[] }
 
 const client = () => new ApiClient({ baseUrl: CAMPUS_API_BASE_URL });
 
@@ -59,7 +67,11 @@ export const announcementsApi = {
   deleteDraft: (id: string) => takeAway("announcement", id, () => client().delete<{ id: string }>(`/v1/announcements/${encodeURIComponent(id)}/draft`)),
   unschedule: (id: string) => client().post<{ id: string; status: string }>(`/v1/announcements/${encodeURIComponent(id)}:unschedule`),
   audienceCount: (audience: Audience) => client().post<AudienceCount>("/v1/announcements:audience-preview", { audience }),
-  publishPreview: (id: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`),
+  /** `first`: why an urgent notice goes out before the second person has read it; only somebody on duty may. */
+  publishPreview: (id: string, first?: string) => client().post<PublishPreview>(`/v1/announcements/${encodeURIComponent(id)}:publish-preview`, first ? { first: true, reason: first } : undefined),
+  duty: () => client().get<DutyView>("/v1/announcements/duty"),
+  dutyAdd: (subjectId: string, startsOn: string, endsOn: string) => client().post<{ id: string }>("/v1/announcements/duty", { subject_id: subjectId, starts_on: startsOn, ends_on: endsOn }),
+  dutyRemove: (id: string) => takeAway("announcement-duty", id, () => client().delete<{ id: string }>(`/v1/announcements/duty/${encodeURIComponent(id)}`)),
   publishConfirm: (previewId: string, token: string, key: string) =>
     client().post<{ id: string; status: string }>("/v1/announcements:publish-confirm", { preview_id: previewId, confirmation_token: token }, { "Idempotency-Key": key }),
   /** Names of people: the server lets only the author and administrators read it, and logs each reading. At most 500 of `total`. */

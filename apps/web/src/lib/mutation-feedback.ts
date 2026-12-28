@@ -73,6 +73,8 @@ const RULES: Rule[] = [
   { test: /\/nudges\/[^/]+\/(done|snooze|restore)$/, message: null }, // the list itself says what was put away, with "Hoàn tác"
   // ---- announcements
   { test: /policy-impact\/announcement-draft$/, message: "Đã tạo bản nháp thông báo." },
+  { method: "DELETE", test: /announcements\/duty\/[^/]+$/, message: "Đã bỏ lịch trực." },
+  { test: /announcements\/duty$/, message: "Đã phân công người trực." },
   { method: "DELETE", test: /announcements\/[^/]+\/draft$/, message: "Đã xóa bản nháp thông báo." },
   { test: /announcements\/[^/]+\/draft$/, message: null },
   { test: /announcements\/[^/]+:unschedule$/, message: "Đã hủy lịch gửi. Thông báo trở lại thành bản nháp." },
@@ -161,6 +163,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "term.publish": "Đã công bố thời khóa biểu.", "term.finalize": "Đã chốt danh sách lớp.", "meeting.change": "Đã điều chỉnh buổi học.", "wishes.open_section": "Đã mở lớp theo nguyện vọng.",
   "wishes.decline": "Đã báo không mở lớp cho sinh viên.", "withdrawal.retract": "Đã rút lại yêu cầu rút bớt.", "wish.retract": "Đã rút lại nguyện vọng.",
   "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
+  "enrol.swap": "Đã đổi lớp.", "queue.join": "Đã vào danh sách chờ.", "queue.leave": "Đã rời danh sách chờ.",
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
   "advising.assign": "Đã phân công cố vấn học tập.",
   "advising.end": "Đã thôi phân công cố vấn.",
@@ -178,6 +181,8 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "exam_request.create": "Đã gửi đơn hoãn thi.",
   "exam_request.cancel": "Đã hủy đơn hoãn thi.",
   "exam_request.decide": "Đã trả lời đơn hoãn thi.",
+  "grades.appeal_assign": "Đã phân công người chấm phúc khảo.",
+  "grades.appeal_change": "Đã gửi đề nghị sửa điểm.",
   "grades.appeal_keep": "Đã gửi đề nghị giữ nguyên điểm.",
   "grades.appeal_confirm": "Đã trả lời đề nghị giữ nguyên điểm.",
   "teaching.request": "Đã gửi đơn xin nghỉ dạy.",
@@ -189,7 +194,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "grades.scheme": "Đã lưu cơ cấu điểm.", "grades.save": "Đã lưu điểm.", "grades.share": "Sinh viên đã xem được điểm quá trình.", "grades.recognise": "Đã ghi công nhận tín chỉ.",
   "grades.submit": "Đã gửi duyệt bảng điểm.", "grades.approve": "Đã duyệt bảng điểm.", "grades.return": "Đã trả lại bảng điểm.", "grades.publish": "Đã công bố điểm.", "grades.publish_many": "Đã công bố điểm các lớp đã chọn.",
   "grades.due": "Đã đặt hạn gửi điểm.", "grades.change_propose": "Đã gửi đề nghị sửa điểm.", "grades.change_decide": "Đã trả lời đề nghị sửa điểm.", "grades.change_apply": "Đã áp dụng điểm đã sửa.", "grades.change_withdraw": "Đã rút đề nghị sửa điểm.",
-  "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
+  "account.create": "Đã tạo tài khoản.", "account.import": "Đã tạo các tài khoản.", "account.update": "Đã lưu tài khoản.", "account.reset_second_step": "Đã gỡ xác thực hai bước.", "account.reset_password": "Đã cấp mật khẩu tạm.", "account.clear_contact": "Đã xóa thông tin liên hệ.",
 };
 
 const CONFIRMATION = /\/previews\/[^/]+:confirm$|\/training\/curricula:import$/;

@@ -38,7 +38,7 @@ async def sensitive_classifier_node(state: AgentState, gateway: LlmGateway | Non
         response = await _generate(gateway, nodes.classifier_request(state))
     except Exception:  # noqa: BLE001
         note_failure("chat.safety_model")
-        return nodes.sensitive_classifier_node(state)
+        return nodes.sensitive_classifier_node(state, _failed=True)
     return nodes.sensitive_classifier_node(state, _response=response)
 
 
@@ -326,7 +326,7 @@ async def classify_and_route(state: AgentState, gateway: LlmGateway | None = Non
     for outcome in (classified, routed):
         if isinstance(outcome, BaseException) and not isinstance(outcome, Exception):
             raise outcome
-    after_classifier = (nodes.sensitive_classifier_node(state) if isinstance(classified, Exception)
+    after_classifier = (nodes.sensitive_classifier_node(state, _failed=True) if isinstance(classified, Exception)
                         else nodes.sensitive_classifier_node(state, _response=classified))
     merged = nodes.merge_safety_node(after_classifier)
     if handover(merged):

@@ -12,6 +12,7 @@ import { useFeature } from "@/lib/features";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type ClassItem, type Relation } from "@/lib/records-api";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
+import { AppealsPanel } from "./Appeals";
 import { ClassDetail } from "./ClassDetail";
 import { LeaveInbox } from "./LeavePanel";
 import { SheetPill } from "./SheetPill";
@@ -52,6 +53,7 @@ function ClassIndex() {
     <div className="tr-office rec">
       <RecordsNote />
       {teaches && attendance && <LeaveInbox />}
+      {teaches && <AppealsPanel mine />}
       {data && (data.terms.length > 1 || items.length >= SEARCH_FROM) && (
         <div className="tr-filters">
           <TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={id => { moved.current = true; setTermId(id); }} autoFocus={moved.current} />

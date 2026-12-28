@@ -11,6 +11,7 @@ import { Forbidden } from "../../../components/Forbidden";
 import { AnnouncementCompose } from "../../../features/announcements/AnnouncementCompose";
 import { LecturerCompose } from "../../../features/announcements/LecturerCompose";
 import { AnnouncementManager } from "../../../features/announcements/AnnouncementManager";
+import { DutyRoster } from "../../../features/announcements/DutyRoster";
 import type { AuthoredItem } from "../../../lib/announcements-api";
 
 // UAM announcements.author: the API refuses everyone else, so the form is not offered to them.
@@ -52,6 +53,7 @@ function Content() {
         ? <LecturerCompose key={form.count} draft={form.draft} onNew={() => void edit()} />
         : <AnnouncementCompose key={form.count} draft={form.draft} onNew={() => void edit()} />}</div>
       <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={shellAllows(actor, STAFF_ROLES) === true} onApprovals={setWaiting} onEdit={draft => void edit(draft)} /></div>
+      {shellAllows(actor, STAFF_ROLES) === true && <div className="mt-[18px]" hidden={shown !== "sent"}><DutyRoster /></div>}
     </div>
   );
 }

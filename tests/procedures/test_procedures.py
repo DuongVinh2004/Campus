@@ -17,7 +17,10 @@ from served_units import served_units  # noqa: E402
 
 from campus247.application.campus_ops.service import SERVICE_KINDS, CampusOpsService  # noqa: E402
 from campus247.application.procedures.service import ProcedureService  # noqa: E402
-from campus247.domain.procedures import StateError, advance, load_procedures, run_checks, validate_fields, verbatim_extraction  # noqa: E402
+from campus247.domain.procedures import (  # noqa: E402
+    StateError, advance, decide_state, load_procedures, missing_required, render_ticket, run_checks, said_of_something_else, validate_fields,
+    verbatim_extraction,
+)
 from campus247.infrastructure.repositories.sqlite_campus_ops import CampusOpsStore  # noqa: E402
 from campus247.ports.campus_ops import OpsError  # noqa: E402
 from campus247.ports.identity import IdentityRole  # noqa: E402
@@ -83,6 +86,26 @@ def test_check_blocks_only_when_known_and_failing():
     assert run_checks(p, {"reason_kind": "PERSONAL"}) == []  # unknown: ask, do not block
 
 
+def test_the_conditions_of_article_14_are_asked_of_the_reason_they_belong_to():
+    """Điều 14.1c: a certificate of a medical facility; 14.1d: a semester studied and no withdrawal or discipline under consideration."""
+    p = PROCS["leave-of-absence"]
+    facts = {"completed_semesters": 3, "duration_semesters": 1, "detail": "Cần nghỉ để điều trị"}
+    stand = lambda **given: decide_state(p, {**facts, **given})  # noqa: E731
+    assert missing_required(p, {**facts, "reason_kind": "MEDICAL"}) == ["medical_certificate"]
+    assert missing_required(p, {**facts, "reason_kind": "PERSONAL"}) == ["under_review"]
+    assert missing_required(p, {**facts, "reason_kind": "MILITARY"}) == []
+    state, blocked = stand(reason_kind="MEDICAL", medical_certificate="NO")
+    assert state == "BLOCKED" and [(b["check"], b["source"]["unit_id"]) for b in blocked] == [("medical-needs-certificate", "23782cea3a79cbd5")]
+    state, blocked = stand(reason_kind="PERSONAL", under_review="YES")
+    assert state == "BLOCKED" and [b["check"] for b in blocked] == ["personal-not-under-review"] and "kỷ luật" in blocked[0]["source"]["quote"]
+    assert stand(reason_kind="MEDICAL", medical_certificate="YES")[0] == stand(reason_kind="PERSONAL", under_review="NO")[0] == "READY_FOR_PREVIEW"
+    # An answer to a question the reason does not raise neither blocks nor goes with the case.
+    changed = {**facts, "reason_kind": "INTERNATIONAL_EVENT", "under_review": "YES", "medical_certificate": "NO"}
+    assert decide_state(p, changed) == ("READY_FOR_PREVIEW", [])
+    sent = render_ticket(p, changed)
+    assert not {"under_review", "medical_certificate"} & set(sent["fields"]) and "kỷ luật" not in sent["summary"]
+
+
 def test_extraction_keeps_only_values_found_in_the_sentence():
     p = PROCS["grade-appeal"]
     text = "Em muốn phúc khảo môn MAT101 vì điểm thi thấp bất thường"
@@ -118,7 +141,7 @@ def test_full_run_creates_exactly_one_ticket_after_explicit_confirmation(svc):
     again = s.put_fields(me, run["id"], {"purpose": "Vay vốn"}, run["row_version"] - 1)  # the same save, its answer was lost
     assert (again["row_version"], again["fields"]) == (run["row_version"], run["fields"])
     pv = s.submit_preview(me, run["id"])
-    assert pv["ticket_preview"]["title"] == "Giấy xác nhận sinh viên — Vay vốn" and "Số bản: 1" in pv["ticket_preview"]["summary"]
+    assert pv["ticket_preview"]["title"] == "Giấy xác nhận sinh viên — Vay vốn Ngân hàng Chính sách xã hội" and "Số bản: 1" in pv["ticket_preview"]["summary"]
     assert store.query("SELECT COUNT(*) n FROM ops_tickets")[0]["n"] == base  # nothing written yet
     with pytest.raises(OpsError) as e:
         s.submit_confirm(me, pv["preview_id"], "", "k1")
@@ -144,13 +167,30 @@ def test_blocked_run_cannot_be_previewed_until_fixed(svc):
     s, _, _ = svc
     me = student(1)
     run = s.start(me, "leave-of-absence")
-    run = s.put_fields(me, run["id"], {"reason_kind": "PERSONAL", "completed_semesters": 0, "duration_semesters": 1, "detail": "Cần nghỉ để chăm sóc gia đình"}, run["row_version"])
+    run = s.put_fields(me, run["id"], {"reason_kind": "PERSONAL", "under_review": "NO", "completed_semesters": 0, "duration_semesters": 1, "detail": "Cần nghỉ để chăm sóc gia đình"}, run["row_version"])
     assert run["state"] == "BLOCKED" and run["blocked"][0]["check"] == "personal-needs-one-semester"
     with pytest.raises(OpsError) as e:
         s.submit_preview(me, run["id"])
     assert e.value.code == "PROCEDURE_NOT_ELIGIBLE" and e.value.errors
     run = s.put_fields(me, run["id"], {"completed_semesters": 2}, run["row_version"])
     assert run["state"] == "READY_FOR_PREVIEW" and run["blocked"] == []
+
+
+def test_a_case_that_can_lead_nowhere_is_refused_before_the_student_confirms(svc):
+    s, store, _ = svc
+    asked = []
+
+    def check(r, identity, kind, fields):
+        asked.append((kind, fields["course_code"]))
+        raise OpsError(409, "APPEAL_CLOSED", "Giải tích 1: đã hết hạn phúc khảo ngày 01/12/2026.")
+    s.ops.check_case = check
+    run = s.start(student(1), "grade-appeal")
+    run = s.put_fields(student(1), run["id"], {"course_code": "MAT101", "semester": "kỳ 1 năm 2026-2027", "reason": "Điểm thi thấp bất thường"}, run["row_version"])
+    before = store.query("SELECT COUNT(*) n FROM ops_tickets")[0]["n"]
+    with pytest.raises(OpsError) as e:
+        s.submit_preview(student(1), run["id"])
+    assert e.value.code == "APPEAL_CLOSED" and asked == [("GRADE_APPEAL", "MAT101")]
+    assert store.query("SELECT COUNT(*) n FROM ops_tickets")[0]["n"] == before and s.get(student(1), run["id"])["state"] == "READY_FOR_PREVIEW"
 
 
 def test_privacy_and_limits(svc):
@@ -208,6 +248,13 @@ def test_recognition_by_playbook_phrases_and_extraction_without_guessing():
     assert recognise(PROCS, "em xin phuc khao mon CS2045")[0][1].id == "grade-appeal"
     assert recognise(PROCS, "Em muốn bảo lưu kết quả học tập để nghỉ học")[0][1].id == "leave-of-absence"
     assert recognise(PROCS, "hôm nay trời đẹp") == []
+    # one missed session is not a leave of absence, whichever way it is said
+    leave = PROCS["leave-of-absence"]
+    for missed in ("em xin nghỉ học hôm nay", "xin nghi hoc sang mai vi om", "Nghỉ học một buổi có bị trừ điểm không?", "nghỉ học vài hôm về quê", "xin nghỉ học chiều thứ 5"):
+        assert recognise(PROCS, missed) == [] and said_of_something_else(leave, missed), missed
+    for left in ("em muốn nghỉ học", "nghỉ học tạm thời từ tuần sau", "ngày mai em nộp đơn xin nghỉ học 1 học kỳ", "Hôm nay em muốn bảo lưu", "em năm thứ ba muốn nghỉ học",
+                 "nghỉ học tối đa bao lâu", "cho em biết chi tiết về nghỉ học"):
+        assert [p.id for _, p in recognise(PROCS, left)] == ["leave-of-absence"], left
     # a plain word is not a course code; two different codes are not guessed between
     assert "course_code" not in extract_candidates("Hello, em muốn phúc khảo", PROCS["grade-appeal"])
     assert "course_code" not in extract_candidates("phúc khảo CS2045 hay MA1012", PROCS["grade-appeal"])
@@ -218,11 +265,27 @@ def test_recognition_by_playbook_phrases_and_extraction_without_guessing():
     assert leave == {"completed_semesters": "3", "duration_semesters": "2"}
 
 
+def test_a_missed_session_is_sent_to_the_page_of_the_class(svc):
+    found = svc[0].from_text(student(), "Em xin nghỉ học hôm nay vì bị sốt")
+    assert found["procedure_id"] is None and "leave-of-absence" not in [s["procedure_id"] for s in found["suggestions"]]
+    assert found["elsewhere"] == {"procedure_id": "leave-of-absence", "title": "Xin nghỉ một buổi học ở trang của lớp", "href": "/classes"}
+    assert svc[0].from_text(student(), "Em xin nghỉ học tạm thời")["elsewhere"] is None
+
+
+def test_each_of_the_five_papers_of_the_school_asks_for_its_own_details():
+    paper = PROCS["student-certificate"]
+    assert missing_required(paper, {}) == ["purpose"]
+    assert missing_required(paper, {"purpose": "Hồ sơ cơ quan"}) == ["semester"]  # the general paper names a semester
+    assert missing_required(paper, {"purpose": "Ưu đãi giáo dục"}) == ["benefit_form"]
+    assert not [p for p in ("Vay vốn", "Vé tháng xe buýt", "Nhà ở Pháp Vân - Tứ Hiệp") if missing_required(paper, {"purpose": p})]
+    ticket = render_ticket(paper, {"purpose": "Ưu đãi giáo dục", "semester": "kỳ 1 năm 2026-2027", "benefit_form": "DECREE_131"})
+    assert "Mẫu số 4 theo Nghị định 131" in ticket["summary"] and "semester" not in ticket["fields"]
+
+
 def test_enum_codes_appear_in_words_for_people_and_stay_codes_in_the_data():
-    from campus247.domain.procedures import render_ticket
     p = PROCS["leave-of-absence"]
     ticket = render_ticket(p, {"reason_kind": "MILITARY", "completed_semesters": 2, "duration_semesters": 1, "detail": "Có giấy gọi nhập ngũ tháng 2."})
-    assert ticket["title"] == "Nghỉ học tạm thời — Đi nghĩa vụ quân sự" and "Lý do: Đi nghĩa vụ quân sự" in ticket["summary"]
+    assert ticket["title"] == "Nghỉ học tạm thời — Được điều động vào lực lượng vũ trang" and "Lý do: Được điều động vào lực lượng vũ trang" in ticket["summary"]
     assert ticket["fields"]["reason_kind"] == "MILITARY" and "MILITARY" not in ticket["title"] + ticket["summary"]
     field = next(f for f in p.catalog()["fields"] if f["key"] == "reason_kind")
     assert field["value_labels"]["PERSONAL"] == "Lý do cá nhân khác"

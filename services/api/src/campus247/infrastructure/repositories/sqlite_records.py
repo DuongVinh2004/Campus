@@ -8,8 +8,8 @@ Marks are whole tenths (8,5 = 85). Results are never updated or deleted: a corre
 from __future__ import annotations
 
 from campus247.ports.campus_ops import CampusOpsStorePort
+from campus247.ports.store_layout import note_layout
 
-SCHEMA_VERSION = "1"
 COMMON = ("created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, "
           "source TEXT NOT NULL CHECK(source IN ('APP','SIMULATED','HUCE'))")
 
@@ -121,7 +121,11 @@ CREATE TABLE IF NOT EXISTS rec_appeal_answers(
   id TEXT PRIMARY KEY, ticket_code TEXT NOT NULL, section_id TEXT NOT NULL REFERENCES trn_sections(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
   student_code TEXT NOT NULL, result_version INTEGER NOT NULL, reason TEXT NOT NULL, proposed_by TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('PROPOSED','CONFIRMED','RETURNED')),
   decided_by TEXT, decided_at TEXT, note TEXT NOT NULL DEFAULT '', {COMMON});
-CREATE UNIQUE INDEX IF NOT EXISTS rec_appeal_answers_open ON rec_appeal_answers(ticket_code) WHERE status = 'PROPOSED'
+CREATE UNIQUE INDEX IF NOT EXISTS rec_appeal_answers_open ON rec_appeal_answers(ticket_code) WHERE status = 'PROPOSED';
+CREATE TABLE IF NOT EXISTS rec_appeal_examiners(
+  id TEXT PRIMARY KEY, ticket_code TEXT NOT NULL, section_id TEXT NOT NULL REFERENCES trn_sections(id), enrolment_id TEXT NOT NULL REFERENCES trn_enrolments(id),
+  examiner_subject_id TEXT NOT NULL, assigned_by TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL CHECK(status IN ('ACTIVE','REPLACED')), {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS rec_appeal_examiners_active ON rec_appeal_examiners(ticket_code) WHERE status = 'ACTIVE'
 """
 
 
@@ -129,4 +133,4 @@ def ensure_records_schema(store: CampusOpsStorePort) -> None:
     with store.tx() as c:
         for statement in [s for s in SCHEMA.split(";") if s.strip()]:
             c.execute(statement)
-        c.execute("INSERT OR IGNORE INTO ops_meta(key,value) VALUES('records_schema_version',?)", (SCHEMA_VERSION,))
+        note_layout(c, "records_schema_version")

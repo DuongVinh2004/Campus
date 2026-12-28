@@ -55,7 +55,7 @@ def test_local_gateway_is_uncapped_as_today_and_cloud_is_never_uncapped():
     assert (local.daily_usd_cap, local.daily_call_cap, local.provider_concurrency) == ("0", 0, 16)
     assert float(cloud.daily_usd_cap) > 0 and cloud.daily_call_cap > 0
     # One question makes at most 5 model calls: one person never uses up more than half of everybody's day.
-    assert local.ai_turns_per_person == 0 and 0 < cloud.ai_turns_per_person * 5 <= cloud.daily_call_cap / 2
+    assert local.ai_turns_per_person == 0 and 0 < cloud.ai_turns_per_person * 5 <= cloud.daily_call_cap / 30  # thirty people who use all of theirs leave some
 
 
 def test_cloud_profile_matches_the_design_table():

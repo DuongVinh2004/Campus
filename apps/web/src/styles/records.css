@@ -144,6 +144,8 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
   .rec-candidates thead { display: table-header-group; }
   .rec-exam-room ~ .campus-data-note { display: block; }
   .rec-candidates .rec-sign { display: table-cell; min-width: 110px; }
+  /* The copy for the door says where to sit and nothing about anybody: no code, no absence, no deferral, no note. */
+  html:has(.rec-print-head[data-copy="door"]) :is(.rec-not-on-door, .rec-candidates .rec-sign) { display: none !important; }
   .rec-candidates .rec-not-yet { display: none; } /* left empty for the invigilator's pen */
 }
 @media (max-width: 420px) {
@@ -192,6 +194,16 @@ html [data-campus-ui] .rec-exam-line > input { flex-shrink: 0; width: 24px; heig
 .acc-password { display: grid; gap: 14px; max-width: 460px; }
 .acc-password > .campus-text-button { justify-self: start; margin-left: -10px; }
 .acc-rules { display: grid; gap: 2px; margin: -6px 0 0; padding-left: 20px; list-style: disc; font-size: 14.5px; line-height: 1.5; color: var(--text-secondary); }
+.acc-second { display: grid; gap: 14px; margin-top: 8px; }
+.acc-second h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.acc-steps { display: grid; gap: 14px; margin: 0; padding-left: 22px; list-style: decimal; }
+.acc-steps > li { display: grid; gap: 10px; }
+.acc-steps p { margin: 0; }
+.acc-qr { width: 212px; max-width: 100%; height: auto; border: 1px solid var(--border-color); border-radius: 12px; }
+.acc-code .acc-secret { font-size: 16px; letter-spacing: .04em; overflow-wrap: anywhere; }
+.acc-password input.acc-digits { max-width: 240px; font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.acc-recovery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin: 0; padding: 14px 16px; list-style: none; border-radius: 12px; background: var(--color-primary-light); }
+.acc-recovery code { font-size: 17px; letter-spacing: .06em; }
 .adm-account-sheet .campus-facts { margin-bottom: 18px; }
 .adm-account-sheet .campus-alert { margin-bottom: 14px; }
 .adm-account-extra { display: grid; gap: 12px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border-color); }

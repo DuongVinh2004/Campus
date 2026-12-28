@@ -83,7 +83,8 @@ def create_classes_router(records: AcademicRecords, write_table: WriteTable, ide
 
     @router.get(_C + "/{section_id}/students:export")
     def export_students(section_id: str, request: Request):
-        return table_file(write_table, records.classes.export(identity(request), section_id))
+        actor = identity(request)
+        return table_file(write_table, records.classes.export(actor, section_id), actor)
 
     @router.get(_C + "/{section_id}/sessions")
     def class_sessions(section_id: str, request: Request):
@@ -99,7 +100,8 @@ def create_classes_router(records: AcademicRecords, write_table: WriteTable, ide
 
     @router.get(_C + "/{section_id}/attendance:export")
     def export_attendance(section_id: str, request: Request):
-        return table_file(write_table, records.attendance.export(identity(request), section_id))
+        actor = identity(request)
+        return table_file(write_table, records.attendance.export(actor, section_id), actor)
 
     @router.get(_C + "/{section_id}/attendance/me")
     def my_attendance(section_id: str, request: Request):

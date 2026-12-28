@@ -43,13 +43,14 @@ from campus247.observability.logs import REQUEST_ID, note_failure
 from campus247.application.audit.writer import AuditWriter
 from campus247.application.conversation.messages import ConversationMessageService, ConversationRepository, ConversationStorageUnavailable
 from campus247.application.conversation.history import ConversationHistoryService
+from campus247.application.conversation.outgoing import for_model
 from campus247.application.conversations.feedback import FeedbackService
 from campus247.application.identity.logout import InMemoryRevocationStore, LogoutService
 from campus247.application.privacy.consent import PrivacyConsentService, PrivacyNoticeConfig, ServiceUnavailableError
 from campus247.application.privacy.requests import PrivacyRequestService
 from campus247.application.ticket.confirm import TicketConfirmationService
 from campus247.application.ticket.preview import TicketPreviewService
-from campus247.bootstrap.settings import Settings, get_settings
+from campus247.bootstrap.settings import ROOT_DIR, Settings, get_settings
 from campus247.domain.action.confirmation import ConfirmationTokenService
 from campus247.domain.learning import LearningError
 from campus247.domain.policy.student import StudentPolicyEngine
@@ -57,6 +58,7 @@ from campus247.domain.shared.values import generate_uuid7
 from campus247.infrastructure.db import get_engine
 from campus247.infrastructure.identity.mock import SyntheticIdentityAdapter
 from campus247.infrastructure.llm.factory import create_llm_gateway
+from campus247.infrastructure.repositories.emergency_contacts_file import EmergencyContactsFile
 from campus247.infrastructure.retrieval.hybrid import HybridSearchAdapter
 from campus247.infrastructure.retrieval.lexical import LexicalSearchAdapter
 from campus247.infrastructure.retrieval.vector import VectorSearchAdapter
@@ -564,7 +566,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     workflow_kwargs = dict(
         context_search_fn=search_knowledge, llm_gateway=llm_gateway, require_retrieval_context=True,
         evidence_support_threshold=retrieval_profile.evidence_support_threshold,
-        claim_verifier=claim_verifier,
+        claim_verifier=claim_verifier, contact_port=EmergencyContactsFile(ROOT_DIR / "config/ops/emergency-contacts.json"),
         **({"rag_engine": "v2", "rag_v2_node": rag_v2_node} if settings.rag_engine == "v2" else {}),
         **({"parallel_classify": True} if settings.rag_engine == "v2" and settings.parallel_classify else {}),
     )
@@ -619,6 +621,7 @@ def create_app(*, retrieval_context_factory: RetrievalContextFactory | None = No
     async def run_graph_turn(turn: NormalizedTurn, identity: IdentityContext, *, progress=None, current_identity=None):
         if turn.history is not None:
             turn.history.block(identity.subject_id, turn.session_id)
+        turn = for_model(turn, identity)
         context = None
         if retrieval_context_factory is not None:
             try:

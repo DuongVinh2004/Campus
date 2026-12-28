@@ -64,8 +64,8 @@ def test_registration_warns_while_marks_are_out_and_blocks_a_failure(rw):
 # ------------------------------------------------------------------------------------------------ one student's record
 def ticket(rw, who, status="IN_REVIEW", updated="2027-07-30T00:00:00+00:00"):
     with rw.store.tx() as c:
-        c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,created_at,updated_at,idempotency_key)
-                     VALUES(?,?,?,'x',?,'OTHER','x','x','{}',?,?,?,?)""", (who + status, "HS-" + who + status, rw[who].subject_id, rw[who].student_code, status,
+        c.execute("""INSERT INTO ops_tickets(id,code,owner_subject_id,owner_display,owner_code,service_kind,title,summary,fields,status,created_at,updated_at,idempotency_key,unit)
+                     VALUES(?,?,?,'x',?,'OTHER','x','x','{}',?,?,?,?,'CTSV')""", (who + status, "HS-" + who + status, rw[who].subject_id, rw[who].student_code, status,
                                                                            updated, updated, who + status))
 
 
@@ -84,6 +84,21 @@ def test_the_office_finds_and_opens_any_student_and_each_opening_is_logged(rw):
     view = rw.records.student_records.open(rw["qldt"], "22710001")
     assert view["transcript"]["terms"][0]["items"][0]["letter"] == "B" and {c["section_code"] for c in view["classes"]} == {"AI-01", "WEB-01", "ML-01"}
     assert [(x["actor"], x["resource"], x["detail"]) for x in opened(rw)] == [(rw["qldt"].subject_id, "22710001", '{"grades": true}')]
+
+
+def test_an_officer_of_another_office_opens_only_the_students_of_its_cases(rw):
+    import dataclasses
+    rw.published()
+    service, office = rw.records.student_records, {unit: dataclasses.replace(rw["support"], unit_ids=(unit,)) for unit in ("TAI_CHINH", "CTSV", "MOT_CUA")}
+    ticket(rw, "sv001")
+
+    def found(unit):
+        return [x["student_code"] for x in service.search(office[unit], "2271")["items"]]
+    assert (found("TAI_CHINH"), found("CTSV"), found("MOT_CUA")) == ([], ["22710001"], ["22710001"])
+    assert refused(service.open, office["TAI_CHINH"], "22710001") == (404, "NOT_FOUND") and service.open(office["CTSV"], "22710001")
+    with rw.store.tx() as c:
+        c.execute("UPDATE ops_tickets SET assignee_subject_id=?", (rw["support"].subject_id,))
+    assert found("TAI_CHINH") == ["22710001"], "the officer who holds the case"
 
 
 def test_a_support_officer_sees_only_students_who_asked_and_no_marks(rw):

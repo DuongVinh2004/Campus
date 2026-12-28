@@ -22,11 +22,13 @@ export const THRESHOLDS = {
   vectorFailedRateWarn: 0.05,
   minRetrievalsForRate: 25,
   loopBlockedMsWarn: 3000,
+  writeWaitMsWarn: 2000,
   capNearFraction: 0.8,
   diskWarnPct: 15,
   diskCritPct: 5,
   backupMaxAgeHours: 26,
   signInRefusedWarn: 30,
+  wrongCodeWarn: 5,
 } as const;
 
 // What the two local models do for a question, in words.
@@ -84,6 +86,10 @@ export function assessStatus(status: OpsStatus): Finding[] {
   findings.push({ id: "loop", label: "Máy chủ bị nghẽn trong 5 phút", value: five.loop_blocked ? `${five.loop_blocked_max_ms} ms` : "Không",
     level: five.loop_blocked_max_ms >= THRESHOLDS.loopBlockedMsWarn ? "warn" : "ok" });
 
+  findings.push({ id: "writes", label: "Chờ ghi vào kho nghiệp vụ trong 5 phút", value: five.write_wait_max_ms === undefined ? "Chưa có số liệu" : `lâu nhất ${five.write_wait_max_ms} ms`,
+    level: five.write_wait_max_ms === undefined ? "unknown" : five.write_refused ? "crit" : five.write_wait_max_ms >= THRESHOLDS.writeWaitMsWarn ? "warn" : "ok",
+    detail: five.write_refused ? `${five.write_refused} lượt ghi bị bỏ vì chờ quá lâu` : `${five.writes ?? 0} lượt ghi` });
+
   const models = Object.entries(status.models);
   findings.push({ id: "models", label: "Mô hình tra cứu", level: models.length === 0 ? "unknown" : models.some(([, s]) => s !== "up") ? "crit" : "ok",
     value: models.length ? models.map(([name, state]) => `${MODEL_NAME[name] ?? name}: ${state === "up" ? "chạy" : "ngừng"}`).join(", ") : "Chưa cấu hình" });
@@ -134,10 +140,10 @@ export function assessStatus(status: OpsStatus): Finding[] {
   }
   const signIn = status.sign_in;
   if (signIn?.minutes) {
-    const refused = (signIn.wrong ?? 0) + (signIn.throttled ?? 0);
+    const refused = (signIn.wrong ?? 0) + (signIn.throttled ?? 0) + (signIn.wrong_code ?? 0);
     findings.push({ id: "sign_in", label: `Đăng nhập sai trong ${signIn.minutes} phút`, value: `${refused} lần`,
-      level: refused >= THRESHOLDS.signInRefusedWarn || signIn.admin_new_network ? "warn" : "ok",
-      detail: signIn.admin_new_network ? "Có quản trị viên vừa đăng nhập từ mạng chưa từng dùng." : refused ? `${signIn.names_refused} tên tài khoản` : undefined });
+      level: refused >= THRESHOLDS.signInRefusedWarn || signIn.admin_new_network || (signIn.wrong_code ?? 0) >= THRESHOLDS.wrongCodeWarn ? "warn" : "ok",
+      detail: (signIn.wrong_code ?? 0) >= THRESHOLDS.wrongCodeWarn ? "Có người biết mật khẩu nhưng không có mã xác thực." : signIn.admin_new_network ? "Có quản trị viên vừa đăng nhập từ mạng chưa từng dùng." : refused ? `${signIn.names_refused} tên tài khoản` : undefined });
   }
   const features = status.features;
   if (features) {

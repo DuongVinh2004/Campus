@@ -70,6 +70,9 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...], str, tuple[str, ...]], ...] = (
     ("exam_requests", "Đơn xin hoãn thi", ("rec_exam_requests", "trn_enrolments", "trn_sections", "trn_terms"),
      """SELECT t.name AS term, e.course_code, s.section_code, x.reason, x.status, x.note AS answer, x.created_at, x.decided_at FROM rec_exam_requests x """
      + _OF_CLASS.format("x") + " ORDER BY x.created_at", ()),
+    ("registration_holds", "Dừng đăng ký do học phí", ("trn_holds", "trn_terms"),
+     """SELECT t.name AS term, h.note, h.created_at, h.deleted_at AS lifted_at FROM trn_holds h JOIN trn_terms t ON t.id = h.term_id
+        WHERE h.student_code=?2 ORDER BY h.created_at""", ()),
     ("course_wishes", "Nguyện vọng mở lớp", ("trn_wishes",),
      "SELECT course_code, status, created_at FROM trn_wishes WHERE student_code=?2 AND deleted_at IS NULL ORDER BY created_at", ()),
     ("procedures", "Thủ tục có hướng dẫn", ("proc_runs",),

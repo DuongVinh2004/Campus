@@ -44,6 +44,7 @@ from campus247.application.learning.telemetry import record
 from campus247.domain.learning import LearningError, require
 from campus247.domain.learning.figures import unfounded
 from campus247.domain.shared.values import generate_uuid7
+from campus247.domain.small_groups import FEWEST
 from campus247.observability.logs import note_failure
 from campus247.observability.ops_metrics import OPS
 from campus247.ports.llm import EgressViolationError, LlmRequest, LlmResponseStatus, PrivacyClass
@@ -53,7 +54,7 @@ STUDY_READS = {"study_insights"}
 STUDY_WRITES = {"study-assistant-settings"}
 STUDY_COLLECTIONS = ("study_usage", "study_insights")  # PostgreSQL: migration 0034
 DAILY_LIMIT = 60
-MIN_LEARNERS = 3            # a page appears in the lecturer's view only when at least this many students asked about it
+MIN_LEARNERS = FEWEST       # a page appears in the lecturer's view only when at least this many students asked about it
 MAX_LEARNERS_KEPT = 500
 INPUT_BYTES = 27_000        # the provider gateway refuses more than 28,000 bytes a call; keep room for the envelope
 REQUEST_BYTES = 812         # the fields of the request around the instructions and the content

@@ -48,7 +48,7 @@ class Profile:
     daily_usd_cap: str
     daily_call_cap: int
     asr_mb: int = 0
-    ai_turns_per_person: int = 100
+    ai_turns_per_person: int = 40
 
     def required_mb(self, components) -> int:
         """Estimated MB needed to start `components` now, including the safety reserve."""

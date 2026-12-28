@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+
 import yaml
 
 
@@ -27,6 +29,14 @@ def test_compose_postgres_service_definition():
     assert env.get("POSTGRES_USER") == "campus247"
 
 
+def test_compose_starts_what_the_deployment_runs_and_nothing_else():
+    config = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
+    deployed = set(re.findall(r"postgresql@(\d+)-campus247", (ROOT / "infra/cloud/render_units.py").read_text(encoding="utf-8")))
+    assert list(config["services"]) == ["postgres"]
+    assert deployed == {re.fullmatch(r"pgvector/pgvector:pg(\d+)", config["services"]["postgres"]["image"])[1]}
+    assert all(port.startswith("127.0.0.1:") for port in config["services"]["postgres"]["ports"])
+
+
 def test_postgres_init_sql_enables_vector():
     """Verify init.sql enables pgvector and uuid extensions."""
     init_sql_path = ROOT / "infra" / "local" / "postgres" / "init.sql"
@@ -35,3 +45,4 @@ def test_postgres_init_sql_enables_vector():
     content = init_sql_path.read_text(encoding="utf-8")
     assert 'CREATE EXTENSION IF NOT EXISTS "vector"' in content
     assert 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp"' in content
+    assert 'CREATE EXTENSION IF NOT EXISTS "btree_gist"' in content

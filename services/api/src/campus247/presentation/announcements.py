@@ -52,6 +52,17 @@ class ConfirmBody(BaseModel):
     confirmation_token: str = ""
 
 
+class SendBody(BaseModel):
+    first: bool = False
+    reason: str = Field(default="", max_length=300)
+
+
+class DutyBody(BaseModel):
+    subject_id: str = Field(max_length=80)
+    starts_on: str = Field(max_length=10)
+    ends_on: str = Field(max_length=10)
+
+
 class NoteBody(BaseModel):
     note: str = ""
     row_version: StoredInt
@@ -93,8 +104,8 @@ def create_announcements_router(service: AnnouncementService) -> APIRouter:
         return out(service.audience_preview(get_current_identity(request), announcement_id))
 
     @r.post("/v1/announcements/{announcement_id}:publish-preview")
-    def publish_preview(announcement_id: str, request: Request):
-        return out(service.publish_preview(get_current_identity(request), announcement_id))
+    def publish_preview(announcement_id: str, request: Request, body: Optional[SendBody] = None):
+        return out(service.publish_preview(get_current_identity(request), announcement_id, body.reason if body and body.first else None))
 
     @r.post("/v1/announcements:publish-confirm")
     def publish_confirm(body: ConfirmBody, request: Request, idempotency_key: Optional[str] = Header(None)):
@@ -139,6 +150,18 @@ def create_announcements_router(service: AnnouncementService) -> APIRouter:
     @r.get("/v1/announcements/approvals")
     def approvals(request: Request):
         return out(service.approvals(get_current_identity(request)))
+
+    @r.get("/v1/announcements/duty")
+    def duty(request: Request):
+        return out(service.duty_view(get_current_identity(request)))
+
+    @r.post("/v1/announcements/duty")
+    def duty_add(body: DutyBody, request: Request):
+        return out(service.duty_add(get_current_identity(request), body.subject_id, body.starts_on, body.ends_on), 201)
+
+    @r.delete("/v1/announcements/duty/{duty_id}")
+    def duty_remove(duty_id: str, request: Request):
+        return out(service.duty_remove(get_current_identity(request), duty_id))
 
     @r.get("/v1/announcements/{announcement_id}/stats")
     def stats(announcement_id: str, request: Request):

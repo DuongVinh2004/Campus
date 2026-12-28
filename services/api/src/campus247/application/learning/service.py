@@ -214,7 +214,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                          and version.get("source_media_type", PDF_MEDIA_TYPE) == PDF_MEDIA_TYPE)
         result = {k: copy.deepcopy(v) for k, v in version.items() if k not in {
             "storage_key", "sha256", "byte_size", "uploaded_by", "view_blob_id", "idea_source_epoch", "accessible_text_release_id",
-            "scan_receipts", "scan_quarantine",
+            "scan_receipts", "scan_quarantine", *(() if member["role"] == "INSTRUCTOR" else ("hidden_slides",)),
         }}
         result.update(version_id=version["id"], title=material["title"], offering_id=offering["id"],
             current_published_version_id=material["current_published_version_id"],
@@ -1041,7 +1041,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                         code = 'PPTX_CONVERSION_FAILED'
                     unavailable = {'PPTX_CONVERSION_TIMEOUT', 'PPTX_CONVERTER_UNAVAILABLE', 'PPTX_SANDBOX_UNAVAILABLE', 'PPTX_SANDBOX_CANCEL_UNVERIFIED', 'PPTX_SANDBOX_BINARY_CHANGED'}
                     raise LearningError(503 if code in unavailable else 422,
-                        code, 'Chưa chuyển đổi được PowerPoint thành bản PDF được kiểm tra.') from None
+                        code, 'Mọi trang của tệp đều đang ẩn trong PowerPoint nên không có gì để cho sinh viên xem. Bỏ ẩn trang cần dạy rồi tải lại.'
+                        if code == 'PPTX_ALL_SLIDES_HIDDEN' else 'Chưa chuyển đổi được PowerPoint thành bản PDF được kiểm tra.') from None
                 require(rendition.source_sha256 == source_sha256, 503, 'RENDITION_SOURCE_MISMATCH', 'Bản xem không khớp PowerPoint gốc.')
                 await self.blobs.verify(storage_key, source_sha256, self.blobs.path(storage_key).stat().st_size)
                 try:
@@ -1053,7 +1054,7 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 info = await self.blobs.inspect(blob['storage_key'])
                 require(info['page_count'] == rendition.slide_count, 422, 'PPTX_SLIDE_COUNT_MISMATCH', 'Số trang bản xem không khớp số slide nguồn.')
                 info.update(converter_version=rendition.converter_version, converter_sha256=rendition.converter_sha256,
-                            **self.scan_evidence(receipts))
+                            hidden_slides=rendition.hidden_slides, **self.scan_evidence(receipts))
                 return info, blob | {'optimized': True, 'rendition_id': rendition_id}
             info = await self.blobs.inspect(storage_key)
             view_info = await self.blobs.web_view(storage_key) if self.optimize_pdf else {'optimized': False, 'reason': 'NOT_CONFIGURED'}

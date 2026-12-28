@@ -55,7 +55,7 @@ input = "USER"
 [variables."student.cohort"]
 type = "string"
 pattern = "^[0-9]{2}$"
-label = "Khóa (ví dụ 66)"
+label = "Khóa (ví dụ 71)"
 input = "PROFILE"
 
 [variables."discipline.level"]

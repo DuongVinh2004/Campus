@@ -150,9 +150,10 @@ class PolicyRulesService:
                     fields.append({"var": key, "label": v.label, "type": v.type, "unit": v.unit, "min": v.min, "max": v.max,
                         "step": v.grid_step if v.numeric else None, "values": list(v.values), "value_labels": dict(v.value_labels), "input": v.input,
                         "help": v.help, "source": {"path": (node.get("source") or {}).get("path")}})
+        scopes = [(r["body"].get("applies") or {}).get("cohorts") or {} for r in chosen]
         return {"topic": topic, "fields": fields, "conclusion": chosen[0]["body"]["conclusion"]["label"],
-                "needs_cohort": any(((r["body"].get("applies") or {}).get("cohorts") or {}).get("from") or
-                    ((r["body"].get("applies") or {}).get("cohorts") or {}).get("to") for r in chosen)}
+                "needs_cohort": any(s.get("from") or s.get("to") for s in scopes),
+                "cohorts": "; ".join(dict.fromkeys(filter(None, map(engine.cohort_text, scopes)))) or None}
 
     def reading_catalog(self) -> tuple[list[dict], list[dict]]:
         """What a reader of a question may choose from: (published rules, each with the variables its conditions use, named
@@ -232,7 +233,7 @@ class PolicyRulesService:
         rec = {"body": body, "version": 1, "status": "PUBLISHED"}
         out = []
         for i, c in enumerate(cases):
-            r = engine.evaluate(self.vocab, [rec], body["topic"], c["inputs"], as_of="2026-01-01", with_thresholds=False)
+            r = engine.evaluate(self.vocab, [rec], body["topic"], c["inputs"], as_of="2026-01-01", cohort=engine.IN_SCOPE, with_thresholds=False)
             out.append({"vector_id": c.get("vector_id") or f"G{i:04d}", "origin": "GOLD_MODEL", "inputs": c["inputs"], "expected": c["expected"],
                         "source_span": c.get("source_span"), "verdict": "MATCH" if r["outcome"] == c["expected"] else "MISMATCH"})
         return out

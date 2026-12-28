@@ -7,6 +7,7 @@ from starlette.responses import JSONResponse
 
 from campus247.agent.state import NormalizedTurn
 from campus247.application.conversation.messages import SenderType
+from campus247.application.conversation.outgoing import typed_for_model
 from campus247.application.conversation.stream_result import prepare_chat_result
 from campus247.application.conversation.read import final_payload
 from campus247.domain.shared.values import generate_uuid7
@@ -98,7 +99,7 @@ def create_agent_run_router(*, workflow, conversations, history, context_factory
         # Claim/CAS is performed by workflow before any model dispatch. No write
         # service is called by this endpoint or by restored checkpoint content.
         try:
-            result = await workflow.aresume(replace(turn, query=body.content), expected_version=body.expected_version,
+            result = await workflow.aresume(replace(turn, query=typed_for_model(body.content, actor)), expected_version=body.expected_version,
                 retrieval_context=context, current_context=lambda: context_factory(turn,
                     request.state.revalidate_identity() if hasattr(request.state, "revalidate_identity") else actor,
                     effective_at=context.effective_at, trace_id=context.trace_id))

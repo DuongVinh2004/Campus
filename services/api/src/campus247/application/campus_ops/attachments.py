@@ -3,7 +3,8 @@
 Rules: only the case owner or an officer may add or read, and an officer adds nothing to a case another officer holds; files
 are added only while the case is open; a student's file answers a request for more information; the type is decided
 from the file's own first bytes, never from its name or the browser's claim; every file is scanned for malware before it is
-kept, and a scanner that is missing or cannot decide means the file is refused (fail closed).
+kept, and a scanner that is missing or cannot decide means the file is refused (fail closed). A photograph is kept without the
+place, time and device the camera noted in it.
 """
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff)
+from campus247.application.campus_ops.service import (ROLE_LABELS, TICKET_OPEN, CampusOpsService, _role_label, is_staff, works_on)
+from campus247.domain.image_metadata import without_metadata
 from campus247.ports.campus_ops import OpsError, now_iso, same_sending, sent_id, uuid7
 from campus247.ports.file_scanner import FileScanner, ScannerUnavailable, ScanRejected
 from campus247.ports.identity import IdentityContext
@@ -60,7 +62,7 @@ class TicketAttachmentService:
 
     def _ticket_for(self, identity: IdentityContext, ticket_id: str) -> dict[str, Any]:
         row = self.store.one("SELECT * FROM ops_tickets_live WHERE id=?", (ticket_id,))
-        if row is None or (row["owner_subject_id"] != identity.subject_id and not is_staff(identity)):
+        if row is None or (row["owner_subject_id"] != identity.subject_id and not works_on(identity, row)):
             raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
         return row
 
@@ -69,6 +71,8 @@ class TicketAttachmentService:
         """The owner adds files while the case is open; an officer, only to a case nobody else holds (as with a reply)."""
         if ticket is None or ticket["status"] not in TICKET_OPEN:
             raise OpsError(409, "TICKET_CLOSED", "Hồ sơ đã đóng, không thêm tệp được.")
+        if identity.subject_id != ticket["owner_subject_id"] and not works_on(identity, ticket):
+            raise OpsError(404, "TICKET_NOT_FOUND", "Không tìm thấy hồ sơ.")
         if identity.subject_id != ticket["owner_subject_id"] and ticket["assignee_subject_id"] not in (None, identity.subject_id):
             raise OpsError(409, "ALREADY_CLAIMED", f"Hồ sơ đang do {ticket['assignee_display']} xử lý.")
 
@@ -121,7 +125,7 @@ class TicketAttachmentService:
         return dict(row)
 
     async def upload(self, identity: IdentityContext, ticket_id: str, filename: str, data: bytes, key: str = "") -> dict[str, Any]:
-        attachment_id = sent_id(identity.subject_id, "ticket-file", key)
+        attachment_id, data = sent_id(identity.subject_id, "ticket-file", key), without_metadata(data)
         if key and (kept := await asyncio.to_thread(self._kept, self.store.one, identity, ticket_id, attachment_id, hashlib.sha256(data).hexdigest())):
             return self.view(kept, identity)
         kind = await asyncio.to_thread(self._admit, identity, ticket_id, data)

@@ -118,6 +118,22 @@ def test_a_student_without_a_programme_and_one_without_the_rule(rw):
     assert warning["status"] == p.UNKNOWN and warning["conditions"] == [] and warning["why"] == "NO_RULE"
 
 
+def test_the_rule_is_not_applied_to_a_cohort_the_regulation_does_not_cover(rw):
+    """Điều 20: cohorts admitted from 2022. A simulated programme plays that regulation whatever its class is called."""
+    rw.published(marks={"sv001": ("1", "1")})
+    person = {**rw.records.k.students()[rw["sv001"].student_code], "cohort": "K66"}
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_curricula SET cohort = 'K66'")
+    said = rw.records.programme.of(rw.store, person, (rw["sv001"].student_code,))["warning"]
+    assert (said["status"], said["why"], said["conditions"]) == (p.UNKNOWN, "OTHER_COHORT", []) and said["registered_credits"], "the figures stay"
+    from_the_start(rw)
+    assert rw.records.programme.of(rw.store, person, (rw["sv001"].student_code,))["warning"]["status"] != p.UNKNOWN
+    with rw.store.tx() as c:
+        c.execute("UPDATE trn_curricula SET simulated = 0")
+    nobody_said = rw.records.programme.of(rw.store, {**person, "cohort": None}, (rw["sv001"].student_code,))["warning"]
+    assert (nobody_said["status"], nobody_said["why"]) == (p.UNKNOWN, "NO_COHORT")
+
+
 def test_a_course_behind_the_plan(rw):
     rw.published(marks={"sv002": ("2", "2")})
     item = lambda who: next(x for s in rw.records.programme.mine(rw[who])["semesters"] for x in s["items"] if x["course_code"] == "608825")

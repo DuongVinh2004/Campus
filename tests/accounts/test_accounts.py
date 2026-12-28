@@ -7,6 +7,7 @@ import pytest
 
 from campus247.application.accounts.service import MAX_IMPORT, device_of, temporary_password
 from campus247.domain.accounts.passwords import password_problems
+from campus247.domain.accounts.people import field_of_study
 from campus247.domain.shared.values import generate_uuid7
 from campus247.ports.identity import AccountLocked, TemporaryPasswordExpired
 
@@ -241,6 +242,23 @@ def test_changing_the_role_or_the_department_ends_the_sessions_and_changing_the_
     assert [r.value for r in aw.enter("gv.lan").identity.roles] == ["TRAINING_OFFICER"]
 
 
+def test_an_officer_is_given_an_office_and_it_counts_at_once(aw):
+    admin = aw.enter("admin")
+    finance = {"username": "cb.tc", "role": "SUPPORT_OFFICER", "display_name": "Cán bộ Tài chính", "staff_code": "SIM-CB-09", "service_unit": "TAI_CHINH"}
+    made = aw.act(admin, "account.create", **finance)["accounts"][0]
+    subject = next(p["subject_id"] for p in aw.a.adapter.people() if p["username"] == "cb.tc")
+    officer = aw.enter("cb.tc", made["temporary_password"])
+    assert officer.identity.unit_ids == ("TAI_CHINH",) and aw.a.accounts.one(admin.identity, subject)["service_unit"] == "TAI_CHINH"
+    aw.act(admin, "account.update", subject_id=subject, service_unit="CTSV")
+    assert not aw.lives(officer)  # what they may read has changed
+    assert aw.enter("cb.tc", made["temporary_password"], process=aw.b).identity.unit_ids == ("CTSV",)
+    for changes in ({"service_unit": "PHONG_LA"}, {"role": "TRAINING_OFFICER"}):  # no such office; and only an officer has one
+        assert not aw.a.accounts.preview(admin.identity, "account.update", {"subject_id": subject, **changes})["can_confirm"]
+    rows = [["Tên đăng nhập", "Họ tên", "Vai trò", "Mã cán bộ", "Đơn vị xử lý hồ sơ"], ["cb.ct", "Cán bộ Công tác", "Cán bộ Một cửa", "SIM-CB-10", "phòng công tác sinh viên"]]
+    read = aw.a.accounts.import_preview(admin.identity, rows)
+    assert read["can_confirm"] and not read["warnings"]
+
+
 def test_the_change_that_was_previewed_is_the_one_that_is_written(aw):
     admin = aw.enter("admin")
     first = aw.a.accounts.preview(admin.identity, "account.update", {"subject_id": aw.ids["sv.an"], "class_code": "71CS2"})
@@ -391,6 +409,12 @@ def test_the_accounts_to_lock_before_older_code_runs_again(aw):
         aw.a.accounts.insert(c, "acc_people", {"id": aw.ids["qldt"], "origin": "FILE", "role": "SUPPORT_OFFICER"})
     said = dict(line.split(": ", 1) for line in script.comes_back(aw.a.store))
     assert said == {aw.ids["sv.an"]: "mật khẩu cũ, phiên đã đóng", aw.ids["sv.binh"]: "phiên đã đóng", aw.ids["qldt"]: "vai trò như trong tệp tài khoản"}
+
+
+def test_the_profile_names_the_field_and_not_its_code():
+    for curriculum, field in (("Chương trình Công nghệ thông tin K66 (mô phỏng, chỉ HK1 và HK2)", "Công nghệ thông tin"), ("Kỹ sư ngành Khoa học máy tính, K71", "Khoa học máy tính"),
+                              ("Chương trình đào tạo kỹ sư Kỹ thuật xây dựng khóa K70", "Kỹ thuật xây dựng"), ("Kiến trúc", "Kiến trúc"), ("K71", "")):
+        assert field_of_study(curriculum) == field
 
 
 def test_a_programme_nobody_has_entered_is_doubted_and_not_refused(aw):

@@ -176,6 +176,39 @@ def test_contributor_needs_one_approval_then_everything_is_automatic(retained_di
     run(scenario, retained_directory)
 
 
+def test_a_document_without_a_date_is_published_only_from_the_day_its_approver_writes_down(retained_directory):
+    async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
+        contributor = person(tenant, "contributor", IdentityRole.KNOWLEDGE_CONTRIBUTOR)
+        approver = person(tenant, "approver", IdentityRole.KNOWLEDGE_ADMIN)
+        undated = [meta(title).model_copy(update={"effective_from": None}) for title in ("Đang áp dụng", "Áp dụng năm sau")]
+        sent = [await service.submit(contributor, upload(name, text), about, name) for name, text, about in zip(("a.txt", "b.txt"), (TEXT_A, TEXT_B), undated)]
+        await drain(worker, service)
+        with pytest.raises(PlatformError, match="EFFECTIVE_DATE_REQUIRED"):
+            await service.approve(approver, sent[0]["version_id"], None)
+        past, future = datetime(2025, 8, 15, tzinfo=UTC), datetime.now(UTC) + timedelta(days=200)
+        now, later = await service.approve(approver, sent[0]["version_id"], None, past), await service.approve(approver, sent[1]["version_id"], None, future)
+        with pytest.raises(PlatformError, match="NOT_AWAITING_REVIEW"):
+            await service.approve(approver, sent[0]["version_id"], None, past)  # pressed twice
+        await drain(worker, service)
+        items = (await service.listing(contributor))["items"]
+        assert {i["title"]: (i["version_id"], i["state"], i["flags"]) for i in items} == {  # one line for each document, not two
+            "Đang áp dụng": (now["version_id"], "ACTIVE", ["EFFECTIVE_FROM_CONFIRMED"]),
+            "Áp dụng năm sau": (later["version_id"], "WAITING_EFFECTIVE", ["EFFECTIVE_FROM_CONFIRMED"])}
+        assert all(i["checks"] for i in items)
+        assert [datetime.fromisoformat(i["effective_from"]) for i in sorted(items, key=lambda i: i["state"])] == [past, future]
+        rows = await retrieve(runtime, tenant, "Bộ cảm biến AL-6612 được mượn tối đa bao nhiêu ngày?")
+        assert rows and "11 ngày" in rows[0]["content_text"]
+        async with pool.acquire() as conn:
+            people = await conn.fetchrow("SELECT x.created_by::text, r.reviewer_id::text FROM knowledge_ingest_version x JOIN knowledge_review r USING(version_id) "
+                                         "WHERE version_id=$1", now["version_id"])
+        assert tuple(people) == (contributor.subject_id, approver.subject_id)  # still the sender's document, read by a second person
+        with pytest.raises(PlatformError, match="EFFECTIVE_DATE_KNOWN"):
+            third = await service.submit(contributor, upload("c.txt", TEXT_A + " Bản ba."), meta("Có ngày sẵn"), "c")
+            await drain(worker, service)
+            await service.approve(approver, third["version_id"], None, past)
+    run(scenario, retained_directory)
+
+
 def test_author_cannot_approve_own_document_and_contributor_sees_only_own(retained_directory):
     async def scenario(pool, repo, platform, service, worker, runtime, builder, tenant):
         admin = person(tenant, "admin", IdentityRole.KNOWLEDGE_ADMIN)

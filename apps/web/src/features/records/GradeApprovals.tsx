@@ -54,7 +54,7 @@ function Queue({ tab }: { tab: "todo" | "progress" }) {
 
 function Todo({ data, onDone }: { data: GradeQueue; onDone: () => void }) {
   const { to_approve, to_publish, changes } = data;
-  const appeals = data.can_publish && <AppealsPanel />;
+  const appeals = <AppealsPanel />;
   if (!to_approve.length && !to_publish.length && !changes.length) return <>{appeals}<Empty>Không có bảng điểm hay đề nghị sửa điểm nào đang chờ bạn.</Empty></>;
   return (
     <>

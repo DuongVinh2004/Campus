@@ -3,23 +3,23 @@
 // Tab 7 (plan item 7): the rounds of the term (ĐKMH, lấy nguyện vọng, đăng ký LOPNV, rút bớt). Open and close each with
 // a confirm card that names what will happen (students notified, lists drawn up); follow the seats of the sections; and
 // the two close-of-round lists of a main term: students under the credit minimum and students with no registration
-// (Điều 7.3a, 7.5). The app only lists them.
+// (Điều 7.3a, 19.5), which the app only lists; and the students whose registration is stopped over a late fee (Điều 19.4).
 import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import { DateInput } from "@/components/shared/DateInput";
 import {
-  ROUND_KIND_LABEL, ROUND_STATE_LABEL, roundState, trainingApi, viDate, viDateTime,
-  type ReportKind, type RoundKind, type TrainingRound,
+  ROUND_KIND_LABEL, ROUND_STATE_LABEL, roundLate, roundState, trainingApi, viDate, viDateTime,
+  type RegistrationHold, type ReportKind, type RoundKind, type TrainingRound,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
 import { NeedTerm } from "./NeedTerm";
 import { ROUND_TONE } from "./OverviewTab";
 import { Seats, seatsLeft } from "./SectionsTab";
-import { Empty, Loading, LoadError, sectionName, shortTerm, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
+import { Empty, Loading, LoadError, NOTE_MIN, sectionName, shortTerm, useLoad, useTrainingWrite, WriteOutcome } from "../shared";
 import { Field, CheckedForm } from "@/components/shared/fields";
 
 const REPORT_LABEL: Record<ReportKind, string> = { BELOW_MIN: "Chưa đủ tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học phần nào" };
-const REPORT_BASIS: Record<ReportKind, string> = { BELOW_MIN: "Điều 7.3a", NOT_REGISTERED: "Điều 7.5" };
+const REPORT_BASIS: Record<ReportKind, string> = { BELOW_MIN: "Điều 7.3a", NOT_REGISTERED: "Điều 19.5" };
 
 export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const rounds = useLoad(term ? `rounds:${term.id}` : null, () => trainingApi.rounds(term!.id));
@@ -68,6 +68,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const seats = live.reduce((n, s) => n + s.capacity, 0);
   const taken = live.reduce((n, s) => n + (s.active ?? 0), 0);
   const full = live.filter(s => seatsLeft(s) <= 0);
+  const waiting = live.reduce((n, s) => n + (s.waiting ?? 0), 0);
   const thin = [...live].sort((a, b) => (a.active ?? 0) / a.capacity - (b.active ?? 0) / b.capacity).slice(0, 5);
   const editable = year?.status === "DRAFT";
   const approved = year?.status === "APPROVED";
@@ -125,7 +126,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
                     {(r.opened_at || r.closed_at) && <small>{r.opened_at && `Mở lúc ${viDateTime(r.opened_at)}`}{r.closed_at && `, đóng lúc ${viDateTime(r.closed_at)}`}</small>}
                     {r.notice?.text && <small>Lời nhắn: {r.notice.text}</small>}
                   </div>
-                  <span className="campus-pill" data-tone={ROUND_TONE[state]}>{ROUND_STATE_LABEL[state]}</span>
+                  <span className="campus-pill" data-tone={roundLate(r) ? "warning" : ROUND_TONE[state]}>{roundLate(r) ? "Quá ngày, chưa đóng" : ROUND_STATE_LABEL[state]}</span>
                   {state === "PLANNED" && editable && editing?.id !== r.id && <>
                     <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Sửa đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => edit(r)}>Sửa</button>
                     <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Bỏ đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => void remove(r)}>Bỏ</button>
@@ -144,12 +145,14 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
               <p><strong>{live.length}</strong><span>lớp đang mở</span></p>
               <p><strong>{taken}</strong><span>lượt đăng ký trên {seats} chỗ</span></p>
               <p><strong>{full.length}</strong><span>lớp đã đủ chỗ</span></p>
+              {waiting > 0 && <p><strong>{waiting}</strong><span>lượt chờ chỗ</span></p>}
             </div>
             <h3 className="tr-sub">{thin.length} lớp vắng nhất</h3>
             <ul className="campus-lines">{thin.map(s => <li key={s.id}><strong>{s.course_name}</strong><span>{sectionName(s)}</span><Seats section={s} /></li>)}</ul>
           </>
         )}
       </section>
+      <Holds termId={term.id} editable={term.status !== "FINALIZED"} />
       {term.kind === "MAIN" && (
         <section className="campus-panel" aria-label="Danh sách khi đóng đợt">
           <h2>Sinh viên cần nhắc khi đóng đợt</h2>
@@ -164,6 +167,53 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
 }
 
 const LIST_STEP = 20;
+
+/** The student codes of a pasted list: one per line, or parted by commas, semicolons or spaces. */
+export const codesOf = (text: string) => [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
+
+function Holds({ termId, editable }: { termId: string; editable: boolean }) {
+  const list = useLoad(`holds:${termId}`, () => trainingApi.holds(termId));
+  const write = useTrainingWrite();
+  const [form, setForm] = useState<{ codes: string; note: string } | null>(null);
+  const [shown, setShown] = useState(LIST_STEP);
+  const rows = list.data ?? [];
+  const add = async () => {
+    if (!form) return;
+    const done = await write.run(trainingApi.setHolds(termId, codesOf(form.codes), form.note.trim()), { title: "Dừng đăng ký của các sinh viên này?", confirmLabel: "Dừng đăng ký", destructive: true });
+    if (done) { setForm(null); list.reload(); }
+  };
+  const lift = async (hold: RegistrationHold) => {
+    const done = await write.run(trainingApi.liftHold(hold.id), { title: "Cho sinh viên đăng ký trở lại?", confirmLabel: "Cho đăng ký lại",
+      details: [{ label: "Sinh viên", value: hold.display_name ? `${hold.display_name} (${hold.student_code})` : hold.student_code }, { label: "Lời nhắn khi dừng", value: hold.note }] });
+    if (done) list.reload();
+  };
+  return (
+    <section className="campus-panel" aria-label="Dừng đăng ký do học phí">
+      <div className="campus-panel-head">
+        <h2>Dừng đăng ký do học phí{rows.length > 0 && <span className="tr-count">{rows.length}</span>}</h2>
+        {editable && !form && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setForm({ codes: "", note: "" }); }}><Plus size={18} aria-hidden="true" />Nhập danh sách</button>}
+      </div>
+      <p className="campus-note">Sinh viên nộp học phí muộn so với thời hạn không được đăng ký học tập ở học kỳ tiếp theo (QĐ 1486 Điều 19.4). Danh sách do phòng Tài chính chuyển sang.</p>
+      <WriteOutcome error={write.error} findings={write.findings} />
+      {form && (
+        <CheckedForm label="Nhập danh sách dừng đăng ký" title="Nhập danh sách" submit="Dừng đăng ký" danger busy={write.busy} onSubmit={() => void add()} onClose={() => setForm(null)}>
+          <Field label="Mã sinh viên" hint="Mỗi dòng một mã, hoặc cách nhau bằng dấu phẩy." wide><textarea required rows={4} value={form.codes} onChange={e => setForm({ ...form, codes: e.target.value })} /></Field>
+          <Field label={`Lời nhắn (ít nhất ${NOTE_MIN} ký tự)`} hint="Sinh viên đọc được lời này: nợ của học kỳ nào, liên hệ ở đâu." wide><textarea required data-min={NOTE_MIN} maxLength={1000} rows={2} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
+        </CheckedForm>
+      )}
+      {list.loading && !list.data ? <Loading label="Đang tải danh sách…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
+        rows.length === 0 ? !form && <Empty>Không có sinh viên nào đang bị dừng đăng ký.</Empty> : (
+          <ul className="campus-entries">{rows.slice(0, shown).map(h => (
+            <li key={h.id} className="campus-entry">
+              <div className="campus-entry-what"><strong>{h.display_name ? `${h.display_name} (${h.student_code})` : h.student_code}</strong><span>{h.note}</span>
+                <small>Dừng từ {viDateTime(h.created_at)}{h.class_code ? `, lớp ${h.class_code}` : ""}</small></div>
+              <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void lift(h)}>Cho đăng ký lại<span className="sr-only"> {h.student_code}</span></button>
+            </li>))}</ul>
+        )}
+      {rows.length > shown && <button type="button" className="campus-text-button" onClick={() => setShown(n => n + LIST_STEP * 5)}>Xem thêm, còn {rows.length - shown} sinh viên</button>}
+    </section>
+  );
+}
 
 function RoundList({ termId, kind }: { termId: string; kind: ReportKind }) {
   const data = useLoad(`report:${termId}:${kind}`, () => trainingApi.report(termId, kind));

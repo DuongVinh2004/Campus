@@ -144,7 +144,8 @@ export interface TicketDetail extends Ticket {
   attachments?: TicketAttachment[]; rating?: TicketRating | null; units?: Record<string, string> | null;
 }
 export interface SubmitTicketInput { service_kind: ServiceKind; title?: string; summary: string; fields?: Record<string, string> }
-export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number; units?: { key: string; label: string; open: number }[] }
+/** `own_units`: the offices whose cases this officer sees; null for all of them. */
+export interface StaffQueue { items: Ticket[]; counts: Record<TicketStatus, number>; overdue: number; own_units?: string[] | null; units?: { key: string; label: string; open: number }[] }
 export interface ReplyTemplate { id: string; title: string; body: string; created_by_display: string; updated_at: string }
 
 /** Upload one file to a case as the raw request body (the server sniffs the real type and scans it). */
@@ -254,7 +255,7 @@ export interface AdminAccount {
 }
 /** One try at the sign-in form. A name nobody owns comes without a subject: a person may have typed a password there. */
 export interface SignInEntry {
-  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED";
+  at: string; cursor: number; outcome: "OK" | "WRONG" | "THROTTLED" | "LOCKED" | "WRONG_CODE" | "CODE_ASKED";
   subject_id: string | null; display_name: string | null; network: string; admin: boolean;
 }
 export interface AdminRecord {
@@ -306,16 +307,18 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.term.finalize": "Chốt danh sách lớp và phát hành lịch", "training.meeting.change": "Điều chỉnh buổi học sau khi chốt",
   "training.wishes.open_section": "Mở lớp theo nguyện vọng", "training.withdrawal.decide": "Xử lý yêu cầu rút bớt học phần",
   "training.enrol.create": "Đăng ký học phần", "training.enrol.cancel": "Hủy đăng ký học phần",
+  "training.enrol.swap": "Đổi lớp học phần", "training.queue.join": "Vào danh sách chờ", "training.queue.leave": "Rời danh sách chờ", "training.queue.place": "Xếp chỗ từ danh sách chờ",
   "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
   "training.withdrawal.retract": "Rút lại yêu cầu rút bớt học phần", "training.wish.retract": "Rút lại nguyện vọng mở lớp",
   "training.wishes.decline": "Không mở lớp theo nguyện vọng",
+  "training.hold.set": "Dừng đăng ký do học phí", "training.hold.lift": "Cho đăng ký trở lại",
   "room.book": "Đặt phòng", "room.cancel": "Hủy đặt phòng", "room.expire": "Yêu cầu phòng hết hạn", "ticket.submit": "Gửi hồ sơ", "ticket.claim": "Nhận xử lý hồ sơ",
   "ticket.takeover": "Nhận thay hồ sơ", "ticket.status": "Đổi trạng thái hồ sơ", "ticket.staff_reply": "Cán bộ phản hồi", "ticket.student_reply": "Sinh viên phản hồi",
   "ticket.cancel": "Hủy hồ sơ", "ticket.reopen": "Mở lại hồ sơ", "ticket.note": "Ghi chú nội bộ", "ticket.attach": "Đính kèm tệp",
   "ticket.attachment_read": "Mở tệp đính kèm", "ticket.nudge": "Đề nghị đẩy nhanh", "ticket.rate": "Đánh giá hồ sơ",
   "ticket.transfer": "Chuyển đơn vị", "template.create": "Tạo mẫu trả lời", "template.update": "Sửa mẫu trả lời",
   "template.archive": "Lưu trữ mẫu trả lời", "account.lock": "Khóa tài khoản", "account.unlock": "Mở khóa tài khoản",
-  "account.create": "Tạo tài khoản", "account.import": "Tạo tài khoản từ tệp", "account.update": "Sửa tài khoản", "account.reset_password": "Cấp mật khẩu tạm",
+  "account.create": "Tạo tài khoản", "account.import": "Tạo tài khoản từ tệp", "account.update": "Sửa tài khoản", "account.reset_second_step": "Gỡ xác thực hai bước", "account.second_step_on": "Bật xác thực hai bước", "account.second_step_off": "Tắt xác thực hai bước", "account.recovery_codes": "Đổi mã dự phòng", "account.recovery_code_used": "Đăng nhập bằng mã dự phòng", "account.reset_password": "Cấp mật khẩu tạm",
   "account.clear_contact": "Xóa thông tin liên hệ của một người", "account.password": "Tự đổi mật khẩu", "account.profile": "Sửa thông tin liên hệ của mình", "account.sessions_closed": "Đăng xuất thiết bị khác",
   "classes.export": "Tải danh sách lớp", "classes.sample_data": "Nạp dữ liệu lớp học mô phỏng", "attendance.save": "Ghi điểm danh", "attendance.export": "Tải bảng điểm danh",
   "leave.create": "Gửi đơn xin nghỉ", "leave.cancel": "Hủy đơn xin nghỉ", "leave.decide": "Trả lời đơn xin nghỉ",
@@ -338,6 +341,8 @@ const AUDIT_LABELS: Record<string, string> = {
   "exam_request.create": "Gửi đơn hoãn thi",
   "exam_request.cancel": "Hủy đơn hoãn thi",
   "exam_request.decide": "Trả lời đơn hoãn thi",
+  "grades.appeal_assign": "Phân công người chấm phúc khảo",
+  "grades.appeal_change": "Gửi đề nghị sửa điểm sau phúc khảo",
   "grades.appeal_keep": "Gửi đề nghị giữ nguyên điểm",
   "grades.appeal_confirm": "Trả lời đề nghị giữ nguyên điểm",
   "training.teaching.request": "Gửi đơn xin nghỉ dạy",
@@ -374,6 +379,8 @@ const AUDIT_LABELS: Record<string, string> = {
   // Official announcements (application/announcements/service.py).
   ANNOUNCEMENT_CREATED: "Tạo thông báo", ANNOUNCEMENT_UPDATED: "Sửa bản nháp thông báo", ANNOUNCEMENT_DRAFT_HIDDEN: "Xóa bản nháp thông báo",
   ANNOUNCEMENT_SUBMITTED: "Xác nhận gửi thông báo", ANNOUNCEMENT_APPROVED: "Duyệt thông báo", ANNOUNCEMENT_REJECTED: "Từ chối thông báo",
+  ANNOUNCEMENT_SENT_FIRST: "Gửi thông báo khẩn trước khi duyệt", ANNOUNCEMENT_FIRST_CONFIRMED: "Xem lại thông báo khẩn đã gửi", ANNOUNCEMENT_FIRST_REFUSED: "Thu hồi thông báo khẩn sau khi xem lại",
+  ANNOUNCEMENT_DUTY_ADDED: "Phân công người trực gửi thông báo khẩn", ANNOUNCEMENT_DUTY_REMOVED: "Bỏ lịch trực gửi thông báo khẩn",
   ANNOUNCEMENT_UNSCHEDULED: "Hủy lịch gửi thông báo", ANNOUNCEMENT_PUBLISH_STARTED: "Bắt đầu gửi thông báo",
   ANNOUNCEMENT_PUBLISHED: "Gửi thông báo đến người nhận", ANNOUNCEMENT_EXPIRED: "Thông báo hết hạn", ANNOUNCEMENT_RECONCILED: "Bổ sung người nhận thông báo",
   ANNOUNCEMENT_REVISED: "Sửa thông báo đã gửi", ANNOUNCEMENT_WITHDRAWN: "Thu hồi thông báo",

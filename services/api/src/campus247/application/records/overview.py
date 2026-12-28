@@ -16,12 +16,12 @@ from campus247.application.records.publishing import Publishing
 from campus247.application.two_step import Row
 from campus247.domain.records import programme as p
 from campus247.domain.records import states as st
+from campus247.domain.small_groups import FEWEST, HELD, told
 from campus247.domain.training.model import ICT
 from campus247.domain.training.timetable import iso
 from campus247.ports.identity import IdentityContext
 
 KEY = "overview.view"
-FEWEST = 5
 AHEAD = timedelta(days=14)
 
 
@@ -31,12 +31,8 @@ def people(n: int) -> Row:
 
 
 def groups(counts: dict[str, int]) -> dict[str, Row]:
-    """Groups that add up to a number the reader may know. When exactly one is told as "fewer than 5" the others would give it away, so
-    the smallest of them is held back too."""
-    told, small = {key: people(n) for key, n in counts.items()}, [key for key, n in counts.items() if 0 < n < FEWEST]
-    if len(small) == 1 and (rest := [key for key, n in counts.items() if n >= FEWEST]):
-        told[min(rest, key=lambda key: counts[key])] = {"count": None, "fewer_than": None}
-    return told
+    """Groups that add up to a number the reader may know."""
+    return {key: {"count": None, "fewer_than": None} if how == HELD else people(counts[key]) for key, how in told(counts).items()}
 
 
 class Overview:

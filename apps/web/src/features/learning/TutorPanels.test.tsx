@@ -72,7 +72,7 @@ describe("mastery views", () => {
     render(<MyMastery offeringId="o1" />);
     expect(await screen.findByText("Nên ôn trước: Bê tông chịu nén")).toBeTruthy();
     expect(screen.getByText(/Bê tông chịu nén: Cần ôn/)).toBeTruthy();
-    expect(screen.getByText("Đây là ước lượng theo các câu đã làm, không phải điểm.")).toBeTruthy();
+    expect(screen.getByText(/^Đây là ước lượng theo các câu đã làm, không phải điểm\. .*làm lại ngay sau khi xem đáp án thì không tính\.$/)).toBeTruthy();
   });
 
   it("draws no bar for a concept there are no answers for yet", async () => {
@@ -93,13 +93,14 @@ describe("mastery views", () => {
 
   it("gives the lecturer the map with hidden small cells and a note for a small class", async () => {
     calls.request.mockImplementation((path: string) => {
-      if (path.endsWith("/map")) return Promise.resolve({ suppressed: false, students: 7, concepts: [{ concept_id: "c1", label: "Nén", students: 7, bands: { MASTERED: 5, PROGRESSING: "<5", NEEDS_REVIEW: "<5", NOT_ENOUGH_DATA: "<5" }, needs_review_rate: 0.286 }], items: [] });
+      if (path.endsWith("/map")) return Promise.resolve({ suppressed: false, students: 7, concepts: [{ concept_id: "c1", label: "Nén", students: 7, bands: { MASTERED: null, PROGRESSING: "<5", NEEDS_REVIEW: 0, NOT_ENOUGH_DATA: 0 }, needs_review_rate: 0.286 }], items: [] });
       if (path.endsWith("/settings")) return Promise.resolve({ tutor_enabled: false, reveal_after_attempts: 2, model_hints_enabled: false, revision: 0 });
       return Promise.resolve({ concepts: [{ id: "c1", label: "Nén", description: "", status: "PROPOSED", revision: 1 }] });
     });
     render(<ClassMastery offeringId="o1" />);
     const table = await screen.findByRole("table", { name: "Mức nắm vững của lớp" });
     expect(table.textContent).toContain("< 5");
+    expect(table.textContent).toContain("không nêu");
     expect(table.textContent).toContain("29%");
     expect(await screen.findByRole("button", { name: "Duyệt" })).toBeTruthy();
     calls.write.mockResolvedValueOnce({ tutor_enabled: true, reveal_after_attempts: 2, model_hints_enabled: false, revision: 1 });

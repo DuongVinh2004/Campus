@@ -87,7 +87,7 @@ class Server:
 
     def install(self, repository, tmp_path, **options):
         bundle = tmp_path / f"bundle-{len(list(tmp_path.glob('bundle-*')))}.tar.gz"
-        deploy.pack(repository, "HEAD", bundle)
+        deploy.pack(repository, "HEAD", bundle, checks=None)
         return deploy.install(self.host, bundle, **options)
 
 
@@ -103,7 +103,7 @@ def server(tmp_path, repository):
 
 def test_a_bundle_holds_the_committed_bytes_of_the_shipped_paths_only(tmp_path, repository):
     (repository / "services/api/src/app.py").write_text("not committed", encoding="utf-8")
-    release = deploy.pack(repository, "HEAD", tmp_path / "b.tar.gz")
+    release = deploy.pack(repository, "HEAD", tmp_path / "b.tar.gz", checks=None)
     assert set(release["files"]) == {"services/api/src/app.py", "services/api/src/old.py", "uv.lock", "apps/web/page.tsx",
                                      "infra/cloud/Caddyfile.example", "infra/cloud/start_models.sh"}  # no documents, no credentials
     with tarfile.open(tmp_path / "b.tar.gz") as tar:
@@ -388,7 +388,7 @@ def test_a_file_changed_on_the_server_is_named_kept_in_the_copy_and_never_delete
 
 @pytest.mark.parametrize("change", ["content", "extra", "outside", "no list"])
 def test_a_bundle_that_is_not_what_its_list_says_is_refused(tmp_path, repository, server, change):
-    release = deploy.pack(repository, "HEAD", tmp_path / "good.tar.gz")
+    release = deploy.pack(repository, "HEAD", tmp_path / "good.tar.gz", checks=None)
     import io
     files = {name: b"" for name in release["files"]}
     with tarfile.open(tmp_path / "good.tar.gz") as tar:
@@ -521,3 +521,37 @@ def test_the_incident_of_19_december_is_not_healthy():
     body = {**GOOD, "rag_v2": {**GOOD["rag_v2"], "warm": "failed", "stale": True}, "dependencies": [{"name": "knowledge-release", "status": "unavailable"}]}
     assert len(smoke.problems_of(body)) == 3 and smoke.problems_of(GOOD) == [] and smoke.problems_of(None)
     assert smoke.problems_of({**GOOD, "rag_v2": {**GOOD["rag_v2"], "unit_count": 10}}, units_before=100)
+
+
+def passed(*, without="", **changed):
+    runs = [{"name": name, "conclusion": "success", "started_at": "2026-12-28T10:00:00Z"} for name in deploy.MUST_PASS if name != without]
+    return [run | {"conclusion": changed["conclusion"]} if run["name"] == deploy.MUST_PASS[0] and "conclusion" in changed else run for run in runs]
+
+
+@pytest.mark.parametrize(("runs", "why"), [
+    ([], "has not run"),
+    (passed(without="Web Unit & A11y Gates"), "Web Unit & A11y Gates: has not run"),
+    (passed(conclusion="failure"), "failure"),
+    (passed(conclusion=None), "still running"),
+    ([*passed(), {"name": deploy.MUST_PASS[1], "conclusion": "failure", "started_at": "2026-12-28T11:00:00Z"}], "failure"),
+])
+def test_a_version_that_did_not_pass_its_checks_is_not_packed(repository, tmp_path, runs, why):
+    with pytest.raises(deploy.DeployError, match=why):
+        deploy.pack(repository, "HEAD", tmp_path / "b.tar.gz", checks=lambda *_: runs)
+    assert not (tmp_path / "b.tar.gz").exists()
+
+
+def test_a_version_that_passed_is_packed_and_a_repair_without_github_says_why(repository, tmp_path):
+    again = [{"name": deploy.MUST_PASS[0], "conclusion": "failure", "started_at": "2026-12-28T09:00:00Z"}, *passed()]  # failed first, passed when run again
+    assert "unchecked" not in deploy.pack(repository, "HEAD", tmp_path / "a.tar.gz", checks=lambda *_: again)
+
+    def away(*_):
+        raise deploy.DeployError("GitHub could not be asked")
+    with pytest.raises(deploy.DeployError, match="could not be asked"):
+        deploy.pack(repository, "HEAD", tmp_path / "b.tar.gz", checks=away)
+    assert deploy.pack(repository, "HEAD", tmp_path / "b.tar.gz", checks=away, unchecked="GitHub is away")["unchecked"] == "GitHub is away"
+
+
+def test_the_checks_a_version_must_pass_are_jobs_that_exist():
+    workflows = "".join(path.read_text(encoding="utf-8") for path in (ROOT / ".github/workflows").iterdir())
+    assert not [name for name in deploy.MUST_PASS if f"name: {name}\n" not in workflows.replace('"', "")]

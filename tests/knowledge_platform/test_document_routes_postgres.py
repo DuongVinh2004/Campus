@@ -74,7 +74,10 @@ def test_routes_enforce_roles_and_drive_the_pipeline(retained_directory):
                 assert [i["state"] for i in mine["items"]] == ["AWAITING_REVIEW"] and mine["can_publish_directly"] is False
                 assert (await client.get("/v1/knowledge/platform/documents", headers={"x-test-actor": "student"})).status_code == 403
                 assert (await post(f"/v1/knowledge/platform/documents/{version_id}/approve", "contributor", json={})).status_code == 403
-                approved = await post(f"/v1/knowledge/platform/documents/{version_id}/approve", "admin", json={"note": "Đã đối chiếu với bản gốc."})
+                undated = await post(f"/v1/knowledge/platform/documents/{version_id}/approve", "admin", json={"note": "Đã đối chiếu với bản gốc."})
+                assert undated.status_code == 422 and undated.json()["code"] == "EFFECTIVE_DATE_REQUIRED"  # sent without one: the approver reads it
+                approved = await post(f"/v1/knowledge/platform/documents/{version_id}/approve", "admin",
+                                      json={"note": "Đã đối chiếu với bản gốc.", "effective_from": "2025-08-15T00:00:00+07:00"})
                 assert approved.status_code == 200, approved.text
                 await drain(worker, service)
                 done = (await client.get("/v1/knowledge/platform/documents", headers={"x-test-actor": "admin"})).json()

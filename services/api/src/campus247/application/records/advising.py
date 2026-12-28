@@ -119,7 +119,7 @@ class Advising:
         return rows
 
     def _over(self, r: Any, codes: set[str]) -> dict[str, int]:
-        """student -> how many classes of the running term they missed more than 20% of."""
+        """student -> how many classes of the running term they missed too much of (Điều 9.3)."""
         if not self.k.enabled("classes.attendance"):
             return {}
         rows = [x for x in r.query("SELECT DISTINCT section_id, student_code FROM trn_enrolments WHERE status = 'ACTIVE' AND deleted_at IS NULL") if x["student_code"] in codes]

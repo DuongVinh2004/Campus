@@ -10,6 +10,7 @@
 // Routes: services/api/src/campus247/presentation/training.py and registration.py. Every write route answers with the
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
 import { serverText } from "@/lib/server-text";
+import { vnToday } from "@/lib/vn-date";
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
 import { answerWithin, isTimeout, noConnection, unanswered } from "./api/timeout";
@@ -209,7 +210,7 @@ export interface ExamRoom { room_code: string; seats: number }
 export interface Exam { id: string; section_id: string; kind: ExamKind; starts_at: string; ends_at: string; rooms: ExamRoom[]; note?: string }
 export interface TrainingSection {
   id: string; term_id: string; course_id?: string; course_code: string; course_name: string; credits?: number; department_code?: string | null;
-  section_code: string; capacity: number; active?: number; seats_left?: number; delivery: "ONSITE" | "ONLINE"; concentrated: Flag;
+  section_code: string; capacity: number; active?: number; seats_left?: number; /** Students in line for a seat. */ waiting?: number; delivery: "ONSITE" | "ONLINE"; concentrated: Flag;
   target_classes: string[]; lecturer_subject_id?: string | null; lecturer_name?: string | null; status: SectionStatus;
   from_wishes?: Flag; meetings?: Meeting[]; exams?: Exam[]; revision?: number;
 }
@@ -240,6 +241,8 @@ export interface Withdrawal {
 }
 export interface WishSummary { course_code: string; course_name?: string | null; status: "OPEN" | "FULFILLED" | "DECLINED"; n: number }
 export type ReportKind = "BELOW_MIN" | "NOT_REGISTERED";
+/** A student whose registration for a term is stopped because the tuition fee came in late (QĐ 1486 Điều 19.4). */
+export interface RegistrationHold { id: string; student_code: string; display_name?: string; class_code?: string; note: string; created_at: string }
 export interface RoundReport {
   term_id: string; kind: ReportKind; count: number; unknown_program?: number;
   items: (TrainingFinding & { student_code: string; display_name?: string; class_code?: string })[];
@@ -366,6 +369,9 @@ export const trainingApi = {
   declineWishes: (termId: string, courseCode: string, reason: string) =>
     writeAction("POST", `${T}/terms/${id(termId)}/wishes:decline`, { course_code: courseCode, reason }),
   openSectionFromWishes: (termId: string, body: SectionBody) => writeAction("POST", `${T}/terms/${id(termId)}/wishes:open-section`, { ...body }),
+  holds: (termId: string) => list<RegistrationHold>(`${T}/terms/${id(termId)}/holds`),
+  setHolds: (termId: string, studentCodes: string[], note: string) => writeAction("POST", `${T}/terms/${id(termId)}/holds`, { student_codes: studentCodes, note }),
+  liftHold: (holdId: string) => writeAction("DELETE", `${T}/holds/${id(holdId)}`),
   report: (termId: string, kind: ReportKind) => get<RoundReport>(`${T}/terms/${id(termId)}/reports/${id(kind)}`),
   sync: (termId: string) => get<SyncState>(`${T}/terms/${id(termId)}/sync`),
   // Ban Giám hiệu
@@ -429,11 +435,11 @@ export const GRID_BY_LABEL: Record<GridBy, string> = { room: "Phòng", lecturer:
 /** The rules of the training office by name (domain/training/rules.py RULES): what people read instead of the code. */
 export const FINDING_LABEL: Record<string, string> = {
   TERM_WEEKS_TOO_FEW: "Học kỳ thiếu tuần", TWO_MAIN_TERMS: "Số học kỳ chính", SUMMER_TERM_NEEDS_DECISION: "Học kỳ phụ chưa có quyết định",
-  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", CONCENTRATED_LOAD: "Học tập trung quá tải",
+  YEAR_PLAN_LATE: "Kế hoạch năm học trễ hạn", TIMETABLE_LATE: "Thời khóa biểu trễ hạn", NOT_SPREAD: "Lịch học chưa trải đều", OUTSIDE_TEACHING_HOURS: "Ngoài khung giờ giảng dạy", CONCENTRATED_LOAD: "Học tập trung quá tải",
   SPECIAL_NEEDS_DECISION: "Cần quyết định riêng", ONLINE_SHARE: "Tỷ lệ học trực tuyến", ROOM_CLASH: "Trùng phòng", ROOM_TOO_SMALL: "Phòng không đủ chỗ",
   ROOM_KIND: "Sai loại phòng", ON_DAY_OFF: "Rơi vào ngày nghỉ", LECTURER_CLASH: "Giảng viên trùng giờ", LECTURER_OUTSIDE_DEPARTMENT: "Giảng viên khác bộ môn",
   SECTION_UNASSIGNED: "Chưa có giảng viên", SECTION_FULL: "Lớp đã đủ chỗ", SECTION_NOT_OFFERED: "Lớp không mở cho bạn", STUDENT_CLASH: "Trùng giờ", DUPLICATE_COURSE: "Đã có lớp của học phần này",
-  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", ROUND_CLOSED: "Ngoài thời gian mở đợt",
+  CREDITS_ABOVE_MAX: "Vượt số tín chỉ tối đa", CREDITS_BELOW_MIN: "Dưới số tín chỉ tối thiểu", NOT_REGISTERED: "Chưa đăng ký học", TUITION_HOLD: "Đang dừng đăng ký do học phí", ROUND_CLOSED: "Ngoài thời gian mở đợt",
   COREQUISITE_MISSING: "Thiếu học phần song hành", COREQUISITE_DROP: "Vướng học phần song hành", PREREQUISITE_MISSING: "Thiếu học phần tiên quyết", PREREQUISITE_PENDING: "Học phần tiên quyết chưa có điểm", PRIOR_MISSING: "Thiếu học phần học trước",
   FINAL_OUTSIDE_EXAM_WEEKS: "Thi ngoài tuần thi", EXAM_STUDENT_CLASH: "Sinh viên trùng lịch thi", EXAM_SEATS: "Phòng thi thiếu chỗ",
   MEETING_OUTSIDE_TERM: "Buổi học ngoài học kỳ", MIDTERM_OUTSIDE_TERM: "Thi giữa kỳ ngoài học kỳ", EXAM_CLASS_CLASH: "Thi trùng giờ học", ROOM_OUT_OF_SERVICE: "Phòng tạm ngừng sử dụng",
@@ -448,6 +454,8 @@ export const findingLabel = (code: string) => FINDING_LABEL[code] ?? "Vướng q
 export function roundState(round: Pick<TrainingRound, "opened_at" | "closed_at">): "PLANNED" | "OPEN" | "CLOSED" {
   return round.closed_at ? "CLOSED" : round.opened_at ? "OPEN" : "PLANNED";
 }
+/** Still open after the last day of its plan: nothing closes a round but an officer. */
+export const roundLate = (round: Pick<TrainingRound, "opened_at" | "closed_at" | "planned_to">) => roundState(round) === "OPEN" && round.planned_to < vnToday();
 export const ROUND_STATE_LABEL = { PLANNED: "Chưa mở", OPEN: "Đang mở", CLOSED: "Đã đóng" } as const;
 
 /** dd/mm/yyyy of an ISO date or datetime (Vietnam time), or the input when it is not a date. */

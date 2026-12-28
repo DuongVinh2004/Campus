@@ -1,11 +1,13 @@
 id = "leave-of-absence"
-version = 1
+version = 2
 title = "Nghỉ học tạm thời"
 service_kind = "GENERAL_SUPPORT"
 description = "Xin nghỉ học tạm thời và bảo lưu kết quả đã học."
 roles = ["STUDENT"]
 # Phrases that name this procedure in a request (matched without diacritics, whole words).
 keywords = ["nghỉ học", "bảo lưu", "dừng học", "tạm nghỉ", "nghỉ tạm thời", "tạm hoãn học"]
+# "Nghỉ học" is also said of one missed session, which is asked for on the page of the class (checked before a match counts).
+other_sense = { words = ["hôm nay", "hôm qua", "hôm kia", "ngày mai", "ngày kia", "sáng nay", "chiều nay", "tối nay", "sáng mai", "chiều mai", "tối mai", "sáng thứ", "chiều thứ", "tối thứ", "buổi", "tiết học", "tuần này", "tuần sau", "một hôm", "vài hôm", "một ngày", "1 ngày", "vài ngày", "mấy ngày"], but_not = ["tạm thời", "học kỳ", "một kỳ", "1 kỳ", "2 kỳ", "hai kỳ", "một năm", "1 năm", "bảo lưu"], title = "Xin nghỉ một buổi học ở trang của lớp", href = "/classes" }
 sources = ["ca7e7f59750a2242", "3390e777f53ee429", "23782cea3a79cbd5", "42ef05f36314f96d"]
 
 [[fields]]
@@ -13,8 +15,26 @@ key = "reason_kind"
 label = "Lý do"
 type = "enum"
 values = ["MILITARY", "INTERNATIONAL_EVENT", "MEDICAL", "PERSONAL"]
-value_labels = { MILITARY = "Đi nghĩa vụ quân sự", INTERNATIONAL_EVENT = "Tham gia sự kiện, giải đấu quốc tế", MEDICAL = "Ốm đau, điều trị dài ngày", PERSONAL = "Lý do cá nhân khác" }
+value_labels = { MILITARY = "Được điều động vào lực lượng vũ trang", INTERNATIONAL_EVENT = "Được điều động dự kỳ thi, giải đấu quốc tế", MEDICAL = "Ốm, thai sản hoặc tai nạn phải điều trị dài ngày", PERSONAL = "Lý do cá nhân khác" }
 required = true
+
+[[fields]]
+key = "medical_certificate"
+label = "Chứng nhận của cơ sở khám bệnh, chữa bệnh"
+type = "enum"
+values = ["YES", "NO"]
+value_labels = { YES = "Đã có, sẽ nộp kèm hồ sơ", NO = "Chưa có" }
+required = true
+only_if = { field = "reason_kind", op = "=", value = "MEDICAL" }
+
+[[fields]]
+key = "under_review"
+label = "Đang bị xem xét buộc thôi học hoặc kỷ luật"
+type = "enum"
+values = ["NO", "YES"]
+value_labels = { NO = "Không", YES = "Có" }
+required = true
+only_if = { field = "reason_kind", op = "=", value = "PERSONAL" }
 
 [[fields]]
 key = "completed_semesters"
@@ -52,6 +72,20 @@ require = { field = "completed_semesters", op = ">=", value = 1 }
 message = "Nghỉ vì lý do cá nhân khác chỉ được xét khi đã học tối thiểu 01 học kỳ ở Trường."
 source = { unit_id = "42ef05f36314f96d", quote = "đã phải học tối thiểu 01 học kỳ ở Trường" }
 
+[[checks]]
+id = "personal-not-under-review"
+when = { field = "reason_kind", op = "=", value = "PERSONAL" }
+require = { field = "under_review", op = "=", value = "NO" }
+message = "Nghỉ vì lý do cá nhân khác không được xét khi bạn đang bị xem xét buộc thôi học hoặc kỷ luật."
+source = { unit_id = "42ef05f36314f96d", quote = "không thuộc các trường hợp bị xem xét buộc thôi học hoặc xem xét kỷ luật" }
+
+[[checks]]
+id = "medical-needs-certificate"
+when = { field = "reason_kind", op = "=", value = "MEDICAL" }
+require = { field = "medical_certificate", op = "=", value = "YES" }
+message = "Nghỉ để điều trị cần chứng nhận của cơ sở khám bệnh, chữa bệnh có thẩm quyền."
+source = { unit_id = "23782cea3a79cbd5", quote = "có chứng nhận của cơ sở khám bệnh, chữa bệnh có thẩm quyền theo quy định của Bộ Y tế" }
+
 [ticket]
 title_template = "Nghỉ học tạm thời — {reason_kind}"
-summary_fields = ["reason_kind", "completed_semesters", "duration_semesters", "detail"]
+summary_fields = ["reason_kind", "medical_certificate", "under_review", "completed_semesters", "duration_semesters", "detail"]

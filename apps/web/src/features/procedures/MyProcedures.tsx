@@ -45,7 +45,7 @@ export function MyProcedures({ currentRunId }: { currentRunId?: string }) {
     return (
       <li key={run.id} className="campus-entry" data-muted={isEnded(run) || undefined} aria-current={current ? "true" : undefined}>
         <div className="campus-entry-what">
-          <strong>{run.title || run.procedure_id}</strong>
+          <strong>{run.title || t("proc.closed")}</strong>
           <small>{[run.ticket?.code, open && run.expires_at ? t("proc.expires", { when: whenIn(run.expires_at, t) }) : null].filter(Boolean).join(" · ")}</small>
         </div>
         <span className="campus-pill" data-tone={state?.tone ?? "neutral"}>{state ? t(state.label) : run.state}</span>
