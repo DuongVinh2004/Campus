@@ -15,7 +15,7 @@ PREFIXES = {"schema_version": "ops", "accounts_schema_version": "acc", "training
 LAYOUTS = {
     "schema_version": (8, "e8c041b06cf02d25"),
     "accounts_schema_version": (1, "8840c58d3813b753"),
-    "training_schema_version": (6, "a5cc26edabed94ed"),
+    "training_schema_version": (7, "86edd71f47d7febd"),
     "records_schema_version": (3, "1cf1c2a4adc49471"),
     "announcements_schema_version": (4, "725c3c1329a715fb"),
 }

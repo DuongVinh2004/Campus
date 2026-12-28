@@ -2,17 +2,17 @@
 
 // Sinh viên, /registration (plan section 7; QĐ 1486 Điều 7; ST tr. 26-27): the credit total against its limits, the
 // student's classes, the sections offered to the programme and cohort grouped by course, a basket previewed on the week,
-// "Lưu đăng ký" (preview, confirm card, Idempotency-Key), cancelling within the round, withdrawal requests in the
-// withdrawal round and wishes in the wish round. The rules run on the server; a BLOCK finding (credits above the maximum,
+// "Lưu đăng ký" (preview, confirm card, Idempotency-Key), cancelling, changing class and waiting for a full class within the round,
+// withdrawal requests in the withdrawal round and wishes in the wish round. The rules run on the server; a BLOCK finding (credits above the maximum,
 // full section, clash...) refuses the save and is shown with its clause.
 import React, { useEffect, useMemo, useState } from "react";
 import { CalendarCheck, Info, Search } from "lucide-react";
 import { leaveBy } from "@/components/shared/unsaved";
 import {
-  ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, termName, viDate,
+  ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, roundLate, termName, viDate,
   type Meeting, type TrainingSection,
 } from "@/lib/training-api";
-import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm, type RegistrationWish } from "@/lib/registration-api";
+import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm, type RegistrationWish, type WaitingPlace } from "@/lib/registration-api";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 import { WeekGrid, type GridEntry } from "./WeekGrid";
 
@@ -92,6 +92,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const [basket, setBasket] = useState<string[]>([]);
   const [filter, setFilter] = useState({ q: "", seats: false, noClash: false });
   const [withdrawing, setWithdrawing] = useState<{ id: string; reason: string; error?: string } | null>(null);
+  const [changing, setChanging] = useState(""); // the enrolment whose other classes are shown
   const [wishCourse, setWishCourse] = useState("");
   const wishes = useLoad(`wishes:${term.id}`, () => registrationApi.wishes());
 
@@ -125,6 +126,12 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
   const clashes = (s: TrainingSection) => (s.meetings ?? []).some(m => mineMeetings.some(x => meetingsClash(m, x))
     || chosen.filter(c => c.id !== s.id).some(c => (c.meetings ?? []).some(x => meetingsClash(m, x))));
 
+  const queue = term.queue ?? [];
+  const waitsFor = (s: TrainingSection) => queue.find(q => q.course_code === s.course_code);
+  const othersOf = (e: RegistrationEnrolment) => term.sections.filter(s => s.course_code === e.course_code && s.id !== e.section_id);
+  const swapClashes = (e: RegistrationEnrolment, s: TrainingSection) => (s.meetings ?? []).some(m => active.some(x => x.id !== e.id
+    && (sectionsById[x.section_id]?.meetings ?? []).some(y => meetingsClash(m, y))));
+
   const mine = term.sections.filter(s => !mineCourses.has(s.course_code));
   const offered = mine.filter(s => (!filter.q || `${s.course_code} ${s.course_name} ${s.section_code} ${s.lecturer_name || ""}`.toLowerCase().includes(filter.q.trim().toLowerCase()))
     && (!filter.seats || (s.seats_left ?? 1) > 0) && (!filter.noClash || !clashes(s)));
@@ -152,6 +159,18 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
       title: `Hủy đăng ký ${e.course_name}?`, confirmLabel: "Hủy đăng ký", destructive: true,
       details: [{ label: "Lớp", value: e.section_code }, { label: "Tín chỉ", value: credits(e.credits) }],
     });
+    if (done) onChanged();
+  };
+  const swap = async (e: RegistrationEnrolment, s: TrainingSection) => {
+    const done = await write.run(registrationApi.swap(e.id, s.id), { title: `Đổi lớp ${e.course_name}?`, confirmLabel: "Đổi lớp" });
+    if (done) { setChanging(""); onChanged(); }
+  };
+  const wait = async (s: TrainingSection) => {
+    const done = await write.run(registrationApi.wait(s.id), { title: `Chờ chỗ lớp ${s.section_code}?`, confirmLabel: "Vào danh sách chờ" });
+    if (done) { setChanging(""); onChanged(); }
+  };
+  const stopWaiting = async (q: WaitingPlace) => {
+    const done = await write.run(registrationApi.stopWaiting(q.id), { title: `Thôi chờ lớp ${q.section_code}?`, confirmLabel: "Thôi chờ", destructive: true });
     if (done) onChanged();
   };
   const withdraw = async (event: React.FormEvent, e: RegistrationEnrolment) => {
@@ -186,7 +205,13 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     if (done) { setWishCourse(""); wishes.reload(); }
   };
 
-  const seats = (s: TrainingSection) => s.seats_left == null ? `Sức chứa ${s.capacity}` : s.seats_left <= 0 ? `Hết chỗ (${s.capacity})` : `Còn ${s.seats_left}/${s.capacity} chỗ`;
+  const seats = (s: TrainingSection) => s.seats_left == null ? `Sức chứa ${s.capacity}` : s.seats_left <= 0 ? `Hết chỗ (${s.capacity})${s.waiting ? `, ${s.waiting} người chờ` : ""}` : `Còn ${s.seats_left}/${s.capacity} chỗ`;
+  /** What a student can do with a full class: wait for it, unless they already wait for one of this course. */
+  const fullClass = (s: TrainingSection) => {
+    const place = waitsFor(s);
+    if (place) return <span className="campus-pill" data-tone={place.section_id === s.id ? "warning" : "neutral"}>{place.section_id === s.id ? `Đang chờ, thứ ${place.position ?? "?"}` : "Hết chỗ"}</span>;
+    return <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => wait(s)}>Chờ chỗ<span className="sr-only"> lớp {s.section_code}</span></button>;
+  };
   const myWishes = (wishes.data ?? []).filter(w => w.term_id === term.id);
   const notice = open.find(r => r.notice?.text)?.notice?.text;
 
@@ -194,7 +219,8 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     <>
       {open.length ? (
         <div className="campus-alert reg-round" data-tone="info"><CalendarCheck size={18} aria-hidden="true" /><div>
-          {open.map(r => <p key={r.id}><strong>{ROUND_KIND_LABEL[r.kind]}</strong> đang mở đến hết ngày {viDate(r.planned_to)}.</p>)}
+          {open.map(r => <p key={r.id}><strong>{ROUND_KIND_LABEL[r.kind]}</strong> {roundLate(r) ? <>vẫn đang mở. Kế hoạch là đến hết ngày {viDate(r.planned_to)}, nên đợt có thể đóng bất cứ lúc nào.</>
+            : <>đang mở, dự kiến đến hết ngày {viDate(r.planned_to)}.</>}</p>)}
           {notice && <p>{notice}</p>}
         </div></div>
       ) : <div role="note" className="campus-alert reg-round"><Info size={18} aria-hidden="true" /><p>Hiện không có đợt nào đang mở cho {termName(term)}. Bạn vẫn xem được các lớp đã đăng ký.</p></div>}
@@ -224,10 +250,26 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                     <div className="campus-entry-actions">
                       {e.withdrawal_status === "PENDING" && e.withdrawal_id
                         && <button type="button" className="campus-text-button" disabled={write.busy} onClick={() => retract(e)}>Rút lại yêu cầu<span className="sr-only"> {e.course_name}</span></button>}
+                      {enrolOpen && othersOf(e).length > 0 && <button type="button" className="campus-text-button" aria-expanded={changing === e.id} onClick={() => setChanging(changing === e.id ? "" : e.id)}>Đổi lớp<span className="sr-only"> {e.course_name}</span></button>}
                       {enrolOpen && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => cancel(e)}>Hủy đăng ký<span className="sr-only"> {e.course_name}</span></button>}
                       {withdrawOpen && e.withdrawal_status !== "PENDING" && withdrawing?.id !== e.id
                         && <button type="button" className="fluent-btn-secondary" onClick={() => void leaveBy(() => setWithdrawing({ id: e.id, reason: "" }))}>Xin rút bớt<span className="sr-only"> {e.course_name}</span></button>}
                     </div>
+                    {changing === e.id && enrolOpen && (
+                      <section className="reg-course reg-others" aria-label={`Lớp khác của ${e.course_name}`}>
+                        <ul>{othersOf(e).map(s => (
+                          <li key={s.id} aria-label={s.section_code}>
+                            <div>
+                              <strong>{slots(s)}</strong>
+                              <span>{[s.section_code, s.lecturer_name || "Chưa có giảng viên", seats(s)].join(" · ")}</span>
+                              {swapClashes(e, s) && <span data-tone="danger">Trùng giờ với lớp khác của bạn</span>}
+                            </div>
+                            {(s.seats_left ?? 1) <= 0 ? fullClass(s)
+                              : <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => swap(e, s)}>Đổi sang lớp này<span className="sr-only"> {s.section_code}</span></button>}
+                          </li>
+                        ))}</ul>
+                      </section>
+                    )}
                     {withdrawing?.id === e.id && (
                       <form className="campus-entry-form" onSubmit={event => void withdraw(event, e)}>
                         <div className="campus-field">
@@ -246,6 +288,17 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                   </li>
                 ))}
               </ul>
+            )}
+            {queue.length > 0 && (
+              <section aria-label="Danh sách chờ">
+                <h3 className="tr-sub">Lớp bạn đang chờ</h3>
+                <ul className="campus-entries">{queue.map(q => (
+                  <li key={q.id} className="campus-entry" aria-label={`Chờ ${q.section_code}`}>
+                    <div className="campus-entry-what"><strong>{q.course_name}</strong><small>{q.section_code}{q.position ? `, bạn là người thứ ${q.position}` : ""}. Có chỗ thì hệ thống ghi bạn vào lớp và báo ngay.</small></div>
+                    <div className="campus-entry-actions"><button type="button" className="campus-text-button" disabled={write.busy} onClick={() => stopWaiting(q)}>Thôi chờ<span className="sr-only"> lớp {q.section_code}</span></button></div>
+                  </li>
+                ))}</ul>
+              </section>
             )}
             {ended.length > 0 && (
               <details className="campus-more">
@@ -285,7 +338,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                             <span>{[s.section_code, s.lecturer_name || "Chưa có giảng viên", seats(s)].join(" · ")}</span>
                             {clash && <span data-tone="danger">Trùng giờ với lớp khác của bạn</span>}
                           </div>
-                          {full && !picked ? <span className="campus-pill" data-tone="neutral">Hết chỗ</span> : (
+                          {full && !picked ? fullClass(s) : (
                             <button type="button" className={picked ? "fluent-btn-primary" : "fluent-btn-secondary"} aria-pressed={picked} onClick={() => toggle(s)}>
                               {picked ? "Bỏ chọn" : "Chọn"}<span className="sr-only"> lớp {s.section_code}</span></button>
                           )}

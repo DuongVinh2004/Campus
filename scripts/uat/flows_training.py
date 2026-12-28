@@ -78,6 +78,10 @@ declare("DANGKY", """
 021 | P1 | Biên | Đăng ký đúng chỗ cuối cùng | Nhận, người sau bị từ chối SECTION_FULL
 022 | P1 | Dữ liệu sai | Danh sách lớp rỗng | 422
 023 | P0 | Dữ liệu thật | Nhập kế hoạch giảng dạy KHMT K71 từ tệp PDF của trường | Đủ 63 học phần
+024 | P0 | Luồng phụ | Đổi sang lớp khác của cùng học phần khi lớp đó đã đủ chỗ | Không xác nhận được, vẫn còn lớp cũ
+025 | P0 | Luồng chính | Đổi sang lớp khác của cùng học phần khi lớp đó còn chỗ | Vào lớp mới, rời lớp cũ, chỉ một xác nhận
+026 | P0 | Luồng chính | Chờ chỗ ở lớp đã đủ, rồi một người rời lớp | Người chờ đầu tiên vào lớp ngay và được báo
+027 | P1 | Trạng thái | Đóng đợt khi còn người đang chờ | Danh sách chờ đóng, người chờ được báo
 """)
 
 
@@ -308,11 +312,21 @@ def registration(w):
     do(w, "training", "PUT", f"/sections/{s['AI-02']}", capacity=6)
     lucky, last = [who for who, a in zip(crowd, answers, strict=True) if a.status_code == 409][:2]
     c("021", enrol(lucky, "AI-02", run=do).status_code == 200 and blocked(enrol(last, "AI-02"), "SECTION_FULL"))
+    mine = lambda who: next(e for e in w.browser(who).get(base + "/current").json()["terms"][0]["enrolments"] if e["status"] == "ACTIVE")  # noqa: E731
+    swap = lambda who, name, run=ask: run(w, who, "POST", f"/enrolments/{mine(who)['id']}:swap", base, section_id=s[name])  # noqa: E731
+    stuck = swap("sv01", "AI-02")
+    c("024", blocked(stuck, "SECTION_FULL") and mine("sv01")["section_code"] == "AI-01", stuck)
+    wait = lambda who: do(w, who, "POST", "/queue", base, section_id=s["AI-02"])  # noqa: E731
+    lined = [wait(last), wait("sv01")]
+    moved = swap(lucky, "AI-01", do)
+    c("025", moved.status_code == 200 and mine(lucky)["section_code"] == "AI-01", moved)
+    c("026", all(x.status_code == 200 for x in lined) and mine(last)["section_code"] == "AI-02" and told(w, last, "Bạn đã có chỗ ở lớp AI-02"), [x.text[:200] for x in lined])
     early = ask(w, "sv01", "POST", "/wishes", base, term_id=w.hk1, course_code="WEB1")
     c("018", blocked(early, "ROUND_CLOSED"), early)
     w.clock.set(2027, 7, 12, 8, 0)
     do(w, "training", "POST", f"/rounds/{w.rounds['ENROL']}:close")
     c("012", blocked(enrol(last, "WEB-01"), "ROUND_CLOSED"))
+    c("027", told(w, "sv01", "Danh sách chờ lớp AI-02 đã đóng") and mine("sv01")["section_code"] == "AI-01")
     w.clock.set(2027, 8, 17, 8, 0)
     do(w, "training", "POST", f"/rounds/{w.rounds['WITHDRAW']}:open")
     leave = lambda run=ask: run(w, "sv01", "POST", "/withdrawals", base, enrolment_id=again.json()["id"], reason="Trùng lịch thực tập tại công ty")  # noqa: E731
@@ -323,5 +337,5 @@ def registration(w):
     decide = lambda how, note, run=ask: run(w, "training", "POST", f"/withdrawals/{asked.json().get('id')}:decide", decision=how, note=note)  # noqa: E731
     c("015", refused(decide("REJECTED", ""), 422, "NOTE_TOO_SHORT"))
     yes = decide("APPROVED", "", do)
-    c("016", yes.status_code == 200 and current()["active"] == 0 and told(w, "sv01", "được chấp nhận"), yes)
+    c("016", yes.status_code == 200 and current()["active"] == 1 and told(w, "sv01", "được chấp nhận"), yes)  # the one who moved there in case 025 stays
     c("017", refused(decide("APPROVED", ""), 409, "ALREADY_DECIDED"))

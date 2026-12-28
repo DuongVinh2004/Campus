@@ -306,6 +306,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "training.term.finalize": "Chốt danh sách lớp và phát hành lịch", "training.meeting.change": "Điều chỉnh buổi học sau khi chốt",
   "training.wishes.open_section": "Mở lớp theo nguyện vọng", "training.withdrawal.decide": "Xử lý yêu cầu rút bớt học phần",
   "training.enrol.create": "Đăng ký học phần", "training.enrol.cancel": "Hủy đăng ký học phần",
+  "training.enrol.swap": "Đổi lớp học phần", "training.queue.join": "Vào danh sách chờ", "training.queue.leave": "Rời danh sách chờ", "training.queue.place": "Xếp chỗ từ danh sách chờ",
   "training.withdrawal.create": "Gửi yêu cầu rút bớt học phần", "training.wish.create": "Gửi nguyện vọng mở lớp",
   "training.withdrawal.retract": "Rút lại yêu cầu rút bớt học phần", "training.wish.retract": "Rút lại nguyện vọng mở lớp",
   "training.wishes.decline": "Không mở lớp theo nguyện vọng",

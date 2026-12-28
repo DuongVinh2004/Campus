@@ -444,6 +444,8 @@ def books(folder: Path) -> list[str]:
         none("a reference to nothing", "SELECT * FROM pragma_foreign_key_check")
         none("two marks of one student in one attendance sheet", "SELECT sheet_id, enrolment_id, count(*) n FROM rec_attendance_marks GROUP BY 1, 2 HAVING n > 1")
         none("a student twice in a class", "SELECT section_id, student_code, count(*) n FROM trn_enrolments WHERE status = 'ACTIVE' AND deleted_at IS NULL GROUP BY 1, 2 HAVING n > 1")
+        none("a free seat while somebody waits for it", """SELECT w.section_id, count(*) n FROM trn_waitlist w JOIN trn_sections s ON s.id = w.section_id WHERE w.status = 'WAITING' AND s.status = 'OPEN' AND s.capacity >
+                                                                 (SELECT count(*) FROM trn_enrolments e WHERE e.section_id = s.id AND e.status = 'ACTIVE' AND e.deleted_at IS NULL) GROUP BY 1""")
         none("two seats of one student in one exam", "SELECT list_id, student_code, count(*) n FROM rec_exam_seats GROUP BY 1, 2 HAVING n > 1")
         none("one number for two students of an exam", "SELECT list_id, candidate_no, count(*) n FROM rec_exam_seats WHERE candidate_no IS NOT NULL GROUP BY 1, 2 HAVING n > 1")
         none("two open requests of a student for one exam", "SELECT exam_id, student_code, count(*) n FROM rec_exam_requests WHERE status IN ('PENDING','APPROVED') GROUP BY 1, 2 HAVING n > 1")

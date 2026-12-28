@@ -10,6 +10,7 @@
 // Routes: services/api/src/campus247/presentation/training.py and registration.py. Every write route answers with the
 // preview; `POST /v1/{training|registration}/previews/{id}:confirm` (no body) confirms it. Lists come as `{items}`.
 import { serverText } from "@/lib/server-text";
+import { vnToday } from "@/lib/vn-date";
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { ApiClientError, plainStatusDetail, type ProblemDetails } from "./api/client";
 import { answerWithin, isTimeout, noConnection, unanswered } from "./api/timeout";
@@ -209,7 +210,7 @@ export interface ExamRoom { room_code: string; seats: number }
 export interface Exam { id: string; section_id: string; kind: ExamKind; starts_at: string; ends_at: string; rooms: ExamRoom[]; note?: string }
 export interface TrainingSection {
   id: string; term_id: string; course_id?: string; course_code: string; course_name: string; credits?: number; department_code?: string | null;
-  section_code: string; capacity: number; active?: number; seats_left?: number; delivery: "ONSITE" | "ONLINE"; concentrated: Flag;
+  section_code: string; capacity: number; active?: number; seats_left?: number; /** Students in line for a seat. */ waiting?: number; delivery: "ONSITE" | "ONLINE"; concentrated: Flag;
   target_classes: string[]; lecturer_subject_id?: string | null; lecturer_name?: string | null; status: SectionStatus;
   from_wishes?: Flag; meetings?: Meeting[]; exams?: Exam[]; revision?: number;
 }
@@ -453,6 +454,8 @@ export const findingLabel = (code: string) => FINDING_LABEL[code] ?? "Vướng q
 export function roundState(round: Pick<TrainingRound, "opened_at" | "closed_at">): "PLANNED" | "OPEN" | "CLOSED" {
   return round.closed_at ? "CLOSED" : round.opened_at ? "OPEN" : "PLANNED";
 }
+/** Still open after the last day of its plan: nothing closes a round but an officer. */
+export const roundLate = (round: Pick<TrainingRound, "opened_at" | "closed_at" | "planned_to">) => roundState(round) === "OPEN" && round.planned_to < vnToday();
 export const ROUND_STATE_LABEL = { PLANNED: "Chưa mở", OPEN: "Đang mở", CLOSED: "Đã đóng" } as const;
 
 /** dd/mm/yyyy of an ISO date or datetime (Vietnam time), or the input when it is not a date. */

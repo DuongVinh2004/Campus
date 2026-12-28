@@ -31,6 +31,7 @@ CHANGES = {
         "2026-12-23 the stamp of the timetable",
         "2026-12-25 made-up sessions and the requests of lecturers",
         "2026-12-28 students whose registration is held",
+        "2026-12-28 who waits for a seat in a full class",
     ),
     "records_schema_version": (  # rec_*
         "2026-12-24 first tables",

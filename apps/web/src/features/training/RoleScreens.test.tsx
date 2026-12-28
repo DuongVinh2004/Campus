@@ -336,7 +336,49 @@ describe("Registration (sinh viên)", () => {
     expect(await screen.findByRole("listitem", { name: "IT3090-01" })).toHaveTextContent("Còn 35/35 chỗ");
     const full = screen.getByRole("listitem", { name: "IT3090-02" });
     expect(full).toHaveTextContent("Hết chỗ (35)");
-    expect(within(full).queryByRole("button")).toBeNull();
+    expect(within(full).queryByRole("button", { name: /^Chọn/ })).toBeNull();
+  });
+
+  it("changes class in one confirmation, and lets a student wait for a full class", async () => {
+    const other = (over: Record<string, unknown>) => section({ course_code: "MI2020", course_name: "Xác suất thống kê", status: "OPEN", ...over });
+    const seat = { id: "m8", section_id: "s8", code: "B1", weekday: 4, period_from: 1, period_to: 3, room_code: "H3-102", weeks: [24], kind: "LT" };
+    const lessons = [section({ id: "s9", course_code: "MI2020", section_code: "MI2020-01", status: "OPEN" }), other({ id: "s8", section_code: "MI2020-02", capacity: 40, seats_left: 4, meetings: [seat] }),
+      other({ id: "s7", section_code: "MI2020-03", capacity: 40, seats_left: 0, waiting: 2 })];
+    let queue: unknown[] = [];
+    const api = fakeApi({
+      "GET /v1/registration/current": () => current({}, { sections: lessons, queue }),
+      "GET /v1/registration/wishes": () => [],
+      "POST /v1/registration/enrolments/e1:swap": () => preview({ preview_id: "pv-s", effects: ["Đổi Xác suất thống kê từ lớp MI2020-01 sang lớp MI2020-02."] }),
+      "POST /v1/registration/queue": () => preview({ preview_id: "pv-q", effects: ["Bạn là người thứ 3 trong danh sách."] }),
+      "DELETE /v1/registration/queue/q1": () => preview({ preview_id: "pv-l" }),
+      "POST /v1/registration/previews/pv-.:confirm": () => ({ id: "x" }),
+    });
+    wrap(<Registration />);
+    fireEvent.click(await screen.findByRole("button", { name: "Đổi lớp Xác suất thống kê" }));
+    const others = screen.getByRole("region", { name: "Lớp khác của Xác suất thống kê" });
+    expect(within(others).getAllByRole("listitem").map(x => x.getAttribute("aria-label"))).toEqual(["MI2020-02", "MI2020-03"]);
+    expect(within(others).getByRole("listitem", { name: "MI2020-03" })).toHaveTextContent("Hết chỗ (40), 2 người chờ");
+    fireEvent.click(within(others).getByRole("button", { name: "Đổi sang lớp này MI2020-02" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Đổi lớp" }));
+    await waitFor(() => expect(api.writes()).toHaveLength(2));
+    expect(api.writes()[0]).toMatchObject({ path: "/v1/registration/enrolments/e1:swap", body: { section_id: "s8" } });
+    queue = [{ id: "q1", section_id: "s7", section_code: "MI2020-03", course_code: "MI2020", course_name: "Xác suất thống kê", position: 3 }];
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Lớp khác của Xác suất thống kê" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Đổi lớp Xác suất thống kê" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chờ chỗ lớp MI2020-03" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Vào danh sách chờ" }));
+    const line = await screen.findByRole("listitem", { name: "Chờ MI2020-03" });
+    expect(line).toHaveTextContent("bạn là người thứ 3");
+    fireEvent.click(within(line).getByRole("button", { name: "Thôi chờ lớp MI2020-03" }));
+    fireEvent.click(within(await dialog()).getByRole("button", { name: "Thôi chờ" }));
+    await waitFor(() => expect(api.writes().map(c => `${c.method} ${c.path}`).slice(-2)).toEqual(["DELETE /v1/registration/queue/q1", "POST /v1/registration/previews/pv-l:confirm"]));
+  });
+
+  it("does not promise a last day that has passed", async () => {
+    fakeApi({ "GET /v1/registration/current": () => current({}, { rounds: [{ ...open, planned_to: "2020-01-02" }, { ...open, id: "r2", kind: "WITHDRAW", planned_to: "2099-01-02" }] }), "GET /v1/registration/wishes": () => [] });
+    wrap(<Registration />);
+    expect(await screen.findByText(/vẫn đang mở\. Kế hoạch là đến hết ngày 02\/01\/2020/)).toBeInTheDocument();
+    expect(screen.getByText(/đang mở, dự kiến đến hết ngày 02\/01\/2099/)).toBeInTheDocument();
   });
 
   it("refuses the save on a BLOCK finding from the server and shows it with its clause, without a confirm card", async () => {

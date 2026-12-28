@@ -163,6 +163,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "term.publish": "Đã công bố thời khóa biểu.", "term.finalize": "Đã chốt danh sách lớp.", "meeting.change": "Đã điều chỉnh buổi học.", "wishes.open_section": "Đã mở lớp theo nguyện vọng.",
   "wishes.decline": "Đã báo không mở lớp cho sinh viên.", "withdrawal.retract": "Đã rút lại yêu cầu rút bớt.", "wish.retract": "Đã rút lại nguyện vọng.",
   "withdrawal.decide": "Đã xử lý yêu cầu rút bớt.", "enrol.create": "Đã lưu đăng ký.", "enrol.cancel": "Đã hủy đăng ký.",
+  "enrol.swap": "Đã đổi lớp.", "queue.join": "Đã vào danh sách chờ.", "queue.leave": "Đã rời danh sách chờ.",
   "withdrawal.create": "Đã gửi yêu cầu rút bớt.", "wish.create": "Đã gửi nguyện vọng.",
   "advising.assign": "Đã phân công cố vấn học tập.",
   "advising.end": "Đã thôi phân công cố vấn.",

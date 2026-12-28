@@ -119,6 +119,12 @@ CREATE TABLE IF NOT EXISTS trn_holds(
   id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), student_code TEXT NOT NULL, note TEXT NOT NULL,
   set_by TEXT NOT NULL, {COMMON});
 CREATE UNIQUE INDEX IF NOT EXISTS trn_holds_one ON trn_holds(term_id, student_code) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS trn_waitlist(
+  id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES trn_terms(id), section_id TEXT NOT NULL REFERENCES trn_sections(id),
+  course_code TEXT NOT NULL, student_code TEXT NOT NULL, subject_id TEXT,
+  status TEXT NOT NULL CHECK(status IN ('WAITING','PLACED','PASSED','LEFT','CLOSED')), note TEXT NOT NULL DEFAULT '', {COMMON});
+CREATE UNIQUE INDEX IF NOT EXISTS trn_waitlist_one ON trn_waitlist(term_id, course_code, student_code) WHERE status = 'WAITING' AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS trn_waitlist_line ON trn_waitlist(section_id, status, created_at);
 CREATE TABLE IF NOT EXISTS trn_previews(
   id TEXT PRIMARY KEY, actor TEXT NOT NULL, session_id TEXT NOT NULL, action TEXT NOT NULL, payload_hash TEXT NOT NULL,
   findings TEXT NOT NULL DEFAULT '[]', expires_at TEXT NOT NULL, used_at TEXT, {COMMON});

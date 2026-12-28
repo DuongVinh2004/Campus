@@ -55,6 +55,8 @@ BODIES = {
     ("POST", "/v1/training/terms/{term_id}/wishes:decline"): {"course_code": "608807", "reason": "Không đủ số sinh viên"},
     ("POST", "/v1/training/sections/{section_id}/assignment"): {"lecturer_subject_id": "gv"},
     ("POST", "/v1/registration/enrolments"): {"section_ids": ["section"]},
+    ("POST", "/v1/registration/enrolments/{enrolment_id}:swap"): {"section_id": "section"},
+    ("POST", "/v1/registration/queue"): {"section_id": "section"},
     ("POST", "/v1/registration/withdrawals"): {"enrolment_id": "enrolment"},
     ("POST", "/v1/registration/wishes"): {"term_id": "term", "course_code": "608807"},
 }

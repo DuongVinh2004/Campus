@@ -34,7 +34,7 @@ export function Seats({ section }: { section: TrainingSection }) {
   const full = seatsLeft(section) <= 0;
   return (
     <span className="tr-seats" data-full={full || undefined}>
-      <span>{taken}/{section.capacity}{full && <span className="sr-only">, đã đủ</span>}</span>
+      <span>{taken}/{section.capacity}{full && <span className="sr-only">, đã đủ</span>}{!!section.waiting && <small> +{section.waiting} chờ</small>}</span>
       <i aria-hidden="true"><b style={{ width: `${Math.min(100, (taken / Math.max(section.capacity, 1)) * 100)}%` }} /></i>
     </span>
   );

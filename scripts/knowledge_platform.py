@@ -1278,6 +1278,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
                         from campus247.application.training.outbox import run_outbox
                         jobs.append(gated("training_outbox", lambda: run_outbox(
                             ops_service.store, training_sync.run if training_sync is not None else None)))
+                        from campus247.application.training.round_reminders import run_round_reminders
+                        jobs.append(gated("training_round_reminders", lambda: run_round_reminders(application.state.training)))
                     if learning_service is not None:
                         jobs.append(gated("learning_worker", learning_worker))
                         if learning_service.accessible_text_pipeline is not None:

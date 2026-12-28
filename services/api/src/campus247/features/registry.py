@@ -189,7 +189,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     # untouched while it is off; switching it on later needs a restart.
     _f("training.office", "Phòng Đào tạo: kế hoạch năm học, thời khóa biểu, phân công", "training", default=False, startup_wired=True,
        api_prefixes=("/v1/training",), pages=("training",), nav_keys=("training", "trainingApprovals", "trainingAssignments"),
-       jobs=("training_outbox",),
+       jobs=("training_outbox", "training_round_reminders"),
        limitation="Năm học, lớp học phần, phân công và tài khoản đào tạo là dữ liệu mô phỏng; chưa nối hệ thống đào tạo thật của HUCE."),
     _f("training.registration", "Đăng ký học phần của sinh viên", "training", default=False, depends_on=("training.office",),
        api_prefixes=("/v1/registration",), pages=("registration",), nav_keys=("registration",),

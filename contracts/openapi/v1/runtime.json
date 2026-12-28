@@ -3722,70 +3722,6 @@
     "title": "SearchPreviewInput",
     "type": "object"
    },
-   "SectionBody": {
-    "additionalProperties": false,
-    "properties": {
-     "capacity": {
-      "title": "Capacity",
-      "type": "integer"
-     },
-     "concentrated": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Concentrated"
-     },
-     "course_code": {
-      "maxLength": 20,
-      "title": "Course Code",
-      "type": "string"
-     },
-     "delivery": {
-      "anyOf": [
-       {
-        "maxLength": 10,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Delivery"
-     },
-     "section_code": {
-      "maxLength": 40,
-      "title": "Section Code",
-      "type": "string"
-     },
-     "target_classes": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "maxItems": 20,
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Target Classes"
-     }
-    },
-    "required": [
-     "course_code",
-     "section_code",
-     "capacity"
-    ],
-    "title": "SectionBody",
-    "type": "object"
-   },
    "SectionUpdateBody": {
     "additionalProperties": false,
     "properties": {
@@ -5095,6 +5031,21 @@
     "title": "TextBody",
     "type": "object"
    },
+   "campus247__presentation__registration__SectionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "section_id": {
+      "maxLength": 64,
+      "title": "Section Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "section_id"
+    ],
+    "title": "SectionBody",
+    "type": "object"
+   },
    "campus247__presentation__training__ConfirmBody": {
     "additionalProperties": false,
     "properties": {
@@ -5195,6 +5146,70 @@
      "reason"
     ],
     "title": "ReasonBody",
+    "type": "object"
+   },
+   "campus247__presentation__training__SectionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "capacity": {
+      "title": "Capacity",
+      "type": "integer"
+     },
+     "concentrated": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Concentrated"
+     },
+     "course_code": {
+      "maxLength": 20,
+      "title": "Course Code",
+      "type": "string"
+     },
+     "delivery": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delivery"
+     },
+     "section_code": {
+      "maxLength": 40,
+      "title": "Section Code",
+      "type": "string"
+     },
+     "target_classes": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Classes"
+     }
+    },
+    "required": [
+     "course_code",
+     "section_code",
+     "capacity"
+    ],
+    "title": "SectionBody",
     "type": "object"
    }
   }
@@ -17416,6 +17431,46 @@
     ]
    }
   },
+  "/v1/registration/enrolments/{enrolment_id}:swap": {
+   "post": {
+    "operationId": "swap_v1_registration_enrolments__enrolment_id__swap_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "enrolment_id",
+      "required": true,
+      "schema": {
+       "title": "Enrolment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/campus247__presentation__registration__SectionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Swap",
+    "tags": [
+     "registration"
+    ]
+   }
+  },
   "/v1/registration/previews/{preview_id}:confirm": {
    "post": {
     "operationId": "confirm_v1_registration_previews__preview_id__confirm_post",
@@ -17457,6 +17512,65 @@
      }
     },
     "summary": "Confirm",
+    "tags": [
+     "registration"
+    ]
+   }
+  },
+  "/v1/registration/queue": {
+   "post": {
+    "operationId": "wait_v1_registration_queue_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/campus247__presentation__registration__SectionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Wait",
+    "tags": [
+     "registration"
+    ]
+   }
+  },
+  "/v1/registration/queue/{entry_id}": {
+   "delete": {
+    "operationId": "stop_waiting_v1_registration_queue__entry_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Stop Waiting",
     "tags": [
      "registration"
     ]
@@ -21348,7 +21462,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SectionBody"
+        "$ref": "#/components/schemas/campus247__presentation__training__SectionBody"
        }
       }
      },
@@ -21488,7 +21602,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SectionBody"
+        "$ref": "#/components/schemas/campus247__presentation__training__SectionBody"
        }
       }
      },

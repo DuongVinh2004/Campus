@@ -18,7 +18,7 @@ import hashlib
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -76,9 +76,11 @@ GRID_BY = ("room", "lecturer", "class", "course")
 REPORT_KINDS = ("BELOW_MIN", "NOT_REGISTERED")
 MAX_SECTIONS_PER_REQUEST = 10
 MAX_HOLDS = 500
+NAMED = 10  # students named in one warning about a whole class
 YEAR_LEVEL = frozenset({"TWO_MAIN_TERMS", "YEAR_PLAN_LATE", "TIMETABLE_LATE", "SUMMER_TERM_NEEDS_DECISION", "TERM_WEEKS_TOO_FEW"})
 OFFICE_READ = ("training.year_plan", "training.catalog", "training.schedule")
-STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "withdrawal.create", "withdrawal.retract", "wish.create", "wish.retract"})
+STUDENT_ACTIONS = frozenset({"enrol.create", "enrol.cancel", "enrol.swap", "queue.join", "queue.leave", "withdrawal.create", "withdrawal.retract",
+                             "wish.create", "wish.retract"})
 # Writes whose outbox jobs (MATERIALIZE, NOTIFY) run right after the commit; the learning sync runs in the background.
 # Registrations after finalization are left to the background job: it folds a rush of them into one pass over the term,
 # instead of one pass (and one write lock) per student.
@@ -136,6 +138,15 @@ class Plan:
 
 
 @dataclass(frozen=True)
+class Joining:
+    """What the rules say when a student takes some classes of one term, and what they would have afterwards."""
+    findings: list[Finding]
+    term: Term
+    total: int  # credits
+    limits: rules.CreditLimits | None
+
+
+@dataclass(frozen=True)
 class Action:
     key: str  # access-matrix permission
     label: str
@@ -190,6 +201,10 @@ ACTIONS: dict[str, Action] = {
     "hold.lift": Action("training.schedule", "Cho đăng ký trở lại"),
     "enrol.create": Action("registration.enrol", "Đăng ký học phần"),
     "enrol.cancel": Action("registration.enrol", "Hủy đăng ký trong đợt"),
+    # application/training/seat_queue.py
+    "enrol.swap": Action("registration.enrol", "Đổi sang lớp khác của học phần"),
+    "queue.join": Action("registration.enrol", "Vào danh sách chờ"),
+    "queue.leave": Action("registration.enrol", "Rời danh sách chờ"),
     "withdrawal.create": Action("registration.enrol", "Gửi yêu cầu rút bớt học phần"),
     "withdrawal.retract": Action("registration.enrol", "Rút lại yêu cầu rút bớt"),
     "wish.create": Action("registration.enrol", "Gửi nguyện vọng mở lớp"),
@@ -401,6 +416,10 @@ class TrainingService:
                 and a.get("subject_id") != exclude and self.is_active(a.get("subject_id"))]
         preferred = [a for a in rows if prefer_role in set(map(str, a.get("roles") or ()))]
         return sorted({a["subject_id"] for a in (preferred or rows)})
+
+    def officers(self) -> list[str]:
+        """Who runs the rounds and the requests."""
+        return self._holders("training.schedule", "TRAINING_OFFICER")
 
     def _student_code(self, identity: IdentityContext) -> str:
         if not identity.has_role("STUDENT") or not identity.student_code:
@@ -1853,7 +1872,7 @@ class TrainingService:
                 continue
             findings += rules.student_clash(sessions.get(row["id"], []), [x for sid in mine for x in sessions.get(sid, [])], s["student_code"])
             adding.append(s)
-        findings += self._graded(r, row, SENT, "không thêm được sinh viên.")
+        findings += self._graded(r, row, SENT, "không thêm được sinh viên.") + self._would_warn(r, snapshot, sections, row, adding)
         active = self._active_count(r, row["id"])
         if active + len(adding) > row["capacity"]:
             findings.append(rules.finding("SECTION_FULL", f"Lớp {row['section_code']} có {active} sinh viên và {row['capacity']} chỗ; "
@@ -1863,6 +1882,31 @@ class TrainingService:
                     + ([f"Bỏ qua {len(stopped)} sinh viên đang bị dừng đăng ký do học phí (Điều 19.4): {', '.join(stopped)}."] if stopped else [])
                     + [f"Gửi thông báo tới {sum(1 for s in adding if s.get('subject_id'))} sinh viên."],
                     _rev("trn_sections", row), {"adding": [(s["student_code"], s.get("subject_id")) for s in adding]})
+
+    def _would_warn(self, r, snapshot: Snapshot, sections: Mapping[str, Section], row: Mapping[str, Any],
+                    students: Sequence[Mapping[str, Any]]) -> list[Finding]:
+        """What would stop each of these students if they registered for the class themselves. The office decides for them, so it warns:
+        one line for each thing, with the students it is true of."""
+        course, term_id = row["course_code"], row["term_id"]
+        said: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for student in students:
+            code = student["student_code"]
+            curriculum = self._student_curriculum(r, code)
+            if curriculum is None:
+                continue
+            grades = self.grades_for(code, term_id) if self.grades_for else None
+            courses = {sections[x].course_code for x in self._registered(snapshot, sections, code)} | {course}
+            found = rules.prerequisite_missing(course, curriculum["prereqs"].get(course, ()), grades)
+            found += rules.prior_missing(course, curriculum["priors"].get(course, ()), grades)
+            found += rules.corequisite_missing(course, curriculum["coreqs"], courses, grades)
+            if not _offered(course, sections[row["id"]].target_classes, curriculum, student.get("class_code")):
+                found.append(rules.finding("SECTION_NOT_OFFERED", f"Học phần {course} không có trong chương trình đào tạo của sinh viên.", row["id"]))
+            if curriculum["limits"] is not None:
+                found += rules.credits_above_max(rules.counted_credits(snapshot.courses[x] for x in courses if x in snapshot.courses), curriculum["limits"])
+            for f in found:
+                said[(f.code, f.message)].append(code)
+        return [rules.finding(code, f"{message} {len(who)} sinh viên: {', '.join(who[:NAMED])}{'…' if len(who) > NAMED else '.'}", row["id"], WARN)
+                for (code, message), who in said.items()]
 
     def _apply_section_enrol_class(self, c, r, identity, p, plan) -> dict:
         row = self._section(r, p["section_id"])
@@ -2355,6 +2399,19 @@ class TrainingService:
         rows = [self._section(r, x) for x in ids]
         if len({x["term_id"] for x in rows}) != 1:
             raise _invalid("Mỗi lần đăng ký các lớp của cùng một học kỳ.")
+        join = self._joining(r, student, rows)
+        lines = [f"Đăng ký {self._course_name(r, x['course_code'])}, lớp {x['section_code']}." for x in rows]
+        return Plan(join.findings, [*lines, f"Sau khi lưu bạn có {rules.credits_text(join.total)} tín chỉ"
+                                    + (f" (giới hạn {rules.credits_text(join.limits.minimum)}–{rules.credits_text(join.limits.maximum)})." if join.limits
+                                       else " (chưa xác định chương trình đào tạo).")]
+                    + ([FOLLOWS_LATER] if join.term.status == "FINALIZED" else []),
+                    extra={"term_id": join.term.id, "rows": [(x["id"], x["course_code"], bool(x["from_wishes"])) for x in rows]})
+
+    def _joining(self, r, student: str, rows: Sequence[Mapping[str, Any]], *, leaving: Mapping[str, Any] | None = None,
+                 snapshot: Snapshot | None = None) -> Joining:
+        """The rules of a registration, for a student and the classes (of one term) they take. With `leaving`, the enrolment in another class
+        of the same course that they give up for it: the course and its credits stay what they were, so only the new class is judged."""
+        ids = [x["id"] for x in rows]
         term_row, _, term = self._term(r, rows[0]["term_id"])
         if term_row["status"] == "PLANNING" or any(x["status"] != "OPEN" for x in rows):
             raise _conflict("SECTION_NOT_OPEN", "Lớp chưa mở đăng ký hoặc đã hủy.")
@@ -2364,10 +2421,10 @@ class TrainingService:
                                        x["id"]) for x in rows if not x["from_wishes"]]
         if self._hold(r, term.id, student):
             findings += rules.tuition_hold(term_row["name"], student)
-        snapshot = load_snapshot(r, [term.id])
+        snapshot = snapshot or load_snapshot(r, [term.id])
         sections = {s.id: s for s in snapshot.sections if s.status != "CANCELLED"}
         sessions = snapshot_sessions(snapshot)
-        mine = self._registered(snapshot, sections, student)
+        mine = [x for x in self._registered(snapshot, sections, student) if leaving is None or x != leaving["section_id"]]
         courses = {sections[x].course_code for x in mine}
         registered = [x for sid in mine for x in sessions.get(sid, [])]
         exams = defaultdict(list)
@@ -2386,27 +2443,24 @@ class TrainingService:
             findings += rules.section_full(section, self._active_count(r, x["id"])) + self._graded(r, x, SENT, "không nhận thêm sinh viên.")
             findings += rules.duplicate_course(section.course_code, courses | set(added))
             findings += rules.student_clash(sessions.get(x["id"], []), registered, student, names)
-            findings += rules.prerequisite_missing(section.course_code, curriculum["prereqs"].get(section.course_code, ()) if curriculum else (), grades)
-            findings += rules.prior_missing(section.course_code, curriculum["priors"].get(section.course_code, ()) if curriculum else (), grades)
+            if leaving is None:
+                findings += rules.prerequisite_missing(section.course_code, curriculum["prereqs"].get(section.course_code, ()) if curriculum else (), grades)
+                findings += rules.prior_missing(section.course_code, curriculum["priors"].get(section.course_code, ()) if curriculum else (), grades)
             registered += sessions.get(x["id"], [])
             added.append(section.course_code)
         everything = courses | set(added)
-        for code in added:
+        for code in added if leaving is None else ():
             findings += rules.corequisite_missing(code, coreqs, everything, grades)
         exam_items = [e for sid in [*mine, *ids] for e in exams[sid]]
         findings += [replace(f, level=WARN) for f in rules.exam_student_clashes(
             student, [_exam_occupancy(e, sections[e.section_id]) for e in exam_items])]
         total = rules.counted_credits(snapshot.courses[c] for c in everything if c in snapshot.courses)
         limits = curriculum["limits"] if curriculum else None
-        if limits is not None:
+        if limits is not None and leaving is None:
             findings += rules.credits_above_max(total, limits, student)
             if term.kind == "MAIN":
                 findings += rules.credits_below_min(total, limits, ref=student)
-        lines = [f"Đăng ký {snapshot.courses[x['course_code']].name}, lớp {x['section_code']}." for x in rows]
-        return Plan(findings, [*lines, f"Sau khi lưu bạn có {rules.credits_text(total)} tín chỉ"
-                               + (f" (giới hạn {rules.credits_text(limits.minimum)}–{rules.credits_text(limits.maximum)})." if limits else " (chưa xác định chương trình đào tạo).")]
-                    + ([FOLLOWS_LATER] if term.status == "FINALIZED" else []),
-                    extra={"term_id": term.id, "rows": [(x["id"], x["course_code"], bool(x["from_wishes"])) for x in rows]})
+        return Joining(findings, term, total, limits)
 
     def _apply_enrol_create(self, c, r, identity, p, plan) -> dict:
         ids = []
@@ -2506,7 +2560,7 @@ class TrainingService:
                            WHERE e.term_id=? AND w.status='PENDING' AND w.deleted_at IS NULL""", (plan.extra["term_id"],))
         if waiting is None:
             term = r.one("SELECT name, year_id FROM trn_terms WHERE id=?", (plan.extra["term_id"],))
-            for subject in self._holders("training.schedule", "TRAINING_OFFICER"):
+            for subject in self.officers():
                 self.store.notify(c, subject, "TRAINING_WITHDRAW", f"Có yêu cầu rút bớt học phần chờ xử lý, {term['name']}",
                                   "Mở mục Yêu cầu để xét các yêu cầu đang chờ.",
                                   f"/training?tab=queues&year={term['year_id']}&term={plan.extra['term_id']}")

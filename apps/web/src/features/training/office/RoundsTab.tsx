@@ -8,7 +8,7 @@ import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import { DateInput } from "@/components/shared/DateInput";
 import {
-  ROUND_KIND_LABEL, ROUND_STATE_LABEL, roundState, trainingApi, viDate, viDateTime,
+  ROUND_KIND_LABEL, ROUND_STATE_LABEL, roundLate, roundState, trainingApi, viDate, viDateTime,
   type RegistrationHold, type ReportKind, type RoundKind, type TrainingRound,
 } from "@/lib/training-api";
 import type { OfficeContext } from "../TrainingOffice";
@@ -68,6 +68,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
   const seats = live.reduce((n, s) => n + s.capacity, 0);
   const taken = live.reduce((n, s) => n + (s.active ?? 0), 0);
   const full = live.filter(s => seatsLeft(s) <= 0);
+  const waiting = live.reduce((n, s) => n + (s.waiting ?? 0), 0);
   const thin = [...live].sort((a, b) => (a.active ?? 0) / a.capacity - (b.active ?? 0) / b.capacity).slice(0, 5);
   const editable = year?.status === "DRAFT";
   const approved = year?.status === "APPROVED";
@@ -125,7 +126,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
                     {(r.opened_at || r.closed_at) && <small>{r.opened_at && `Mở lúc ${viDateTime(r.opened_at)}`}{r.closed_at && `, đóng lúc ${viDateTime(r.closed_at)}`}</small>}
                     {r.notice?.text && <small>Lời nhắn: {r.notice.text}</small>}
                   </div>
-                  <span className="campus-pill" data-tone={ROUND_TONE[state]}>{ROUND_STATE_LABEL[state]}</span>
+                  <span className="campus-pill" data-tone={roundLate(r) ? "warning" : ROUND_TONE[state]}>{roundLate(r) ? "Quá ngày, chưa đóng" : ROUND_STATE_LABEL[state]}</span>
                   {state === "PLANNED" && editable && editing?.id !== r.id && <>
                     <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Sửa đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => edit(r)}>Sửa</button>
                     <button type="button" className="campus-text-button" disabled={write.busy} aria-label={`Bỏ đợt ${ROUND_KIND_LABEL[r.kind].toLowerCase()}`} onClick={() => void remove(r)}>Bỏ</button>
@@ -144,6 +145,7 @@ export function RoundsTab({ term, year, reload, onOpenTab }: OfficeContext) {
               <p><strong>{live.length}</strong><span>lớp đang mở</span></p>
               <p><strong>{taken}</strong><span>lượt đăng ký trên {seats} chỗ</span></p>
               <p><strong>{full.length}</strong><span>lớp đã đủ chỗ</span></p>
+              {waiting > 0 && <p><strong>{waiting}</strong><span>lượt chờ chỗ</span></p>}
             </div>
             <h3 className="tr-sub">{thin.length} lớp vắng nhất</h3>
             <ul className="campus-lines">{thin.map(s => <li key={s.id}><strong>{s.course_name}</strong><span>{sectionName(s)}</span><Seats section={s} /></li>)}</ul>
