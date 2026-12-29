@@ -101,7 +101,7 @@ class Statement:
 class StatementVerdict:
     statement: Statement
     passed: bool
-    reasons: tuple[str, ...] = ()    # finite codes: NUMBER_NOT_IN_SOURCE, CODE_NOT_IN_SOURCE, DATE_NOT_IN_SOURCE, NEGATION_MISMATCH, UNIT_NOT_CITED, SEMANTIC_UNSUPPORTED, SCOPE_MISMATCH, LAYOUT_NOT_PROVEN
+    reasons: tuple[str, ...] = ()    # finite codes: NUMBER_NOT_IN_SOURCE, CODE_NOT_IN_SOURCE, DATE_NOT_IN_SOURCE, NEGATION_MISMATCH, UNIT_NOT_CITED, SEMANTIC_UNSUPPORTED, SCOPE_MISMATCH, LAYOUT_NOT_PROVEN, DIRECTION_MISMATCH
 
 
 @dataclass(frozen=True)

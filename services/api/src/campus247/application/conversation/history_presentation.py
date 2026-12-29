@@ -1,5 +1,6 @@
 """A safe source-opening alternative when the existing history policy rejects text."""
 import json
+import re
 from dataclasses import replace
 
 from campus247.agent.state import AgentState, Route, Terminal
@@ -24,7 +25,8 @@ def without_staff_mailboxes(result):
     for citation in result.citations:
         view = json.loads(citation.citation_json)
         if view.get("source_status") != "SYNTHETIC":
-            printed.append(str(view.get("quote") or ""))
+            # Some documents break an address at the "@" ("ks.phong@\nhuce.edu.vn"); the answer writes it joined.
+            printed.append(re.sub(r"\s*@\s*", "@", str(view.get("quote") or "")))
 
     def pointer(match):
         address = match.group(0)

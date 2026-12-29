@@ -12,6 +12,8 @@ import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
+from campus247.domain.policy_rules.engine import FIRST_COHORT_YEAR
+
 _K = r"\bk(?:hoa)?\s*(\d{2,3})(?!\d)"
 _PATTERNS = (
     (re.compile(_K + r"\s*(?:\(\w+\)\s*)?(?:tro ve truoc|tro xuong|va truoc|tro ve k\d+)"), "le"),
@@ -22,6 +24,8 @@ _PATTERNS = (
 _SPAN = re.compile(_K + r"\s*(?:den|-|–|toi)\s*(?:khoa\s*)?k?\s*(\d{2,3})(?!\d)")
 # A clause that sends the cohort to other rules: "Khóa 69 trở về trước áp dụng quy định hiện hành".
 _OTHER_RULES = re.compile(r"\b(?:hien hanh|quy dinh cu|quy che cu|truoc day|truoc do|quy dinh khac)\b")
+# "Quy chế này và các quy định hiện hành khác được áp dụng đối với …": the rules in force beside it are for the same people.
+_COMPANIONS = re.compile(r"\bnay va (?:cac |nhung )?(?:quy dinh|quy che|van ban)[^.;,]{0,40}?(?=\s(?:duoc )?ap dung\b)")
 # A plan the school lists in its table "K70 trở về trước" (the corpus title spells it "K70_and_earlier_verify_individual_row").
 _GROUP = re.compile(r"\s*k\s*(\d{2})\s*tro ve truoc\b")
 _FROM = re.compile(r"\btu\s+(?:khoa\s+)?k(?:hoa)?\s*(\d{2})(?!\d)")
@@ -29,10 +33,25 @@ _PRINTED = re.compile(r"\bk(?:hoa)?\s*(\d{2})(?!\d)")     # "(K69)", "KHÓA 69",
 OLDEST = 50   # "trở về trước" is read down to the cohorts that can still ask
 
 
+# "các khoá tuyển sinh từ năm 2022": a cohort named by the year it entered.
+_ENTERED = re.compile(r"\b(?:khoa\s+)?(?:tuyen sinh|trung tuyen|nhap hoc)\s+(tu\s+|truoc\s+)?(?:nam\s+)?(20[0-3]\d)(?!\s*[-–]\s*20\d\d|\d)"
+                      r"(\s*(?:den|toi)\s+(?:nam\s+)?20[0-3]\d)?")
+
+
+def cohort_of(year: int) -> int:
+    return year - FIRST_COHORT_YEAR
+
+
+def _by_number(match: re.Match) -> str:
+    last = re.search(r"\d{4}", match[3] or "")
+    return f"{match[1] or ''}khoa {cohort_of(int(match[2]))}" + (f" den khoa {cohort_of(int(last[0]))}" if last else "")
+
+
 def _fold(text: str) -> str:
     text = unicodedata.normalize("NFD", text.casefold()).replace("đ", "d")
     text = "".join(c for c in text if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", re.sub(r"_and_earlier(?:_verify_individual_row)?", " tro ve truoc", text))
+    text = re.sub(r"\s+", " ", re.sub(r"_and_earlier(?:_verify_individual_row)?", " tro ve truoc", text))
+    return _ENTERED.sub(_by_number, text)
 
 
 def _number(cohort: str | None) -> int | None:
@@ -50,6 +69,7 @@ def covers(text: str, cohort: str, *, own_rules: bool = False) -> bool:
         return False
     folded = _fold(text)
     if own_rules:
+        folded = _COMPANIONS.sub("nay", folded)
         folded = " ".join(clause for clause in re.split(r"(?<=[.;!?])\s", folded) if not _OTHER_RULES.search(clause))
     for pattern, kind in _PATTERNS:
         for match in pattern.finditer(folded):
@@ -99,7 +119,8 @@ def listing(title: str, text: str) -> Listing | None:
 
 
 # "Quy định này áp dụng đối với sinh viên đại học hệ chính quy từ khóa 70": the sentence in which a document says whom all of it is for.
-_WHOLE_DOCUMENT = re.compile(r"(?:quy\s+định|quyết\s+định|quy\s+chế|văn\s+bản|thông\s+báo|hướng\s+dẫn)\s+này\s+(?:được\s+)?áp\s+dụng\s+"
+_WHOLE_DOCUMENT = re.compile(r"(?:quy\s+định|quyết\s+định|quy\s+chế|văn\s+bản|thông\s+báo|hướng\s+dẫn)\s+này\s+"
+                             r"(?:và\s+[^.;]{3,60}?\s+)?(?:được\s+)?áp\s+dụng\s+"
                              r"(?:đối\s+với|cho|từ)\s[^.;]{5,400}", re.IGNORECASE)
 
 
@@ -113,6 +134,11 @@ def excludes(applicability: str, cohort: str) -> bool:
     """The document names its cohorts and this one is not among them ("từ khóa 70" and K67)."""
     folded = _fold(applicability)
     return bool(applicability and any(p.search(folded) for p, _ in _PATTERNS) and not covers(applicability, cohort, own_rules=True))
+
+
+def by_year(applicability: str) -> bool:
+    """The document names its cohorts by the year they entered ("các khoá tuyển sinh từ năm 2022"), not by number."""
+    return bool(re.search(r"\b20\d\d\b", applicability)) and not re.search(_K, _fold(re.sub(r"20\d\d", " ", applicability)))
 
 
 def says_not_for(statement: str, sources, cohort: str | None) -> bool:

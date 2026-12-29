@@ -28,6 +28,9 @@ The code needs the same relative layout as the repository, because it confines e
   infra/local/rag-fixture/           model and ONNX artifacts incl. onnx-linux-20261115/ (hash-pinned Linux runtime)
   infra/local/knowledge-platform-20261023/   state: identity files, keys, artifacts (restored from a backup)
   infra/local/public-rag-20261013/   paid ledger (restored from a backup; the gateway continues the counters)
+  the receipts named in infrastructure/knowledge/publication.py, and the pages each of them names (≈0.9 MB): they prove that a
+                                     file on Google Drive is the one huce.edu.vn links to. Without them the site runs, but withholds
+                                     answers about discipline (log: publication_receipt_missing)
 ```
 
 Real student data and accounts are the owner's decision. Without that decision, move **public knowledge only**: the database dump,

@@ -52,7 +52,7 @@ def cited_window(text: str, answer: str, limit: int = 500) -> str:
 from campus247.rag_v2.types import Outcome
 from campus247.rag_v2.understanding.normalize import fold
 from campus247.rag_v2.generation.rewrite import ResolvedQuestion, clean_question, rewrite_question
-from campus247.rag_v2.understanding.messy import invents_subject, looks_messy
+from campus247.rag_v2.understanding.messy import invents_subject, keeps_major, looks_messy
 from campus247.rag_v2.understanding.analyze import analyze
 from campus247.rag_v2.service import vague_reference
 
@@ -391,6 +391,10 @@ class RagV2Node:
                     cleaned = state.tool_flow.clean_question if state.tool_flow else None
                     if not cleaned and looks_messy(resolved.original, understanding.topics, understanding.question_type):
                         cleaned = await clean_question(guarded_gateway, resolved.original, deadline_ms=2200)
+                    if cleaned and not keeps_major(resolved.original, cleaned, getattr(getattr(self.service, "vocabulary", None), "aliases", {})):
+                        import logging
+                        logging.getLogger("campus247.rag_v2").warning("rag_v2_clean_rejected reason=major_replaced")
+                        cleaned = None
                     # A question that leans on "cái này" names nothing; a restatement ("Quy định áp dụng cho sinh viên khóa
                     # nào?") would invent a subject and get answered instead of asked what "cái này" is.
                     if cleaned and not vague_reference(resolved.original):

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from campus247.rag_v2.scope_ranges import cohort_of
 from campus247.rag_v2.types import Understanding
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
 
@@ -126,6 +127,14 @@ _NOT_A_CLASS_CODE = frozenset({"tc", "tin", "tiet", "sv", "sinh", "mon", "hp", "
                                "thang", "nam", "ky", "buoi", "tuan", "dong", "trieu", "nghin"})
 
 
+# "Em trúng tuyển năm 2019", "sinh viên nhập học 2021", "khóa tuyển sinh năm 2022": the year a person entered names the cohort. A calendar,
+# a score or a round of admission of a year names none, and "từ khóa tuyển sinh 2024" is a range.
+_ENTERED = re.compile(
+    r"(?<!\blich )(?<!\bdiem )(?<!\bdot )(?<!\bngay )(?<!\bhan )(?<!\bthu tuc )(?<!\bho so )(?<!\bthong bao )(?<!\bke hoach )(?<!\bgiay )(?<!\bgiay bao )"
+    r"(?<!\btu )(?:\b(?:trung tuyen|nhap hoc|nhap truong|vao truong|vao hoc|do dai hoc)|(?<!\btu )\b(?:khoa|sinh vien|sv) tuyen sinh)"
+    r"\s+(?:vao\s+|hoi\s+|tu\s+)?(?:nam\s+)?(20[1-3]\d)\b(?!\s*(?:-|–|den\b|toi\b|tro\b|ve\b|va sau\b|va truoc\b))")
+
+
 def _cohorts(text: str) -> list[str]:
     """Cohort numbers named as "K71", "K71CD" or by a class code such as "71CS" / "66XD1" (a number then letters)."""
     found = [m[1] for m in re.finditer(r"\bk\s*(\d{2,3})(?=[a-z]|\b)", text)]
@@ -134,6 +143,8 @@ def _cohorts(text: str) -> list[str]:
     for m in re.finditer(r"\b(\d{2})([a-z]{2,})\d?\b", text):
         if 55 <= int(m[1]) <= 80 and m[2] not in _NOT_A_CLASS_CODE:
             found.append(m[1])
+    if not found and (year := _ENTERED.search(text)) and 2010 <= int(year[1]) <= 2035:
+        found.append(str(cohort_of(int(year[1]))))
     return found
 
 

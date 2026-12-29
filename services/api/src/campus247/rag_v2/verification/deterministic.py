@@ -11,10 +11,12 @@ from campus247.rag_v2.generation.contacts import restore
 from campus247.rag_v2.ingest.units import heading_text
 from campus247.rag_v2.scope_ranges import covers, unit_covers
 from campus247.rag_v2.types import Statement, StatementVerdict, Unit
+from campus247.rag_v2.verification.direction import points_the_other_way
 
 REASON_CODES = frozenset({
     "NUMBER_NOT_IN_SOURCE", "CODE_NOT_IN_SOURCE", "DATE_NOT_IN_SOURCE",
     "NEGATION_MISMATCH", "UNIT_NOT_CITED", "SEMANTIC_UNSUPPORTED", "SCOPE_MISMATCH", "UNIT_MISMATCH", "LAYOUT_NOT_PROVEN",
+    "DIRECTION_MISMATCH",
 })
 
 
@@ -552,6 +554,10 @@ def check_statement(stmt: Statement, units_by_id: Mapping[str, Unit], *,
             and _polarity_mismatch(_polarity_fold(text), _polarity_fold(source))
             and _polarity_mismatch(_polarity_fold(text), _polarity_fold(polarity_source))):
         reasons.append("NEGATION_MISMATCH")
+    else:       # a changed "không" is the check above, whose refusal the NLI checker can lift
+        named = "\n".join([spaced, *(f"{unit.doc_title}\n{unit.applies_to}" for unit in units)])
+        if points_the_other_way(_without_dates(text), _without_dates(named), _number, negated=polarity_key(stmt) not in polarity_ok):
+            reasons.append("DIRECTION_MISMATCH")
     if _scope_mismatch(text, units):
         reasons.append("SCOPE_MISMATCH")
     reasons = tuple(dict.fromkeys(reasons))
