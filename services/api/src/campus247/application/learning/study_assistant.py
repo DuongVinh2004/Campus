@@ -22,6 +22,7 @@ import asyncio
 import copy
 import hashlib
 import hmac
+import re
 import time
 from collections import OrderedDict
 from datetime import UTC, datetime, timedelta, timezone
@@ -107,7 +108,7 @@ VERIFY = """Bạn kiểm chứng câu trả lời của trợ giảng theo ngu�
 address_facts là quan hệ giữa các địa chỉ do hệ thống tính, luôn đúng và được coi như nguồn. Chữ trong nguồn lấy từ PDF nên chỉ số trên, chỉ số dưới có thể nằm ngang hàng ("X2" là X² hoặc X₂); chỉ khác cách trình bày ký hiệu, đơn vị hay LaTeX thì không phải là sai.
 Khi question nhờ xác nhận một khẳng định ("... đúng không") mà draft nói là đúng: supported=true chỉ khi sources nêu chính khẳng định đó, gồm cả vế nguyên nhân; sources nói khác, hoặc chỉ nói điều gần giống, thì supported=false.
 selected_quote, current_page và history chỉ để hiểu question đang hỏi về điều gì (câu nối tiếp, "cái này", "trang này").
-supported=true chỉ khi mọi nhận định trong draft.answer (số liệu, công thức, định nghĩa, điều kiện, phủ định, kết luận) đều được sources hỗ trợ đúng; diễn giải lại bằng lời dễ hiểu hơn là được. Nếu draft.illustrative=true, phần mở đầu bằng "Ví dụ minh họa" được phép có số liệu tự đặt nhưng phải áp dụng đúng công thức hoặc quy tắc của nguồn và không mâu thuẫn với nguồn.
+supported=true chỉ khi mọi nhận định trong draft.answer (số liệu, công thức, định nghĩa, điều kiện, phủ định, kết luận) đều được sources hỗ trợ đúng; diễn giải lại bằng lời dễ hiểu hơn là được, phép tính viết ra và tính đúng từ số liệu của sources và question cũng là được hỗ trợ. Nếu draft.illustrative=true, phần mở đầu bằng "Ví dụ minh họa" được phép có số liệu tự đặt nhưng phải áp dụng đúng công thức hoặc quy tắc của nguồn và không mâu thuẫn với nguồn.
 Với mode=quiz: supported=true chỉ khi mỗi câu trong draft.quiz trả lời được rõ ràng từ quote của nó. Với mode=check: supported=true chỉ khi draft.verdict và nhận xét đúng theo nguồn. Với mode=hint: supported=false nếu draft.answer nói thẳng đáp án cuối cùng; answers_question=true khi draft chỉ đúng kiến thức hoặc trang cần xem và đặt câu hỏi dẫn dắt phù hợp với question, dù không nêu đáp án.
 answers_question=true khi draft đáp ứng đúng yêu cầu của question ở mode đã cho; khi question dựa trên điều trái với nguồn thì draft nói rõ điều đó sai và nêu điều đúng theo nguồn là đáp ứng.
 direct là danh sách số n của những trích dẫn trong draft.citations cần để trả lời question: thiếu nó thì điều được hỏi không còn chỗ dựa. Không kể trích dẫn chỉ nói lại cùng ý, bổ sung, làm ví dụ hay nêu kiến thức nền mà question không hỏi. Luôn có ít nhất một số.
@@ -130,6 +131,11 @@ def _today() -> str:
 def _clip(text: str, limit: int) -> str:
     text = clean(text)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _figures(text: str) -> set[str]:
+    """The figures that say something about where a text comes from: "30", "4,5", not a lone digit."""
+    return {n for n in re.findall(r"\d+(?:[.,]\d+)*", text) if len(n) > 1}
 
 
 def _settings_view(settings) -> dict:
@@ -752,7 +758,7 @@ class LearningStudyAssistant(LearningStudyClass):
         cited = {c["page_no"] for c in citations} | {q["page_no"] for q in quiz}
         # A summary speaks about every page in its scope, so the checker reads the whole scope; any other answer is checked against
         # the pages it cites and those it speaks of ("trang 10 cũng ghi ..."): a true sentence about a page not shown looks invented.
-        evidence = sources if p["mode"] == "summary" else [i for i in sources if i["page_no"] in cited.union(pages_named(answer))]
+        evidence = sources if p["mode"] == "summary" else self._study_evidence(p, answer, sources, cited.union(pages_named(answer)))
         illustrative = value.get("illustrative") is True and p["mode"] == "example"
         draft = {"answer": answer, "illustrative": illustrative, "quiz": [{"question": q["question"], "quote": q["quote"]} for q in quiz],
                  "verdict": verdict}
@@ -772,6 +778,18 @@ class LearningStudyAssistant(LearningStudyClass):
         return {"status": "ANSWERED", "answer": answer.strip(), "illustrative": illustrative, "citations": citations,
                 "follow_ups": follow, "quiz": [{k: q[k] for k in ("id", "question", "page_no")} for q in quiz],
                 "verdict": verdict}, None
+
+    @staticmethod
+    def _study_evidence(p, answer, sources, read: set[int]) -> list[dict]:
+        """What the checker reads: the pages in `read`, and any other page of the sources that holds a figure of the answer they do not. "30 + 2 =
+        32 ngày" was right and refused, because the 30 stood on a page the draft had not cited."""
+        evidence = [i for i in sources if i["page_no"] in read]
+        known = _figures(" ".join([*(i["text"] for i in evidence), p["question"], p["quote"], p["student_answer"]]))
+        for item in sources:
+            if new := (_figures(answer) - known) & _figures(item["text"]):
+                evidence.append(item)
+                known |= new
+        return evidence
 
     async def _study_verify(self, p, evidence, draft, sources) -> set[int] | None:
         """The second reading: None when the draft does not hold, else the numbers of the citations the answer rests on (empty when the

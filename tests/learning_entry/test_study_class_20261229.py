@@ -152,6 +152,15 @@ def test_other_lectures_that_are_slow_or_broken_never_hold_up_or_fail_the_answer
     assert reply.status_code == 200 and reply.json()["elsewhere"] == []
 
 
+# ------------------------------------------------------------------------------------------------ what the checker reads
+def test_the_checker_reads_the_page_that_holds_a_figure_the_draft_did_not_cite(room):  # noqa: F811
+    lecture(room, ["Sơ đồ mạng. Dự án kéo dài 30 ngày.", "Công việc E là công việc găng, trễ bao nhiêu thì dự án trễ bấy nhiêu.", "Công việc B có dự trữ 1 ngày.", "Phần đọc thêm."])
+    room.gateway.draft = answered(2, "Công việc E là công việc găng, trễ bao nhiêu thì dự án trễ bấy nhiêu.", answer="E trễ 2 ngày thì dự án thành 30 + 2 = 32 ngày.")
+    assert ask(room, page_no=2, question="E trễ 2 ngày thì dự án mất bao lâu").json()["status"] == "ANSWERED"
+    checked = content(room.gateway.requests[-1])
+    assert {i["page_no"] for i in checked["sources"]} == {1, 2}               # page 1 for its 30; pages 3 and 4 have nothing to say here
+
+
 # ------------------------------------------------------------------------------------------------ English
 def test_the_question_words_of_english_do_not_decide_what_is_found():
     pages = {1: "What this course is about and how you are graded for the work that you hand in", 2: "Round robin gives each process a time quantum",
