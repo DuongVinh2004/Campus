@@ -118,6 +118,8 @@ All notable changes to this project are documented here. The format follows [Kee
   says for whom it is.
 - One address that a source breaks at the "@" no longer makes the whole answer unshowable; only the address is replaced by a pointer to the source.
 - A question with the initialism of a major ("K69 QLĐT") is read as typed when its restatement would name something else.
+- A server without the receipts that prove a regulation comes from the school says so in its log (`publication_receipt_missing`); it withheld answers about
+  discipline with nothing to show why. A receipt written on Windows is read on Linux. The guide of `infra/cloud` lists these files.
 - The assistant answers a question about "từ 05/01 đến 10/01" or "thứ 2 đến thứ 6" for every day of the range, reads "tuần sau nữa" and the school year
   of a term, and no longer takes "có những" for the lecturer "cô Nhung" or a course name inside the name of a programme.
 - Telephone numbers written in groups, student codes and citizen numbers are masked in lectures, support cases and documents before a model reads them.

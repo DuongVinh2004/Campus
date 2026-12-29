@@ -1,5 +1,6 @@
 """Validate retained acquisition evidence before attesting external attachments."""
 import json
+import logging
 import re
 from html.parser import HTMLParser
 from time import monotonic
@@ -87,6 +88,22 @@ async def verified_attachment(platform, conn, row, release_id):
     return result
 
 
+_missing: set = set()
+
+
+def _say_missing(name):
+    """Once per process: without its receipt a regulation kept on Google Drive is not known as the school's, and every answer about
+    discipline that rests on it is withheld with nothing else to show why."""
+    if name not in _missing:
+        _missing.add(name)
+        logging.getLogger("campus247.publication").warning("publication_receipt_missing file=%s", name)
+
+
+def _written_here(name):
+    """A receipt made on Windows names its page "infra\\local\\…"; on the Linux server that is one file name, not a path."""
+    return name.replace("\\", "/")
+
+
 _version_cache: dict = {}
 _acquisition_cache: dict = {}
 
@@ -152,6 +169,7 @@ async def _verify_version(platform, conn, row):
             (_HANDBOOK_ACQUISITION, _HANDBOOK_ACQUISITION_SHA256)):
         acquisition = checked_path(root / name, root)
         if not acquisition.is_file():
+            _say_missing(name)
             continue
         results = _acquisition_results(acquisition, expected_sha256)
         if results is not None:
@@ -161,7 +179,7 @@ async def _verify_version(platform, conn, row):
     item = matches[0]
     if not official_huce_uri(item["publisher_url"]):
         return None
-    html = checked_path(root / item["publisher_file"], root).read_bytes()
+    html = checked_path(root / _written_here(item["publisher_file"]), root).read_bytes()
     if digest(html) != item["publisher_sha256"]:
         return None
     links = _Links()
@@ -172,7 +190,7 @@ async def _verify_version(platform, conn, row):
     if not same_published_attachment(published_link, item["linked_url"]):
         if not item.get("viewer_file"):
             return None
-        viewer = checked_path(root / item["viewer_file"], root).read_bytes()
+        viewer = checked_path(root / _written_here(item["viewer_file"]), root).read_bytes()
         if (digest(viewer) != item.get("viewer_sha256")
                 or not same_flipbook_pdf(published_link, item["linked_url"], viewer.decode("utf-8", "ignore"))):
             return None
