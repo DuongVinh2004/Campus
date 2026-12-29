@@ -2,10 +2,12 @@ import { defineConfig } from "@playwright/test";
 
 /**
  * Journeys through the built web in front of the deployed application (scripts/ci/deployed_app.py): no database, model or provider.
+ * E2E_BROWSER picks chromium (default), firefox or webkit, the engine of Safari: one run each, because the journeys change the accounts.
  * Needs `pnpm --filter web build` first. Locally: `CHROMIUM_PATH=<an installed Chromium> pnpm --filter web exec playwright test -c playwright.ci.config.ts`.
  */
 const API = 8415, WEB = 3415;
 const python = process.env.E2E_PYTHON ?? "python";
+const browserName = (process.env.E2E_BROWSER ?? "chromium") as "chromium" | "firefox" | "webkit";
 
 export default defineConfig({
   testDir: "./e2e-ci",
@@ -18,6 +20,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: "line",
   use: {
+    browserName,
     baseURL: `http://127.0.0.1:${API}`,
     actionTimeout: 10_000,
     navigationTimeout: 20_000,

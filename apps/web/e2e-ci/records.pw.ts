@@ -82,11 +82,16 @@ test("marks go from the lecturer to the head of department and back, then to the
   const cells = lecturer.locator("input[data-column]");
   await expect(cells).toHaveCount(100);
   // Two columns copied from a spreadsheet, the last student without the mark of the exam.
-  const block = Array.from({ length: 50 }, (_, n) => `${6 + n % 4},5\t${n === 49 ? "" : 7 + n % 3}`).join("\r\n");
-  await cells.first().evaluate((node, text) => {
-    const data = new DataTransfer(); data.setData("text", text);
-    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  const block = Array.from({ length: 50 }, (_, n) => `${6 + n % 4},5\t${n === 49 ? "" : 7 + n % 3}`).join("\n");
+  // Copied and pasted with the keyboard: Firefox gives a page's own paste event an empty clipboard.
+  await lecturer.evaluate(text => {
+    const area = document.body.appendChild(document.createElement("textarea"));
+    area.id = "copied"; area.value = text; area.focus(); area.select();
   }, block);
+  await lecturer.keyboard.press("ControlOrMeta+C");
+  await lecturer.evaluate(() => document.getElementById("copied")?.remove());
+  await cells.first().focus();
+  await lecturer.keyboard.press("ControlOrMeta+V");
   await lecturer.getByRole("button", { name: "Lưu điểm", exact: true }).click();
   await agree(lecturer, "Lưu điểm");
   await expect(lecturer.getByRole("heading", { name: "49/50 sinh viên đã đủ điểm" })).toBeVisible();

@@ -329,6 +329,16 @@ function ExistingChatPage() {
     };
     controller.signal.addEventListener("abort", stopAttempt, { once: true });
 
+    // Refused before anything was saved: the limit of a minute, or of a day, which says so itself.
+    const overLimit = async (refused: Response) => {
+      const limit = limitMessage((await refused.json().catch(() => null))?.detail);
+      if (!current()) return;
+      setStatus("error");
+      setErrorMessage(limit);
+      setCitations([]);
+      showAssistant(limit, "failed");
+    };
+
     try {
       const authHeaders: Record<string, string> = {
         "Content-Type": "application/json",
@@ -352,6 +362,8 @@ function ExistingChatPage() {
           setErrorMessage(t("cpage.1"));
           return;
         }
+
+        if (convRes.status === 429) return await overLimit(convRes);
 
         if (!convRes.ok) {
           throw new Error(t("cpm.1", { status: convRes.status }));
@@ -434,16 +446,7 @@ function ExistingChatPage() {
         return;
       }
 
-      if (response.status === 429) {
-        // Refused before anything was saved, too: the limit of a minute, or of a day, which says so itself.
-        const limit = limitMessage((await response.json().catch(() => null))?.detail);
-        if (!current()) return;
-        setStatus("error");
-        setErrorMessage(limit);
-        setCitations([]);
-        showAssistant(limit, "failed");
-        return;
-      }
+      if (response.status === 429) return await overLimit(response);
 
       if (!response.ok) {
         throw new Error(t("cpm.2", { status: response.status }));
