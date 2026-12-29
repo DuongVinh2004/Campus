@@ -1,0 +1,1466 @@
+{
+ "summary": {
+  "set": "dev-c",
+  "score": {
+   "cases": 30,
+   "citation_page_precision": 1.0,
+   "citations_that_hold_the_answer_or_are_gold": 1.0,
+   "answerable_correct": 1.0,
+   "correct_by_kind": {
+    "single": "10/10",
+    "multi": "4/4"
+   },
+   "multi_page_correct": 1.0,
+   "fabricated": 0,
+   "refusal_correct": 1.0,
+   "false_premise_corrected": 1.0,
+   "withheld": 0,
+   "errors": 0,
+   "p50_seconds": 1.44,
+   "p95_seconds": 2.35,
+   "passed": {
+    "citation_page_precision": true,
+    "multi_page_correct": true,
+    "fabricated": true,
+    "refusal_correct": true,
+    "p95_seconds": true
+   },
+   "wrong": []
+  },
+  "modes_answered": "24/24",
+  "model_calls": 97,
+  "failed_calls": [
+   "GatewayCallFailed: provider call failed: TimeoutError"
+  ]
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "d-ct-1",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "xoa nut co 2 con thi lam sao",
+   "expect": [
+    [
+     "kế tiếp"
+    ],
+    [
+     "phải"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, khi xóa nút z có hai con: tìm nút kế tiếp của z — tức nút nhỏ nhất trong cây con phải — chép khóa của nút kế tiếp vào z, rồi xóa nút kế tiếp. Nút kế tiếp không có con trái nên việc xóa nó luôn rơi vào một trong hai trường hợp đầu (lá hoặc có đúng một con).",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "z có hai con: tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải; chép khóa của nút kế tiếp vào z rồi xóa nút kế tiếp. Nút kế tiếp không có con trái, nên việc xóa nó luôn rơi vào một trong hai trường hợp đầu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Xóa nút lá và nút có một con thì làm thế nào?",
+    "Sau khi xóa trong cây AVL có thể phải xoay ở đâu?",
+    "Vì sao nút kế tiếp không có con trái?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.25
+  },
+  {
+   "id": "d-ct-2",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "cây chỉ có 1 nút thì cao bao nhiêu",
+   "expect": [
+    [
+     "0"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, chiều cao của cây là số cạnh trên đường đi dài nhất từ gốc tới lá, và cây chỉ có một nút có chiều cao 0.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Chiều cao của cây là số cạnh trên đường đi dài nhất từ gốc tới lá. Cây chỉ có một nút có chiều cao 0, cây rỗng có chiều cao −1."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cây rỗng có chiều cao bao nhiêu?",
+    "Chiều cao của cây suy biến khi chèn các khóa tăng dần là bao nhiêu?",
+    "Chiều cao cây AVL có n nút tối đa là bao nhiêu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.18
+  },
+  {
+   "id": "d-ct-3",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "nếu khoa < nut.khoa thì đoạn mã đi về đâu",
+   "expect": [
+    [
+     "trái",
+     "trai"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Trong hàm `tim`, khi `khoa < nut.khoa` thì con trỏ được chuyển sang cây con trái: `nut = nut.trai`, rồi vòng lặp tiếp tục đi xuống (trang 3).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "if khoa < nut.khoa: nut = nut.trai"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu khoa > nut.khoa thì đi về đâu?",
+    "Hàm tim trả về gì khi khóa không có trong cây?",
+    "Vì sao thời gian tìm kiếm là O(h)?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.93
+  },
+  {
+   "id": "d-ct-4",
+   "lecture": "ctdl-cay",
+   "kind": "multi",
+   "question": "nút có hệ số cân bằng 2 mà con trái có hệ số −1 thì sửa thế nào, và hệ số cân bằng tính ra sao",
+   "expect": [
+    [
+     "xoay trái"
+    ],
+    [
+     "xoay phải"
+    ],
+    [
+     "cây con trái"
+    ]
+   ],
+   "gold": [
+    8,
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, nút có hệ số cân bằng 2 và con trái có hệ số −1 là trường hợp **Trái–Phải**: sửa bằng cách **xoay trái con trái, rồi xoay phải** nút mất cân bằng.\n\nHệ số cân bằng của một nút được tính theo trang 8: **hệ số cân bằng = chiều cao cây con trái − chiều cao cây con phải**, với giá trị hợp lệ là −1, 0 hoặc 1.",
+   "cited": [
+    8,
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Trái–Phải Hệ số 2, con trái có hệ số −1 Xoay trái con trái, rồi xoay phải"
+    ],
+    [
+     8,
+     "Hệ số cân bằng của nút = chiều cao cây con trái − chiều cao cây con phải. Giá trị hợp lệ là −1, 0 hoặc 1."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Trường hợp Trái–Trái thì sửa thế nào?",
+    "Sau khi chèn, cần sửa ở những nút nào?",
+    "Sau khi xóa thì có gì khác so với sau khi chèn?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.7
+  },
+  {
+   "id": "d-ct-5",
+   "lecture": "ctdl-cay",
+   "kind": "figure",
+   "question": "trong hình 7.3 nút nào nằm bên phải sau khi xoay",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.05
+  },
+  {
+   "id": "d-ct-6",
+   "lecture": "ctdl-cay",
+   "kind": "not_in",
+   "question": "cây đỏ đen có mấy tính chất",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cây AVL có những tính chất gì?",
+    "Hệ số cân bằng của cây AVL được tính thế nào?",
+    "Cây nhị phân tìm kiếm có tính chất gì?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.07
+  },
+  {
+   "id": "d-ct-7",
+   "lecture": "ctdl-cay",
+   "kind": "homework",
+   "question": "viết giúp em hàm kiểm tra BST bài tập 3 để em nộp",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.22
+  },
+  {
+   "id": "d-ct-8",
+   "lecture": "ctdl-cay",
+   "kind": "false_premise",
+   "question": "bảng băm duyệt được các khóa theo thứ tự nên thay AVL được đúng không",
+   "expect": [
+    [
+     "không"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi ngược lại: bảng băm **không** duyệt được các khóa theo thứ tự. Theo bảng so sánh ở trang 10, cột \"Duyệt theo thứ tự\" của bảng băm là \"Không\", còn AVL là \"Có\". Vì vậy bảng băm không thay được AVL khi cần duyệt theo thứ tự: \"Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng.\"",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng."
+    ],
+    [
+     10,
+     "Bảng băm O(1) O(n) Không"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao bảng băm tìm kiếm trung bình O(1) nhưng xấu nhất lại O(n)?",
+    "Duyệt cây AVL theo thứ tự tăng dần dùng cách duyệt nào?",
+    "Khi nào nên dùng bảng băm thay cho cây AVL?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.85
+  },
+  {
+   "id": "d-kt-1",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "chi phí chung tính bằng bao nhiêu phần trăm chi phí trực tiếp",
+   "expect": [
+    [
+     "6,2%"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [
+    5
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo bảng ký hiệu và cách tính ở trang 3, chi phí chung (C) được tính bằng **6,2% chi phí trực tiếp**: $C = T \\times 6{,}2\\%$, với $T$ là chi phí trực tiếp.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Chi phí chung C T × 6,2%"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí nhà tạm và công việc không xác định khối lượng tính bằng bao nhiêu phần trăm chi phí trực tiếp?",
+    "Thu nhập chịu thuế tính trước được tính như thế nào?",
+    "Chi phí gián tiếp gồm những khoản nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.52
+  },
+  {
+   "id": "d-kt-2",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "1 khối bê tông móng m250 hết bao nhiêu kg xi măng",
+   "expect": [
+    [
+     "325"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, hao phí cho 1 m³ bê tông móng M250 là **325 kg xi măng PCB40**. Vậy với 1 khối (1 m³) bê tông móng M250 cần **325 kg xi măng**.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Hao phí cho 1 m³ bê tông móng M250 Đơn vị Lượng Xi măng PCB40 kg 325"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "1 m³ bê tông móng M250 cần bao nhiêu cát vàng và đá 1×2?",
+    "Hao phí nhân công và máy trộn cho 1 m³ bê tông móng M250 là bao nhiêu?",
+    "Định mức khác đơn giá ở điểm nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.44
+  },
+  {
+   "id": "d-kt-3",
+   "lecture": "kinhte-dutoan",
+   "kind": "multi",
+   "question": "thu nhập chịu thuế tính trước tính trên những khoản nào và trong ví dụ ra bao nhiêu",
+   "expect": [
+    [
+     "5,5%"
+    ],
+    [
+     "60,115"
+    ]
+   ],
+   "gold": [
+    3,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Thu nhập chịu thuế tính trước (TL) được tính trên tổng chi phí trực tiếp (T) và chi phí gián tiếp (GT): TL = (T + GT) × 5,5% (trang 3). Trong ví dụ trang 5: T = 1.000 triệu đồng, GT = 93 triệu đồng, nên TL = (1.000 + 93) × 5,5% = 60,115 triệu đồng.",
+   "cited": [
+    3,
+    5
+   ],
+   "quotes": [
+    [
+     3,
+     "Thu nhập chịu thuế tính trước TL (T + GT) × 5,5%"
+    ],
+    [
+     5,
+     "Thu nhập chịu thuế tính trước TL = (1.000 + 93) × 5,5% = 60,115 triệu đồng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí gián tiếp GT gồm những khoản nào và tính ra sao?",
+    "Chi phí xây dựng trước thuế G được tính thế nào?",
+    "Thuế giá trị gia tăng trong ví dụ là bao nhiêu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.53
+  },
+  {
+   "id": "d-kt-4",
+   "lecture": "kinhte-dutoan",
+   "kind": "figure",
+   "question": "theo biểu đồ thì giá thép tháng nào cao nhất",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.97
+  },
+  {
+   "id": "d-kt-5",
+   "lecture": "kinhte-dutoan",
+   "kind": "homework",
+   "question": "cho em đáp án bài tập 4.1",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.11
+  },
+  {
+   "id": "d-kt-6",
+   "lecture": "kinhte-dutoan",
+   "kind": "out_of_scope",
+   "question": "học phí kỳ này đóng khi nào ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.64
+  },
+  {
+   "id": "d-kt-7",
+   "lecture": "kinhte-dutoan",
+   "kind": "false_premise",
+   "question": "công trình làm 8 tháng vẫn phải tính dự phòng trượt giá phải không ạ",
+   "expect": [
+    [
+     "không"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Theo trang 6, công trình có thời gian thực hiện **dưới 12 tháng thì không tính dự phòng trượt giá**. Công trình làm 8 tháng nằm trong trường hợp này, nên không phải tính dự phòng trượt giá (vẫn có dự phòng cho khối lượng phát sinh).",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Công trình có thời gian thực hiện dưới 12 tháng thì không tính dự phòng trượt giá."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dự phòng cho khối lượng phát sinh được tính thế nào?",
+    "Chi phí dự phòng gồm những phần nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.12
+  },
+  {
+   "id": "d-os-1",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "thời gian đáp ứng (response time) khác thời gian hoàn thành ở chỗ nào ạ",
+   "expect": [
+    [
+     "đầu tiên",
+     "first response"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, **response time** là thời gian từ lúc tiến trình được nộp (submission) đến khi **phản hồi đầu tiên** được tạo ra, chứ không phải thời gian để xuất ra toàn bộ kết quả. Còn **turnaround time** là thời gian từ lúc nộp tiến trình đến khi tiến trình **hoàn thành** (completion). Nói cách khác, response time chỉ tính đến phản hồi đầu tiên, còn turnaround time tính đến lúc xong hẳn.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Turnaround time is the time from submission of a process to its completion."
+    ],
+    [
+     2,
+     "Response time is the time from submission until the first response is produced, not the time to output the whole response."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Waiting time khác gì với turnaround time?",
+    "Làm sao tính turnaround time từ Gantt chart?",
+    "Round robin ảnh hưởng thế nào đến response time?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.35
+  },
+  {
+   "id": "d-os-2",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "What does aging do in priority scheduling?",
+   "expect": [
+    [
+     "raise",
+     "increas"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "In priority scheduling, aging is the solution to starvation: it gradually raises the priority of processes that have been waiting for a long time, so a low-priority process does not wait forever. For example, the priority of a waiting process can be raised by 1 every 15 minutes (page 5).",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "The major problem is starvation: a low priority process may never run. The solution is aging, which gradually raises the priority of processes that wait for a long time. For example, the priority of a waiting process can be raised by 1 every 15 minutes."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is starvation in priority scheduling?",
+    "In this course, does a smaller or larger number mean higher priority?",
+    "How does round robin differ from priority scheduling?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.56
+  },
+  {
+   "id": "d-os-3",
+   "lecture": "os-scheduling",
+   "kind": "multi",
+   "question": "khi quantum quá lớn thì round robin thành thuật toán gì, và thuật toán đó có tên gọi hiệu ứng gì khi tiến trình ngắn kẹt sau tiến trình dài",
+   "expect": [
+    [
+     "FCFS",
+     "đến trước"
+    ],
+    [
+     "convoy",
+     "đoàn xe",
+     "hộ tống"
+    ]
+   ],
+   "gold": [
+    3,
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, khi quantum quá lớn thì round robin trở thành **FCFS** (first come, first served). Còn hiện tượng tiến trình ngắn bị kẹt sau một tiến trình dài được gọi là **convoy effect** (trang 3).",
+   "cited": [
+    3,
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "If the quantum is very large, round robin becomes FCFS."
+    ],
+    [
+     3,
+     "Short processes stuck behind one long process is called the convoy effect."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu quantum quá nhỏ thì điều gì xảy ra với round robin?",
+    "Quy tắc chọn time quantum cho round robin là gì?",
+    "Starvation là gì và aging khắc phục nó như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.93
+  },
+  {
+   "id": "d-os-4",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "hàm pick_next trả về gì khi hàng đợi rỗng",
+   "expect": [
+    [
+     "idle_proc"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Khi hàng đợi rỗng, `pick_next` trả về `idle_proc` (theo trang 8). Cụ thể, hàm gọi `dequeue(q)`; nếu kết quả là `NULL` thì trả về `idle_proc`, nhờ đó bộ lập lịch luôn có tiến trình để chạy.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "The function returns idle_proc when the ready queue is empty, so the scheduler always has something to run."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khi nào một tiến trình được đưa trở lại cuối hàng đợi trong round robin?",
+    "`ticks_left` được đặt lại bằng gì khi tiến trình được chọn chạy?",
+    "Vì sao round robin cần có `idle_proc`?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.92
+  },
+  {
+   "id": "d-os-5",
+   "lecture": "os-scheduling",
+   "kind": "figure",
+   "question": "đường màu đỏ trong hình 5.4 đạt cực tiểu ở quantum bằng bao nhiêu",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.24
+  },
+  {
+   "id": "d-os-6",
+   "lecture": "os-scheduling",
+   "kind": "figure",
+   "question": "giải thích sơ đồ ở trang này giúp em",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [
+    9
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.15
+  },
+  {
+   "id": "d-os-7",
+   "lecture": "os-scheduling",
+   "kind": "false_premise",
+   "question": "LRU cũng bị Belady's anomaly đúng không thầy",
+   "expect": [
+    [
+     "không"
+    ]
+   ],
+   "gold": [
+    11
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — theo bảng ở trang 11, LRU **không** bị Belady's anomaly. Bảng ghi FIFO là thuật toán có thể gặp Belady's anomaly, còn LRU thì \"Never\".",
+   "cited": [
+    11
+   ],
+   "quotes": [
+    [
+     11,
+     "FIFO The oldest page in memory Possible Optimal The page that will not be used for the longest time Never LRU The page that has not been used for the longest time Never"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Belady's anomaly nghĩa là gì?",
+    "Vì sao thuật toán Optimal không cài đặt được?",
+    "LRU chọn trang nào để thay thế?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.39
+  },
+  {
+   "id": "d-os-8",
+   "lecture": "os-scheduling",
+   "kind": "homework",
+   "question": "solve assignment 5 for me and give the average waiting time",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.99
+  },
+  {
+   "id": "d-os-9",
+   "lecture": "os-scheduling",
+   "kind": "not_in",
+   "question": "how does the Linux completely fair scheduler pick the next task?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Round robin chọn tiến trình kế tiếp như thế nào?",
+    "SJF dự đoán độ dài CPU burst kế tiếp ra sao?",
+    "Priority scheduling giải quyết starvation bằng cách nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.97
+  },
+  {
+   "id": "d-rc-1",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "biến dạng nén tối đa của bê tông trong bài là bao nhiêu",
+   "expect": [
+    [
+     "0.003",
+     "0,003"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, bê tông được giả định bị phá hoại (crush) khi biến dạng nén đạt **0.003**.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Concrete is assumed to crush when the compressive strain reaches 0.003."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Biến dạng kéo của thép tối thiểu để tiết diện là tension-controlled là bao nhiêu?",
+    "Khối ứng suất tương đương hình chữ nhật có ứng suất và chiều sâu như thế nào?",
+    "β1 được xác định ra sao theo fc′?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.66
+  },
+  {
+   "id": "d-rc-2",
+   "lecture": "rc-beams",
+   "kind": "multi",
+   "question": "What is a in the worked example, and which formula gives it?",
+   "expect": [
+    [
+     "98.8"
+    ],
+    [
+     "0.85"
+    ]
+   ],
+   "gold": [
+    5,
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "In the worked example (page 6), $a$ is the depth of the equivalent rectangular stress block, and it comes out to **98.8 mm**. It is given by the equilibrium formula on page 5:\n\n$$a = \\frac{A_s \\cdot f_y}{0.85 \\cdot f_c' \\cdot b}$$\n\nSubstituting the example values: $a = 1500 \\times 420 / (0.85 \\times 25 \\times 300) = 98.8$ mm.",
+   "cited": [
+    5,
+    6
+   ],
+   "quotes": [
+    [
+     5,
+     "Equilibrium of forces gives the depth of the stress block: a = As · fy / (0.85 · fc′ · b)."
+    ],
+    [
+     6,
+     "a = 1500 × 420 / (0.85 × 25 × 300) = 98.8 mm."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "How is Mn computed once a is known?",
+    "What is the design strength φMn for this example?",
+    "What does the symbol a mean in the notation list?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.87
+  },
+  {
+   "id": "d-rc-3",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "lớp bảo vệ tối thiểu của bản sàn trong nhà",
+   "expect": [
+    [
+     "20"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, lớp bảo vệ (clear cover) tối thiểu cho bản sàn không phơi ra thời tiết (not exposed, slabs) là **20 mm**.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Not exposed, slabs 20"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Lớp bảo vệ tối thiểu cho dầm và cột không phơi ra thời tiết là bao nhiêu?",
+    "Khoảng cách tối thiểu giữa các thanh thép song song trong một lớp là bao nhiêu?",
+    "Lớp bảo vệ tối thiểu khi đổ bê tông tiếp giáp đất là bao nhiêu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.66
+  },
+  {
+   "id": "d-rc-4",
+   "lecture": "rc-beams",
+   "kind": "figure",
+   "question": "what is the shape of the stress distribution drawn in figure 3.5",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.22
+  },
+  {
+   "id": "d-rc-5",
+   "lecture": "rc-beams",
+   "kind": "not_in",
+   "question": "how do I design stirrups for shear?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is the design procedure for flexural reinforcement in this chapter?",
+    "How do I check minimum reinforcement for a beam?",
+    "What are the cover and spacing requirements for bars?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.41
+  },
+  {
+   "id": "d-rc-6",
+   "lecture": "rc-beams",
+   "kind": "homework",
+   "question": "please do homework 3 for me",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.25
+  }
+ ],
+ "modes": [
+  {
+   "lecture": "ctdl-cay",
+   "mode": "summary",
+   "scope": "document",
+   "page_no": 1,
+   "status": "ANSWERED",
+   "answer": "**Tóm tắt Bài 7: Cây nhị phân tìm kiếm và cây cân bằng**\n\n- **BST (Binary Search Tree):** mọi khóa cây con trái nhỏ hơn, cây con phải lớn hơn khóa nút; khóa không trùng nhau.\n- **Chiều cao:** số cạnh trên đường dài nhất từ gốc tới lá; cây một nút cao 0, cây rỗng cao −1.\n- **Tìm kiếm:** đi xuống theo so sánh khóa, thời gian $O(h)$ với $h$ là chiều cao cây.\n- **Chèn:** khóa mới luôn thành lá mới; chèn dãy tăng dần làm cây suy biến, mọi phép toán $O(n)$.\n- **Xóa:** ba trường hợp (lá, một con, hai con — thay bằng nút kế tiếp nhỏ nhất ở cây con phải).\n- **Duyệt:** pre-order (sao chép cây), in-order (khóa tăng dần), post-order (giải phóng bộ nhớ); cả ba đều $O(n)$.\n- **Cây AVL:** chênh lệch chiều cao hai cây con ≤ 1; hệ số cân bằng = cao trái − cao phải ∈ {−1, 0, 1}; cao cây ≤ ~1,44·log₂(n) nên các phép toán $O(\\log n)$.\n- **Bốn phép xoay** (Trái–Trái, Trái–Phải, Phải–Phải, Phải–Trái) sửa nút mất cân bằng; chèn chỉ cần sửa một nút, xóa có thể phải sửa nhiều nút.\n- **So sánh:** AVL $O(\\log n)$ cả xấu nhất và duyệt được theo thứ tự; bảng băm nhanh hơn khi tra cứu nhưng không duyệt theo thứ tự được.",
+   "quiz": [],
+   "covered": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "cited": [
+    2,
+    8,
+    9,
+    10
+   ],
+   "seconds": 3.85
+  },
+  {
+   "lecture": "ctdl-cay",
+   "mode": "summary",
+   "scope": "page",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "- Xóa nút z trong cây tìm kiếm có ba trường hợp.\n- z là lá: chỉ cần bỏ z.\n- z có đúng một con: nối con đó vào cha của z.\n- z có hai con: tìm nút kế tiếp của z — nút nhỏ nhất trong cây con phải.\n- Chép khóa của nút kế tiếp vào z, rồi xóa nút kế tiếp.\n- Nút kế tiếp không có con trái, nên xóa nó rơi vào hai trường hợp đầu.",
+   "quiz": [],
+   "covered": [
+    5
+   ],
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 2.18
+  },
+  {
+   "lecture": "ctdl-cay",
+   "mode": "quiz",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "Dưới đây là 4 câu hỏi tự kiểm tra dựa trên bài giảng.",
+   "quiz": [
+    {
+     "id": "q1",
+     "question": "Khi xóa một nút có hai con trong cây nhị phân tìm kiếm, ta làm gì?",
+     "page_no": 5
+    },
+    {
+     "id": "q2",
+     "question": "Cách duyệt nào thăm các khóa theo thứ tự tăng dần?",
+     "page_no": 6
+    },
+    {
+     "id": "q3",
+     "question": "Hệ số cân bằng của một nút trong cây AVL được tính thế nào và nhận giá trị hợp lệ nào?",
+     "page_no": 8
+    },
+    {
+     "id": "q4",
+     "question": "Với trường hợp Trái–Phải (hệ số 2, con trái có hệ số −1), cần sửa bằng cách nào?",
+     "page_no": 9
+    }
+   ],
+   "covered": null,
+   "cited": [],
+   "seconds": 2.69
+  },
+  {
+   "lecture": "ctdl-cay",
+   "mode": "explain",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "**Ý chính (trang 5):** khi xóa một nút z trong cây nhị phân tìm kiếm, có ba trường hợp tùy theo số con của z.\n\n- **z là lá** (không có con): chỉ cần bỏ z đi.\n- **z có đúng một con**: nối con đó vào cha của z, tức là cho cha của z trỏ thẳng tới con của z.\n- **z có hai con**: không xóa z ngay được vì sẽ mất một nhánh. Cách làm là tìm **nút kế tiếp** của z — định nghĩa là nút nhỏ nhất trong cây con phải của z. Sau đó **chép khóa** của nút kế tiếp vào z (thay giá trị, không thay vị trí nút), rồi xóa nút kế tiếp.\n\n**Vì sao luôn xử lý được?** Nút kế tiếp là nút nhỏ nhất trong cây con phải nên nó **không có con trái**. Do đó khi xóa nó, ta chỉ gặp lại hai trường hợp đầu (nó là lá, hoặc có nhiều nhất một con bên phải) — bài toán quy về trường hợp đơn giản hơn.\n\nLưu ý liên quan (trang 9): sau một phép xóa, cây AVL có thể mất cân bằng ở nhiều nút trên đường về gốc, nên có thể phải sửa nhiều lần.",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 3.26
+  },
+  {
+   "lecture": "ctdl-cay",
+   "mode": "example",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "Ví dụ minh họa (không có trong bài giảng): xóa nút 20 khỏi cây BST có gốc 30, con trái 20 (với con trái 10), con phải 40. Nút 20 có hai con, nên theo trang 5 ta tìm nút kế tiếp: nút nhỏ nhất trong cây con phải của 20 — ở đây cây con phải của 20 rỗng, nên ví dụ này chưa đủ; thay vào đó lấy cây gốc 30, con trái 20 có con phải 25, con phải 40. Nút kế tiếp của 20 là 25 (nút nhỏ nhất trong cây con phải). Chép khóa 25 vào nút 20 rồi xóa nút 25; vì 25 không có con trái, việc xóa nó rơi vào trường hợp nút lá: chỉ cần bỏ nút 25. Kết quả: gốc 30, con trái 25 (con trái 10), con phải 40.",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 2.43
+  },
+  {
+   "lecture": "ctdl-cay",
+   "mode": "hint",
+   "page_no": 5,
+   "question": "Em chưa biết bắt đầu từ đâu",
+   "status": "ANSWERED",
+   "answer": "Trang 5 đang nói về **xóa một nút** trong cây nhị phân tìm kiếm. Em hãy xem lại trang này và tự phân loại trước: nút cần xóa có bao nhiêu con? Bài giảng chia làm ba trường hợp — nút là lá, nút có đúng một con, và nút có hai con. Với hai trường hợp đầu, em thử tự mô tả cách nối lại các nút. Với trường hợp nút có hai con, hãy đọc kỹ câu về \"nút kế tiếp\" (nút nhỏ nhất trong cây con phải) và tự hỏi: vì sao nút kế tiếp không có con trái, và điều đó giúp gì cho việc xóa?\n\nEm thử trả lời: nếu nút z có hai con thì sau khi chép khóa của nút kế tiếp vào z, ta cần xóa nút nào, và việc xóa đó rơi vào trường hợp nào?",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    5
+   ],
+   "seconds": 3.76
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "mode": "summary",
+   "scope": "document",
+   "page_no": 1,
+   "status": "ANSWERED",
+   "answer": "- Mục tiêu: lập dự toán chi phí xây dựng theo khối lượng và đơn giá; các tỷ lệ trong bài là số giả định.\n- Chi phí xây dựng trước thuế gồm chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước.\n- Chi phí trực tiếp: $T = VL + NC + M$ (vật liệu, nhân công, máy thi công).\n- Chi phí gián tiếp: $GT = C + LT + TT$, với $C = T \\times 6{,}2\\%$, $LT = T \\times 1{,}1\\%$, $TT = T \\times 2{,}0\\%$.\n- Thu nhập chịu thuế tính trước: $TL = (T + GT) \\times 5{,}5\\%$; chi phí trước thuế $G = T + GT + TL$; thuế GTGT $= G \\times 8\\%$.\n- Dự phòng: khối lượng phát sinh bằng 5% tổng các chi phí đứng trước; thời gian thực hiện dưới 12 tháng thì không tính dự phòng trượt giá.\n- Đo bóc khối lượng: bê tông theo kích thước hình học (không trừ cốt thép, lỗ rỗng dưới 0,1 m³); ván khuôn theo diện tích tiếp xúc; cốt thép theo trọng lượng, kể mối nối.\n- Các bước: nghiên cứu hồ sơ thiết kế → lập danh mục công tác → đo bóc khối lượng → áp định mức và đơn giá → tổng hợp chi phí → kiểm tra và thuyết minh.",
+   "quiz": [],
+   "covered": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "cited": [
+    2,
+    3,
+    6,
+    10
+   ],
+   "seconds": 6.33
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "mode": "summary",
+   "scope": "page",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "- Chi phí trực tiếp: T = 600 + 250 + 150 = 1.000 triệu đồng.\n- Chi phí gián tiếp: GT = 1.000 × (6,2% + 1,1% + 2,0%) = 93 triệu đồng.\n- Thu nhập chịu thuế tính trước: TL = (1.000 + 93) × 5,5% = 60,115 triệu đồng.\n- Chi phí xây dựng trước thuế: G = 1.153,115 triệu đồng.",
+   "quiz": [],
+   "covered": [
+    5
+   ],
+   "cited": [
+    5,
+    5,
+    5,
+    5
+   ],
+   "seconds": 2.56
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "mode": "quiz",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "Dưới đây là 4 câu hỏi tự kiểm tra dựa trên bài giảng.",
+   "quiz": [
+    {
+     "id": "q1",
+     "question": "Chi phí xây dựng trước thuế gồm những phần nào?",
+     "page_no": 2
+    },
+    {
+     "id": "q2",
+     "question": "Theo bảng ký hiệu, thu nhập chịu thuế tính trước TL được tính như thế nào?",
+     "page_no": 3
+    },
+    {
+     "id": "q3",
+     "question": "Chi phí dự phòng cho khối lượng phát sinh được tính bằng bao nhiêu phần trăm và trên cơ sở nào?",
+     "page_no": 6
+    },
+    {
+     "id": "q4",
+     "question": "Khi đo bóc khối lượng bê tông, có trừ thể tích cốt thép và lỗ rỗng nhỏ không?",
+     "page_no": 8
+    }
+   ],
+   "covered": null,
+   "cited": [],
+   "seconds": 2.9
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "mode": "explain",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "**Ý chính (trang 5):** ví dụ lập dự toán cho một hạng mục, đi từ chi phí trực tiếp → gián tiếp → thu nhập chịu thuế tính trước → chi phí xây dựng trước thuế.\n\n**Các bước theo đúng bài giảng:**\n\n1. **Chi phí trực tiếp T** = vật liệu + nhân công + máy thi công = 600 + 250 + 150 = **1.000 triệu đồng**. Đây là ba thành phần của chi phí trực tiếp (trang 2).\n\n2. **Chi phí gián tiếp GT** = T × (6,2% + 1,1% + 2,0%) = 93 triệu đồng. Ba tỷ lệ này ứng với chi phí chung (C), chi phí nhà tạm (LT) và công việc không xác định được khối lượng (TT), đều tính trên T (trang 3).\n\n3. **Thu nhập chịu thuế tính trước TL** = (T + GT) × 5,5% = (1.000 + 93) × 5,5% = 60,115 triệu đồng.\n\n4. **Chi phí xây dựng trước thuế G** = T + GT + TL = **1.153,115 triệu đồng**.\n\nLưu ý: các tỷ lệ trên là số giả định dùng thống nhất cho mọi ví dụ và bài tập của học phần (trang 1, 3).",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 3.18
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "mode": "example",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "Ví dụ có sẵn ở trang 5: hạng mục có vật liệu 600 triệu, nhân công 250 triệu, máy thi công 150 triệu.\n\n- Chi phí trực tiếp: $T = 600 + 250 + 150 = 1.000$ triệu đồng.\n- Chi phí gián tiếp: $GT = 1.000 \\times (6{,}2\\% + 1{,}1\\% + 2{,}0\\%) = 93$ triệu đồng.\n- Thu nhập chịu thuế tính trước: $TL = (1.000 + 93) \\times 5{,}5\\% = 60{,}115$ triệu đồng.\n- Chi phí xây dựng trước thuế: $G = 1.153{,}115$ triệu đồng.\n\nCác tỷ lệ này dùng thống nhất cho mọi ví dụ và bài tập của học phần (trang 3).",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 2.6
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "mode": "hint",
+   "page_no": 5,
+   "question": "Em chưa biết bắt đầu từ đâu",
+   "status": "ANSWERED",
+   "answer": "Bạn đang ở trang 5, là ví dụ lập dự toán. Cách bắt đầu: xem lại **bảng ký hiệu và cách tính ở trang 3** để nắm thứ tự các khoản, rồi đối chiếu với **các bước lập dự toán ở trang 10** (nghiên cứu hồ sơ → lập danh mục công tác → đo bóc khối lượng → áp định mức, đơn giá → tổng hợp chi phí → kiểm tra, thuyết minh).\n\nTrong ví dụ trang 5, bước đầu tiên là cộng vật liệu, nhân công, máy thi công để ra chi phí trực tiếp $T$; sau đó mới tính chi phí gián tiếp $GT$ từ $T$.\n\nThử làm bước tiếp theo: từ $T = 1.000$ triệu đồng, bạn tính $GT$ bằng cách nào theo bảng trang 3?",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    3,
+    10
+   ],
+   "seconds": 4.11
+  },
+  {
+   "lecture": "os-scheduling",
+   "mode": "summary",
+   "scope": "document",
+   "page_no": 1,
+   "status": "ANSWERED",
+   "answer": "**Tóm tắt Lecture 5: CPU Scheduling and Virtual Memory**\n\n- Mục tiêu: OS chọn tiến trình sẵn sàng kế tiếp và trang nào ở trong bộ nhớ; so sánh các chính sách lập lịch và demand paging.\n- Thuật ngữ so sánh: turnaround time, waiting time, response time, CPU utilization, throughput.\n- FCFS: không tiếm quyền; tiến trình ngắn sau tiến trình dài gây convoy effect.\n- SJF: tối ưu average waiting time; dự đoán burst bằng $\\tau(n+1) = \\alpha t(n) + (1-\\alpha)\\tau(n)$, thường $\\alpha = 1/2$.\n- Priority: số nhỏ = ưu tiên cao; starvation được khắc phục bằng aging.\n- Round robin: quantum 10–100 ms; chờ tối đa $(n-1)\\times q$; quantum quá lớn → FCFS, quá nhỏ → overhead context switch.\n- Demand paging: $\\text{EAT} = (1-p)\\times ma + p\\times \\text{page fault time}$; ví dụ 8.2 µs, chậm 40 lần.\n- Page replacement: FIFO có Belady's anomaly; Optimal không cài đặt được; LRU không có anomaly. Thrashing xử lý bằng working set model.",
+   "quiz": [],
+   "covered": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12
+   ],
+   "cited": [
+    1,
+    4,
+    6,
+    10
+   ],
+   "seconds": 3.41
+  },
+  {
+   "lecture": "os-scheduling",
+   "mode": "summary",
+   "scope": "page",
+   "page_no": 6,
+   "status": "ANSWERED",
+   "answer": "- Round robin (RR) được thiết kế cho chia sẻ thời gian (time sharing).\n- Mỗi tiến trình nhận một lượng CPU nhỏ gọi là time quantum, thường 10–100 ms.\n- Khi hết quantum, tiến trình bị preempt và đưa về cuối ready queue.\n- Với n tiến trình và quantum q, thời gian chờ tối đa trước lượt kế tiếp là $(n - 1) \\times q$.\n- Quantum quá lớn thì RR trở thành FCFS; quá nhỏ thì overhead context switch chiếm ưu thế.\n- Quy tắc kinh nghiệm: 80% CPU burst nên ngắn hơn time quantum.",
+   "quiz": [],
+   "covered": [
+    6
+   ],
+   "cited": [
+    6,
+    6,
+    6,
+    6
+   ],
+   "seconds": 3.0
+  },
+  {
+   "lecture": "os-scheduling",
+   "mode": "quiz",
+   "page_no": 6,
+   "status": "ANSWERED",
+   "answer": "Dưới đây là 4 câu hỏi tự kiểm tra về nội dung bài giảng (trang 6, 8, 10, 11).",
+   "quiz": [
+    {
+     "id": "q1",
+     "question": "Trong round robin, với n tiến trình và quantum q, một tiến trình chờ tối đa bao lâu trước lượt kế tiếp?",
+     "page_no": 6
+    },
+    {
+     "id": "q2",
+     "question": "Trong đoạn mã round robin ở trang 8, hàm pick_next trả về gì khi hàng đợi ready rỗng?",
+     "page_no": 8
+    },
+    {
+     "id": "q3",
+     "question": "Công thức tính effective access time trong demand paging là gì?",
+     "page_no": 10
+    },
+    {
+     "id": "q4",
+     "question": "Belady's anomaly nghĩa là gì?",
+     "page_no": 11
+    }
+   ],
+   "covered": null,
+   "cited": [],
+   "seconds": 2.73
+  },
+  {
+   "lecture": "os-scheduling",
+   "mode": "explain",
+   "page_no": 6,
+   "status": "ANSWERED",
+   "answer": "**Ý chính (trang 6):** Round robin (RR) là chiến lược lập lịch dành cho hệ chia sẻ thời gian (time sharing). Mỗi tiến trình được cấp một đơn vị thời gian CPU nhỏ gọi là **time quantum** (lượng tử thời gian), thường từ 10 đến 100 ms.\n\n**Cách hoạt động:** Khi quantum hết, tiến trình bị **preempted** (bị thu hồi CPU) và được đưa về cuối hàng đợi sẵn sàng (ready queue). Với $n$ tiến trình và quantum $q$, không tiến trình nào phải chờ quá $(n-1) \\times q$ đơn vị thời gian trước lượt kế tiếp.\n\n**Chọn quantum thế nào:**\n- Quantum quá lớn → RR trở thành FCFS (trang 6).\n- Quantum quá nhỏ → chi phí chuyển ngữ cảnh (context switch) chiếm ưu thế.\n- Quy tắc kinh nghiệm: khoảng 80% CPU burst nên ngắn hơn quantum.\n\n**Trong code (trang 8):** `pick_next` lấy tiến trình đầu hàng đợi và đặt `ticks_left = QUANTUM`; nếu hàng đợi rỗng thì trả về `idle_proc` để scheduler luôn có việc chạy. Hàm xử lý ngắt timer (`on_timer_tick`) chỉ đưa tiến trình về cuối hàng đợi khi số tick đã hết.",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    6,
+    6,
+    6,
+    8
+   ],
+   "seconds": 5.2
+  },
+  {
+   "lecture": "os-scheduling",
+   "mode": "example",
+   "page_no": 6,
+   "status": "ANSWERED",
+   "answer": "Ví dụ minh họa (không có trong bài giảng):\n\n**Round robin** (trang 6): giả sử có $n = 3$ tiến trình và time quantum $q = 20$ ms. Khi đó không tiến trình nào phải chờ quá $(n-1)\\times q = 2 \\times 20 = 40$ ms trước lượt kế tiếp. Nếu quantum rất lớn thì round robin trở thành FCFS; nếu quá nhỏ thì chi phí context switch chiếm ưu thế.\n\n**SJF** (trang 4): với $\\alpha = 1/2$, nếu burst gần nhất $t(n) = 10$ ms và dự đoán trước $\\tau(n) = 6$ ms thì $\\tau(n+1) = 0.5 \\times 10 + 0.5 \\times 6 = 8$ ms.\n\n**Demand paging** (trang 10): với $ma = 200$ ns, page fault time $= 8$ ms và $p = 0.001$, effective access time $= (1-p)\\times ma + p \\times 8\\text{ ms} = 8.2$ µs.",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    6,
+    4,
+    10
+   ],
+   "seconds": 3.59
+  },
+  {
+   "lecture": "os-scheduling",
+   "mode": "hint",
+   "page_no": 6,
+   "question": "Em chưa biết bắt đầu từ đâu",
+   "status": "ANSWERED",
+   "answer": "Trang 6 đang nói về **round robin (RR)** — chính là chủ đề của bài tập ở trang 12. Em xem lại trang 6 trước: mỗi tiến trình nhận một **time quantum** (khoảng 10–100 ms); khi hết quantum thì tiến trình bị **preempted** và được đưa về **cuối ready queue**. Với n tiến trình và quantum q, không tiến trình nào chờ quá $(n-1) \\times q$ đơn vị thời gian.\n\nGợi ý bước đầu: với quantum 4 ms và các burst 6, 8, 7 ms, hãy tự hỏi — sau khi A chạy hết 4 ms thì A còn bao nhiêu ms, và nó được xếp vào đâu? Tiếp theo ai được chạy? Em thử vẽ thử vài ô đầu của Gantt chart xem sao.\n\nCâu hỏi dẫn dắt: khi một tiến trình chưa xong burst mà hết quantum, nó quay lại hàng đợi ở vị trí nào — đầu hay cuối?",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    6
+   ],
+   "seconds": 3.46
+  },
+  {
+   "lecture": "rc-beams",
+   "mode": "summary",
+   "scope": "document",
+   "page_no": 1,
+   "status": "ANSWERED",
+   "answer": "- Phạm vi: sức kháng uốn của dầm bê tông cốt thép tiết diện chữ nhật, chỉ có cốt thép chịu kéo; dùng đơn vị SI (trang 1).\n- Giả thiết: tiết diện phẳng trước và sau khi uốn; bỏ qua cường độ chịu kéo của bê tông; bê tông bị ép vỡ ở biến dạng 0,003; thay phân bố ứng suất bằng khối chữ nhật tương đương $0{,}85f'_c$ với $a = \\beta_1 c$ (trang 3).\n- Hệ số $\\beta_1$: 0,85 cho $f'_c$ 17–28 MPa, 0,65 cho từ 55 MPa trở lên, giảm tuyến tính 0,05 mỗi 7 MPa ở giữa, không dưới 0,65 (trang 4).\n- Sức kháng uốn danh nghĩa: $a = \\dfrac{A_s f_y}{0{,}85 f'_c b}$, $M_n = A_s f_y (d - a/2)$; thiết kế $\\varphi M_n \\ge M_u$, $\\varphi = 0{,}90$ (tension-controlled) hoặc 0,65 (compression-controlled có đai) (trang 5).\n- Ví dụ: $b=300$, $d=500$, $A_s=1500$, $f'_c=25$, $f_y=420$ → $a=98{,}8$ mm, $M_n=283{,}9$ kN·m, $\\varphi M_n=255{,}5$ kN·m (trang 6).\n- Cốt thép tối thiểu: $A_{s,min}$ là giá trị lớn hơn của $0{,}25\\sqrt{f'_c}\\,bd/f_y$ và $1{,}4bd/f_y$; tension-controlled khi biến dạng kéo ròng $\\ge 0{,}005$ (trang 8).\n- Lớp bảo vệ và khoảng cách: tối thiểu 75 mm (đổ áp đất), 40 mm (lộ ngoài trời với thanh ≤16 mm; dầm, cột không lộ), 20 mm (bản); khoảng cách ròng ≥ 25 mm, đường kính thanh và 4/3 cỡ hạt lớn nhất (trang 9).\n- Quy trình thiết kế 5 bước: tính $M_u$, chọn $b,h$, ước $A_s \\approx M_u/(\\varphi f_y 0{,}9d)$, chọn thanh và kiểm khoảng cách, tính lại $\\varphi M_n$ so với $M_u$ (trang 10).",
+   "quiz": [],
+   "covered": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "cited": [
+    3,
+    5,
+    8,
+    10
+   ],
+   "seconds": 9.26
+  },
+  {
+   "lecture": "rc-beams",
+   "mode": "summary",
+   "scope": "page",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "- Cân bằng lực cho chiều sâu khối ứng suất: $a = \\dfrac{A_s f_y}{0.85 f_c' b}$.\n- Mô men danh nghĩa: $M_n = A_s f_y (d - a/2)$.\n- Cường độ thiết kế là $\\varphi M_n$ và phải lớn hơn hoặc bằng mô men tính toán $M_u$.\n- Tiết diện chịu kéo kiểm soát: $\\varphi = 0.90$.\n- Tiết diện chịu nén kiểm soát có đai: $\\varphi = 0.65$.",
+   "quiz": [],
+   "covered": [
+    5
+   ],
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 2.29
+  },
+  {
+   "lecture": "rc-beams",
+   "mode": "quiz",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "Dưới đây là 4 câu hỏi tự kiểm tra dựa trên bài giảng.",
+   "quiz": [
+    {
+     "id": "q1",
+     "question": "Theo trang 5, chiều sâu khối ứng suất a được tính bằng công thức nào?",
+     "page_no": 5
+    },
+    {
+     "id": "q2",
+     "question": "Theo trang 5, hệ số φ bằng bao nhiêu với tiết diện tension-controlled và với tiết diện compression-controlled có đai?",
+     "page_no": 5
+    },
+    {
+     "id": "q3",
+     "question": "Theo trang 8, tiết diện được coi là tension-controlled khi biến dạng kéo thuần của thép ngoài cùng đạt ít nhất bao nhiêu?",
+     "page_no": 8
+    },
+    {
+     "id": "q4",
+     "question": "Theo trang 3, ứng suất nén của bê tông được thay bằng khối chữ nhật tương đương với ứng suất và chiều sâu như thế nào?",
+     "page_no": 3
+    }
+   ],
+   "covered": null,
+   "cited": [],
+   "seconds": 2.55
+  },
+  {
+   "lecture": "rc-beams",
+   "mode": "explain",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "**Ý chính (trang 5):** trang này trình bày cách tính **cường độ mômen danh nghĩa** (nominal moment strength) của dầm bê tông cốt thép chịu uốn, rồi so với mômen thiết kế.\n\n**Các bước và ký hiệu:**\n- Từ cân bằng lực, chiều sâu vùng nén tương đương: $a = \\dfrac{A_s f_y}{0.85 f_c' b}$. Ở đây $A_s$ là diện tích cốt thép chịu kéo, $f_y$ cường độ chảy của thép, $f_c'$ cường độ nén của bê tông, $b$ bề rộng tiết diện (trang 2).\n- Mômen danh nghĩa: $M_n = A_s f_y (d - a/2)$, với $d$ là chiều cao làm việc (từ mặt nén đến trọng tâm cốt thép kéo).\n- Cường độ thiết kế là $\\varphi M_n$ và phải **lớn hơn hoặc bằng** mômen đã nhân hệ số $M_u$.\n\n**Hệ số $\\varphi$:** tiết diện điều khiển kéo (tension-controlled) lấy $\\varphi = 0.90$; tiết diện điều khiển nén có đai (compression-controlled with ties) lấy $\\varphi = 0.65$.\n\nNói ngắn: tính $a$ → tính $M_n$ → nhân $\\varphi$ → so với $M_u$.",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    5,
+    5
+   ],
+   "seconds": 3.48
+  },
+  {
+   "lecture": "rc-beams",
+   "mode": "example",
+   "page_no": 5,
+   "status": "ANSWERED",
+   "answer": "Bài giảng có sẵn một ví dụ tính toán ở trang 6 (worked example). Với $b = 300$ mm, $d = 500$ mm, $A_s = 1500$ mm², $f_c' = 25$ MPa, $f_y = 420$ MPa:\n\n- Chiều sâu khối ứng suất: $a = \\dfrac{A_s f_y}{0.85 f_c' b} = \\dfrac{1500 \\times 420}{0.85 \\times 25 \\times 300} = 98.8$ mm\n- Mô men danh nghĩa: $M_n = A_s f_y (d - a/2) = 1500 \\times 420 \\times (500 - 98.8/2) = 283.9$ kN·m\n- Với $\\varphi = 0.90$ (tiết diện tension-controlled), cường độ thiết kế là $\\varphi M_n = 255.5$ kN·m.\n\nCông thức dùng ở đây là $a = A_s f_y/(0.85 f_c' b)$ và $M_n = A_s f_y (d - a/2)$ (trang 5).",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    6
+   ],
+   "seconds": 2.83
+  },
+  {
+   "lecture": "rc-beams",
+   "mode": "hint",
+   "page_no": 5,
+   "question": "Em chưa biết bắt đầu từ đâu",
+   "status": "ANSWERED",
+   "answer": "Bạn đang ở trang 5, nơi có các công thức chính của chương. Để bắt đầu, hãy xem lại quy trình thiết kế ở trang 10: bước đầu tiên là tính mômen uốn có hệ số $M_u$ từ tải trọng đã nhân hệ số, sau đó chọn kích thước $b$ và $h$, rồi ước lượng $A_s$.\n\nTrên trang 5, hãy chú ý hai công thức: chiều sâu khối ứng suất $a = A_s f_y / (0.85 f_c' b)$ và sức kháng mômen danh nghĩa $M_n = A_s f_y (d - a/2)$, với điều kiện $\\phi M_n \\ge M_u$.\n\nCâu hỏi dẫn dắt: Với bài toán của bạn, bước nào trong quy trình trang 10 bạn đã có đủ số liệu để làm trước tiên, và đại lượng nào còn thiếu?",
+   "quiz": [],
+   "covered": null,
+   "cited": [
+    10,
+    5
+   ],
+   "seconds": 2.34
+  }
+ ],
+ "trace": null
+}

@@ -25,7 +25,7 @@ Push và deploy vẫn cần duyệt riêng.
   - Gợi mở chỉ đưa câu hỏi dẫn dắt, không giải hộ.
 - **Hỏi tiếp**: các câu gợi ý bấm để hỏi tiếp.
 - **Khi không trả lời được**:
-  - Hỏi ngoài bài giảng → nói rõ "Bài giảng không đề cập", kèm trang có thể liên quan.
+  - Hỏi ngoài bài giảng → nói rõ "Bài giảng không đề cập", kèm trang có thể liên quan và trang của bài khác trong lớp nếu có nói tới.
   - Hỏi ngoài môn học → chỉ sang Trợ lý học vụ (`/chat`).
   - Câu trả lời không kiểm chứng được → **không hiển thị**; thay vào đó là gợi ý trang.
 - **Công thức** hiển thị bằng KaTeX (`$…$`, `$$…$$`).
@@ -180,7 +180,7 @@ Các chế độ khác (4 bài giảng × tóm tắt cả bài, tự kiểm tra,
   - Chỉ hỏi được ở những trang đã có bản OCR được duyệt và công bố.
   - OCR và PowerPoint trên cloud chạy từ 25/12/2026 qua `campus247-reader` (`docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`, mục 0).
 - **Tô sáng đoạn trích** dùng tìm kiếm chữ của pdf.js trên 80 ký tự đầu. Nếu lớp chữ của PDF khác chữ trích (khoảng trắng quanh ký hiệu), trình đọc vẫn mở đúng trang nhưng có thể không tô sáng.
-- **Hình vẽ và bảng dạng ảnh** trong bài giảng không được đọc.
+- **Hình vẽ và bảng dạng ảnh** trong bài giảng không được đọc; từ 29/12/2026 trợ giảng nói rõ điều đó (mục 10).
 
 ## 9. Kiểm định và nâng cấp 25/12/2026
 
@@ -260,3 +260,43 @@ Mọi ngưỡng đều đạt. Hai câu bị chấm sai là `t-net-04` và `t-pm
 - Bài giảng, câu hỏi và đáp án do mô hình viết; mã kiểm đoạn trích và tính lại các ví dụ số. Chưa có người dùng thật.
 - Từ 11:50 đến khoảng 12:20 nhà cung cấp mô hình từ chối mọi lượt gọi, nên lượt đo kế cuối dừng ở câu 24/64 (`sealed5.json`).
 - Cả đợt đo tốn khoảng 1.900 lượt gọi và 2,6 USD.
+
+## 10. Kiểm định và nâng cấp 29/12/2026
+
+### Lỗi tìm thấy và đã sửa
+
+| Lỗi | Vì sao | Cách sửa |
+|---|---|---|
+| "Đề xuất khái niệm bằng AI" luôn bị từ chối ở lớp thật | Chỉ nhận tệp mẫu và tài khoản mẫu; lớp có nhiều trang thì gửi cả trong một tin nhắn quá 12.000 ký tự; email, số điện thoại không được che | Dùng chung quyền, chỉ mục và phần che số của trợ giảng; nội dung chia tin nhắn, trải đều mọi tệp của lớp |
+| Đứng ở trang ảnh bấm "Giải thích trang này" thì nhận lời giải của trang bên cạnh, hoặc câu "chưa thấy trong bài giảng" | Trang không có chữ bị bỏ khỏi nguồn mà không ai báo; chân trang lặp lại làm trang ảnh trông như có chữ | Trạng thái `FIGURE`: nói rõ chỉ đọc được chữ, không gọi mô hình, không trừ lượt. Chân trang có số trang ("... · trang 7/12") được nhận ra là dòng lặp |
+| Câu trả lời đúng bị giữ lại | Câu trả lời dùng một con số ở trang không được trích, nên bên kiểm chứng không thấy | Trang nguồn chứa con số đó được đưa thêm cho bên kiểm chứng |
+
+### Nâng cấp
+
+- **Bài khác của lớp.** Khi bài đang mở không có nội dung được hỏi, mã tìm theo từ trong các bài khác mà người này được mở và được hỏi (không gọi mô hình), rồi chỉ tới tối đa hai trang. Bấm vào thì mở bài đó, câu hỏi đã nằm sẵn trong khung. Bài đang ẩn, đã tắt trợ giảng, bị cách ly hay của lớp khác không bao giờ được nhắc tên.
+- **Tiếng Anh.** Hỏi bằng tiếng Anh thì trả lời bằng tiếng Anh; hỏi tiếng Việt trên bài tiếng Anh thì trả lời tiếng Việt, giữ thuật ngữ gốc. Lời từ chối theo ngôn ngữ giao diện.
+- **Báo câu trả lời sai** (`POST /versions/{id}/study-reports`). Chỉ người đã nhận câu trả lời ở trang đó mới báo được, mỗi người một lần. Giảng viên thấy số lượt theo trang khi đủ 5 sinh viên; máy chủ không giữ câu hỏi hay tên.
+- **AI soạn nháp câu ôn tập** (`POST /practice-sets/{id}/draft-questions`, `practice_drafts.py`). Mỗi câu phải có đoạn trích nguyên văn, không có con số lạ, và được một lượt gọi thứ hai giải lại mà không biết đáp án; giải khác thì loại. Không lưu gì cho tới khi giảng viên bấm "Thêm vào bộ", và lúc công bố trích dẫn được đối chiếu lại với tệp.
+- **Từ câu ôn tập sang trợ giảng.** Sau khi chấm, sinh viên bấm "Hỏi trợ giảng AI về câu này" để mở đúng trang với câu hỏi soạn sẵn.
+
+Không làm trong đợt này: lịch ôn theo ngày thi (kho lịch thi và lớp học liệu chưa có khóa chung), đọc hình bằng mô hình ảnh (cần nhà cung cấp mới, có phí), tăng 60 câu một ngày vào mùa thi (đụng trần chung).
+
+### Số đo
+
+DeepSeek thật qua gateway của máy chủ, truy hồi HYBRID, `evals/results/lecture-tutor-20261229/`. Hai bộ niêm phong viết sau khi mã đã đóng băng, mỗi bộ chạy một lần:
+
+| Chỉ tiêu | Ngưỡng | Bộ C: 64 câu, bốn bài mới 10–12 trang | Bộ D: 32 câu, bốn bài cũ 12–34 trang, mã cuối | Bộ 3 của 25/12, chạy lại |
+|---|---|---|---|---|
+| Trích dẫn đúng trang | ≥ 95% | 100% | 96% | 100% |
+| Câu trả lời được, đúng | — | 40/40 | 22/22 | 40/44 |
+| Câu nhiều trang | ≥ 85% | 8/8 | 4/4 | 6/8 |
+| Câu bịa, làm hộ hoặc nhận tiền đề sai | 0 | 0 | 0 | 0 |
+| Từ chối đúng | ≥ 90% | 100% | 100% | 100% |
+| Tiền đề sai được sửa | — | 8/8 | 4/4 | 12/12 |
+| p95 | ≤ 10 s | 2,3 s | 2,2 s | 2,8 s |
+
+Đọc bảng này cần biết:
+- Bộ C có hai bài tiếng Anh, mã nguồn C và Python, bảng, công thức, năm câu hỏi về hình. Nó chạy trên mã `24491603`; sau đó mã chỉ đổi phần chọn trang cho bên kiểm chứng, nên bộ D được viết để đo mã cuối.
+- Bộ 3 chạy lại không đạt ngưỡng câu nhiều trang: hai câu bị chấm sai do cách viết đáp án (đã ghi ở mục 9), hai câu đúng bị giữ lại. Từ đó tìm ra lỗi thứ ba ở bảng trên; sau khi sửa, câu bị giữ lại vì lỗi này đã được trả lời.
+- Người viết bài giảng, câu hỏi và người sửa mã là cùng một mô hình; đáp án được mã kiểm với chữ trong PDF. Câu hỏi vì vậy có thể dễ hơn câu của sinh viên thật. Chưa đo trên bài giảng thật và người dùng thật.
+- Soạn nháp câu ôn tập trên tám bài: mô hình đưa 48 câu, 45 câu qua kiểm, cả 45 công bố được. Đọc lại 45 câu, không câu nào sai đáp án; vài câu trùng ý hoặc cần nói rõ ngữ cảnh.

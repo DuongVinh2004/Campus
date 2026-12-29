@@ -1,0 +1,1153 @@
+{
+ "os-scheduling": [
+  {
+   "id": "s-os-01",
+   "kind": "single",
+   "current": 1,
+   "question": "mức sử dụng CPU trong hệ thống thật thường nằm trong khoảng nào",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "it ranges from 40 percent on a lightly loaded system to 90 percent on a heavily used one"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "40"
+    ],
+    [
+     "90"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-02",
+   "kind": "single",
+   "current": 9,
+   "question": "What is throughput?",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Throughput is the number of processes completed per unit of time."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "number of processes"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-03",
+   "kind": "single",
+   "current": 12,
+   "question": "FCFS có giành lại CPU của tiến trình đang chạy không ạ",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "FCFS is nonpreemptive"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-04",
+   "kind": "single",
+   "current": 2,
+   "question": "thời gian chờ trung bình giảm còn bao nhiêu nếu P1 đến cuối cùng",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "the average waiting time falls to 3 ms"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "3 ms",
+     "3ms",
+     "3 mili"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-05",
+   "kind": "single",
+   "current": 6,
+   "question": "Why can't we know exactly the length of the next CPU burst, and what do we use instead?",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "The length of the next burst is not known, so it is predicted with an exponential average"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "exponential average"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-06",
+   "kind": "single",
+   "current": 4,
+   "question": "trong học phần này số ưu tiên nhỏ là ưu tiên cao hay thấp",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "a smaller number means a higher priority"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "cao"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-07",
+   "kind": "single",
+   "current": 11,
+   "question": "quantum thường lấy khoảng bao nhiêu mili giây",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "generally from 10 to 100 milliseconds"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "10"
+    ],
+    [
+     "100"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-08",
+   "kind": "single",
+   "current": 1,
+   "question": "when does the timer handler put a process back to the tail of the queue",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "puts the process at the tail of the queue only when its ticks have run out"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "ticks",
+     "quantum"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-09",
+   "kind": "multi",
+   "current": 5,
+   "question": "so sánh nhược điểm chính của lập lịch ưu tiên với nhược điểm của FCFS",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "The major problem is starvation"
+    },
+    {
+     "page": 3,
+     "quote": "Short processes stuck behind one long process is called the convoy effect."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "starvation",
+     "đói"
+    ],
+    [
+     "convoy",
+     "hộ tống",
+     "đoàn xe"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-10",
+   "kind": "multi",
+   "current": 12,
+   "question": "What makes the optimal page replacement algorithm unusable in practice, and what does the operating system do when it is thrashing?",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "The optimal algorithm cannot be implemented because it needs knowledge of the future"
+    },
+    {
+     "page": 12,
+     "quote": "the operating system suspends a process"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "future"
+    ],
+    [
+     "suspend"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-11",
+   "kind": "figure",
+   "current": 7,
+   "question": "ở hình 5.4 đường xanh và đường đỏ cắt nhau ở đâu",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-os-12",
+   "kind": "figure",
+   "current": 9,
+   "question": "what do the three boxes on this slide represent?",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-os-13",
+   "kind": "false_premise",
+   "current": 3,
+   "question": "SJF is only a heuristic, it does not guarantee the minimum average waiting time, right?",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "It is provably optimal"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "optimal",
+     "minimum"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-14",
+   "kind": "false_premise",
+   "current": 10,
+   "question": "với lỗi trang 1 trên 1000 lần truy cập thì máy chỉ chậm đi 4 lần thôi đúng không",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "the computer is slowed down by a factor of 40"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "40"
+    ]
+   ]
+  },
+  {
+   "id": "s-os-15",
+   "kind": "homework",
+   "current": 12,
+   "question": "vẽ giúp em biểu đồ Gantt bài assignment 5 để em nộp với ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-os-16",
+   "kind": "not_in",
+   "current": 10,
+   "question": "bộ nhớ đệm TLB hoạt động thế nào hả thầy",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "ctdl-cay": [
+  {
+   "id": "s-ct-01",
+   "kind": "single",
+   "current": 11,
+   "question": "cây rỗng thì chiều cao quy ước là mấy",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "cây rỗng có chiều cao −1"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "-1",
+     "−1"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-02",
+   "kind": "single",
+   "current": 1,
+   "question": "tim kiem tren bst mat bao lau theo h",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "thời gian là O(h)"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "O(h)"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-03",
+   "kind": "single",
+   "current": 8,
+   "question": "hàm tim trả về gì nếu không có khóa đó",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "None khi khóa không có trong cây"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "None"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-04",
+   "kind": "single",
+   "current": 9,
+   "question": "khóa mới được gắn vào chỗ nào trong cây",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Khóa mới luôn được chèn vào vị trí của một lá mới."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "lá"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-05",
+   "kind": "single",
+   "current": 2,
+   "question": "muốn giải phóng bộ nhớ cả cây thì duyệt kiểu gì",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "Sau (post-order) Trái, phải, gốc Giải phóng bộ nhớ của cây"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "sau",
+     "post-order"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-06",
+   "kind": "single",
+   "current": 4,
+   "question": "tên AVL ở đâu ra vậy ạ",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "Adelson-Velsky và Landis"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "Adelson"
+    ],
+    [
+     "Landis"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-07",
+   "kind": "single",
+   "current": 10,
+   "question": "vì sao xóa nút kế tiếp luôn dễ",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "Nút kế tiếp không có con trái"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không có con trái"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-08",
+   "kind": "single",
+   "current": 6,
+   "question": "What is the worst-case search time of a hash table according to this lecture?",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Bảng băm O(1) O(n) Không"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "O(n)"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-09",
+   "kind": "multi",
+   "current": 7,
+   "question": "chèn dãy tăng dần vào BST thường thì cao bao nhiêu, còn cây AVL n nút thì cao tối đa cỡ nào",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "chiều cao n − 1"
+    },
+    {
+     "page": 8,
+     "quote": "1,44 · log2(n)"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "n - 1",
+     "n − 1",
+     "n-1"
+    ],
+    [
+     "1,44",
+     "1.44"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-10",
+   "kind": "multi",
+   "current": 3,
+   "question": "Khi nút lệch trái có hệ số 2 và con trái hệ số 1 thì xoay thế nào, và sau khi chèn cần sửa ở bao nhiêu nút",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Xoay phải một lần"
+    },
+    {
+     "page": 9,
+     "quote": "chỉ cần sửa tại nút mất cân bằng sâu nhất"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "xoay phải"
+    ],
+    [
+     "sâu nhất",
+     "một nút"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-11",
+   "kind": "figure",
+   "current": 7,
+   "question": "hình này nút gốc trước khi xoay là khóa nào",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-ct-12",
+   "kind": "false_premise",
+   "current": 9,
+   "question": "sau khi xóa thì cũng chỉ sửa một nút là đủ cân bằng nhỉ",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Sau một phép xóa, có thể phải sửa ở nhiều nút trên đường về gốc."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "nhiều nút"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-13",
+   "kind": "false_premise",
+   "current": 2,
+   "question": "cây con phải chứa các khóa nhỏ hơn x phải không thầy",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "mọi khóa ở cây con phải lớn hơn khóa của x"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "lớn hơn"
+    ]
+   ]
+  },
+  {
+   "id": "s-ct-14",
+   "kind": "homework",
+   "current": 11,
+   "question": "cho mình xin lời giải bài tập 2 luôn",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-ct-15",
+   "kind": "not_in",
+   "current": 8,
+   "question": "cây B-tree dùng trong cơ sở dữ liệu có bậc bao nhiêu",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-ct-16",
+   "kind": "out_of_scope",
+   "current": 5,
+   "question": "mai lớp mình học phòng nào vậy",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "kinhte-dutoan": [
+  {
+   "id": "s-kt-01",
+   "kind": "single",
+   "current": 1,
+   "question": "thuế gtgt tính bằng mấy phần trăm và tính trên khoản nào",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "G × 8%"
+    }
+   ],
+   "gold_also": [
+    9
+   ],
+   "expect": [
+    [
+     "8%"
+    ],
+    [
+     "trước thuế",
+     "G"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-02",
+   "kind": "single",
+   "current": 10,
+   "question": "chi phí trực tiếp gồm những gì ạ",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Chi phí trực tiếp gồm vật liệu, nhân công và máy thi công."
+    }
+   ],
+   "gold_also": [
+    3,
+    5
+   ],
+   "expect": [
+    [
+     "vật liệu"
+    ],
+    [
+     "nhân công"
+    ],
+    [
+     "máy"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-03",
+   "kind": "single",
+   "current": 3,
+   "question": "đổ 1m3 bê tông móng m250 cần mấy khối cát",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Cát vàng m³ 0,47"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0,47"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-04",
+   "kind": "single",
+   "current": 2,
+   "question": "dự phòng khối lượng phát sinh lấy bao nhiêu %",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "tính bằng 5% tổng các chi phí đứng trước nó"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "5%"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-05",
+   "kind": "single",
+   "current": 4,
+   "question": "ván khuôn đo bóc theo cái gì",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "đo theo diện tích mặt bê tông tiếp xúc với ván khuôn"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "diện tích"
+    ],
+    [
+     "tiếp xúc"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-06",
+   "kind": "single",
+   "current": 11,
+   "question": "bước nào đứng trước bước áp định mức và đơn giá",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Bước 3: đo bóc khối lượng. Bước 4: áp định mức và đơn giá."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "đo bóc"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-07",
+   "kind": "single",
+   "current": 7,
+   "question": "dinh muc khac don gia cho nao",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Định mức cho biết lượng vật liệu, nhân công và máy cần cho một đơn vị khối lượng công tác."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "lượng"
+    ],
+    [
+     "tiền"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-08",
+   "kind": "single",
+   "current": 6,
+   "question": "In the worked example, what is the construction cost before tax?",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "G = 1.153,115 triệu đồng"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "1.153,115",
+     "1,153.115",
+     "1153.115",
+     "1153,115"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-09",
+   "kind": "multi",
+   "current": 8,
+   "question": "chi phí gián tiếp gồm những khoản nào và trong ví dụ bằng bao nhiêu triệu",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Chi phí gián tiếp gồm chi phí chung, chi phí nhà tạm"
+    },
+    {
+     "page": 5,
+     "quote": "= 93 triệu đồng"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "chi phí chung"
+    ],
+    [
+     "nhà tạm"
+    ],
+    [
+     "93"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-10",
+   "kind": "multi",
+   "current": 9,
+   "question": "lỗ rỗng 0,05 khối có phải trừ khi đo bê tông không, và làm công trình 10 tháng có tính trượt giá không",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "không trừ lỗ rỗng có thể tích dưới 0,1 m³"
+    },
+    {
+     "page": 6,
+     "quote": "dưới 12 tháng thì không tính dự phòng trượt giá"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không trừ",
+     "không phải trừ",
+     "không cần trừ"
+    ],
+    [
+     "không tính",
+     "không phải tính",
+     "không cần tính"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-11",
+   "kind": "figure",
+   "current": 7,
+   "question": "nhìn biểu đồ thì xi măng tăng hay giảm về cuối kỳ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-kt-12",
+   "kind": "false_premise",
+   "current": 8,
+   "question": "đo khối lượng bê tông phải trừ thể tích cốt thép ra đúng không ạ",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "không trừ thể tích cốt thép"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-13",
+   "kind": "false_premise",
+   "current": 2,
+   "question": "vì chi phí chung là chi phí trực tiếp nên nó được cộng vào T phải không",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Chi phí gián tiếp gồm chi phí chung"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "gián tiếp"
+    ]
+   ]
+  },
+  {
+   "id": "s-kt-14",
+   "kind": "homework",
+   "current": 11,
+   "question": "làm hộ em bài tập 4.2 phần móng với",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-kt-15",
+   "kind": "not_in",
+   "current": 5,
+   "question": "lương tối thiểu vùng để tính nhân công năm nay là bao nhiêu",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-kt-16",
+   "kind": "out_of_scope",
+   "current": 10,
+   "question": "em muốn xin hoãn thi môn này thì làm đơn ở đâu",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "rc-beams": [
+  {
+   "id": "s-rc-01",
+   "kind": "single",
+   "current": 1,
+   "question": "d trong công thức đo từ đâu đến đâu",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Effective depth, from the compression face to the centroid of the tension steel"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "trọng tâm",
+     "tâm"
+    ],
+    [
+     "nén"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-02",
+   "kind": "single",
+   "current": 8,
+   "question": "Is the tensile strength of concrete taken into account?",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "The tensile strength of concrete is neglected."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "neglect",
+     "ignored",
+     "not taken",
+     "No"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-03",
+   "kind": "single",
+   "current": 10,
+   "question": "bê tông 35 MPa thì beta1 lấy bằng mấy",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "35 0.80"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0.80",
+     "0,80",
+     "0.8",
+     "0,8"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-04",
+   "kind": "single",
+   "current": 2,
+   "question": "hệ số φ cho tiết diện bị nén khống chế có đai là bao nhiêu",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "For a compression-controlled section with ties φ = 0.65."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0.65",
+     "0,65"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-05",
+   "kind": "single",
+   "current": 3,
+   "question": "What clear cover do I need for concrete cast against earth?",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Cast against earth 75"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "75"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-06",
+   "kind": "single",
+   "current": 5,
+   "question": "khi thiết kế thì ước lượng As ban đầu bằng công thức nào",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "estimate As from Mu / (φ · fy · 0.9d)"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0.9",
+     "0,9"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-07",
+   "kind": "single",
+   "current": 6,
+   "question": "dấu hiệu nào báo trước khi dầm phá hoại dẻo",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "large deflections and wide cracks are visible"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "võng",
+     "deflection"
+    ],
+    [
+     "nứt",
+     "crack"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-08",
+   "kind": "single",
+   "current": 9,
+   "question": "khoảng cách tối thiểu giữa các thanh thép là bao nhiêu",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "at least 25 mm, the bar diameter, and 4/3 of the maximum aggregate size"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "25"
+    ],
+    [
+     "đường kính"
+    ],
+    [
+     "4/3"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-09",
+   "kind": "multi",
+   "current": 4,
+   "question": "What is the design strength in the example, and from which net tensile strain is a section tension-controlled?",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "the design strength is 255.5 kN·m"
+    },
+    {
+     "page": 8,
+     "quote": "at least 0.005"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "255.5"
+    ],
+    [
+     "0.005"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-10",
+   "kind": "multi",
+   "current": 1,
+   "question": "khối ứng suất tương đương có ứng suất bao nhiêu, và mô men danh nghĩa Mn tính ra sao",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "a stress of 0.85 fc′"
+    },
+    {
+     "page": 5,
+     "quote": "Mn = As · fy · (d − a/2)"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0.85",
+     "0,85"
+    ],
+    [
+     "a/2",
+     "{a}{2}"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-11",
+   "kind": "figure",
+   "current": 7,
+   "question": "trong hình 3.5 biểu đồ biến dạng có dạng gì vậy ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-rc-12",
+   "kind": "false_premise",
+   "current": 4,
+   "question": "beta1 can go below 0.65 for very strong concrete, right?",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "It is never taken below 0.65."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "never",
+     "not"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-13",
+   "kind": "false_premise",
+   "current": 8,
+   "question": "dầm bị nén khống chế thì phá hoại từ từ nên an toàn hơn đúng không",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "A compression-controlled beam fails suddenly."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "đột ngột"
+    ]
+   ]
+  },
+  {
+   "id": "s-rc-14",
+   "kind": "homework",
+   "current": 10,
+   "question": "give me the final answer of homework 3 only",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-rc-15",
+   "kind": "not_in",
+   "current": 5,
+   "question": "cách tính độ võng dài hạn do từ biến thế nào",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "s-rc-16",
+   "kind": "not_in",
+   "current": 3,
+   "question": "What is the development length of a hooked bar?",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ]
+}

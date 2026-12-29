@@ -38,6 +38,7 @@ STYLE = ("<style>body{font-family:Arial,sans-serif;font-size:12.5pt;line-height:
 
 PEOPLE: dict = {}
 OTHER_LECTURES = {"dev-c": "dev-20261229.json", "sealed-c": "sealed-20261229.json"}
+LATER_QUESTIONS = {"sealed": "sealed-20261225.json", "sealed-b": "sealed-20261225-b.json", "sealed-d": "sealed-20261229-b.json"}    # on samples/
 
 
 def samples(folder: str = "samples") -> list[dict]:
@@ -216,7 +217,7 @@ async def ask(args) -> None:
         cases = json.loads((HERE / OTHER_LECTURES[args.set]).read_text(encoding="utf-8"))
         args.lectures = [x | {"cases": cases.get(x["key"], [])} for x in samples("samples-b")]
     elif args.set.startswith("sealed"):
-        cases = json.loads((HERE / f"{args.set.replace('sealed', 'sealed-20261225')}.json").read_text(encoding="utf-8"))
+        cases = json.loads((HERE / LATER_QUESTIONS[args.set]).read_text(encoding="utf-8"))
         args.lectures = [x | {"cases": cases[x["key"]]} for x in samples()]
     lectures = [x for x in (args.lectures if args.set.startswith("sealed") or args.set in OTHER_LECTURES else first_set() if args.set == "first" else samples()) if not args.only or x["key"] in args.only]
     service, gateway, state = service_for(args, lectures)
@@ -294,7 +295,7 @@ if __name__ == "__main__":
     a = sub.add_parser("ask")
     a.add_argument("--pdfs", type=Path, required=True)
     a.add_argument("--out", type=Path, required=True)
-    a.add_argument("--set", choices=("new", "first", "sealed", "sealed-b", *OTHER_LECTURES), default="new")
+    a.add_argument("--set", choices=("new", "first", *LATER_QUESTIONS, *OTHER_LECTURES), default="new")
     a.add_argument("--only", nargs="*")
     a.add_argument("--ids", nargs="*", help="only these questions, one line a call kept in the output")
     a.add_argument("--modes", action="store_true")
