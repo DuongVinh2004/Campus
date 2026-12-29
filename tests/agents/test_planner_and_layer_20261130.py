@@ -162,6 +162,41 @@ async def test_the_model_is_asked_only_for_a_turn_with_a_request_in_sight_and_a_
     assert read.source == "model" and seen == {"source": "model"}
 
 
+@pytest.mark.parametrize("turn, asks", [
+    ("Cho em làm đơn tạm dừng học từ kỳ sau, lý do đi nghĩa vụ quân sự", True), ("lam don tam dung hoc giup em", True), ("Em muốn dừng học một kỳ, làm đơn giúp em", True),
+    ("Đừng làm đơn giúp em", False), ("dung lam don giup em", False), ("Khoan, đừng nộp đơn hộ em", False)])
+def test_stopping_ones_studies_is_not_refusing_help(turn, asks):
+    quote = turn.split(", ")[-1] if "giúp em" in turn.split(", ")[-1] else turn.split(", ")[0]
+    assert planner.is_request(quote, turn) is asks
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_sees_no_request_does_not_overrule_a_plain_one():
+    asks = "Phí phúc khảo bao nhiêu ạ, nếu rẻ thì viết đơn hộ em luôn"
+    plan = await planner.plan(asks, ("STUDENT",), PlanGateway(reading(request=False)), procedures=[])
+    assert plan.source == "code" and [s.tool for s in plan.steps] == ["answer_question", "procedure_prepare"]
+    for asked in ("Cần bảng điểm gấp để nộp hồ sơ xin việc, quy trình xin ở phòng đào tạo ra sao?", "Đừng làm đơn vội, cho em hỏi bảo lưu có mất học bổng không",
+                  "Bạn em nhờ người khác viết đơn bảo lưu giúp, có được không?"):
+        assert not planner.plain_request(asked), asked
+
+
+def test_a_reason_too_short_for_the_form_goes_in_with_its_clause():
+    turn = "Em muốn dừng học một kỳ để chữa bệnh, bạn lập hồ sơ giúp em với"
+    assert planner.clause_with("chữa bệnh", turn) == "Em muốn dừng học một kỳ để chữa bệnh" and planner.clause_with("không có", turn) == "không có"
+
+
+def test_a_paper_to_be_issued_opens_the_gate():
+    assert planner.worth_planning("cap ho em giay xac nhan sinh vien, co mat phi khong") and not planner.worth_planning("ai cấp bằng tốt nghiệp")
+
+
+@pytest.mark.parametrize("turn, planned", [
+    ("Viết giúp em bài luận về Triết học Mác", False), ("giai ho em bai tap giai tich", False), ("Làm giúp mình slide thuyết trình môn Kết cấu", False),
+    ("Hủy giúp em lớp học phần Kết cấu thép", True), ("Viết giúp em đơn xin hoãn nộp đồ án", True), ("Bạn đặt phòng họp nhóm giúp mình", True)])
+def test_work_of_a_course_is_no_matter_for_a_form(turn, planned):
+    usable, plan = planner.checked_reading({"request": True, "action_quote": turn, "procedure_id": planner.NONE, "question": "", "values": []}, turn, set())
+    assert usable and (plan is not None) is planned
+
+
 # ------------------------------------------------------------------ the layer
 @pytest.mark.asyncio
 async def test_on_the_layer_answers_the_question_part_and_prepares_the_procedure_without_writing(monkeypatch):

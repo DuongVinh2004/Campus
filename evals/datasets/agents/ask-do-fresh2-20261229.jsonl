@@ -1,0 +1,14 @@
+{"case_id": "AG-01", "question": "lam ho em don bao luu voi, nghi toi da may ky the", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AG-02", "question": "Điểm môn 390245 sai rồi, gửi yêu cầu chấm lại giúp mình nhé", "expected_plan": true, "expected_procedure": "grade-appeal", "expected_values": {"course_code": "390245"}}
+{"case_id": "AG-03", "question": "Nhờ trợ lý tạo giấy xác nhận sinh viên để em nộp cho công ty thực tập", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AG-04", "question": "viet giup to don phuc khao mon co hoc dat, bao lau co ket qua", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AG-05", "question": "Em bị tai nạn phải nghỉ học kỳ này, chuẩn bị hồ sơ bảo lưu giúp em, có mất học phí không ạ", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AG-06", "question": "cap ho em giay xac nhan sinh vien, co mat phi khong", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AG-07", "question": "Giải giúp em bài tập chương 3 Sức bền vật liệu", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-08", "question": "Tóm tắt hộ mình tiểu luận về dầm liên tục", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-09", "question": "làm slide giúp nhóm em môn Kinh tế xây dựng", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-10", "question": "Giấy xác nhận sinh viên xin online được không", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-11", "question": "Mẹ em hỏi bảo lưu xong quay lại học thế nào", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-12", "question": "Em đã rút đơn phúc khảo, có được hoàn lệ phí không?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-13", "question": "Khi nào thì nên nộp đơn phúc khảo", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AG-14", "question": "Không cần làm đơn đâu, em chỉ hỏi hạn nộp thôi", "expected_plan": false, "expected_procedure": null}
