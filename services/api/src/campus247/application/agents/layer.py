@@ -38,7 +38,7 @@ _RESULT_WORDS = {"SATISFIED": "có", "NOT_SATISFIED": "không"}
 # One definition and one calibration for the chat card and this block (domain/policy_rules/match.py).
 from campus247.domain.policy_rules.engine import IN_SCOPE  # noqa: E402
 from campus247.domain.policy_rules.match import OFFER_MIN_PHRASES, VALUES_MIN_PHRASES  # noqa: E402
-from campus247.domain.policy_rules.match import phrase_pairs as _syllable_pairs  # noqa: E402
+from campus247.domain.policy_rules.match import fold, phrase_pairs as _syllable_pairs  # noqa: E402
 
 
 def _roles(identity) -> tuple[str, ...]:
@@ -78,6 +78,10 @@ def _cohort_of(question: str) -> int | None:
     return int(cohort) if cohort else None
 
 
+# "Nợ bao nhiêu tín chỉ thì bị cảnh báo?", "Dưới 4,0 thì xếp loại gì?" ask for the limit itself, which the answer above gives; asking the person for seven figures of
+# their own after it answers another question.
+_ASKS_THE_LIMIT = re.compile(r"\b(?:bao nhieu|may)\s+(?:%|phan tram|tin(?: chi)?|tc|diem|lan|tiet|buoi|mon|hoc ky|ky)\b[^.?!]*\bthi\b"
+                             r"|\b(?:duoi|tren|qua|vuot|hon)\s+\d[^?!]*\bthi\b")
 # First words of a rule's conclusion that read as a statement about the person ("Bị cảnh báo", "Đủ điều kiện", "Thuộc diện").
 _STATES = ("Bị ", "Đủ ", "Đạt ", "Được ", "Thuộc ", "Phải ")
 
@@ -457,7 +461,7 @@ class AgentLayer:
             # only when the question is about the rule: its own figures plus at least one phrase of the rule, or, to invite
             # figures it did not give, three phrases (2026-12-14 cloud check: 0 of 35 unrelated questions reach 3).
             return self._rule_text(topic, values if shared >= VALUES_MIN_PHRASES else {}, form, cohort,
-                                   invite=shared >= OFFER_MIN_PHRASES)
+                                   invite=shared >= OFFER_MIN_PHRASES and (bool(values) or not _ASKS_THE_LIMIT.search(fold(question))))
         except Exception:  # noqa: BLE001 -- input errors, missing topic: no rule block
             return None
 

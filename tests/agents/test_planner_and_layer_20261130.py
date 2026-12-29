@@ -333,6 +333,7 @@ def test_a_figure_is_kept_only_when_the_question_states_it(var, value, quote, qu
 
 
 @pytest.mark.parametrize("question, opens", [
+    ("Tổng kết môn được 3,9 thì coi như rớt phải không ạ", True), ("em vang khong phep 12 tiet tren tong 45 tiet mon nay, co bi F khong", True),   # everyday words
     ("Điểm học phần Sức bền vật liệu của em là 3,9, em có đạt học phần không?", True),    # the course name stands between the score and the figure
     ("Học kỳ này em rớt 60% số tín chỉ, có bị cảnh báo học tập không?", True),
     ("Điểm học phần K69 xem ở đâu?", False), ("Thư viện mở cửa lúc 7 giờ?", False),
@@ -340,7 +341,8 @@ def test_a_figure_is_kept_only_when_the_question_states_it(var, value, quote, qu
 def test_the_rule_model_is_asked_only_when_a_figure_of_the_case_is_stated(question, opens):
     from campus247.application.agents.rule_reader import worth_reading
     rules = [{"label": "Đạt học phần", "description": "", "fields": [{"label": "Điểm học phần"}]},
-             {"label": "Bị cảnh báo học tập", "description": "", "fields": [{"label": "Tỉ lệ tín chỉ không đạt"}]}]
+             {"label": "Bị cảnh báo học tập", "description": "", "fields": [{"label": "Tỉ lệ tín chỉ không đạt"}]},
+             {"label": "Không bị điểm F do nghỉ học quá mức cho phép", "description": "", "fields": [{"label": "Số tiết nghỉ"}]}]
     assert worth_reading(question, rules) is opens
 
 

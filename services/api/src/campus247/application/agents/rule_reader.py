@@ -23,7 +23,7 @@ _WORDS = {"khong": 0, "mot": 1, "nhat": 1, "dau": 1, "hai": 2, "ba": 3, "bon": 4
           "muoi": 10}
 # A figure of a case, not a code, a date, a cohort ("K70") or a decision number: a number with its unit, or after the name of a score.
 _FIGURE = re.compile(r"(?<![\w.,/-])\d{1,3}(?:[.,]\d+)?\s*(?:%|phan tram|phay|diem|tin|tc|tiet|lan|buoi)(?![a-z])"
-                     r"|(?<![a-z])(?:diem|gpa|cpa|dtb|tbc|tich luy|trung binh|hoc luc|toan khoa)(?:(?! k?\d)[^\d?.!;]){0,60} \d(?:[.,]\d+)?(?![\d/])")
+                     r"|(?<![a-z])(?:diem|gpa|cpa|dtb|tbc|tich luy|trung binh|tong ket|hoc luc|toan khoa)(?:(?! k?\d)[^\d?.!;]){0,60} \d(?:[.,]\d+)?(?![\d/])")
 _NUMBER_WORD = re.compile(r"(?<![a-z])(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) (?:lan|tin chi|tiet|buoi|mon|phan tram)(?![a-z])")
 _RANGE = re.compile(r"(?<![a-z])(?:tren|duoi|hon|qua|vuot|toi thieu|toi da|it nhat|nhieu nhat|tu|den|khoang|gan)\s*$")
 _RANGE_AFTER = re.compile(r"^\s*(?:%|phan tram|diem|tin chi|tiet|lan)?\s*(?:tro len|tro xuong|den \d|- ?\d)")
@@ -31,6 +31,10 @@ _NEGATION = re.compile(r"(?<![a-z])(?:khong|chua|chang|dau co)(?![a-z])")
 # Words too common in student questions to show that a question is about a rule.
 _COMMON_PAIRS = frozenset({"hoc phan", "sinh vien", "hoc ky", "tin chi", "so tin", "khong co", "cua hoc", "nam hoc", "chuong trinh",
                            "hoc tap", "cua chuong", "ly do", "co ly", "trong hoc", "hoc co", "dang ky", "da dang", "tong so", "theo hoc"})
+# What students say for what a rule says. Only the gate reads it: whether the question is about the rule is still the model's to say.
+_SAID_FOR = ((re.compile(r"(?<![a-z])(?:vang|cup hoc|bo tiet)(?![a-z])"), "nghi hoc"),
+             (re.compile(r"(?<![a-z])(?:rot|truot|tach|qua mon)(?![a-z])"), "dat hoc phan"),
+             (re.compile(r"(?<![a-z])(?:duoi hoc|cho nghi hoc)(?![a-z])"), "buoc thoi hoc"))
 
 _PROMPT = """Bạn đọc một câu hỏi của sinh viên và cho biết câu đó hỏi về quy tắc nào, và sinh viên nêu những số liệu nào về trường hợp của mình.
 Trả JSON {"topic":"<mã quy tắc hoặc NONE>","values":[{"var":"<mã biến>","value":<giá trị>,"quote":"<đúng đoạn chữ trong câu>"}]}.
@@ -58,7 +62,7 @@ def worth_reading(question: str, rules: list[dict]) -> bool:
     folded = " ".join(fold(question).split())
     if not (_FIGURE.search(folded) or _NUMBER_WORD.search(folded)) or outside_rule_subjects(question):
         return False
-    asked = phrase_pairs(question) - _COMMON_PAIRS
+    asked = phrase_pairs(" . ".join([question, *(formal for said, formal in _SAID_FOR if said.search(folded))])) - _COMMON_PAIRS
     return any(asked & phrase_pairs(" . ".join([r["label"], r.get("description", ""), *(f["label"] for f in r["fields"])])) for r in rules)
 
 
