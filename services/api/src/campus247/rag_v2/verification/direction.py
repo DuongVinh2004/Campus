@@ -74,7 +74,7 @@ def _bounds(text: str, number, negated: bool) -> set[tuple[str, str, str]]:
 
 
 def _worded(text: str) -> set[tuple[str, str]]:
-    return {match.groups() for match in _WORDED.finditer(text)}
+    return {(match[1], match[2]) for match in _WORDED.finditer(text)}
 
 
 def points_the_other_way(statement: str, source: str, number, *, negated: bool = True) -> bool:
