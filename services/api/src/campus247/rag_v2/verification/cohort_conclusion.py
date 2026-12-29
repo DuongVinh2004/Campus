@@ -16,11 +16,14 @@ The conclusion cites the statement's own sources and always follows the quoted s
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
-from campus247.rag_v2.types import Statement
+from campus247.domain.policy_rules.engine import FIRST_COHORT_YEAR
+from campus247.rag_v2.scope_ranges import document_applicability, excludes
+from campus247.rag_v2.types import Statement, StatementVerdict, Unit
 from campus247.rag_v2.understanding.normalize import fold
 from campus247.rag_v2.verification.conclusion import LABEL
+from campus247.rag_v2.verification.deterministic import check_statement
 
 _ASKS = re.compile(r"\b(?:ap dung|thuoc dien|thuoc pham vi|co duoc|co phai theo|theo quy dinh nao|ap cho)\b")
 _DOCUMENT = re.compile(r"\b(quyet dinh|qd|thong bao|tb|quy che|quy dinh|huong dan|ke hoach)\s*(?:so\s*)?(\d{1,5})\b")
@@ -144,3 +147,32 @@ def cohort_conclusion(question: str, cohort: str | None, statements: Sequence[St
     verdict = "thuộc" if inside else "không thuộc"
     text = f"{LABEL}K{number} {verdict} phạm vi áp dụng của {subject} ({_phrase(low, high, kind)})."
     return [Statement(text, tuple(cited))]
+
+
+def outside(cohort: str | None, shown: Sequence[Statement], units: Mapping[str, Unit], index) -> tuple[str, StatementVerdict, Unit] | None:
+    """(what to say first, the source sentence on whom the rules are for, its unit) when the answer gives a cohort the rules of others.
+
+    "Em trúng tuyển năm 2019 thì khi nào bị cảnh báo?" is answered from a regulation "đối với các khoá tuyển sinh từ năm 2022": every
+    figure is right and none of them is for this person. Nothing is added when the answer already says for whom the rules are."""
+    if not cohort or any("không thuộc phạm vi" in statement.text for statement in shown):
+        return None
+    given = [units[ref] for statement in shown if not excludes(statement.text, cohort) for ref in statement.unit_ids if ref in units]
+    rules = next((unit for unit in given if unit.applies_to and excludes(unit.applies_to, cohort)), None)
+    if rules is None:
+        return None
+    article = says_for_whom(rules.document_id, index)
+    if article is None:
+        return None
+    sentence = " ".join(document_applicability(article.text).split(" ; ")[0].split())
+    quoted = check_statement(Statement(sentence + ".", (article.unit_id,)), {article.unit_id: article})
+    if not quoted.passed:
+        return None
+    number = int(cohort[1:])
+    return (f"Khóa {number} (tuyển sinh năm {FIRST_COHORT_YEAR + number}) nằm ngoài phạm vi áp dụng của {rules.doc_title}, theo điều khoản trích ở "
+            f"cuối. Phần dưới đây lấy từ văn bản đó, nên với khóa {number} bạn cần hỏi lại phòng Quản lý đào tạo trước khi dùng.", quoted, article)
+
+
+def says_for_whom(document_id: str, index) -> Unit | None:
+    """The shortest passage in which a document says whom all of it applies to."""
+    said = [unit for uid in index.all_ids() if (unit := index.get(uid)).document_id == document_id and document_applicability(unit.text)]
+    return min(said, key=lambda unit: len(unit.text), default=None)

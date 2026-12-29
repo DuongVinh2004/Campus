@@ -13,7 +13,7 @@ from weakref import WeakKeyDictionary
 
 from campus247.rag_v2.observability.vector_stats import VECTOR_STATS
 from campus247.rag_v2.ports import Reranker, UnitIndex
-from campus247.rag_v2.scope_ranges import excludes, unit_covers
+from campus247.rag_v2.scope_ranges import by_year, excludes, unit_covers
 from campus247.rag_v2.types import Candidate, Understanding, Unit
 from campus247.rag_v2.understanding.analyze import _PROGRAMS, _TOPICS, _TRACKS, contains, program_key
 from campus247.rag_v2.understanding.normalize import fold, normalize_query
@@ -102,8 +102,10 @@ def scope_allows(u: Understanding, unit: Unit) -> bool:
             and not unit_covers(unit, u.cohort)):  # "K70 trở về trước" contains K69
         return False
     # An annex of a regulation "từ khóa 70" is for those cohorts too, though only its first article says so. That article stays: it tells
-    # an older cohort which rules it has instead.
-    if (u.cohort and unit.applies_to and excludes(unit.applies_to, u.cohort)
+    # an older cohort which rules it has instead. The training regulation, which names years of admission, stays whole: the student
+    # handbook repeats its rules without saying for whom, so without it the same rules came from there with no word on that. The answer
+    # says first that they are not for this cohort (verification/cohort_conclusion.outside).
+    if (u.cohort and unit.applies_to and excludes(unit.applies_to, u.cohort) and not by_year(unit.applies_to)
             and not any(sentence in unit.text for sentence in unit.applies_to.split(" ; "))):
         return False
     if u.academic_year and scope.academic_years and u.academic_year not in scope.academic_years:

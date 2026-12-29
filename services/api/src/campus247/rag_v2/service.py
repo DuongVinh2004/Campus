@@ -20,10 +20,11 @@ from campus247.rag_v2.outcome.compose import TIMEOUT_HINT, TIMEOUT_MESSAGE, TOPI
 from campus247.rag_v2.outcome.guidance import related_documents, scope_chips
 from campus247.rag_v2.retrieval.frames import fitting_rows
 from campus247.rag_v2.retrieval.hybrid import fuse_retrievals, fuse_wordings, keep_first, pin_agreed, retrieve, scope_allows
-from campus247.rag_v2.scope_ranges import Listing, document_applicability, listing, listing_note, says_not_for, unit_covers
+from campus247.rag_v2.scope_ranges import Listing, listing, listing_note, says_not_for, unit_covers
 from campus247.rag_v2.scope_terms import missing_terms, names_only_other_majors, without_terms
 from campus247.rag_v2.table_rows import answer_rows, general_rows, row_pairs, rows_of_chunks, sibling_rows
 from campus247.rag_v2.vocabulary import EMPTY as EMPTY_VOCABULARY
+from campus247.rag_v2.verification.cohort_conclusion import cohort_conclusion, other_regime, outside, says_for_whom
 from campus247.rag_v2.verification.venue import outside_note, venue_conflict
 from campus247.rag_v2.types import Fact, Outcome, Statement, Understanding
 from campus247.rag_v2.understanding.analyze import PROGRAMME_ASK_BACK, PROGRAMME_NOT_FOUND, analyze, contains, program_key
@@ -242,8 +243,8 @@ def _said_for_whom(question: str, units: dict, index) -> dict:
     document = next((unit.document_id for unit in units.values() if unit.applies_to), None)
     if document is None or not (_ASKS_FOR_WHOM.search(question) or _ASKS_FOR_WHOM.search(fold(question))):
         return {}
-    said = [unit for uid in index.all_ids() if (unit := index.get(uid)).document_id == document and document_applicability(unit.text)]
-    return {unit.unit_id: unit for unit in sorted(said, key=lambda unit: len(unit.text))[:1]}
+    said = says_for_whom(document, index)
+    return {said.unit_id: said} if said else {}
 
 
 def _uncovered(facets, facet_of, verdicts, supported=None):
@@ -942,9 +943,9 @@ class RagV2Service:
                 unmatched = tuple(t for t in u.scope_terms if accepted and all(t in lacking_by.get(i, ()) for i in accepted))
                 if unmatched:
                     note = " ".join(filter(None, (_not_split_by_note(u, unmatched), note)))
-                outside = outside_note(u.asked, units.values(), used, getattr(index, "mentions", lambda phrase: True))
+                elsewhere = outside_note(u.asked, units.values(), used, getattr(index, "mentions", lambda phrase: True))
                 drawn = LAYOUT_NOTE if asks_layout(u.search_query) and any(unit.layout_unproven for unit in used) else None
-                note = " ".join(filter(None, (outside, note, drawn))) or None
+                note = " ".join(filter(None, (elsewhere, note, drawn))) or None
                 accepted_text = [v.statement.text for v, ok in zip(verdicts, aligned) if v.passed and ok]
                 if u.scope_terms and any(not any(t in fold(text) for t in u.scope_terms) for text in accepted_text):
                     # An answer that rests on a table not written along the name is complete only with every row that applies to the
@@ -963,7 +964,6 @@ class RagV2Service:
                         aligned = [*aligned, *(True for _ in extra)]
                 derived = []
                 if allow_conclusion and any(aligned):
-                    from campus247.rag_v2.verification.cohort_conclusion import cohort_conclusion, other_regime
                     from campus247.rag_v2.verification.conclusion import adds_to
                     shown = [v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok]
                     proposed = [c for c in proposed_conclusions
@@ -980,7 +980,12 @@ class RagV2Service:
                     if derived and u.cohort:
                         # An "outside" conclusion is followed by the verbatim source sentence naming the rule that applies instead.
                         derived = [*derived, *other_regime(u.cohort, units, derived)]
-                    missing = [ask for ask in missing if not any(_speaks_to(ask, c.text) for c in derived)]
+                if not_for := outside(u.cohort, [*(v.statement for v, ok in zip(verdicts, aligned) if v.passed and ok), *derived], units, index):
+                    said_first, quoted, article = not_for
+                    units = {**units, article.unit_id: article}
+                    verdicts, aligned = [*verdicts, quoted], [*aligned, True]
+                    note, derived = " ".join(filter(None, (said_first, note))), []      # no "đúng" of a model after that
+                missing = [ask for ask in missing if not any(_speaks_to(ask, c.text) for c in derived)]
                 return await done(build_outcome(u, verdicts, units, semantic_results=aligned, polarity_ok=polarity_ok,
                     coverage=0.9 if missing else 1.0, missing_parts=missing, suggestions=chips,
                     scope_note=note, facets=facets, facet_of=facet_of, derived=derived), units)
