@@ -152,6 +152,22 @@ def test_other_lectures_that_are_slow_or_broken_never_hold_up_or_fail_the_answer
     assert reply.status_code == 200 and reply.json()["elsewhere"] == []
 
 
+def test_only_a_few_lectures_are_read_at_once(two, monkeypatch):
+    at_once, most = [0], [0]
+
+    async def read(snapshot):
+        at_once[0] += 1
+        most[0] = max(most[0], at_once[0])
+        await asyncio.sleep(0.02)
+        at_once[0] -= 1
+        return LectureIndex.build(snapshot["version_id"], {1: "Độ võng giới hạn của dầm sàn lấy bằng nhịp chia cho 250."})
+    monkeypatch.setattr(two.service, "_study_read", read)
+
+    async def many():
+        return await asyncio.gather(*(two.service._study_light({"version_id": f"v{n}", "sha256": "x"}) for n in range(12)))
+    assert len(two.client.portal.call(many)) == 12 and most[0] == study_class.READ_AT_ONCE
+
+
 # ------------------------------------------------------------------------------------------------ what the checker reads
 def test_the_checker_reads_the_page_that_holds_a_figure_the_draft_did_not_cite(room):  # noqa: F811
     lecture(room, ["Sơ đồ mạng. Dự án kéo dài 30 ngày.", "Công việc E là công việc găng, trễ bao nhiêu thì dự án trễ bấy nhiêu.", "Công việc B có dự trữ 1 ngày.", "Phần đọc thêm."])

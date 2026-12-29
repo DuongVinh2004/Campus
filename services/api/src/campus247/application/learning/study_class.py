@@ -21,6 +21,7 @@ ELSEWHERE_KIND = "study_elsewhere"
 ELSEWHERE_WAIT_S = 2.5      # files not read by then go on being read, and are there for the next question
 ELSEWHERE_LECTURES = 20
 ELSEWHERE_SHOWN = 2
+READ_AT_ONCE = 2            # each reading is a process of its own; a class may have twenty lectures
 LIGHT_CACHE = 60            # word indexes alone, without vectors
 MAX_REPORTERS_KEPT = 500
 
@@ -84,12 +85,16 @@ class LearningStudyClass:
         building = self.__dict__.setdefault("_study_light_building", {})
         task = building.get(key)
         if task is None or task.get_loop() is not asyncio.get_running_loop():
-            task = building[key] = asyncio.create_task(self._study_read(snapshot))
+            task = building[key] = asyncio.create_task(self._study_read_in_turn(snapshot))
             task.add_done_callback(lambda done: building.pop(key, None) if building.get(key) is done else None)
         index = cache[key] = await asyncio.shield(task)
         while len(cache) > LIGHT_CACHE:
             cache.popitem(last=False)
         return index
+
+    async def _study_read_in_turn(self, snapshot) -> LectureIndex:
+        async with self.__dict__.setdefault("_study_light_turns", asyncio.Semaphore(READ_AT_ONCE)):
+            return await self._study_read(snapshot)
 
     # ------------------------------------------------------------------------------------------------ "this answer is wrong"
     async def study_report(self, actor, version_id, page_nos, *, still_valid=None) -> dict:
