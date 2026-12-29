@@ -16,7 +16,7 @@ The conclusion cites the statement's own sources and always follows the quoted s
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from campus247.domain.policy_rules.engine import FIRST_COHORT_YEAR
 from campus247.rag_v2.scope_ranges import document_applicability, excludes
@@ -160,10 +160,11 @@ def outside(cohort: str | None, shown: Sequence[Statement], units: Mapping[str, 
     rules = next((unit for unit in given if unit.applies_to and excludes(unit.applies_to, cohort)), None)
     if rules is None:
         return None
-    article = says_for_whom(rules.document_id, index)
+    # A regulation may first say it is for "các tổ chức, đơn vị, cá nhân liên quan" and name its cohorts in the last article.
+    article = says_for_whom(rules.document_id, index, lambda sentence: excludes(sentence, cohort))
     if article is None:
         return None
-    sentence = " ".join(document_applicability(article.text).split(" ; ")[0].split())
+    sentence = " ".join(next(part for part in document_applicability(article.text).split(" ; ") if excludes(part, cohort)).split())
     quoted = check_statement(Statement(sentence + ".", (article.unit_id,)), {article.unit_id: article})
     if not quoted.passed:
         return None
@@ -172,7 +173,8 @@ def outside(cohort: str | None, shown: Sequence[Statement], units: Mapping[str, 
             f"cuối. Phần dưới đây lấy từ văn bản đó, nên với khóa {number} bạn cần hỏi lại phòng Quản lý đào tạo trước khi dùng.", quoted, article)
 
 
-def says_for_whom(document_id: str, index) -> Unit | None:
-    """The shortest passage in which a document says whom all of it applies to."""
-    said = [unit for uid in index.all_ids() if (unit := index.get(uid)).document_id == document_id and document_applicability(unit.text)]
+def says_for_whom(document_id: str, index, fits: Callable[[str], bool] = bool) -> Unit | None:
+    """The shortest passage in which a document says whom all of it applies to, in a sentence that ``fits``."""
+    said = [unit for uid in index.all_ids() if (unit := index.get(uid)).document_id == document_id
+            and any(map(fits, document_applicability(unit.text).split(" ; ")))]
     return min(said, key=lambda unit: len(unit.text), default=None)

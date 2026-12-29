@@ -9,6 +9,7 @@ from campus247.rag_v2.understanding.analyze import analyze
 from tests.rag_v2.test_service import FakeGateway, UnitIndex, answer
 
 ARTICLE = "Điều 20. Áp dụng quy chế\nQuy chế này và các quy định hiện hành khác được áp dụng đối với các khoá\ntuyển sinh từ năm 2022 và tương đương."
+GENERAL = "Điều 1. Quy chế này áp dụng đối với các đơn vị liên quan trong đào tạo."     # shorter, and it leaves no cohort out
 WARNING = "Sinh viên bị cảnh báo học tập khi điểm trung bình học kỳ dưới 1,0."
 TITLE = "Quy chế đào tạo — Quyết định 1486"
 
@@ -56,7 +57,7 @@ def test_such_a_regulation_stays_in_reach_of_an_older_cohort():
     ("Em trúng tuyển năm 2019 thì khi nào bị cảnh báo học tập?", True), ("Em K64 thì khi nào bị cảnh báo học tập?", True),
     ("Em K68 thì khi nào bị cảnh báo học tập?", False), ("Khi nào sinh viên bị cảnh báo học tập?", False)])
 async def test_an_answer_from_rules_for_others_says_so_first_and_cites_the_article(question, told):
-    index = authorized(page("b", WARNING), page("a", ARTICLE), page("c", ARTICLE, document="other", title="Quy chế khác"))
+    index = authorized(page("b", WARNING), page("a", ARTICLE), page("d", GENERAL), page("c", ARTICLE, document="other", title="Quy chế khác"))
     result = await answer(gateway=FakeGateway(drafts=[[WARNING]]), index=index, question=question)
     assert WARNING in result.text and bool(result.preface) == told
     assert ({c.document_id for c in result.citations} == {"doc"}) and (("a" * 16 in {c.unit_id for c in result.citations}) == told)
