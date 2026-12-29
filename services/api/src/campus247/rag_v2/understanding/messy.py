@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Mapping
 
 from campus247.rag_v2.understanding.normalize import fold
 
@@ -68,6 +69,22 @@ def safe_clean(question: str, cleaned: str) -> bool:
     for word in re.findall(r"(?<!\w)(" + negation + r")(?!\w)", original):
         pattern = r"(?<!\w)" + re.escape(word) + r"(?!\w)"
         if len(re.findall(pattern, rewritten)) < len(re.findall(pattern, original)):
+            return False
+    return True
+
+
+def keeps_major(question: str, cleaned: str, aliases: Mapping[str, str]) -> bool:
+    """A restatement may not turn the initialism of a major into something else ("K69 QLĐT" into "K69 quản lý đào tạo").
+
+    ``aliases`` are those the documents themselves give a major (rag_v2.vocabulary). Only an initialism standing where a major stands, after a
+    cohort, "ngành" or "lớp", is one: "phòng QLĐT" is an office, and writing it out is right."""
+    asked, words = fold(question), re.findall(r"\w+", fold(cleaned))
+    for alias, name in aliases.items():
+        if alias in words or not re.search(rf"\b(?:k\s*\d{{2,3}}|khoa\s+\d{{2,3}}|nganh|lop)\s+{re.escape(alias)}\b", asked):
+            continue
+        written = [" ".join(words[i:i + len(alias)]) for i in range(len(words) - len(alias) + 1)
+                   if "".join(word[0] for word in words[i:i + len(alias)]) == alias]
+        if name not in " ".join(words) and not any(run in name for run in written):
             return False
     return True
 
