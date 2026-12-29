@@ -287,6 +287,7 @@ def test_drafted_questions_are_only_proposed_and_go_the_way_of_any_question(bank
 
 @pytest.mark.parametrize("name, items, solve", [
     ("quote not on the page", [GOOD | {"quote": "Câu này không có ở trang ba của bài"}], None),
+    ("a contact detail in the quote", [GOOD | {"page_no": 1, "quote": "Liên hệ giảng viên: [email], [số điện thoại]."}], None),
     ("a figure nobody gave", [GOOD | {"explanation": "Hằng số là 8314."}], None),
     ("no such option", [GOOD | {"right": 7}], None),
     ("two options alike", [GOOD | {"options": ["Mô đun đàn hồi", "mô đun đàn hồi", "Lực dọc", "Diện tích"]}], None),

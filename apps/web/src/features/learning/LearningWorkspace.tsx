@@ -490,7 +490,7 @@ export function LearningWorkspace() {
   function askIn(versionId: string, page: number, text: string) {
     openDocument(versionId, async () => {
       await openVersion(versionId, page, undefined, versionId === readerId ? readerSessionId : undefined);
-      setStudyDraft(previous => ({ versionId, sequence: (previous?.sequence ?? 0) + 1, text }));
+      setStudyDraft({ versionId, sequence: Date.now(), text });
       setTimeout(() => bringIntoView("lecture-tutor", "lecture-tutor-question"), 300); // the panel of another lecture is drawn first
     });
   }
@@ -1016,7 +1016,7 @@ export function LearningWorkspace() {
         <aside className={styles.readerSide} aria-label={t("lwx.side")}>
         {readerId && canAsk && reader.capabilities.study_assistant && <LectureTutor key={`${actorId}:${readerId}`} actorId={actorId}
           versionId={readerId} pageNo={readerPage} capability={reader.capabilities.study_assistant} request={studyRequest} onSource={openStudySource}
-          draft={studyDraft?.versionId === readerId ? studyDraft : undefined} onElsewhere={askIn} />}
+          draft={studyDraft?.versionId === readerId ? studyDraft : undefined} onDraftTaken={() => setStudyDraft(undefined)} onElsewhere={askIn} />}
         {readerId && !canAsk && reader.capabilities.study_assistant && !reader.capabilities.study_assistant.settings && has("learning.study_assistant") && !reader.capabilities.explain
           && <p className={styles.muted}>{t("sta.offHere")}</p>}
         {readerId && reader.capabilities.study_assistant?.settings && has("learning.study_assistant") && reader.material_id && <LectureTutorSettings key={`study:${readerId}`} actorId={actorId}

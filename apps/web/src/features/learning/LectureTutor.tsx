@@ -64,10 +64,10 @@ export function StudyMarkdown({ text }: { text: string }) {
 
 function newId() { return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now() + Math.random()); }
 
-export function LectureTutor({ actorId, versionId, pageNo, capability, request, draft, onSource, onElsewhere }: {
+export function LectureTutor({ actorId, versionId, pageNo, capability, request, draft, onDraftTaken, onSource, onElsewhere }: {
   actorId?: string; versionId: string; pageNo: number; capability: StudyCapability;
   request?: { sequence: number; selection: ReaderSelection };
-  /** A question brought here from a practice question or another lecture: put into the box, never sent by itself. */ draft?: { sequence: number; text: string };
+  /** A question brought here from a practice question or another lecture: put into the box, never sent by itself. */ draft?: { sequence: number; text: string }; /** It is in the box now: coming back to this lecture later must not bring it again. */ onDraftTaken?: () => void;
   onSource: (page: number, quote?: string) => void; onElsewhere?: (versionId: string, page: number, question: string) => void;
 }) {
   const t = useT();
@@ -107,6 +107,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     setQuestion(draft.text.slice(0, 2000)); setSelected(null);
     if (modes.includes("ask")) setMode("ask");
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    onDraftTaken?.();
   }, [draft]);
 
   async function report(message: TutorMessage) {

@@ -231,7 +231,9 @@ describe("LectureTutor beyond the open lecture", () => {
   });
 
   it("puts a question brought from elsewhere into the box without sending it", () => {
-    setup({ draft: { sequence: 1, text: "Em chưa hiểu câu này" } });
+    const onDraftTaken = vi.fn();
+    setup({ draft: { sequence: 1, text: "Em chưa hiểu câu này" }, onDraftTaken });
+    expect(onDraftTaken).toHaveBeenCalledOnce();
     expect(screen.getByLabelText("Câu hỏi cho trợ giảng")).toHaveValue("Em chưa hiểu câu này");
     expect(fetchMock).not.toHaveBeenCalled();
   });
