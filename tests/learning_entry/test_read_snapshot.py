@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from campus247.application.learning.service import READ_COLLECTIONS
+from campus247.application.learning.study_class import ELSEWHERE_KIND
 from campus247.domain.learning import LearningError
 from campus247.domain.shared.values import generate_uuid7
 from campus247.ports.identity import IdentityContext, IdentityRole
@@ -87,7 +88,7 @@ def reads(room):  # noqa: F811
         "concepts": [room.oid], "my_mastery": [room.oid], "mastery_map": [room.oid], "tutor_settings": [room.oid, missing],
         "study_insights": [room.version_id], "version_changes": [room.version_id, missing],
         "page_explanations": [room.sid], "page_feedback": [room.version_id], "feedback_window": [room.sid], "feedback_summary": [room.sid]}
-    assert set(targets) == set(READ_COLLECTIONS), "a new read needs a case here"
+    assert set(targets) == set(READ_COLLECTIONS) - {ELSEWHERE_KIND}, "a new read needs a case here"
     return [(kind, target, {"page_no": 1} if kind == "page_feedback" else {}) for kind, values in targets.items() for target in values]
 
 
@@ -100,6 +101,9 @@ def answers(room):  # noqa: F811
                     found[actor.external_subject, kind, target] = await room.service.query(actor, kind, target, **params)
                 except LearningError as error:
                     found[actor.external_subject, kind, target] = (error.status, error.code)
+            # Not a page of its own: the other lectures the assistant may point this person to.
+            async with room.service.read_state(actor, ELSEWHERE_KIND) as state:
+                found[actor.external_subject, ELSEWHERE_KIND, room.oid] = room.service._study_others(state, actor, "none", room.oid)
         return found
     return room.client.portal.call(every)
 

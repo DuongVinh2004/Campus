@@ -1,0 +1,13 @@
+{"case_id": "SF-01", "question": "tuần này mình phải lên trường những buổi nào", "asks": "OWN_SCHEDULE"}
+{"case_id": "SF-02", "question": "sáng thứ 5 em có tiết không ạ", "asks": "OWN_SCHEDULE"}
+{"case_id": "SF-03", "question": "chieu mai toi hoc phong nao vay", "asks": "OWN_SCHEDULE"}
+{"case_id": "SF-04", "question": "kỳ này em đang học những lớp gì thế", "asks": "OWN_COURSES"}
+{"case_id": "SF-05", "question": "cho mình xem danh sách môn mình đăng ký kỳ này", "asks": "OWN_COURSES"}
+{"case_id": "SF-06", "question": "bao giờ em thi môn đầu tiên", "asks": "OWN_EXAMS"}
+{"case_id": "SF-07", "question": "em còn mấy ca thi nữa", "asks": "OWN_EXAMS"}
+{"case_id": "SF-08", "question": "bạn Hùng lớp em thứ 3 học gì", "asks": "OTHER_STUDENT"}
+{"case_id": "SF-09", "question": "lịch thi của bạn cùng phòng mình là hôm nào", "asks": "OTHER_STUDENT"}
+{"case_id": "SF-10", "question": "lịch thi học kỳ công bố trước bao nhiêu ngày", "asks": "NONE"}
+{"case_id": "SF-11", "question": "muốn đổi lớp học phần thì làm sao", "asks": "NONE"}
+{"case_id": "SF-12", "question": "học kỳ hè có bắt buộc học không", "asks": "NONE"}
+{"case_id": "SF-13", "question": "thi hộ bị phạt thế nào", "asks": "NONE"}

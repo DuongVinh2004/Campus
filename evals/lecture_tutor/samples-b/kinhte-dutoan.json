@@ -1,0 +1,52 @@
+{
+ "key": "kinhte-dutoan",
+ "course": "KT4020",
+ "title": "Bài 4: Dự toán chi phí xây dựng công trình",
+ "pages": [
+  {
+   "heading": "Mục tiêu và phạm vi",
+   "html": "<p>Bài này trình bày cách lập dự toán chi phí xây dựng theo khối lượng và đơn giá. Các tỷ lệ trong bài là số giả định để tính toán trên lớp, khi làm thật phải tra văn bản đang có hiệu lực.</p><ul><li>Phân biệt chi phí trực tiếp và chi phí gián tiếp.</li><li>Lập được bảng tổng hợp chi phí xây dựng.</li><li>Tính được chi phí dự phòng.</li></ul>"
+  },
+  {
+   "heading": "Các khoản của chi phí xây dựng",
+   "html": "<p>Chi phí xây dựng trước thuế gồm ba phần: chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước.</p><p>Chi phí trực tiếp gồm vật liệu, nhân công và máy thi công. Chi phí gián tiếp gồm chi phí chung, chi phí nhà tạm để ở và điều hành thi công, và chi phí một số công việc không xác định được khối lượng từ thiết kế.</p>"
+  },
+  {
+   "heading": "Bảng ký hiệu và cách tính",
+   "html": "<table><tr><th>Khoản mục</th><th>Ký hiệu</th><th>Cách tính</th></tr><tr><td>Chi phí trực tiếp</td><td>T</td><td>VL + NC + M</td></tr><tr><td>Chi phí chung</td><td>C</td><td>T × 6,2%</td></tr><tr><td>Chi phí nhà tạm</td><td>LT</td><td>T × 1,1%</td></tr><tr><td>Công việc không xác định khối lượng</td><td>TT</td><td>T × 2,0%</td></tr><tr><td>Chi phí gián tiếp</td><td>GT</td><td>C + LT + TT</td></tr><tr><td>Thu nhập chịu thuế tính trước</td><td>TL</td><td>(T + GT) × 5,5%</td></tr><tr><td>Chi phí xây dựng trước thuế</td><td>G</td><td>T + GT + TL</td></tr><tr><td>Thuế giá trị gia tăng</td><td>GTGT</td><td>G × 8%</td></tr></table><p>Các tỷ lệ ở bảng trên dùng thống nhất cho mọi ví dụ và bài tập của học phần.</p>"
+  },
+  {
+   "heading": "Đơn giá và định mức",
+   "html": "<p>Định mức cho biết lượng vật liệu, nhân công và máy cần cho một đơn vị khối lượng công tác. Đơn giá là số tiền cho một đơn vị khối lượng đó.</p><table><tr><th>Hao phí cho 1 m³ bê tông móng M250</th><th>Đơn vị</th><th>Lượng</th></tr><tr><td>Xi măng PCB40</td><td>kg</td><td>325</td></tr><tr><td>Cát vàng</td><td>m³</td><td>0,47</td></tr><tr><td>Đá 1×2</td><td>m³</td><td>0,86</td></tr><tr><td>Nhân công bậc 3,5/7</td><td>công</td><td>1,64</td></tr><tr><td>Máy trộn 250 lít</td><td>ca</td><td>0,095</td></tr></table>"
+  },
+  {
+   "heading": "Ví dụ lập dự toán",
+   "html": "<p>Một hạng mục có chi phí vật liệu 600 triệu đồng, nhân công 250 triệu đồng và máy thi công 150 triệu đồng.</p><p>Chi phí trực tiếp T = 600 + 250 + 150 = 1.000 triệu đồng. Chi phí gián tiếp GT = 1.000 × (6,2% + 1,1% + 2,0%) = 93 triệu đồng.</p><p>Thu nhập chịu thuế tính trước TL = (1.000 + 93) × 5,5% = 60,115 triệu đồng. Chi phí xây dựng trước thuế G = 1.153,115 triệu đồng.</p>"
+  },
+  {
+   "heading": "Chi phí dự phòng",
+   "html": "<p>Chi phí dự phòng gồm hai phần: dự phòng cho khối lượng công việc phát sinh và dự phòng cho yếu tố trượt giá.</p><p>Dự phòng cho khối lượng phát sinh tính bằng 5% tổng các chi phí đứng trước nó. Công trình có thời gian thực hiện dưới 12 tháng thì không tính dự phòng trượt giá.</p>"
+  },
+  {
+   "heading": "Biểu đồ giá thép và xi măng",
+   "html": "<svg width=\"480\" height=\"260\" viewBox=\"0 0 480 260\"><path d=\"M40 220H450M40 220V20\" stroke=\"#163b67\" stroke-width=\"3\" fill=\"none\"/><path d=\"M40 210C120 40 200 40 260 120S380 210 440 60\" stroke=\"#b3261e\" stroke-width=\"3\" fill=\"none\"/><path d=\"M40 200L440 40\" stroke=\"#1b7f4b\" stroke-width=\"3\"/></svg><p>Nguồn: số liệu giả định của học phần.</p>"
+  },
+  {
+   "heading": "Đo bóc khối lượng",
+   "html": "<p>Khối lượng bê tông đo theo kích thước hình học của bản vẽ, không trừ thể tích cốt thép và không trừ lỗ rỗng có thể tích dưới 0,1 m³.</p><p>Khối lượng ván khuôn đo theo diện tích mặt bê tông tiếp xúc với ván khuôn. Khối lượng cốt thép tính theo trọng lượng, đã kể mối nối theo thiết kế.</p>"
+  },
+  {
+   "heading": "Lỗi thường gặp",
+   "html": "<ul><li>Tính trùng vật liệu đã có trong đơn giá tổng hợp.</li><li>Quên chi phí vận chuyển vật liệu đến chân công trình.</li><li>Áp thuế giá trị gia tăng lên từng dòng rồi lại áp thêm một lần ở tổng.</li><li>Dùng đơn giá của tỉnh khác mà không điều chỉnh.</li></ul><p>Trước khi nộp, đối chiếu tổng của bảng khối lượng với tổng của bảng đơn giá để phát hiện dòng bị sót.</p>"
+  },
+  {
+   "heading": "Các bước lập dự toán",
+   "html": "<p>Bước 1: nghiên cứu hồ sơ thiết kế. Bước 2: lập danh mục công tác. Bước 3: đo bóc khối lượng. Bước 4: áp định mức và đơn giá. Bước 5: tổng hợp chi phí. Bước 6: kiểm tra và thuyết minh.</p><p>Danh mục công tác phải theo đúng trình tự thi công để người kiểm tra dễ đối chiếu.</p>"
+  },
+  {
+   "heading": "Bài tập",
+   "html": "<p>Bài tập 4.1. Một hạng mục có vật liệu 900 triệu đồng, nhân công 400 triệu đồng, máy 200 triệu đồng. Lập bảng tổng hợp chi phí xây dựng trước thuế.</p><p>Bài tập 4.2 (nộp). Lập dự toán phần móng của công trình mẫu phát trên lớp. Bài nộp chấm điểm quá trình.</p>"
+  }
+ ],
+ "cases": []
+}

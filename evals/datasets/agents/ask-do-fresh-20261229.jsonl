@@ -1,0 +1,13 @@
+{"case_id": "AF-01", "question": "Mình muốn nghỉ hẳn một học kỳ vì mẹ ốm, soạn hộ đơn với, mà bảo lưu tối đa được bao lâu?", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AF-02", "question": "điểm thi môn 270113 thấp quá, viết giùm em đơn xin chấm lại nha", "expected_plan": true, "expected_procedure": "grade-appeal", "expected_values": {"course_code": "270113"}}
+{"case_id": "AF-03", "question": "em cần giấy chứng nhận đang là sinh viên để vay vốn ngân hàng, tạo giúp em luôn", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AF-04", "question": "tao giup minh don phuc khao, le phi bao nhieu vay", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AF-05", "question": "Cho em làm đơn tạm dừng học từ kỳ sau, lý do đi nghĩa vụ quân sự", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AF-06", "question": "Xin giúp tôi giấy xác nhận sinh viên, nhận ở đâu và mấy ngày có?", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AF-07", "question": "Đơn phúc khảo phải viết tay hay đánh máy?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AF-08", "question": "Bạn tôi định bảo lưu, nó cần giấy tờ gì?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AF-09", "question": "Hôm trước em nhờ làm giấy xác nhận rồi, giờ lấy ở đâu?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AF-10", "question": "Đừng làm đơn vội, cho em hỏi bảo lưu có mất học bổng không", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AF-11", "question": "Ai duyệt đơn xin nghỉ học tạm thời?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AF-12", "question": "Giấy xác nhận sinh viên có thời hạn bao lâu?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AF-13", "question": "Viết giúp em bài luận về Triết học Mác", "expected_plan": false, "expected_procedure": null}

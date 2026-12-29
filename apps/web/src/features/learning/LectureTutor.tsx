@@ -21,7 +21,7 @@ import styles from "./learning.module.css";
 
 export type TutorMessage = {
   id: string; role: "student" | "assistant"; text: string; mode: StudyMode; page: number; quote?: string;
-  answer?: StudyAnswer; error?: string;
+  answer?: StudyAnswer; error?: string; /** The student said the answer was wrong. */ reported?: boolean;
   /** What to send again when it failed for a reason that may pass. */ retry?: Omit<StudyQuestion, "history">;
 };
 const CHOOSABLE: StudyMode[] = ["ask", "explain", "example", "summary", "quiz", "hint"];
@@ -33,7 +33,7 @@ export function pageRanges(pages: number[]) {
   for (const page of [...pages].sort((a, b) => a - b)) { const run = runs.at(-1); if (run && page === run[1] + 1) run[1] = page; else runs.push([page, page]); }
   return runs.map(([from, to]) => from === to ? `${from}` : `${from}–${to}`).join(", ");
 }
-const STATUS_TONE = { ANSWERED: "success", NOT_IN_MATERIAL: "neutral", OUT_OF_SCOPE: "neutral", UNVERIFIED: "warning", CLARIFY: "neutral", HOMEWORK: "neutral" } as const;
+const STATUS_TONE = { ANSWERED: "success", NOT_IN_MATERIAL: "neutral", OUT_OF_SCOPE: "neutral", UNVERIFIED: "warning", CLARIFY: "neutral", HOMEWORK: "neutral", FIGURE: "neutral" } as const;
 const VERDICT_TONE = { CORRECT: "success", PARTIAL: "warning", INCORRECT: "danger" } as const;
 const storageKey = (actorId: string, versionId: string) => `campus247.lecture-tutor.v1:${actorId}:${versionId}`;
 
@@ -64,10 +64,11 @@ export function StudyMarkdown({ text }: { text: string }) {
 
 function newId() { return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now() + Math.random()); }
 
-export function LectureTutor({ actorId, versionId, pageNo, capability, request, onSource }: {
+export function LectureTutor({ actorId, versionId, pageNo, capability, request, draft, onDraftTaken, onSource, onElsewhere }: {
   actorId?: string; versionId: string; pageNo: number; capability: StudyCapability;
   request?: { sequence: number; selection: ReaderSelection };
-  onSource: (page: number, quote?: string) => void;
+  /** A question brought here from a practice question or another lecture: put into the box, never sent by itself. */ draft?: { sequence: number; text: string }; /** It is in the box now: coming back to this lecture later must not bring it again. */ onDraftTaken?: () => void;
+  onSource: (page: number, quote?: string) => void; onElsewhere?: (versionId: string, page: number, question: string) => void;
 }) {
   const t = useT();
   const confirm = useConfirm();
@@ -83,7 +84,7 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
   const input = useRef<HTMLTextAreaElement>(null), thread = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState(""); // one short line for a screen reader; the answer itself is read when the person goes to it
   const latest = useRef<HTMLDivElement>(null), running = useRef<AbortController | null>(null);
-  const generation = useRef(0), handled = useRef(0);
+  const generation = useRef(0), handled = useRef(0), brought = useRef(0);
   const modes = CHOOSABLE.filter(m => capability.modes.includes(m));
 
   useEffect(() => { generation.current++; setMessages(loadTutorHistory(actorId, versionId)); setSelected(null); setBusy(false); return () => running.current?.abort(); }, [actorId, versionId]);
@@ -99,6 +100,25 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
     if (modes.includes("explain") && !question.trim()) setMode("explain");
     requestAnimationFrame(() => input.current?.focus());
   }, [request, versionId]);
+
+  useEffect(() => {
+    if (!draft || draft.sequence <= brought.current) return;
+    brought.current = draft.sequence;
+    setQuestion(draft.text.slice(0, 2000)); setSelected(null);
+    if (modes.includes("ask")) setMode("ask");
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    onDraftTaken?.();
+  }, [draft]);
+
+  async function report(message: TutorMessage) {
+    const pages = [...new Set(message.answer?.citations.map(c => c.page_no))].slice(0, 5);
+    const turn = generation.current;
+    try {
+      await api.studyReport(versionId, pages.length ? pages : [message.page]);
+      if (generation.current === turn) setMessages(list => list.map(m => m.id === message.id ? { ...m, reported: true } : m));
+      setSaid(t("sta.reported"));
+    } catch { setSaid(t("sta.reportFailed")); throw new Error(t("sta.reportFailed")); }
+  }
 
   function history(list: TutorMessage[]): StudyTurn[] {
     return list.filter(m => m.role === "student" ? m.text : m.answer?.answer).slice(-6)
@@ -184,7 +204,8 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
       </div></div>}
       {messages.map((message, at) => message.role === "student"
         ? <div key={message.id} ref={at >= messages.length - 2 ? latest : undefined} className={styles.tutorAsk}><span className={styles.tutorWho}>{t(`sta.mode.${message.mode}` as MessageKey)}, {t("sta.page", { p: message.page }).toLowerCase()}</span><p>{message.text}</p></div>
-        : <TutorReply key={message.id} message={message} t={t} busy={busy || remaining === 0} onAgain={again} drafts={drafts} setDrafts={setDrafts} onSource={onSource} onGrade={grade}
+        : <TutorReply key={message.id} message={message} t={t} busy={busy || remaining === 0} onAgain={again} drafts={drafts} setDrafts={setDrafts} onSource={onSource} onGrade={grade} onReport={capability.settings ? undefined : report}
+          onElsewhere={onElsewhere && ((id, page) => onElsewhere(id, page, messages[at - 1]?.role === "student" ? messages[at - 1].text : ""))}
           onFollow={text => void send({ mode: "ask", question: text, page_no: message.page }, text)} />)}
       {busy && <p className={styles.tutorThinking} role="status">{t("sta.thinking")}</p>}
     </div>
@@ -207,21 +228,25 @@ export function LectureTutor({ actorId, versionId, pageNo, capability, request, 
   </section>;
 }
 
-function TutorReply({ message, t, busy, onAgain, drafts, setDrafts, onSource, onGrade, onFollow }: {
+function TutorReply({ message, t, busy, onAgain, drafts, setDrafts, onSource, onGrade, onFollow, onReport, onElsewhere }: {
   message: TutorMessage; t: ReturnType<typeof useT>; busy: boolean; onAgain: (message: TutorMessage) => void; drafts: Record<string, string>;
   setDrafts: (update: (value: Record<string, string>) => Record<string, string>) => void;
   onSource: (page: number, quote?: string) => void; onGrade: (message: TutorMessage, item: { id: string; question: string; page_no: number }) => void;
-  onFollow: (text: string) => void;
+  onFollow: (text: string) => void; onReport?: (message: TutorMessage) => Promise<void>; onElsewhere?: (versionId: string, page: number) => void;
 }) {
+  const [reporting, setReporting] = useState<"" | "sending" | "failed">("");
   if (message.error || !message.answer) return <div className={styles.tutorReply} data-status="ERROR"><p className={styles.tutorNote}>{message.error || t("sta.error")}</p>
     {message.retry && <div className={styles.tutorChips}><button type="button" disabled={busy} onClick={() => onAgain(message)}>{t("asx.retry")}</button></div>}</div>;
   const a = message.answer;
   return <div className={styles.tutorReply} data-status={a.status}>
     <div className={styles.tutorWho}>{t("sta.ai")}<span className="campus-pill" data-tone={STATUS_TONE[a.status]}>{t(`sta.status.${a.status}` as MessageKey)}</span>
       {a.verdict && <span className="campus-pill" data-tone={VERDICT_TONE[a.verdict]}>{t(`sta.verdict.${a.verdict}` as MessageKey)}</span>}</div>
-    {a.status === "UNVERIFIED" ? <p>{t("sta.unverified")}</p> : a.answer ? <StudyMarkdown text={a.answer} /> : null}
+    {a.status === "UNVERIFIED" ? <p>{t("sta.unverified")}</p> : a.status !== "ANSWERED" ? <p>{t(`sta.refusal.${a.status}` as MessageKey)}</p> : a.answer ? <StudyMarkdown text={a.answer} /> : null}
     {a.status === "OUT_OF_SCOPE" && <Link className={styles.tutorLink} href="/chat">{t("sta.askAssistant")}</Link>}
     {a.covered_pages && a.covered_pages.length > 0 && <p className={styles.tutorWho}>{t("sta.covered", { pages: pageRanges(a.covered_pages) })}</p>}
+    {a.status !== "FIGURE" && (a.unreadable_pages?.length ?? 0) > 0 && <p className={styles.tutorNote}>{t("sta.unreadable", { pages: pageRanges(a.unreadable_pages!) })}</p>}
+    {onElsewhere && (a.elsewhere?.length ?? 0) > 0 && <div className={styles.tutorSources}><span>{t("sta.elsewhere")}</span><div className={styles.tutorChips}>
+      {a.elsewhere!.map(e => <button type="button" key={`${e.version_id}:${e.page_no}`} onClick={() => onElsewhere(e.version_id, e.page_no)}>{t("sta.elsewhereOpen", { title: e.title, p: e.page_no })}{e.heading ? `: ${e.heading.slice(0, 60)}` : ""}</button>)}</div></div>}
     {a.illustrative && <p className={styles.tutorNote}>{t("sta.illustrative")}</p>}
     {a.quiz.length > 0 && <ol className={styles.tutorQuiz}>{a.quiz.map(item => {
       const key = `${message.id}:${item.id}`;
@@ -241,5 +266,9 @@ function TutorReply({ message, t, busy, onAgain, drafts, setDrafts, onSource, on
       {a.related_pages!.map(p => <button type="button" key={p.page_no} onClick={() => onSource(p.page_no)}>{t("sta.page", { p: p.page_no })}{p.heading ? `: ${p.heading.slice(0, 40)}` : ""}</button>)}</div></div>}
     {a.follow_ups.length > 0 && <div className={styles.tutorSources}><span>{t(a.status === "CLARIFY" ? "sta.didYouMean" : "sta.followUps")}</span><div className={styles.tutorChips}>
       {a.follow_ups.map((f, i) => <button type="button" key={i} disabled={busy} onClick={() => onFollow(f)}>{f}</button>)}</div></div>}
+    {a.status === "ANSWERED" && onReport && (message.reported ? <p className={styles.tutorWho}>{t("sta.reported")}</p>
+      : <p className={styles.tutorWho}><button type="button" className="campus-text-button" disabled={reporting === "sending"}
+        onClick={() => { setReporting("sending"); onReport(message).then(() => setReporting(""), () => setReporting("failed")); }}>{t("sta.report")}</button>
+        {reporting === "failed" && <span>{t("sta.reportFailed")}</span>}</p>)}
   </div>;
 }

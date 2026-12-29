@@ -1,0 +1,52 @@
+{
+ "key": "ctdl-cay",
+ "course": "IT3011",
+ "title": "Bài 7: Cây nhị phân tìm kiếm và cây cân bằng",
+ "pages": [
+  {
+   "heading": "Mục tiêu bài học",
+   "html": "<p>Bài này trình bày cây nhị phân tìm kiếm, các phép toán cơ bản và cách giữ cho cây cân bằng. Kiến thức cần có trước là con trỏ, đệ quy và ký hiệu O lớn.</p><ul><li>Nêu được tính chất của cây nhị phân tìm kiếm.</li><li>Viết được phép tìm kiếm, chèn và xóa.</li><li>Tính được hệ số cân bằng và chọn đúng phép xoay của cây AVL.</li></ul>"
+  },
+  {
+   "heading": "Định nghĩa",
+   "html": "<p>Cây nhị phân tìm kiếm (Binary Search Tree, BST) là cây nhị phân trong đó với mọi nút x: mọi khóa ở cây con trái nhỏ hơn khóa của x, mọi khóa ở cây con phải lớn hơn khóa của x. Trong học phần này các khóa không trùng nhau.</p><p>Chiều cao của cây là số cạnh trên đường đi dài nhất từ gốc tới lá. Cây chỉ có một nút có chiều cao 0, cây rỗng có chiều cao −1.</p>"
+  },
+  {
+   "heading": "Tìm kiếm",
+   "html": "<pre>def tim(nut, khoa):\n    while nut is not None and nut.khoa != khoa:\n        if khoa &lt; nut.khoa:\n            nut = nut.trai\n        else:\n            nut = nut.phai\n    return nut</pre><p>Hàm trả về nút chứa khóa, hoặc None khi khóa không có trong cây. Mỗi vòng lặp đi xuống một mức nên thời gian là O(h), với h là chiều cao của cây.</p>"
+  },
+  {
+   "heading": "Chèn một khóa",
+   "html": "<p>Khóa mới luôn được chèn vào vị trí của một lá mới. Đi từ gốc xuống như khi tìm kiếm, tới chỗ rỗng thì gắn nút mới vào đó.</p><p>Chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n thì cây suy biến thành một danh sách liên kết có chiều cao n − 1, khi đó mọi phép toán mất thời gian O(n).</p>"
+  },
+  {
+   "heading": "Xóa một nút",
+   "html": "<p>Có ba trường hợp khi xóa nút z:</p><ul><li>z là lá: bỏ z.</li><li>z có đúng một con: nối con đó vào cha của z.</li><li>z có hai con: tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải; chép khóa của nút kế tiếp vào z rồi xóa nút kế tiếp.</li></ul><p>Nút kế tiếp không có con trái, nên việc xóa nó luôn rơi vào một trong hai trường hợp đầu.</p>"
+  },
+  {
+   "heading": "Duyệt cây",
+   "html": "<table><tr><th>Cách duyệt</th><th>Thứ tự thăm</th><th>Dùng khi</th></tr><tr><td>Trước (pre-order)</td><td>Gốc, trái, phải</td><td>Sao chép cây</td></tr><tr><td>Giữa (in-order)</td><td>Trái, gốc, phải</td><td>In các khóa theo thứ tự tăng dần</td></tr><tr><td>Sau (post-order)</td><td>Trái, phải, gốc</td><td>Giải phóng bộ nhớ của cây</td></tr></table><p>Cả ba cách đều thăm mỗi nút đúng một lần nên mất thời gian O(n).</p>"
+  },
+  {
+   "heading": "Hình 7.3. Cây trước và sau khi xoay",
+   "html": "<svg width=\"480\" height=\"260\" viewBox=\"0 0 480 260\"><rect x=\"20\" y=\"90\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><rect x=\"190\" y=\"20\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><rect x=\"190\" y=\"160\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><path d=\"M130 120L190 50M130 120L190 190\" stroke=\"#163b67\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "heading": "Cây AVL",
+   "html": "<p>Cây AVL là cây nhị phân tìm kiếm trong đó tại mọi nút, chiều cao hai cây con chênh nhau không quá 1. Tên gọi lấy từ hai tác giả Adelson-Velsky và Landis, công bố năm 1962.</p><p>Hệ số cân bằng của nút = chiều cao cây con trái − chiều cao cây con phải. Giá trị hợp lệ là −1, 0 hoặc 1.</p><p>Chiều cao của cây AVL có n nút không vượt quá khoảng 1,44 · log2(n), nên tìm kiếm, chèn, xóa đều mất thời gian O(log n) trong trường hợp xấu nhất.</p>"
+  },
+  {
+   "heading": "Bốn phép xoay",
+   "html": "<table><tr><th>Trường hợp</th><th>Dấu hiệu tại nút mất cân bằng</th><th>Cách sửa</th></tr><tr><td>Trái–Trái</td><td>Hệ số 2, con trái có hệ số 0 hoặc 1</td><td>Xoay phải một lần</td></tr><tr><td>Trái–Phải</td><td>Hệ số 2, con trái có hệ số −1</td><td>Xoay trái con trái, rồi xoay phải</td></tr><tr><td>Phải–Phải</td><td>Hệ số −2, con phải có hệ số 0 hoặc −1</td><td>Xoay trái một lần</td></tr><tr><td>Phải–Trái</td><td>Hệ số −2, con phải có hệ số 1</td><td>Xoay phải con phải, rồi xoay trái</td></tr></table><p>Sau một phép chèn, chỉ cần sửa tại nút mất cân bằng sâu nhất là cả cây cân bằng lại. Sau một phép xóa, có thể phải sửa ở nhiều nút trên đường về gốc.</p>"
+  },
+  {
+   "heading": "So sánh với cấu trúc khác",
+   "html": "<table><tr><th>Cấu trúc</th><th>Tìm kiếm (trung bình)</th><th>Tìm kiếm (xấu nhất)</th><th>Duyệt theo thứ tự</th></tr><tr><td>Mảng đã sắp xếp</td><td>O(log n)</td><td>O(log n)</td><td>Có</td></tr><tr><td>Bảng băm</td><td>O(1)</td><td>O(n)</td><td>Không</td></tr><tr><td>BST thường</td><td>O(log n)</td><td>O(n)</td><td>Có</td></tr><tr><td>AVL</td><td>O(log n)</td><td>O(log n)</td><td>Có</td></tr></table><p>Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng.</p>"
+  },
+  {
+   "heading": "Bài tập",
+   "html": "<p>Bài tập 1. Chèn lần lượt 30, 20, 40, 10, 25 vào cây rỗng rồi vẽ cây thu được.</p><p>Bài tập 2. Chèn thêm khóa 5 vào cây ở bài tập 1. Cây có còn là cây AVL không? Nếu không, nêu phép xoay cần dùng.</p><p>Bài tập 3 (nộp). Viết hàm kiểm tra một cây nhị phân có phải là BST hay không và phân tích độ phức tạp. Sinh viên tự làm và nộp trên trang học phần.</p>"
+  }
+ ],
+ "cases": []
+}

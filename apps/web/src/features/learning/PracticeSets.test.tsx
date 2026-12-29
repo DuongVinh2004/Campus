@@ -118,3 +118,52 @@ describe("lecturer", () => {
     expect(screen.queryByRole("button", { name: /^Sửa câu/ })).toBeNull();
   });
 });
+
+describe("with the AI tutor on for the lecture", () => {
+  const withTutor = [{ id: "m1", title: "Bài 1", visibility: "VISIBLE", current_published_version_id: "v1",
+    versions: [{ id: "v1", page_count: 12, capabilities: { study_assistant: { available: true, modes: ["ask"] } } }] }] as never;
+  const drafted = (n: number) => ({ kind: "single_choice", prompt: `Câu nháp ${n}?`, options: [{ id: "a", text: "Nén" }, { id: "b", text: "Kéo" }], answer: ["b"], accepted: [],
+    explanation: "Vì sao.", citations: [{ page_no: 3, quote: "Đoạn trích của trang ba" }] });
+
+  it("drafts questions, saves only the one the lecturer takes and forgets the one left out", async () => {
+    const row = { id: "s9", version_id: "v1", title: "Bộ mới", status: "DRAFT", revision: 4, item_count: 0 };
+    calls.list.mockResolvedValue([row]);
+    calls.request.mockResolvedValue({ ...row, items: [] });
+    calls.write.mockResolvedValueOnce({ items: [drafted(1), drafted(2)], dropped: 1 }).mockResolvedValueOnce({ set_revision: 5 }).mockResolvedValueOnce({ items: [], dropped: 6 });
+    render(<SessionPracticeSets sessionId="ses" materials={withTutor} canManage actorId="u" />);
+    const form = await screen.findByRole("form", { name: "AI soạn nháp từ bài giảng" });
+    fireEvent.change(within(form).getByLabelText("đến trang"), { target: { value: "6" } });
+    fireEvent.submit(form);
+    expect(await screen.findByText("Câu nháp 1?")).toBeInTheDocument();
+    expect(calls.write).toHaveBeenCalledWith("/practice-sets/s9/draft-questions", { first_page: 1, last_page: 6 });
+    expect(screen.getAllByText("Đáp án: Kéo")).toHaveLength(2);
+    expect(screen.getByText("Đã loại 1 câu không đạt kiểm tra.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ câu: Câu nháp 2?" }));
+    expect(screen.queryByText("Câu nháp 2?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thêm câu: Câu nháp 1?" }));
+    await waitFor(() => expect(screen.queryByText("Câu nháp 1?")).toBeNull());
+    expect(calls.write.mock.calls[1]).toEqual(["/practice-sets/s9/items", { ...drafted(1), revision: 4 }, "PUT"]);
+    fireEvent.submit(form);
+    await waitFor(() => expect(calls.write).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText(/Chưa có câu nào đạt kiểm tra/)).toBeInTheDocument();
+  });
+
+  it("lets a student take a question to the tutor, and offers it only where the tutor is on", async () => {
+    const row = { id: "s1", version_id: "v1", title: "Ôn", status: "PUBLISHED", revision: 1, item_count: 1 };
+    const onAsk = vi.fn();
+    for (const materialsHere of [withTutor, materials]) {
+      calls.list.mockResolvedValue([row]);
+      calls.request.mockResolvedValue({ ...row, items: [{ id: "i1", kind: "short_answer", prompt: "Hỏi?", options: [] }] });
+      calls.write.mockResolvedValueOnce({ correct: false, answer: [], accepted: ["thép"], explanation: "", citations: [{ page_no: 7, quote: "Thép chịu kéo tốt" }], next_review_at: "x" });
+      render(<SessionPracticeSets sessionId="ses" materials={materialsHere} canManage={false} actorId="u" onAsk={onAsk} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Ôn tập" }));
+      fireEvent.change(await screen.findByLabelText("Câu trả lời"), { target: { value: "gỗ" } });
+      fireEvent.click(screen.getByRole("button", { name: "Trả lời" }));
+      await screen.findByText("Chưa đúng.");
+      if (materialsHere === withTutor) fireEvent.click(screen.getByRole("button", { name: "Hỏi trợ giảng AI về câu này" }));
+      else expect(screen.queryByRole("button", { name: "Hỏi trợ giảng AI về câu này" })).toBeNull();
+      cleanup();
+    }
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith("v1", 7, "Em chưa hiểu câu này: Hỏi?");
+  });
+});

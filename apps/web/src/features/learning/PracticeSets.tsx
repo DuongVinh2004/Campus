@@ -2,6 +2,7 @@
 
 import { DoneMark } from "@/components/brand/DoneMark";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { useFeatureSwitch } from "@/lib/features";
 import { useSaveOver } from "@/lib/one-key";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial } from "../../lib/data/api/learning-gateway";
@@ -17,7 +18,7 @@ interface Option { id: string; text: string }
 interface Citation { page_no: number; quote: string }
 interface StudentItem { id: string; kind: "single_choice" | "multi_choice" | "short_answer"; prompt: string; options: Option[] }
 interface StaffItem extends StudentItem { answer: string[]; accepted: string[]; explanation: string; citations: Citation[]; revision: number }
-interface SetRow { id: string; title: string; status: "DRAFT" | "PUBLISHED" | "RETIRED"; revision: number; item_count?: number; items?: (StudentItem | StaffItem)[] }
+interface SetRow { id: string; version_id?: string; title: string; status: "DRAFT" | "PUBLISHED" | "RETIRED"; revision: number; item_count?: number; items?: (StudentItem | StaffItem)[] }
 // While the class uses the tutor, a wrong answer before the lecturer's threshold comes back without the answer and with `tutor`.
 interface Result { correct: boolean; answer?: string[]; accepted?: string[]; explanation?: string; citations?: Citation[]; next_review_at: string; tutor?: TutorState }
 
@@ -27,7 +28,9 @@ function message(error: unknown, t: (key: MessageKey) => string): string {
   return error instanceof Error && error.message ? error.message : t("psx.10");
 }
 
-function StudentSession({ set, onDone }: { set: SetRow; onDone: () => void }) {
+type Ask = (versionId: string, page: number, question: string) => void;
+
+function StudentSession({ set, onDone, onAsk }: { set: SetRow; onDone: () => void; onAsk?: Ask }) {
   const t = useT();
   const [items, setItems] = useState<StudentItem[] | null>(null);
   const [index, setIndex] = useState(0);
@@ -113,7 +116,8 @@ function StudentSession({ set, onDone }: { set: SetRow; onDone: () => void }) {
             : <p>{t("psx.8", { a: item.options.filter((o) => (result.answer ?? []).includes(o.id)).map((o) => o.text).join("; ") })}</p>}
           {result.explanation && <p>{result.explanation}</p>}
           {(result.citations ?? []).map((citation) => <blockquote key={`${citation.page_no}:${citation.quote}`}>{t("ldx.53", { p: citation.page_no })}: {citation.quote}</blockquote>)}
-          <button type="button" className={styles.primary} onClick={next}>{index + 1 < items.length ? t("psx.20") : t("psx.21")}</button>
+          <div className={styles.row}><button type="button" className={styles.primary} onClick={next}>{index + 1 < items.length ? t("psx.20") : t("psx.21")}</button>
+          {onAsk && set.version_id && <button type="button" onClick={() => onAsk(set.version_id!, result.citations?.[0]?.page_no ?? 1, t("psx.askText", { q: item.prompt }))}>{t("psx.ask")}</button>}</div>
         </div>
       )}
     </form>
@@ -196,7 +200,58 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
   );
 }
 
-function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => void }) {
+type Draft = Omit<StaffItem, "id" | "revision">;
+
+/** Questions a model proposes from the lecture. Taking one is the save of any question; the others are forgotten. */
+function DraftedItems({ set, pages, onSaved }: { set: SetRow; pages: number; onSaved: (revision: number) => void }) {
+  const t = useT();
+  const [from, setFrom] = useState("1"), [to, setTo] = useState(String(pages));
+  const [drafts, setDrafts] = useState<Draft[] | null>(null), [dropped, setDropped] = useState(0);
+  const [busy, setBusy] = useState<"" | "drafting" | "saving">(""), [error, setError] = useState<string | null>(null);
+
+  async function go(event: FormEvent) {
+    event.preventDefault();
+    setBusy("drafting"); setError(null);
+    try {
+      const reply = await gateway.write<{ items: Draft[]; dropped: number }>(`/practice-sets/${set.id}/draft-questions`, { first_page: Number(from), last_page: Number(to) });
+      // Those not yet taken or left out stay; the same question is not listed twice.
+      setDrafts((current) => { const kept = current ?? []; return [...kept, ...reply.items.filter((d) => !kept.some((k) => k.prompt === d.prompt))]; });
+      setDropped(reply.dropped);
+    } catch (caught) { setError(message(caught, t)); } finally { setBusy(""); }
+  }
+  async function take(draft: Draft) {
+    setBusy("saving"); setError(null);
+    try {
+      const saved = await gateway.write<{ set_revision: number }>(`/practice-sets/${set.id}/items`, { revision: set.revision, kind: draft.kind, prompt: draft.prompt, options: draft.options,
+        answer: draft.answer, accepted: draft.accepted, explanation: draft.explanation, citations: draft.citations }, "PUT");
+      setDrafts((current) => (current ?? []).filter((d) => d !== draft));
+      onSaved(saved.set_revision);
+    } catch (caught) { setError(message(caught, t)); } finally { setBusy(""); }
+  }
+
+  return <details><summary>{t("psx.draft")}</summary><div className={styles.stack}>
+    <p className={styles.muted}>{t("psx.draftHelp")}</p>
+    {drafts && drafts.length > 0 && <ol className={styles.practiceItems} data-testid="practice-drafts">{drafts.map((draft) => <li key={draft.prompt}>
+      <span>{draft.prompt}</span>
+      {draft.options.length > 0 && <ul>{draft.options.map((option) => <li key={option.id}>{option.text}</li>)}</ul>}
+      <small>{t("psx.draftAnswer", { a: draft.kind === "short_answer" ? draft.accepted.join("; ") : draft.options.filter((option) => draft.answer.includes(option.id)).map((option) => option.text).join("; ") })}</small>
+      {draft.explanation && <small>{draft.explanation}</small>}
+      {draft.citations.map((c) => <blockquote key={c.quote}>{t("ldx.53", { p: c.page_no })}: {c.quote}</blockquote>)}
+      <div className={styles.row}><button type="button" disabled={!!busy} aria-label={t("psx.draftTakeItem", { q: draft.prompt })} onClick={() => void take(draft)}>{t("psx.draftTake")}</button>
+        <button type="button" className="campus-text-button" disabled={!!busy} aria-label={t("psx.draftLeaveItem", { q: draft.prompt })} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>{t("psx.draftLeave")}</button></div>
+    </li>)}</ol>}
+    {drafts && !busy && drafts.length === 0 && <p role="status">{t("psx.draftNone")}</p>}
+    {drafts && !busy && dropped > 0 && <p className={styles.muted}>{t("psx.draftDropped", { n: dropped })}</p>}
+    {error && <p role="alert">{error}</p>}
+    <form className={styles.row} style={{ alignItems: "flex-end" }} onSubmit={(event) => void go(event)} aria-label={t("psx.draft")}>
+      <label>{t("psx.draftFrom")} <input type="number" min={1} max={pages} value={from} required onChange={(event) => setFrom(event.target.value)} /></label>
+      <label>{t("psx.draftTo")} <input type="number" min={Number(from) || 1} max={pages} value={to} required onChange={(event) => setTo(event.target.value)} /></label>
+      <button type="submit" disabled={!!busy}>{busy === "drafting" ? t("psx.draftBusy") : drafts?.length ? t("psx.draftAgain") : t("psx.draftGo")}</button>
+    </form>
+  </div></details>;
+}
+
+function StaffSet({ summary, onChanged, draftPages }: { summary: SetRow; onChanged: () => void; /** Pages of the lecture when AI may draft from it. */ draftPages?: number }) {
   const t = useT();
   const [set, setSet] = useState<SetRow>(summary);
   const [editing, setEditing] = useState<string>();
@@ -243,6 +298,7 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
           <details open={items.length === 0 || undefined}><summary>{t("psx.22")}</summary>
             <ItemForm set={set} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); void reload(); }} />
           </details>
+          {draftPages && <DraftedItems set={set} pages={draftPages} onSaved={(revision) => { setSet((current) => ({ ...current, revision })); void reload(); }} />}
           {items.length > 0 ? <button type="button" className={styles.primary} disabled={busy} onClick={() => void act(`/practice-sets/${set.id}/publication`)}>{t("psx.35")}</button> : <p className={styles.muted}>{t("psx.44")}</p>}
         </>
       )}
@@ -258,7 +314,7 @@ function StaffSet({ summary, onChanged }: { summary: SetRow; onChanged: () => vo
   );
 }
 
-export function SessionPracticeSets({ sessionId, materials, canManage, actorId, offeringId }: { sessionId: string; materials: LearningMaterial[]; canManage: boolean; actorId: string; offeringId?: string }) {
+export function SessionPracticeSets({ sessionId, materials, canManage, actorId, offeringId, onAsk }: { sessionId: string; materials: LearningMaterial[]; canManage: boolean; actorId: string; offeringId?: string; onAsk?: Ask }) {
   const t = useT();
   const [sets, setSets] = useState<SetRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -266,6 +322,10 @@ export function SessionPracticeSets({ sessionId, materials, canManage, actorId, 
   const [versionId, setVersionId] = useState("");
   const [active, setActive] = useState<SetRow | null>(null);
   const versions = materials.filter((m) => m.visibility === "VISIBLE" && m.current_published_version_id).map((m) => ({ id: m.current_published_version_id as string, title: m.title }));
+
+  /** The lecture of a set while its AI tutor may be asked. */
+  const has = useFeatureSwitch();
+  const assisted = (id?: string) => has("learning.study_assistant") ? materials.flatMap((m) => m.versions ?? []).find((v) => v.id === id && v.capabilities?.study_assistant?.available) : undefined;
 
   const load = useCallback(async () => {
     try { setSets(await gateway.list<SetRow>(`/sessions/${sessionId}/practice-sets`)); setError(null); }
@@ -284,13 +344,13 @@ export function SessionPracticeSets({ sessionId, materials, canManage, actorId, 
 
   // A student sees this card only when there is something to practise.
   if (!canManage && !error && !sets?.length) return offeringId ? <MyMastery offeringId={offeringId} /> : null;
-  if (active) return <section aria-label={t("psx.36")}><h3>{active.title}</h3><StudentSession set={active} onDone={() => setActive(null)} /></section>;
+  if (active) return <section aria-label={t("psx.36")}><h3>{active.title}</h3><StudentSession set={active} onDone={() => setActive(null)} onAsk={assisted(active.version_id) ? onAsk : undefined} /></section>;
   return (<>
     <section aria-labelledby={`practice-${sessionId}`} className={styles.stack} data-testid="practice-sets">
       <h3 id={`practice-${sessionId}`}>{t("psx.37")}</h3>
       {error && <p role="alert">{error}</p>}
       {!sets ? <p role="status">{t("psx.38")}</p> : sets.length === 0 ? <p className={styles.muted}>{t("psx.39")}</p> : canManage ? (
-        <ul className={styles.list}>{sets.map((row) => <StaffSet key={row.id} summary={row} onChanged={() => void load()} />)}</ul>
+        <ul className={styles.list}>{sets.map((row) => <StaffSet key={row.id} summary={row} onChanged={() => void load()} draftPages={assisted(row.version_id)?.page_count} />)}</ul>
       ) : (
         <ul className="campus-entries">{sets.map((row) => <li key={row.id} className="campus-entry"><span className="campus-entry-what"><strong>{row.title}</strong><span>{t("psx.9", { n: row.item_count ?? 0 })}</span></span> <button type="button" className={styles.primary} onClick={() => setActive(row)}>{t("psx.36")}</button></li>)}</ul>
       )}

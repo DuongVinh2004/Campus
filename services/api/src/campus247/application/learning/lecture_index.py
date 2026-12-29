@@ -26,6 +26,9 @@ _STOP = frozenset("""
 la cua va cac co duoc trong cho voi mot nhung nay khi thi de ve theo tu den khong gi nao sao nhu the
 ban em minh toi hay giup giai thich nghia ra o day do nhe a vay the nao lam bao nhieu tai vi
 """.split())
+# An English question about an English lecture. None of these is a Vietnamese syllable that says what a question is about ("do", "a" and
+# "the" stand above already; "can", "to", "an", "in" and "is" are left alone: "can" is "cân", "to" is "tổ", "in" is "in").
+_STOP |= frozenset("what which when where why how does did are was were you your please explain tell about this that these those of and for with from should would could".split())
 
 
 def fold(text: str) -> str:
@@ -85,7 +88,7 @@ class LectureIndex:
     @classmethod
     def build(cls, version_id: str, pages: dict[int, str], sources: dict[int, str] | None = None) -> "LectureIndex":
         index = cls(version_id, without_running_lines(pages), dict(sources or {}))
-        for page_no in sorted(pages):
+        for page_no in sorted(index.pages):
             for text in split_page(index.pages[page_no]):
                 index.passages.append(Passage(len(index.passages), page_no, text, index.sources.get(page_no, "PDF")))
         for passage in index.passages:
@@ -134,6 +137,23 @@ class LectureIndex:
         scores = [(i, sum(a * b for a, b in zip(vector, row))) for i, row in enumerate(self.vectors)]
         return sorted(scores, key=lambda row: (-row[1], row[0]))
 
+    def holds(self, question: str) -> tuple[Passage, float] | None:
+        """The passage that holds nearly all a question is about, and how much of it; None when no passage does. The words are weighed by how
+        rare they are here, and a term of two syllables has to stand together, so common syllables spread over a page do not count."""
+        words = list(dict.fromkeys(content_words(question)))
+        folded = _WORD.findall(fold(question))
+        pairs = {a + "_" + b for a, b in zip(folded, folded[1:]) if a not in _STOP and b not in _STOP}
+        if len(words) < 2 or not pairs or not self.passages:
+            return None
+        weight = {w: math.log(1 + (len(self.passages) + 0.5) / (self._df[w] + 0.5)) for w in words}
+        best = None
+        for passage, counts in zip(self.passages, self._tf):
+            share = sum(weight[w] for w in words if counts.get(w)) / sum(weight.values())
+            together = sum(pair in counts for pair in pairs) / len(pairs)
+            if share >= 0.75 and together >= 0.5 and (best is None or share + together > best[1]):
+                best = (passage, share + together)
+        return best
+
     def search(self, query: str, *, vector: list[float] | None = None, k: int = 8) -> list[Passage]:
         """Reciprocal rank fusion of the lexical and the dense ranking (k=60), top k passages."""
         fused: dict[int, float] = {}
@@ -144,6 +164,7 @@ class LectureIndex:
         return [self.passages[i] for i, _ in best]
 
 
+_NUMBERED = re.compile(r"(?<!\w)(?:trang|slide|page|tr\.)\s*\d{1,3}(?:\s*(?:/|of|trên)\s*\d{1,3})?(?!\w)|(?<!\w)\d{1,3}\s*/\s*\d{1,3}$")
 _PAGE_NUMBER = re.compile(r"(?:trang|slide|page|tr\.)?\s*(\d{1,3})(?:\s*(?:/|of|trên)\s*\d{1,3})?")
 
 
@@ -154,12 +175,14 @@ def content_words(text: str) -> list[str]:
 
 def without_running_lines(pages: dict[int, str]) -> dict[int, str]:
     """The pages without the lines printed on most of them (course title, author, "Trang 3/40"), each kept where it first stands:
-    as a heading such a line names every page the same, and it takes the place of the page's own words."""
+    as a heading such a line names every page the same, and it takes the place of the page's own words. A page that holds nothing but
+    such lines (a picture with a footer) is left out: it has no text to read."""
     if len(pages) < 4:
         return dict(pages)
     def key(line):
         line = clean(line).casefold()
-        return "" if len(line) > 120 or _PAGE_NUMBER.fullmatch(line) else line
+        # "Bộ môn Kết cấu · trang 7/11" is the same line on every page but for the number.
+        return "" if len(line) > 160 or _PAGE_NUMBER.fullmatch(line) else _NUMBERED.sub("#", line)
     lines = {n: text.splitlines() for n, text in pages.items()}
     # Only at the top and the foot of a page: a table row or a bullet that comes back is content.
     edges = {n: {key(x) for x in (*rows[:3], *rows[-3:])} - {""} for n, rows in lines.items()}
@@ -181,9 +204,9 @@ def without_running_lines(pages: dict[int, str]) -> dict[int, str]:
                     continue
                 kept.add(name)
             rows.append(line)
-        text = "\n".join(rows)
-        out[n] = text if clean(text) else pages[n]
-    return out
+        if clean(text := "\n".join(rows)):
+            out[n] = text
+    return out or dict(pages)
 
 
 def split_page(text: str) -> list[str]:

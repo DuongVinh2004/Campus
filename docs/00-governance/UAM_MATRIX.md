@@ -208,7 +208,7 @@ Phòng tự học, phòng họp nhóm: meeting, study (xác nhận ngay). Giản
 6. `room.maintain`: Phòng bảo trì không nhận lượt đặt mới. Người đã đặt và Phòng Đào tạo (khi phòng có lớp hoặc lịch thi) được báo; lượt đã đặt chỉ mất khi cán bộ hủy kèm lý do.
 7. `learning.teach`: Chỉ giảng viên được xếp dạy lớp học phần đó.
 8. `learning.study_assistant`: Chỉ học liệu giảng viên đã bật trợ giảng; lịch sử hỏi đáp nằm trên trình duyệt, máy chủ chỉ đếm số câu mỗi ngày.
-9. `learning.study_assistant_manage`: Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 3 sinh viên hỏi.
+9. `learning.study_assistant_manage`: Bật cần xác nhận việc gửi đoạn bài giảng tới nhà cung cấp mô hình; thống kê chỉ hiện trang có từ 5 sinh viên hỏi.
 10. `training.year_approve`: Không tự duyệt kế hoạch mình trình khi còn người khác có quyền duyệt; nếu chỉ còn một người thì được tự duyệt và nhật ký ghi rõ là tự duyệt.
 11. `training.assign`: Trưởng bộ môn phân công trong bộ môn mình ("Lớp mình" ở đây là lớp học phần của bộ môn); Phòng Quản lý đào tạo phân công mọi lớp để phối hợp với chương trình kỹ sư, kiến trúc sư (Điều 8.3).
 12. `classes.view`: Sinh viên thấy mã, họ tên, lớp hành chính của bạn cùng lớp và không gì khác. Trưởng bộ môn: lớp của bộ môn mình.

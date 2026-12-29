@@ -446,7 +446,7 @@ def create_learning_router(service):
         return write
 
     register_idea_routes(router, read_endpoint, write_endpoint)
-    register_practice_routes(router, read_endpoint, write_endpoint)
+    register_practice_routes(router, read_endpoint, write_endpoint, actor, service)
     register_tutor_routes(router, read_endpoint, write_endpoint, actor, service)
     register_ocr_routes(router, read_endpoint, write_endpoint, actor, service)
     register_study_routes(router, read_endpoint, write_endpoint, actor, service)

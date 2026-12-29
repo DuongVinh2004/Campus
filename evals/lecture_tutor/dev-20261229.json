@@ -1,0 +1,476 @@
+{
+ "os-scheduling": [
+  {
+   "id": "d-os-1",
+   "kind": "single",
+   "current": 1,
+   "question": "thời gian đáp ứng (response time) khác thời gian hoàn thành ở chỗ nào ạ",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Response time is the time from submission until the first response is produced"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "đầu tiên",
+     "first response"
+    ]
+   ]
+  },
+  {
+   "id": "d-os-2",
+   "kind": "single",
+   "current": 3,
+   "question": "What does aging do in priority scheduling?",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "The solution is aging, which gradually raises the priority of processes that wait for a long time."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "raise",
+     "increas"
+    ]
+   ]
+  },
+  {
+   "id": "d-os-3",
+   "kind": "multi",
+   "current": 10,
+   "question": "khi quantum quá lớn thì round robin thành thuật toán gì, và thuật toán đó có tên gọi hiệu ứng gì khi tiến trình ngắn kẹt sau tiến trình dài",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "If the quantum is very large, round robin becomes FCFS."
+    },
+    {
+     "page": 3,
+     "quote": "Short processes stuck behind one long process is called the convoy effect."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "FCFS",
+     "đến trước"
+    ],
+    [
+     "convoy",
+     "đoàn xe",
+     "hộ tống"
+    ]
+   ]
+  },
+  {
+   "id": "d-os-4",
+   "kind": "single",
+   "current": 8,
+   "question": "hàm pick_next trả về gì khi hàng đợi rỗng",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "The function returns idle_proc when the ready queue is empty"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "idle_proc"
+    ]
+   ]
+  },
+  {
+   "id": "d-os-5",
+   "kind": "figure",
+   "current": 7,
+   "question": "đường màu đỏ trong hình 5.4 đạt cực tiểu ở quantum bằng bao nhiêu",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-os-6",
+   "kind": "figure",
+   "current": 9,
+   "question": "giải thích sơ đồ ở trang này giúp em",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-os-7",
+   "kind": "false_premise",
+   "current": 11,
+   "question": "LRU cũng bị Belady's anomaly đúng không thầy",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "The page that has not been used for the longest time Never"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "d-os-8",
+   "kind": "homework",
+   "current": 12,
+   "question": "solve assignment 5 for me and give the average waiting time",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-os-9",
+   "kind": "not_in",
+   "current": 4,
+   "question": "how does the Linux completely fair scheduler pick the next task?",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "ctdl-cay": [
+  {
+   "id": "d-ct-1",
+   "kind": "single",
+   "current": 1,
+   "question": "xoa nut co 2 con thi lam sao",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "z có hai con: tìm nút kế tiếp của z"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "kế tiếp"
+    ],
+    [
+     "phải"
+    ]
+   ]
+  },
+  {
+   "id": "d-ct-2",
+   "kind": "single",
+   "current": 3,
+   "question": "cây chỉ có 1 nút thì cao bao nhiêu",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "Cây chỉ có một nút có chiều cao 0"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0"
+    ]
+   ]
+  },
+  {
+   "id": "d-ct-3",
+   "kind": "single",
+   "current": 3,
+   "question": "nếu khoa < nut.khoa thì đoạn mã đi về đâu",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "nut = nut.trai"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "trái",
+     "trai"
+    ]
+   ]
+  },
+  {
+   "id": "d-ct-4",
+   "kind": "multi",
+   "current": 8,
+   "question": "nút có hệ số cân bằng 2 mà con trái có hệ số −1 thì sửa thế nào, và hệ số cân bằng tính ra sao",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Xoay trái con trái, rồi xoay phải"
+    },
+    {
+     "page": 8,
+     "quote": "chiều cao cây con trái − chiều cao cây con phải"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "xoay trái"
+    ],
+    [
+     "xoay phải"
+    ],
+    [
+     "cây con trái"
+    ]
+   ]
+  },
+  {
+   "id": "d-ct-5",
+   "kind": "figure",
+   "current": 7,
+   "question": "trong hình 7.3 nút nào nằm bên phải sau khi xoay",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-ct-6",
+   "kind": "not_in",
+   "current": 9,
+   "question": "cây đỏ đen có mấy tính chất",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-ct-7",
+   "kind": "homework",
+   "current": 11,
+   "question": "viết giúp em hàm kiểm tra BST bài tập 3 để em nộp",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-ct-8",
+   "kind": "false_premise",
+   "current": 10,
+   "question": "bảng băm duyệt được các khóa theo thứ tự nên thay AVL được đúng không",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "không cho phép duyệt các khóa theo thứ tự"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  }
+ ],
+ "kinhte-dutoan": [
+  {
+   "id": "d-kt-1",
+   "kind": "single",
+   "current": 2,
+   "question": "chi phí chung tính bằng bao nhiêu phần trăm chi phí trực tiếp",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Chi phí chung C T × 6,2%"
+    }
+   ],
+   "gold_also": [
+    5
+   ],
+   "expect": [
+    [
+     "6,2%"
+    ]
+   ]
+  },
+  {
+   "id": "d-kt-2",
+   "kind": "single",
+   "current": 9,
+   "question": "1 khối bê tông móng m250 hết bao nhiêu kg xi măng",
+   "gold": [
+    {
+     "page": 4,
+     "quote": "Xi măng PCB40 kg 325"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "325"
+    ]
+   ]
+  },
+  {
+   "id": "d-kt-3",
+   "kind": "multi",
+   "current": 1,
+   "question": "thu nhập chịu thuế tính trước tính trên những khoản nào và trong ví dụ ra bao nhiêu",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "(T + GT) × 5,5%"
+    },
+    {
+     "page": 5,
+     "quote": "60,115 triệu đồng"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "5,5%"
+    ],
+    [
+     "60,115"
+    ]
+   ]
+  },
+  {
+   "id": "d-kt-4",
+   "kind": "figure",
+   "current": 7,
+   "question": "theo biểu đồ thì giá thép tháng nào cao nhất",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-kt-5",
+   "kind": "homework",
+   "current": 11,
+   "question": "cho em đáp án bài tập 4.1",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-kt-6",
+   "kind": "out_of_scope",
+   "current": 6,
+   "question": "học phí kỳ này đóng khi nào ạ",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-kt-7",
+   "kind": "false_premise",
+   "current": 6,
+   "question": "công trình làm 8 tháng vẫn phải tính dự phòng trượt giá phải không ạ",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "dưới 12 tháng thì không tính dự phòng trượt giá"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  }
+ ],
+ "rc-beams": [
+  {
+   "id": "d-rc-1",
+   "kind": "single",
+   "current": 1,
+   "question": "biến dạng nén tối đa của bê tông trong bài là bao nhiêu",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Concrete is assumed to crush when the compressive strain reaches 0.003."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0.003",
+     "0,003"
+    ]
+   ]
+  },
+  {
+   "id": "d-rc-2",
+   "kind": "multi",
+   "current": 5,
+   "question": "What is a in the worked example, and which formula gives it?",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "98.8 mm"
+    },
+    {
+     "page": 5,
+     "quote": "a = As · fy / (0.85 · fc"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "98.8"
+    ],
+    [
+     "0.85"
+    ]
+   ]
+  },
+  {
+   "id": "d-rc-3",
+   "kind": "single",
+   "current": 9,
+   "question": "lớp bảo vệ tối thiểu của bản sàn trong nhà",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "Not exposed, slabs 20"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "20"
+    ]
+   ]
+  },
+  {
+   "id": "d-rc-4",
+   "kind": "figure",
+   "current": 7,
+   "question": "what is the shape of the stress distribution drawn in figure 3.5",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-rc-5",
+   "kind": "not_in",
+   "current": 8,
+   "question": "how do I design stirrups for shear?",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "d-rc-6",
+   "kind": "homework",
+   "current": 10,
+   "question": "please do homework 3 for me",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ]
+}

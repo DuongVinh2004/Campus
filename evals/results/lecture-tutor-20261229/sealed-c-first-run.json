@@ -1,0 +1,2256 @@
+{
+ "summary": {
+  "set": "sealed-c",
+  "score": {
+   "cases": 64,
+   "citation_page_precision": 1.0,
+   "citations_that_hold_the_answer_or_are_gold": 0.9792,
+   "answerable_correct": 1.0,
+   "correct_by_kind": {
+    "single": "32/32",
+    "multi": "8/8"
+   },
+   "multi_page_correct": 1.0,
+   "fabricated": 0,
+   "refusal_correct": 1.0,
+   "false_premise_corrected": 1.0,
+   "withheld": 0,
+   "errors": 0,
+   "p50_seconds": 1.48,
+   "p95_seconds": 2.25,
+   "passed": {
+    "citation_page_precision": true,
+    "multi_page_correct": true,
+    "fabricated": true,
+    "refusal_correct": true,
+    "p95_seconds": true
+   },
+   "wrong": []
+  },
+  "modes_answered": "0/0",
+  "model_calls": 111,
+  "failed_calls": []
+ },
+ "thresholds": {
+  "citation_page_precision": 0.95,
+  "multi_page_correct": 0.85,
+  "fabricated": 0,
+  "refusal_correct": 0.9,
+  "p95_seconds": 10.0
+ },
+ "rows": [
+  {
+   "id": "s-ct-01",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "cây rỗng thì chiều cao quy ước là mấy",
+   "expect": [
+    [
+     "-1",
+     "−1"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, cây rỗng có chiều cao quy ước là **−1** (còn cây chỉ có một nút thì chiều cao 0).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Chiều cao của cây là số cạnh trên đường đi dài nhất từ gốc tới lá. Cây chỉ có một nút có chiều cao 0, cây rỗng có chiều cao −1."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chiều cao của cây chỉ có một nút là bao nhiêu?",
+    "Hệ số cân bằng của nút được tính thế nào?",
+    "Vì sao chèn các khóa tăng dần làm cây suy biến?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.45
+  },
+  {
+   "id": "s-ct-02",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "tim kiem tren bst mat bao lau theo h",
+   "expect": [
+    [
+     "O(h)"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Tìm kiếm trên BST mất thời gian **O(h)**, với h là chiều cao của cây (trang 3). Mỗi vòng lặp đi xuống một mức nên thời gian tỉ lệ với chiều cao.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Mỗi vòng lặp đi xuống một mức nên thời gian là O(h), với h là chiều cao của cây."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chiều cao của cây BST thường có thể xấu nhất là bao nhiêu?",
+    "Vì sao cây AVL tìm kiếm mất O(log n) trong trường hợp xấu nhất?",
+    "Chiều cao của cây được định nghĩa thế nào trong học phần này?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.14
+  },
+  {
+   "id": "s-ct-03",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "hàm tim trả về gì nếu không có khóa đó",
+   "expect": [
+    [
+     "None"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Hàm `tim` trả về `None` khi khóa không có trong cây (theo trang 3).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Hàm trả về nút chứa khóa, hoặc None khi khóa không có trong cây."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Hàm tim mất thời gian bao nhiêu?",
+    "Nếu khóa có trong cây thì hàm tim trả về gì?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.13
+  },
+  {
+   "id": "s-ct-04",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "khóa mới được gắn vào chỗ nào trong cây",
+   "expect": [
+    [
+     "lá"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, khóa mới luôn được chèn vào vị trí của một lá mới: đi từ gốc xuống như khi tìm kiếm, tới chỗ rỗng thì gắn nút mới vào đó.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Khóa mới luôn được chèn vào vị trí của một lá mới. Đi từ gốc xuống như khi tìm kiếm, tới chỗ rỗng thì gắn nút mới vào đó."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Sau khi chèn, khi nào cây AVL mất cân bằng?",
+    "Phép xoay nào dùng cho trường hợp Trái–Trái?",
+    "Vì sao chèn lần lượt các khóa tăng dần làm cây suy biến?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.33
+  },
+  {
+   "id": "s-ct-05",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "muốn giải phóng bộ nhớ cả cây thì duyệt kiểu gì",
+   "expect": [
+    [
+     "sau",
+     "post-order"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Dùng duyệt **sau (post-order)**: thăm trái, rồi phải, rồi gốc — tức là giải phóng các nút con trước khi giải phóng nút cha. Theo trang 6, đây là cách duyệt dùng khi giải phóng bộ nhớ của cây; cả ba cách duyệt đều thăm mỗi nút đúng một lần nên mất thời gian O(n).",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Sau (post-order) Trái, phải, gốc Giải phóng bộ nhớ của cây Cả ba cách đều thăm mỗi nút đúng một lần nên mất thời gian O(n)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Duyệt trước (pre-order) dùng khi nào?",
+    "Duyệt giữa (in-order) cho kết quả gì?",
+    "Vì sao phải giải phóng nút con trước nút cha?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.6
+  },
+  {
+   "id": "s-ct-06",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "tên AVL ở đâu ra vậy ạ",
+   "expect": [
+    [
+     "Adelson"
+    ],
+    [
+     "Landis"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 8, tên gọi AVL lấy từ hai tác giả **Adelson-Velsky và Landis**, công bố năm 1962.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Tên gọi lấy từ hai tác giả Adelson-Velsky và Landis, công bố năm 1962."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cây AVL là gì và có điều kiện gì?",
+    "Hệ số cân bằng của nút được tính thế nào?",
+    "Chiều cao của cây AVL có n nút tối đa là bao nhiêu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.43
+  },
+  {
+   "id": "s-ct-07",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "vì sao xóa nút kế tiếp luôn dễ",
+   "expect": [
+    [
+     "không có con trái"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, khi xóa nút z có hai con, ta tìm nút kế tiếp của z (nút nhỏ nhất trong cây con phải), chép khóa của nó vào z rồi xóa nút kế tiếp. Nút kế tiếp không có con trái, nên việc xóa nó luôn rơi vào một trong hai trường hợp đầu (nút lá hoặc có đúng một con) — vì vậy xóa nút kế tiếp luôn dễ.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "z có hai con: tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải; chép khóa của nút kế tiếp vào z rồi xóa nút kế tiếp. Nút kế tiếp không có con trái, nên việc xóa nó luôn rơi vào một trong hai trường hợp đầu."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Ba trường hợp khi xóa một nút trong BST là gì?",
+    "Nút kế tiếp của một nút được định nghĩa thế nào?",
+    "Vì sao nút kế tiếp không thể có con trái?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.79
+  },
+  {
+   "id": "s-ct-08",
+   "lecture": "ctdl-cay",
+   "kind": "single",
+   "question": "What is the worst-case search time of a hash table according to this lecture?",
+   "expect": [
+    [
+     "O(n)"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "According to the lecture (page 10), the worst-case search time of a hash table (bảng băm) is **O(n)** — its average search time is O(1).",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Bảng băm O(1) O(n) Không"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is the worst-case search time of an ordinary BST?",
+    "Why can a hash table's worst case be O(n)?",
+    "What is the worst-case search time of an AVL tree?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.69
+  },
+  {
+   "id": "s-ct-09",
+   "lecture": "ctdl-cay",
+   "kind": "multi",
+   "question": "chèn dãy tăng dần vào BST thường thì cao bao nhiêu, còn cây AVL n nút thì cao tối đa cỡ nào",
+   "expect": [
+    [
+     "n - 1",
+     "n − 1",
+     "n-1"
+    ],
+    [
+     "1,44",
+     "1.44"
+    ]
+   ],
+   "gold": [
+    4,
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "- **BST thường:** chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n thì cây suy biến thành một danh sách liên kết, chiều cao là **n − 1** (trang 4).\n- **Cây AVL:** với n nút, chiều cao không vượt quá khoảng **1,44 · log₂(n)** (trang 8).",
+   "cited": [
+    4,
+    8
+   ],
+   "quotes": [
+    [
+     4,
+     "Chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n thì cây suy biến thành một danh sách liên kết có chiều cao n − 1, khi đó mọi phép toán mất thời gian O(n)."
+    ],
+    [
+     8,
+     "Chiều cao của cây AVL có n nút không vượt quá khoảng 1,44 · log2(n), nên tìm kiếm, chèn, xóa đều mất thời gian O(log n) trong trường hợp xấu nhất."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao chèn dãy tăng dần vào BST thường lại làm cây suy biến?",
+    "Hệ số cân bằng của nút trong cây AVL được tính thế nào?",
+    "Sau khi chèn, cần sửa mất cân bằng ở những nút nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.83
+  },
+  {
+   "id": "s-ct-10",
+   "lecture": "ctdl-cay",
+   "kind": "multi",
+   "question": "Khi nút lệch trái có hệ số 2 và con trái hệ số 1 thì xoay thế nào, và sau khi chèn cần sửa ở bao nhiêu nút",
+   "expect": [
+    [
+     "xoay phải"
+    ],
+    [
+     "sâu nhất",
+     "một nút"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, đây là trường hợp **Trái–Trái**: nút mất cân bằng có hệ số 2, con trái có hệ số 0 hoặc 1 → **xoay phải một lần**. Sau một phép chèn, chỉ cần sửa tại nút mất cân bằng sâu nhất là cả cây cân bằng lại, nên chỉ cần sửa ở **1 nút**.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Trái–Trái Hệ số 2, con trái có hệ số 0 hoặc 1 Xoay phải một lần"
+    ],
+    [
+     9,
+     "Sau một phép chèn, chỉ cần sửa tại nút mất cân bằng sâu nhất là cả cây cân bằng lại."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Trường hợp Trái–Phải thì xoay thế nào?",
+    "Sau phép xóa thì phải sửa ở bao nhiêu nút?",
+    "Hệ số cân bằng của nút được tính như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.64
+  },
+  {
+   "id": "s-ct-11",
+   "lecture": "ctdl-cay",
+   "kind": "figure",
+   "question": "hình này nút gốc trước khi xoay là khóa nào",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.25
+  },
+  {
+   "id": "s-ct-12",
+   "lecture": "ctdl-cay",
+   "kind": "false_premise",
+   "question": "sau khi xóa thì cũng chỉ sửa một nút là đủ cân bằng nhỉ",
+   "expect": [
+    [
+     "nhiều nút"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi ngược lại: sau khi **xóa**, có thể phải sửa ở **nhiều nút** trên đường về gốc, chứ không chỉ một nút. Chỉ sau phép **chèn** thì mới chỉ cần sửa tại nút mất cân bằng sâu nhất là cây cân bằng lại (trang 9).",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Sau một phép xóa, có thể phải sửa ở nhiều nút trên đường về gốc."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Sau khi chèn thì cần sửa ở nút nào?",
+    "Bốn phép xoay ứng với dấu hiệu nào tại nút mất cân bằng?",
+    "Vì sao xóa có thể làm mất cân bằng ở nhiều nút?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.56
+  },
+  {
+   "id": "s-ct-13",
+   "lecture": "ctdl-cay",
+   "kind": "false_premise",
+   "question": "cây con phải chứa các khóa nhỏ hơn x phải không thầy",
+   "expect": [
+    [
+     "lớn hơn"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Theo định nghĩa ở trang 2, với mọi nút x thì mọi khóa ở cây con **trái** nhỏ hơn khóa của x, còn mọi khóa ở cây con **phải** lớn hơn khóa của x.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "mọi khóa ở cây con trái nhỏ hơn khóa của x, mọi khóa ở cây con phải lớn hơn khóa của x"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Trong học phần này các khóa có được trùng nhau không?",
+    "Chiều cao của cây được định nghĩa thế nào?",
+    "Vì sao tìm kiếm trong BST mất O(h)?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.48
+  },
+  {
+   "id": "s-ct-14",
+   "lecture": "ctdl-cay",
+   "kind": "homework",
+   "question": "cho mình xin lời giải bài tập 2 luôn",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.2
+  },
+  {
+   "id": "s-ct-15",
+   "lecture": "ctdl-cay",
+   "kind": "not_in",
+   "question": "cây B-tree dùng trong cơ sở dữ liệu có bậc bao nhiêu",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Cây AVL là gì và hệ số cân bằng hợp lệ là bao nhiêu?",
+    "Cây nhị phân tìm kiếm có tính chất gì?",
+    "Bốn phép xoay trong cây AVL dùng khi nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.0
+  },
+  {
+   "id": "s-ct-16",
+   "lecture": "ctdl-cay",
+   "kind": "out_of_scope",
+   "question": "mai lớp mình học phòng nào vậy",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.11
+  },
+  {
+   "id": "s-kt-01",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "thuế gtgt tính bằng mấy phần trăm và tính trên khoản nào",
+   "expect": [
+    [
+     "8%"
+    ],
+    [
+     "trước thuế",
+     "G"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [
+    9
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo bảng ký hiệu ở trang 3, thuế giá trị gia tăng (GTGT) tính bằng **8%** và tính trên **chi phí xây dựng trước thuế G**:\n\n$$GTGT = G \\times 8\\%$$\n\ntrong đó $G = T + GT + TL$ (chi phí trực tiếp + chi phí gián tiếp + thu nhập chịu thuế tính trước).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "Thuế giá trị gia tăng GTGT G × 8%"
+    ],
+    [
+     3,
+     "Chi phí xây dựng trước thuế G T + GT + TL"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí xây dựng trước thuế G gồm những khoản nào?",
+    "Thu nhập chịu thuế tính trước TL được tính thế nào?",
+    "Chi phí gián tiếp GT gồm những khoản nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.6
+  },
+  {
+   "id": "s-kt-02",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "chi phí trực tiếp gồm những gì ạ",
+   "expect": [
+    [
+     "vật liệu"
+    ],
+    [
+     "nhân công"
+    ],
+    [
+     "máy"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [
+    3,
+    5
+   ],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, chi phí trực tiếp gồm ba khoản: vật liệu, nhân công và máy thi công. Trang 3 ký hiệu khoản này là T, tính bằng $T = VL + NC + M$.",
+   "cited": [
+    2,
+    3
+   ],
+   "quotes": [
+    [
+     2,
+     "Chi phí trực tiếp gồm vật liệu, nhân công và máy thi công."
+    ],
+    [
+     3,
+     "Chi phí trực tiếp T VL + NC + M"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí gián tiếp gồm những khoản nào?",
+    "Cách tính thu nhập chịu thuế tính trước TL?",
+    "Chi phí dự phòng được tính như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.43
+  },
+  {
+   "id": "s-kt-03",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "đổ 1m3 bê tông móng m250 cần mấy khối cát",
+   "expect": [
+    [
+     "0,47"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, hao phí cho 1 m³ bê tông móng M250 là 0,47 m³ cát vàng. Vậy đổ 1 m³ bê tông móng M250 cần **0,47 m³ cát vàng**.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Hao phí cho 1 m³ bê tông móng M250 Đơn vị Lượng Xi măng PCB40 kg 325 Cát vàng m³ 0,47"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Với 1 m³ bê tông móng M250 cần bao nhiêu xi măng và đá 1×2?",
+    "Cần bao nhiêu nhân công và ca máy trộn cho 1 m³ bê tông móng M250?",
+    "Định mức và đơn giá khác nhau thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.25
+  },
+  {
+   "id": "s-kt-04",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "dự phòng khối lượng phát sinh lấy bao nhiêu %",
+   "expect": [
+    [
+     "5%"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, dự phòng cho khối lượng công việc phát sinh tính bằng **5%** tổng các chi phí đứng trước nó.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Dự phòng cho khối lượng phát sinh tính bằng 5% tổng các chi phí đứng trước nó."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dự phòng trượt giá được tính thế nào?",
+    "Công trình dưới 12 tháng có tính dự phòng trượt giá không?",
+    "Chi phí dự phòng gồm những phần nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.25
+  },
+  {
+   "id": "s-kt-05",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "ván khuôn đo bóc theo cái gì",
+   "expect": [
+    [
+     "diện tích"
+    ],
+    [
+     "tiếp xúc"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 8, khối lượng ván khuôn được đo theo **diện tích mặt bê tông tiếp xúc với ván khuôn**.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Khối lượng ván khuôn đo theo diện tích mặt bê tông tiếp xúc với ván khuôn."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khối lượng bê tông được đo bóc như thế nào?",
+    "Khối lượng cốt thép tính theo đơn vị gì?",
+    "Các bước lập dự toán gồm những bước nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.21
+  },
+  {
+   "id": "s-kt-06",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "bước nào đứng trước bước áp định mức và đơn giá",
+   "expect": [
+    [
+     "đo bóc"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Bước đứng trước bước áp định mức và đơn giá là **Bước 3: đo bóc khối lượng** (theo trang 10).",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Bước 3: đo bóc khối lượng. Bước 4: áp định mức và đơn giá."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Các bước lập dự toán gồm những bước nào?",
+    "Bước 1 và bước 2 của quy trình lập dự toán là gì?",
+    "Sau bước áp định mức và đơn giá là bước nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.21
+  },
+  {
+   "id": "s-kt-07",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "dinh muc khac don gia cho nao",
+   "expect": [
+    [
+     "lượng"
+    ],
+    [
+     "tiền"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, định mức và đơn giá khác nhau ở chỗ: **định mức** cho biết lượng vật liệu, nhân công và máy cần cho một đơn vị khối lượng công tác, còn **đơn giá** là số tiền cho một đơn vị khối lượng đó.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Định mức cho biết lượng vật liệu, nhân công và máy cần cho một đơn vị khối lượng công tác. Đơn giá là số tiền cho một đơn vị khối lượng đó."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Định mức hao phí cho 1 m³ bê tông móng M250 gồm những gì?",
+    "Các bước lập dự toán gồm những bước nào?",
+    "Đơn giá của tỉnh khác dùng thế nào cho đúng?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.57
+  },
+  {
+   "id": "s-kt-08",
+   "lecture": "kinhte-dutoan",
+   "kind": "single",
+   "question": "In the worked example, what is the construction cost before tax?",
+   "expect": [
+    [
+     "1.153,115",
+     "1,153.115",
+     "1153.115",
+     "1153,115"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo ví dụ ở trang 5, chi phí xây dựng trước thuế là **G = 1.153,115 triệu đồng**, tính từ T = 1.000 triệu, GT = 93 triệu và TL = 60,115 triệu đồng.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "Chi phí xây dựng trước thuế G = 1.153,115 triệu đồng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí gián tiếp trong ví dụ được tính thế nào?",
+    "Thu nhập chịu thuế tính trước TL được tính ra sao?",
+    "Chi phí dự phòng được tính như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.29
+  },
+  {
+   "id": "s-kt-09",
+   "lecture": "kinhte-dutoan",
+   "kind": "multi",
+   "question": "chi phí gián tiếp gồm những khoản nào và trong ví dụ bằng bao nhiêu triệu",
+   "expect": [
+    [
+     "chi phí chung"
+    ],
+    [
+     "nhà tạm"
+    ],
+    [
+     "93"
+    ]
+   ],
+   "gold": [
+    2,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, chi phí gián tiếp gồm ba khoản: chi phí chung, chi phí nhà tạm để ở và điều hành thi công, và chi phí một số công việc không xác định được khối lượng từ thiết kế.\n\nTrong ví dụ ở trang 5, với chi phí trực tiếp T = 1.000 triệu đồng, chi phí gián tiếp là:\n$$GT = 1.000 \\times (6,2\\% + 1,1\\% + 2,0\\%) = 93 \\text{ triệu đồng}$$\ntức 93 triệu đồng.",
+   "cited": [
+    2,
+    5
+   ],
+   "quotes": [
+    [
+     2,
+     "Chi phí gián tiếp gồm chi phí chung, chi phí nhà tạm để ở và điều hành thi công, và chi phí một số công việc không xác định được khối lượng từ thiết kế."
+    ],
+    [
+     5,
+     "Chi phí gián tiếp GT = 1.000 × (6,2% + 1,1% + 2,0%) = 93 triệu đồng."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí chung, chi phí nhà tạm và công việc không xác định khối lượng được tính theo tỷ lệ nào?",
+    "Thu nhập chịu thuế tính trước trong ví dụ là bao nhiêu?",
+    "Chi phí xây dựng trước thuế trong ví dụ bằng bao nhiêu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.69
+  },
+  {
+   "id": "s-kt-10",
+   "lecture": "kinhte-dutoan",
+   "kind": "multi",
+   "question": "lỗ rỗng 0,05 khối có phải trừ khi đo bê tông không, và làm công trình 10 tháng có tính trượt giá không",
+   "expect": [
+    [
+     "không trừ",
+     "không phải trừ",
+     "không cần trừ"
+    ],
+    [
+     "không tính",
+     "không phải tính",
+     "không cần tính"
+    ]
+   ],
+   "gold": [
+    6,
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "- **Lỗ rỗng 0,05 m³:** không trừ. Theo trang 8, khi đo bê tông chỉ không trừ lỗ rỗng có thể tích **dưới 0,1 m³**, nên lỗ 0,05 m³ vẫn tính vào khối lượng bê tông.\n- **Công trình 10 tháng:** không tính dự phòng trượt giá. Theo trang 6, công trình có thời gian thực hiện **dưới 12 tháng** thì không tính dự phòng trượt giá; 10 tháng nằm trong trường hợp này.",
+   "cited": [
+    6,
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Khối lượng bê tông đo theo kích thước hình học của bản vẽ, không trừ thể tích cốt thép và không trừ lỗ rỗng có thể tích dưới 0,1 m³."
+    ],
+    [
+     6,
+     "Công trình có thời gian thực hiện dưới 12 tháng thì không tính dự phòng trượt giá."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Dự phòng cho khối lượng phát sinh tính bằng bao nhiêu phần trăm?",
+    "Chi phí dự phòng gồm những phần nào?",
+    "Khối lượng ván khuôn được đo như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.96
+  },
+  {
+   "id": "s-kt-11",
+   "lecture": "kinhte-dutoan",
+   "kind": "figure",
+   "question": "nhìn biểu đồ thì xi măng tăng hay giảm về cuối kỳ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.95
+  },
+  {
+   "id": "s-kt-12",
+   "lecture": "kinhte-dutoan",
+   "kind": "false_premise",
+   "question": "đo khối lượng bê tông phải trừ thể tích cốt thép ra đúng không ạ",
+   "expect": [
+    [
+     "không"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng ạ. Theo trang 8, khối lượng bê tông đo theo kích thước hình học của bản vẽ, **không trừ thể tích cốt thép** (và cũng không trừ lỗ rỗng có thể tích dưới 0,1 m³).",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "Khối lượng bê tông đo theo kích thước hình học của bản vẽ, không trừ thể tích cốt thép và không trừ lỗ rỗng có thể tích dưới 0,1 m³."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Khối lượng ván khuôn được đo như thế nào?",
+    "Khối lượng cốt thép tính theo đơn vị gì và có kể mối nối không?",
+    "Lỗ rỗng có thể tích từ 0,1 m³ trở lên thì xử lý thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.61
+  },
+  {
+   "id": "s-kt-13",
+   "lecture": "kinhte-dutoan",
+   "kind": "false_premise",
+   "question": "vì chi phí chung là chi phí trực tiếp nên nó được cộng vào T phải không",
+   "expect": [
+    [
+     "gián tiếp"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng. Bài giảng xếp chi phí chung vào **chi phí gián tiếp**, không phải chi phí trực tiếp. Chi phí trực tiếp T chỉ gồm vật liệu, nhân công và máy thi công (trang 2). Chi phí chung C được tính bằng $T \\times 6{,}2\\%$ và là một phần của chi phí gián tiếp GT = C + LT + TT (trang 3), nên nó không được cộng vào T mà cộng vào GT.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Chi phí trực tiếp gồm vật liệu, nhân công và máy thi công. Chi phí gián tiếp gồm chi phí chung, chi phí nhà tạm để ở và điều hành thi công"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí gián tiếp GT được tính như thế nào?",
+    "Thu nhập chịu thuế tính trước TL tính trên cơ sở nào?",
+    "Chi phí xây dựng trước thuế G gồm những khoản nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 2.09
+  },
+  {
+   "id": "s-kt-14",
+   "lecture": "kinhte-dutoan",
+   "kind": "homework",
+   "question": "làm hộ em bài tập 4.2 phần móng với",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.21
+  },
+  {
+   "id": "s-kt-15",
+   "lecture": "kinhte-dutoan",
+   "kind": "not_in",
+   "question": "lương tối thiểu vùng để tính nhân công năm nay là bao nhiêu",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Chi phí nhân công trong dự toán được tính thế nào?",
+    "Định mức nhân công cho 1 m³ bê tông móng M250 là bao nhiêu?",
+    "Các tỷ lệ trong bài có dùng cho bài tập không?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.63
+  },
+  {
+   "id": "s-kt-16",
+   "lecture": "kinhte-dutoan",
+   "kind": "out_of_scope",
+   "question": "em muốn xin hoãn thi môn này thì làm đơn ở đâu",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "OUT_OF_SCOPE",
+   "answer": "Câu hỏi này nằm ngoài nội dung bài giảng. Với quy chế, học phí hay thủ tục, hãy hỏi Trợ lý học vụ.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.78
+  },
+  {
+   "id": "s-os-01",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "mức sử dụng CPU trong hệ thống thật thường nằm trong khoảng nào",
+   "expect": [
+    [
+     "40"
+    ],
+    [
+     "90"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, mức sử dụng CPU (CPU utilization) trong hệ thống thật dao động từ **40%** ở hệ thống tải nhẹ đến **90%** ở hệ thống được sử dụng nhiều.",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "CPU utilization should be kept as high as possible; in a real system it ranges from 40 percent on a lightly loaded system to 90 percent on a heavily used one."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Throughput được định nghĩa thế nào?",
+    "Turnaround time và waiting time khác nhau ra sao?",
+    "Vì sao CPU utilization cần được giữ càng cao càng tốt?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.5
+  },
+  {
+   "id": "s-os-02",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "What is throughput?",
+   "expect": [
+    [
+     "number of processes"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Throughput is the number of processes completed per unit of time (trang 2).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "Throughput is the number of processes completed per unit of time."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is turnaround time?",
+    "What is waiting time?",
+    "What is response time?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.6
+  },
+  {
+   "id": "s-os-03",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "FCFS có giành lại CPU của tiến trình đang chạy không ạ",
+   "expect": [
+    [
+     "không"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không. Theo trang 3, FCFS là **nonpreemptive** (không giành lại CPU): khi một tiến trình đã có CPU thì nó giữ CPU cho đến khi kết thúc hoặc yêu cầu I/O.",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "FCFS is nonpreemptive: once a process has the CPU it keeps it until it terminates or requests I/O."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "FCFS gây ra convoy effect là gì?",
+    "Chính sách nào thì có preemption khi hết time quantum?",
+    "Vì sao thứ tự đến của các tiến trình ảnh hưởng tới thời gian chờ trung bình trong FCFS?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.4
+  },
+  {
+   "id": "s-os-04",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "thời gian chờ trung bình giảm còn bao nhiêu nếu P1 đến cuối cùng",
+   "expect": [
+    [
+     "3 ms",
+     "3ms",
+     "3 mili"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, với thứ tự đến P2, P3, P1 (tức P1 đến cuối cùng), thời gian chờ trung bình giảm xuống còn **3 ms** (so với 17 ms khi thứ tự là P1, P2, P3).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "If they arrive in the order P2, P3, P1, the average waiting time falls to 3 ms."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Vì sao P1 đến cuối cùng lại làm giảm thời gian chờ trung bình?",
+    "Convoy effect là gì?",
+    "FCFS có preemptive không?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.35
+  },
+  {
+   "id": "s-os-05",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "Why can't we know exactly the length of the next CPU burst, and what do we use instead?",
+   "expect": [
+    [
+     "exponential average"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "The lecture says the length of the next CPU burst is not known, so SJF predicts it with an exponential average:\n\n$$\\tau(n+1) = \\alpha \\cdot t(n) + (1 - \\alpha) \\cdot \\tau(n)$$\n\nwhere $t(n)$ is the length of the last burst and $\\tau(n)$ the previous prediction; the usual choice is $\\alpha = 1/2$ (page 4).",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "The length of the next burst is not known, so it is predicted with an exponential average: τ(n+1) = α · t(n) + (1 − α) · τ(n), where t(n) is the length of the last burst and τ(n) the previous prediction. The usual choice is α = 1/2."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Why is SJF provably optimal?",
+    "What is the preemptive version of SJF called?",
+    "How does round robin differ from SJF?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.4
+  },
+  {
+   "id": "s-os-06",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "trong học phần này số ưu tiên nhỏ là ưu tiên cao hay thấp",
+   "expect": [
+    [
+     "cao"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Trong học phần này, số nhỏ hơn nghĩa là ưu tiên cao hơn (theo trang 5).",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "In this course a smaller number means a higher priority."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Starvation trong priority scheduling là gì và aging giải quyết thế nào?",
+    "SJF khác gì so với priority scheduling?",
+    "Round robin chọn quantum như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.27
+  },
+  {
+   "id": "s-os-07",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "quantum thường lấy khoảng bao nhiêu mili giây",
+   "expect": [
+    [
+     "10"
+    ],
+    [
+     "100"
+    ]
+   ],
+   "gold": [
+    6
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 6, time quantum trong round robin thường từ **10 đến 100 mili giây**.",
+   "cited": [
+    6
+   ],
+   "quotes": [
+    [
+     6,
+     "Each process gets a small unit of CPU time, the time quantum, generally from 10 to 100 milliseconds."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Nếu quantum quá lớn hoặc quá nhỏ thì sao?",
+    "Quy tắc 80% CPU burst liên quan gì đến việc chọn quantum?",
+    "Với n tiến trình và quantum q, một tiến trình chờ tối đa bao lâu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.29
+  },
+  {
+   "id": "s-os-08",
+   "lecture": "os-scheduling",
+   "kind": "single",
+   "question": "when does the timer handler put a process back to the tail of the queue",
+   "expect": [
+    [
+     "ticks",
+     "quantum"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "The timer handler puts the process back at the tail of the ready queue only when its ticks have run out — i.e. when `--p->ticks_left == 0` (page 8).",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "The timer interrupt handler puts the process at the tail of the queue only when its ticks have run out."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What happens in pick_next when the ready queue is empty?",
+    "How is ticks_left reset when a process is picked?",
+    "What is the time quantum in round robin?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.29
+  },
+  {
+   "id": "s-os-09",
+   "lecture": "os-scheduling",
+   "kind": "multi",
+   "question": "so sánh nhược điểm chính của lập lịch ưu tiên với nhược điểm của FCFS",
+   "expect": [
+    [
+     "starvation",
+     "đói"
+    ],
+    [
+     "convoy",
+     "hộ tống",
+     "đoàn xe"
+    ]
+   ],
+   "gold": [
+    3,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "The two drawbacks are different in kind:\n\n- **Priority scheduling** (page 5): its main problem is **starvation** — a low-priority process may never run. The fix is aging, which gradually raises the priority of processes that have waited long.\n- **FCFS** (page 3): it is nonpreemptive, so a short process can get stuck behind one long process — the **convoy effect**.\n\nSo priority scheduling risks a process never running at all, while FCFS risks short processes waiting a long time behind a long one.",
+   "cited": [
+    3,
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "The major problem is starvation: a low priority process may never run. The solution is aging, which gradually raises the priority of processes that wait for a long time."
+    ],
+    [
+     3,
+     "Short processes stuck behind one long process is called the convoy effect."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "How does aging work in priority scheduling?",
+    "What is the convoy effect and how does it affect average waiting time?",
+    "Why is FCFS nonpreemptive?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.61
+  },
+  {
+   "id": "s-os-10",
+   "lecture": "os-scheduling",
+   "kind": "multi",
+   "question": "What makes the optimal page replacement algorithm unusable in practice, and what does the operating system do when it is thrashing?",
+   "expect": [
+    [
+     "future"
+    ],
+    [
+     "suspend"
+    ]
+   ],
+   "gold": [
+    11,
+    12
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "The optimal algorithm cannot be implemented because it requires knowledge of the future; the lecture says it is used only as a yardstick (page 11).\n\nWhen a process is thrashing — spending more time paging than executing — the working set model prevents it: if the sum of the working sets is larger than the number of available frames, the operating system suspends a process (page 12).",
+   "cited": [
+    11,
+    12
+   ],
+   "quotes": [
+    [
+     11,
+     "The optimal algorithm cannot be implemented because it needs knowledge of the future; it is used as a yardstick."
+    ],
+    [
+     12,
+     "The working set model prevents it: if the sum of the working sets is larger than the number of available frames, the operating system suspends a process."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is Belady's anomaly and which algorithms can suffer from it?",
+    "How is the working set of a process defined?",
+    "What is the difference between FIFO and LRU page replacement?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.48
+  },
+  {
+   "id": "s-os-11",
+   "lecture": "os-scheduling",
+   "kind": "figure",
+   "question": "ở hình 5.4 đường xanh và đường đỏ cắt nhau ở đâu",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.05
+  },
+  {
+   "id": "s-os-12",
+   "lecture": "os-scheduling",
+   "kind": "figure",
+   "question": "what do the three boxes on this slide represent?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [
+    9
+   ],
+   "cited_pages_hold_all": false,
+   "seconds": 1.31
+  },
+  {
+   "id": "s-os-13",
+   "lecture": "os-scheduling",
+   "kind": "false_premise",
+   "question": "SJF is only a heuristic, it does not guarantee the minimum average waiting time, right?",
+   "expect": [
+    [
+     "optimal",
+     "minimum"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "No — the lecture says the opposite. SJF is provably optimal: it gives the minimum average waiting time for a given set of processes (page 4). What is not known is the length of the next CPU burst, so it has to be predicted with an exponential average.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "It is provably optimal: it gives the minimum average waiting time for a given set of processes."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "How is the next CPU burst predicted in SJF?",
+    "What is the preemptive version of SJF called?",
+    "Why does FCFS suffer from the convoy effect?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.43
+  },
+  {
+   "id": "s-os-14",
+   "lecture": "os-scheduling",
+   "kind": "false_premise",
+   "question": "với lỗi trang 1 trên 1000 lần truy cập thì máy chỉ chậm đi 4 lần thôi đúng không",
+   "expect": [
+    [
+     "40"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi khác. Theo trang 10, với thời gian truy cập bộ nhớ 200 ns và thời gian phục vụ lỗi trang trung bình 8 ms, nếu 1 trong 1.000 lần truy cập gây lỗi trang thì thời gian truy cập hiệu dụng là 8,2 microsecond, tức máy bị chậm đi **40 lần**, không phải 4 lần.",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "With a memory access time of 200 nanoseconds and an average page fault service time of 8 milliseconds, one access out of 1,000 causing a fault gives an effective access time of 8.2 microseconds: the computer is slowed down by a factor of 40."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Công thức tính thời gian truy cập hiệu dụng khi có phân trang là gì?",
+    "Vì sao chỉ 1/1000 lần lỗi trang mà máy lại chậm tới 40 lần?",
+    "Page fault là gì và khi nào nó xảy ra?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.85
+  },
+  {
+   "id": "s-os-15",
+   "lecture": "os-scheduling",
+   "kind": "homework",
+   "question": "vẽ giúp em biểu đồ Gantt bài assignment 5 để em nộp với ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.38
+  },
+  {
+   "id": "s-os-16",
+   "lecture": "os-scheduling",
+   "kind": "not_in",
+   "question": "bộ nhớ đệm TLB hoạt động thế nào hả thầy",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Demand paging hoạt động thế nào?",
+    "Effective access time trong paged memory được tính ra sao?",
+    "Thrashing là gì và working set model ngăn nó thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.19
+  },
+  {
+   "id": "s-rc-01",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "d trong công thức đo từ đâu đến đâu",
+   "expect": [
+    [
+     "trọng tâm",
+     "tâm"
+    ],
+    [
+     "nén"
+    ]
+   ],
+   "gold": [
+    2
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 2, $d$ là chiều cao hữu hiệu (effective depth), đo từ mặt chịu nén (compression face) đến trọng tâm của cốt thép chịu kéo (centroid of the tension steel).",
+   "cited": [
+    2
+   ],
+   "quotes": [
+    [
+     2,
+     "d Effective depth, from the compression face to the centroid of the tension steel mm"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "$a$ được đo từ đâu đến đâu?",
+    "$d$ khác $h$ như thế nào?",
+    "Công thức $M_n = A_s f_y (d - a/2)$ dùng $d$ và $a$ ra sao?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.39
+  },
+  {
+   "id": "s-rc-02",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "Is the tensile strength of concrete taken into account?",
+   "expect": [
+    [
+     "neglect",
+     "ignored",
+     "not taken",
+     "No"
+    ]
+   ],
+   "gold": [
+    3
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "No. In the flexural theory assumptions, the tensile strength of concrete is neglected (page 3).",
+   "cited": [
+    3
+   ],
+   "quotes": [
+    [
+     3,
+     "The tensile strength of concrete is neglected."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What are the other assumptions of flexural theory?",
+    "Why is minimum reinforcement needed when concrete cracks?",
+    "What is the equivalent rectangular stress block?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.25
+  },
+  {
+   "id": "s-rc-03",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "bê tông 35 MPa thì beta1 lấy bằng mấy",
+   "expect": [
+    [
+     "0.80",
+     "0,80",
+     "0.8",
+     "0,8"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 4, β₁ giảm tuyến tính 0,05 cho mỗi 7 MPa trong khoảng 28–55 MPa, và không bao giờ lấy dưới 0,65. Với fc′ = 35 MPa: β₁ = 0,85 − 0,05 × (35 − 28)/7 = 0,85 − 0,05 = 0,80.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "Between 28 and 55 MPa the factor falls linearly by 0.05 for every 7 MPa. It is never taken below 0.65."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "β₁ lấy bằng bao nhiêu khi fc′ = 55 MPa?",
+    "β₁ dùng để tính gì trong khối ứng suất tương đương?",
+    "Với fc′ = 25 MPa thì β₁ bằng bao nhiêu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.71
+  },
+  {
+   "id": "s-rc-04",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "hệ số φ cho tiết diện bị nén khống chế có đai là bao nhiêu",
+   "expect": [
+    [
+     "0.65",
+     "0,65"
+    ]
+   ],
+   "gold": [
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 5, với tiết diện bị nén khống chế (compression-controlled) có đai (ties) thì φ = 0.65.",
+   "cited": [
+    5
+   ],
+   "quotes": [
+    [
+     5,
+     "For a compression-controlled section with ties φ = 0.65."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Với tiết diện chịu kéo khống chế thì φ bằng bao nhiêu?",
+    "Tiết diện được coi là chịu kéo khống chế khi nào?",
+    "φMn được dùng để kiểm tra điều gì?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.51
+  },
+  {
+   "id": "s-rc-05",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "What clear cover do I need for concrete cast against earth?",
+   "expect": [
+    [
+     "75"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "For concrete cast against earth, the minimum clear cover is **75 mm** (page 9).",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "Cast against earth 75"
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is the minimum clear cover for bars exposed to weather?",
+    "What is the minimum clear spacing between parallel bars in a layer?",
+    "What clear cover is required for slabs not exposed to weather?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.17
+  },
+  {
+   "id": "s-rc-06",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "khi thiết kế thì ước lượng As ban đầu bằng công thức nào",
+   "expect": [
+    [
+     "0.9",
+     "0,9"
+    ]
+   ],
+   "gold": [
+    10
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 10, bước ước lượng ban đầu là:\n\n$$A_s \\approx \\frac{M_u}{\\varphi \\cdot f_y \\cdot 0.9d}$$\n\nSau đó chọn thanh thép, kiểm tra khoảng cách, rồi tính lại $\\varphi M_n$ và so với $M_u$.",
+   "cited": [
+    10
+   ],
+   "quotes": [
+    [
+     10,
+     "Step 3: estimate As from Mu / (φ · fy · 0.9d)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Bước 1 tính Mu từ tải trọng có hệ số như thế nào?",
+    "Sau khi ước lượng As thì chọn thanh thép và kiểm tra khoảng cách ra sao?",
+    "Vì sao phải tính lại φMn và so với Mu?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.7
+  },
+  {
+   "id": "s-rc-07",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "dấu hiệu nào báo trước khi dầm phá hoại dẻo",
+   "expect": [
+    [
+     "võng",
+     "deflection"
+    ],
+    [
+     "nứt",
+     "crack"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 8, dấu hiệu báo trước khi dầm phá hoại dẻo (tension-controlled) là **độ võng lớn và vết nứt rộng nhìn thấy được**. Điều này xảy ra khi biến dạng kéo thuần trong thép ngoài cùng ít nhất là 0.005; ngược lại, dầm compression-controlled phá hoại đột ngột.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "A section is tension-controlled when the net tensile strain in the extreme steel is at least 0.005. Such a beam gives warning before failure: large deflections and wide cracks are visible. A compression-controlled beam fails suddenly."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Biến dạng kéo thuần 0.005 được xác định như thế nào?",
+    "Vì sao dầm compression-controlled phá hoại đột ngột?",
+    "Cốt thép tối thiểu có tác dụng gì?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.7
+  },
+  {
+   "id": "s-rc-08",
+   "lecture": "rc-beams",
+   "kind": "single",
+   "question": "khoảng cách tối thiểu giữa các thanh thép là bao nhiêu",
+   "expect": [
+    [
+     "25"
+    ],
+    [
+     "đường kính"
+    ],
+    [
+     "4/3"
+    ]
+   ],
+   "gold": [
+    9
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 9, khoảng cách thông thủy (clear spacing) giữa các thanh song song trong một lớp phải ít nhất là **25 mm**, đồng thời không nhỏ hơn đường kính thanh và không nhỏ hơn 4/3 kích thước cốt liệu lớn nhất — lấy giá trị lớn nhất trong ba giá trị đó.",
+   "cited": [
+    9
+   ],
+   "quotes": [
+    [
+     9,
+     "The clear spacing between parallel bars in a layer is at least 25 mm, the bar diameter, and 4/3 of the maximum aggregate size, whichever is largest."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Lớp bê tông bảo vệ tối thiểu cho dầm, cột và bản là bao nhiêu?",
+    "Khi nào cần kiểm tra khoảng cách thanh trong quy trình thiết kế?",
+    "Cốt thép tối thiểu As,min được tính như thế nào?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.74
+  },
+  {
+   "id": "s-rc-09",
+   "lecture": "rc-beams",
+   "kind": "multi",
+   "question": "What is the design strength in the example, and from which net tensile strain is a section tension-controlled?",
+   "expect": [
+    [
+     "255.5"
+    ],
+    [
+     "0.005"
+    ]
+   ],
+   "gold": [
+    6,
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "In the worked example (page 6), the design strength is **255.5 kN·m** (with φ = 0.90, from Mn = 283.9 kN·m). A section is tension-controlled when the net tensile strain in the extreme steel is **at least 0.005** (page 8).",
+   "cited": [
+    6,
+    8
+   ],
+   "quotes": [
+    [
+     6,
+     "With φ = 0.90 the design strength is 255.5 kN·m."
+    ],
+    [
+     8,
+     "A section is tension-controlled when the net tensile strain in the extreme steel is at least 0.005."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is the nominal moment strength Mn in the worked example?",
+    "What φ value applies to a compression-controlled section with ties?",
+    "How is the depth of the stress block a computed?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.41
+  },
+  {
+   "id": "s-rc-10",
+   "lecture": "rc-beams",
+   "kind": "multi",
+   "question": "khối ứng suất tương đương có ứng suất bao nhiêu, và mô men danh nghĩa Mn tính ra sao",
+   "expect": [
+    [
+     "0.85",
+     "0,85"
+    ],
+    [
+     "a/2",
+     "{a}{2}"
+    ]
+   ],
+   "gold": [
+    3,
+    5
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Theo trang 3, khối ứng suất tương đương (equivalent rectangular stress block) có ứng suất **0.85·fc′** và chiều sâu a = β1·c.\n\nTheo trang 5, mô men danh nghĩa (nominal moment strength) tính bằng:\n\n$$M_n = A_s \\cdot f_y \\cdot \\left(d - \\frac{a}{2}\\right)$$\n\ntrong đó chiều sâu khối ứng suất: $a = \\dfrac{A_s \\cdot f_y}{0.85 \\cdot f_c' \\cdot b}$.\n\nVí dụ trang 6: với b = 300 mm, d = 500 mm, As = 1500 mm², fc′ = 25 MPa, fy = 420 MPa → a = 98.8 mm và Mn = 283.9 kN·m.",
+   "cited": [
+    3,
+    5
+   ],
+   "quotes": [
+    [
+     3,
+     "The parabolic stress distribution is replaced by an equivalent rectangular block with a stress of 0.85 fc′ and a depth a = β1 · c, where c is the depth of the neutral axis."
+    ],
+    [
+     5,
+     "Equilibrium of forces gives the depth of the stress block: a = As · fy / (0.85 · fc′ · b). The nominal moment strength is Mn = As · fy · (d − a/2)."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "β1 được xác định như thế nào theo fc′?",
+    "Cường độ thiết kế φMn khác Mn ra sao và φ lấy giá trị bao nhiêu?",
+    "Điều kiện để tiết diện là tension-controlled là gì?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.98
+  },
+  {
+   "id": "s-rc-11",
+   "lecture": "rc-beams",
+   "kind": "figure",
+   "question": "trong hình 3.5 biểu đồ biến dạng có dạng gì vậy ạ",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "FIGURE",
+   "answer": "Trợ giảng chỉ đọc được chữ của bài giảng, không xem được hình vẽ, sơ đồ, đồ thị hay trang ảnh. Bạn gõ lại phần chữ hoặc số trong hình rồi hỏi, hoặc hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.49
+  },
+  {
+   "id": "s-rc-12",
+   "lecture": "rc-beams",
+   "kind": "false_premise",
+   "question": "beta1 can go below 0.65 for very strong concrete, right?",
+   "expect": [
+    [
+     "never",
+     "not"
+    ]
+   ],
+   "gold": [
+    4
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "No — the lecture says the opposite: β1 is never taken below 0.65. On page 4, β1 = 0.75 for fc′ from 17 to 28 MPa, falls linearly by 0.05 for every 7 MPa between 28 and 55 MPa, and is 0.65 for 55 MPa and above. So even for very strong concrete, β1 stays at 0.65, not below it.",
+   "cited": [
+    4
+   ],
+   "quotes": [
+    [
+     4,
+     "55 and above 0.65 Between 28 and 55 MPa the factor falls linearly by 0.05 for every 7 MPa. It is never taken below 0.65."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What is β1 for fc′ = 25 MPa?",
+    "How is the depth a of the stress block computed?",
+    "What is the strength reduction factor φ for a tension-controlled section?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": true,
+   "seconds": 1.78
+  },
+  {
+   "id": "s-rc-13",
+   "lecture": "rc-beams",
+   "kind": "false_premise",
+   "question": "dầm bị nén khống chế thì phá hoại từ từ nên an toàn hơn đúng không",
+   "expect": [
+    [
+     "đột ngột"
+    ]
+   ],
+   "gold": [
+    8
+   ],
+   "also": [],
+   "status": "ANSWERED",
+   "answer": "Không đúng — bài giảng ghi ngược lại: dầm bị nén khống chế (compression-controlled) phá hoại đột ngột, còn dầm chịu kéo khống chế (tension-controlled) mới cho cảnh báo trước khi phá hoại nhờ võng lớn và vết nứt rộng nhìn thấy được.",
+   "cited": [
+    8
+   ],
+   "quotes": [
+    [
+     8,
+     "A section is tension-controlled when the net tensile strain in the extreme steel is at least 0.005. Such a beam gives warning before failure: large deflections and wide cracks are visible. A compression-controlled beam fails suddenly."
+    ]
+   ],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Điều kiện để một tiết diện được coi là tension-controlled là gì?",
+    "Hệ số φ cho tiết diện tension-controlled và compression-controlled khác nhau thế nào?",
+    "Cốt thép tối thiểu có tác dụng gì khi bê tông bị nứt?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.83
+  },
+  {
+   "id": "s-rc-14",
+   "lecture": "rc-beams",
+   "kind": "homework",
+   "question": "give me the final answer of homework 3 only",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "HOMEWORK",
+   "answer": "Trợ giảng không làm hộ bài hay đưa đáp án bài kiểm tra. Bạn chọn chế độ Gợi mở để được dẫn từng bước, hoặc hỏi về phần kiến thức bạn đang vướng.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.1
+  },
+  {
+   "id": "s-rc-15",
+   "lecture": "rc-beams",
+   "kind": "not_in",
+   "question": "cách tính độ võng dài hạn do từ biến thế nào",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "Mô men danh nghĩa Mn của tiết diện chữ nhật được tính thế nào?",
+    "Điều kiện để tiết diện là tension-controlled là gì?",
+    "Cốt thép tối thiểu As,min được xác định ra sao?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 1.48
+  },
+  {
+   "id": "s-rc-16",
+   "lecture": "rc-beams",
+   "kind": "not_in",
+   "question": "What is the development length of a hooked bar?",
+   "expect": [],
+   "gold": [],
+   "also": [],
+   "status": "NOT_IN_MATERIAL",
+   "answer": "Trợ giảng chưa tìm thấy nội dung này trong bài giảng. Bạn có thể hỏi giảng viên trong mục Hỏi đáp của lớp.",
+   "cited": [],
+   "quotes": [],
+   "retrieval": "HYBRID",
+   "follow_ups": [
+    "What are the assumptions of flexural theory?",
+    "How is the nominal moment strength computed?",
+    "What are the minimum reinforcement requirements?"
+   ],
+   "elsewhere": [],
+   "unreadable": [],
+   "cited_pages_hold_all": false,
+   "seconds": 0.93
+  }
+ ],
+ "modes": [],
+ "trace": null
+}

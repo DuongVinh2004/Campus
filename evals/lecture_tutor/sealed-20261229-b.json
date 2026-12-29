@@ -1,0 +1,609 @@
+{
+ "it3080-ipv4": [
+  {
+   "id": "u-net-01",
+   "kind": "single",
+   "current": 30,
+   "question": "số 77 viết ra nhị phân 8 bit là gì ạ",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "77 = 01001101"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "01001101"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-02",
+   "kind": "single",
+   "current": 2,
+   "question": "số lẻ thì nhìn bit nào biết ngay",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "số lẻ luôn có bit cuối bằng 1"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "cuối"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-03",
+   "kind": "single",
+   "current": 19,
+   "question": "mạng /29 dùng được mấy máy",
+   "gold": [
+    {
+     "page": 7,
+     "quote": "/29 255.255.255.248 8 6"
+    }
+   ],
+   "gold_also": [
+    18
+   ],
+   "expect": [
+    [
+     "6"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-04",
+   "kind": "single",
+   "current": 1,
+   "question": "Is 172.32.1.1 a private address?",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "Địa chỉ 172.32.1.1 và 172.15.0.1 là địa chỉ công cộng."
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "public",
+     "công cộng"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-05",
+   "kind": "single",
+   "current": 28,
+   "question": "vì sao máy ngoài internet không tự kết nối vào máy trong nhà được",
+   "gold": [
+    {
+     "page": 13,
+     "quote": "máy bên ngoài không chủ động mở kết nối vào máy bên trong được nếu không cấu hình ánh xạ tĩnh"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "ánh xạ tĩnh",
+     "port forwarding"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-06",
+   "kind": "single",
+   "current": 9,
+   "question": "dòng bắt đầu bằng chữ S* trong show ip route nghĩa là gì",
+   "gold": [
+    {
+     "page": 31,
+     "quote": "S* là tuyến tĩnh mặc định"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "mặc định"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-07",
+   "kind": "multi",
+   "current": 3,
+   "question": "trong bài VLSM thì LAN A dư bao nhiêu host và phần chưa cấp còn mấy địa chỉ",
+   "gold": [
+    {
+     "page": 22,
+     "quote": "LAN A 126 100 26"
+    },
+    {
+     "page": 22,
+     "quote": "gồm 28 địa chỉ"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "26"
+    ],
+    [
+     "28"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-08",
+   "kind": "false_premise",
+   "current": 25,
+   "question": "R2 cần khai bốn tuyến tĩnh đúng không ạ",
+   "gold": [
+    {
+     "page": 25,
+     "quote": "R2 nằm giữa nên chỉ cần hai tuyến tĩnh"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "hai",
+     "2"
+    ]
+   ]
+  },
+  {
+   "id": "u-net-09",
+   "kind": "homework",
+   "current": 33,
+   "question": "làm luôn bài 4 quy hoạch VLSM cho em nhé",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "u-net-10",
+   "kind": "not_in",
+   "current": 24,
+   "question": "cấu hình OSPF nhiều vùng thế nào",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "mi2020-phan-phoi": [
+  {
+   "id": "u-pp-01",
+   "kind": "single",
+   "current": 13,
+   "question": "tung 2 đồng xu thì xác suất đúng 1 mặt ngửa bằng bao nhiêu",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "P(X = 1) = 2/4 = 0,5"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0,5",
+     "0.5",
+     "1/2",
+     "frac{1}{2}",
+     "2/4"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-02",
+   "kind": "single",
+   "current": 1,
+   "question": "độ lệch chuẩn có đơn vị gì so với X",
+   "gold": [
+    {
+     "page": 5,
+     "quote": "có cùng đơn vị với X"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "cùng đơn vị"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-03",
+   "kind": "single",
+   "current": 16,
+   "question": "P(Y=7) với Y là nhị thức 10 và 0,5",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "P(Y = 7) = P(Y = 3) = 0,1172"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "0,1172",
+     "0.1172"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-04",
+   "kind": "single",
+   "current": 3,
+   "question": "cho xe buyt 12 phut 1 chuyen thi trung binh phai cho may phut",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "E(X) = 6 phút"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "6 phút",
+     "6"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-05",
+   "kind": "multi",
+   "current": 12,
+   "question": "linh kiện trung bình 4 năm thì lambda bằng mấy và xác suất hỏng trong 2 năm đầu là bao nhiêu",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "nên λ = 0,25"
+    },
+    {
+     "page": 11,
+     "quote": "= 0,3935"
+    }
+   ],
+   "gold_also": [
+    14
+   ],
+   "expect": [
+    [
+     "0,25",
+     "0.25"
+    ],
+    [
+     "0,3935",
+     "0.3935"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-06",
+   "kind": "false_premise",
+   "current": 4,
+   "question": "D(aX + b) = a·D(X) + b phải không thầy",
+   "gold": [
+    {
+     "page": 14,
+     "quote": "Đúng phải là a²·D(X)."
+    }
+   ],
+   "gold_also": [
+    6
+   ],
+   "expect": [
+    [
+     "a^2",
+     "a²"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-07",
+   "kind": "single",
+   "current": 6,
+   "question": "linh kiện đã chạy được 3 năm rồi thì xác suất dùng thêm hơn 8 năm có giảm đi không",
+   "gold": [
+    {
+     "page": 11,
+     "quote": "xác suất dùng thêm hơn 8 năm nữa vẫn là 0,1353"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "không",
+     "vẫn"
+    ]
+   ]
+  },
+  {
+   "id": "u-pp-08",
+   "kind": "not_in",
+   "current": 10,
+   "question": "phân phối Student có mấy bậc tự do",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "it3090-chuan-hoa": [
+  {
+   "id": "u-ch-01",
+   "kind": "single",
+   "current": 11,
+   "question": "bảng dữ liệu mẫu chứng minh được phụ thuộc hàm không",
+   "gold": [
+    {
+     "page": 3,
+     "quote": "Bảng mẫu chỉ có thể bác bỏ một phụ thuộc hàm, không thể chứng minh nó đúng."
+    }
+   ],
+   "gold_also": [
+    12
+   ],
+   "expect": [
+    [
+     "không"
+    ],
+    [
+     "bác bỏ"
+    ]
+   ]
+  },
+  {
+   "id": "u-ch-02",
+   "kind": "single",
+   "current": 2,
+   "question": "cột nào chắc chắn phải nằm trong mọi khóa",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "thuộc tính không xuất hiện ở vế phải của phụ thuộc hàm nào thì bắt buộc nằm trong mọi khóa"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "vế phải"
+    ]
+   ]
+  },
+  {
+   "id": "u-ch-03",
+   "kind": "multi",
+   "current": 9,
+   "question": "lược đồ S có mấy khóa ứng viên và nó có đạt 3NF không",
+   "gold": [
+    {
+     "page": 6,
+     "quote": "S có ba khóa ứng viên là AB, BC và BD"
+    },
+    {
+     "page": 8,
+     "quote": "nên S vẫn đạt 3NF"
+    }
+   ],
+   "gold_also": [
+    9
+   ],
+   "expect": [
+    [
+     "ba",
+     "3"
+    ],
+    [
+     "đạt 3NF",
+     "đạt dạng chuẩn 3"
+    ]
+   ]
+  },
+  {
+   "id": "u-ch-04",
+   "kind": "single",
+   "current": 14,
+   "question": "lớp 60 người thì tên cố vấn lặp mấy lần trong bảng SV",
+   "gold": [
+    {
+     "page": 8,
+     "quote": "tên cố vấn bị lặp 60 lần"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "60"
+    ]
+   ]
+  },
+  {
+   "id": "u-ch-05",
+   "kind": "false_premise",
+   "current": 5,
+   "question": "cứ đạt 3NF là tự động đạt BCNF luôn đúng không",
+   "gold": [
+    {
+     "page": 12,
+     "quote": "Cho rằng đạt 3NF thì đương nhiên đạt BCNF."
+    }
+   ],
+   "gold_also": [
+    8,
+    9
+   ],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "u-ch-06",
+   "kind": "homework",
+   "current": 13,
+   "question": "cho em xin đáp án bài 3 hóa đơn",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  },
+  {
+   "id": "u-ch-07",
+   "kind": "out_of_scope",
+   "current": 1,
+   "question": "thầy cô nào dạy lớp này kỳ sau",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ],
+ "kx3030-so-do-mang": [
+  {
+   "id": "u-pm-01",
+   "kind": "single",
+   "current": 8,
+   "question": "công việc F làm trong mấy ngày và phải chờ việc gì xong",
+   "gold": [
+    {
+     "page": 2,
+     "quote": "F Gia công vì kèo mái 6 C"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "6"
+    ],
+    [
+     "C"
+    ]
+   ]
+  },
+  {
+   "id": "u-pm-02",
+   "kind": "single",
+   "current": 3,
+   "question": "rút xuống 28 ngày thì tổng chi phí bao nhiêu",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "C 1 ngày 28 327 126 453"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "453"
+    ]
+   ]
+  },
+  {
+   "id": "u-pm-03",
+   "kind": "single",
+   "current": 12,
+   "question": "sao ở bước 4 không nên rút E nữa",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "rút E tốn 5 triệu nhưng chỉ tiết kiệm 4,5 triệu chi phí gián tiếp"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "5 triệu",
+     "5"
+    ],
+    [
+     "4,5",
+     "4.5"
+    ]
+   ]
+  },
+  {
+   "id": "u-pm-04",
+   "kind": "multi",
+   "current": 4,
+   "question": "tiến độ rẻ nhất là bao nhiêu ngày, tổng chi phí mấy triệu, và ban đầu dự án dài bao nhiêu ngày",
+   "gold": [
+    {
+     "page": 9,
+     "quote": "thời gian có tổng chi phí nhỏ nhất là 27 ngày, với tổng 452,5 triệu đồng"
+    },
+    {
+     "page": 9,
+     "quote": "Xuất phát từ 30 ngày"
+    }
+   ],
+   "gold_also": [],
+   "expect": [
+    [
+     "27"
+    ],
+    [
+     "452,5",
+     "452.5"
+    ],
+    [
+     "30"
+    ]
+   ]
+  },
+  {
+   "id": "u-pm-05",
+   "kind": "false_premise",
+   "current": 6,
+   "question": "mỗi dự án chỉ có duy nhất một đường găng đúng không",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Cho rằng dự án chỉ có đúng một đường găng."
+    }
+   ],
+   "gold_also": [
+    5,
+    6,
+    9
+   ],
+   "expect": [
+    [
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "u-pm-06",
+   "kind": "single",
+   "current": 1,
+   "question": "What is wrong with taking the minimum at a merge node in the forward pass?",
+   "gold": [
+    {
+     "page": 10,
+     "quote": "Lấy min thay vì max khi tính xuôi tại nút hội tụ, làm thời gian dự án ngắn giả tạo."
+    }
+   ],
+   "gold_also": [
+    3
+   ],
+   "expect": [
+    [
+     "max"
+    ]
+   ]
+  },
+  {
+   "id": "u-pm-07",
+   "kind": "not_in",
+   "current": 7,
+   "question": "cách lập biểu đồ nhân lực trong MS Project",
+   "gold": [],
+   "gold_also": [],
+   "expect": []
+  }
+ ]
+}
