@@ -2,10 +2,12 @@
 
   layers  how many drafted sentences the code check and the meaning check each took out of a run
   make    take sentences the meaning check let through and plant one known error in each (some are left as they are)
+  code    what the code check of this checkout says about the planted sentences and about every recorded one (free)
   ask     PAID: give every planted sentence to the meaning check alone, one call each, through a recorder or a gateway
 
   python evals/runners/rag_verify_probe.py layers --requests R.jsonl --store S.jsonl
   python evals/runners/rag_verify_probe.py make   --requests R.jsonl --store S.jsonl --out planted.jsonl
+  python evals/runners/rag_verify_probe.py code   --requests R.jsonl --store S.jsonl --planted planted.jsonl
   python evals/runners/rag_verify_probe.py ask    --planted planted.jsonl --gateway http://127.0.0.1:8026 --token-file T --out results.jsonl
 
 The requests and the answers come from `evals/replay/gateway_replay.py` (`--requests`, `--store`). The sentences left as they are
@@ -146,6 +148,27 @@ def make(args) -> None:
     print("let through once:", len(pool), "| planted:", dict(Counter(record["kind"] for record in out)))
 
 
+def code(args) -> None:
+    """The sources are the texts the meaning check was given, so a value only a unit's own fields hold counts as absent here."""
+    from campus247.rag_v2.types import Statement, Unit
+    from campus247.rag_v2.verification.deterministic import check_statement
+
+    def reasons(content: dict, sentence: dict, text: str) -> tuple[str, ...]:
+        units = {s["unit_id"]: Unit(s["unit_id"], ("c",), "d", "v", "", "f", "clause", "", 1, s["text"]) for s in content["sources"]}
+        return check_statement(Statement(text, tuple(sentence["unit_ids"])), units, question=content["question"]).reasons
+
+    planted = rows(args.planted)
+    changed = {record["text"] for record in planted if record["text"] != record["before"]}
+    found = Counter((record["kind"], reason) for record in planted
+                    for reason in reasons(record["content"], record["content"]["statements"][0], record["text"]) or ("let through",))
+    for (kind, reason), count in sorted(found.items()):
+        print(kind, "|", reason, count)
+    real = {sentence["text"]: (content, sentence) for content, sentence, supported, conclusion in judged(*recorded(args))
+            if supported and not conclusion and sentence["text"] not in changed}
+    refused = Counter(reason for text, (content, sentence) in real.items() for reason in reasons(content, sentence, text))
+    print("recorded sentences that were let through:", len(real), "| refused now:", dict(refused))
+
+
 async def ask(args) -> None:
     from campus247.infrastructure.llm.remote_gateway import RemoteGateway
     from campus247.ports.llm import LlmRequest
@@ -182,10 +205,11 @@ async def ask(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = parser.add_subparsers(dest="step", required=True)
-    for name in ("layers", "make"):
+    for name in ("layers", "make", "code"):
         step = steps.add_parser(name)
         step.add_argument("--requests", type=Path, required=True)
         step.add_argument("--store", type=Path, required=True)
+    steps.choices["code"].add_argument("--planted", type=Path, required=True)
     steps.choices["make"].add_argument("--out", type=Path, required=True)
     steps.choices["make"].add_argument("--seed", type=int, default=29)
     step = steps.add_parser("ask")
@@ -197,7 +221,7 @@ def main() -> None:
     if args.step == "ask":
         asyncio.run(ask(args))
     else:
-        {"layers": layers, "make": make}[args.step](args)
+        {"layers": layers, "make": make, "code": code}[args.step](args)
 
 
 if __name__ == "__main__":
