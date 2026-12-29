@@ -174,9 +174,9 @@ def content_words(text: str) -> list[str]:
 
 
 def without_running_lines(pages: dict[int, str]) -> dict[int, str]:
-    """Pages without the lines printed on most of them (course title, author, "Trang 3/40"), each kept where it first stands:
-    as a heading such a line names every page the same, and it takes the place of the page's own words. A page that holds nothing but such lines (a picture with a footer) is left out: it has
-    no text to read."""
+    """The pages without the lines printed on most of them (course title, author, "Trang 3/40"), each kept where it first stands:
+    as a heading such a line names every page the same, and it takes the place of the page's own words. A page that holds nothing but
+    such lines (a picture with a footer) is left out: it has no text to read."""
     if len(pages) < 4:
         return dict(pages)
     def key(line):

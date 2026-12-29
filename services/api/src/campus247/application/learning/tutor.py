@@ -451,7 +451,7 @@ class LearningTutor:
             except LearningError as error:      # one file that cannot be read does not take the others with it
                 failure = error
                 continue
-            texts += [(f"{source['version_id']}:{n}", index.veil.mask(index.veil.restore(" ".join(text.split())))) for n, text in sorted(index.pages.items())]
+            texts += [(f"{source['version_id']}:{n}", " ".join(text.split())) for n, text in sorted(index.pages.items())]
         if not texts and failure is not None:
             raise failure
         require(bool(texts), 409, "NO_TEXT_SOURCE", "Tài liệu chưa có lớp chữ để đề xuất khái niệm.")
@@ -505,7 +505,7 @@ class LearningTutor:
             if not links:
                 continue
             description = proposal.get("description") if isinstance(proposal.get("description"), str) else ""
-            clean.append((label, description.strip()[:600], links))
+            clean.append((label, "" if "[" in description else description.strip()[:600], links))
             labels.add(label.casefold())
         now = practice_clock()
         async with self.repository.transaction() as state:

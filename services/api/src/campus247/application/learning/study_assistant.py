@@ -392,8 +392,11 @@ class LearningStudyAssistant(LearningStudyClass):
         result = self._study_shown(result, veil)
         if result["status"] == "NOT_IN_MATERIAL" and p["typed"]:
             result["elsewhere"] = await self._study_elsewhere(actor, version_id, material["offering_id"], " ".join([p["question"], p["quote"][:200]]))
-        if p["unreadable"] and result["status"] not in {"OUT_OF_SCOPE", "HOMEWORK"}:
-            result["unreadable_pages"] = p["unreadable"]
+        # An answer is told only about pages the question named: a question asked while a picture happens to be open is whole without it.
+        named = pages_asked(p["question"], p["page_no"], snapshot["page_count"]) if p["typed"] else []
+        left_out = [n for n in p["unreadable"] if n in named or result["status"] != "ANSWERED"]
+        if left_out and result["status"] not in {"OUT_OF_SCOPE", "HOMEWORK"}:
+            result["unreadable_pages"] = left_out
         if result["status"] in {"UNVERIFIED", "NOT_IN_MATERIAL"}:
             result["related_pages"] = [{"page_no": n, "heading": veil.restore(index.heading(n))} for n in related[:3]]
         if covered and result["status"] == "ANSWERED":

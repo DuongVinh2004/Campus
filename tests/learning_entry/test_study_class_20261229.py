@@ -68,7 +68,7 @@ def test_a_question_beside_a_picture_goes_to_the_model_which_is_told(room):  # n
     room.gateway.draft = answered()
     reply = ask(room, page_no=1, question="trang 2 và trang 3 nói gì").json()
     assert reply["status"] == "ANSWERED" and reply["unreadable_pages"] == [2]        # answered, and what could not be read is named
-    assert "unreadable_pages" not in ask(room, page_no=1).json()
+    assert "unreadable_pages" not in ask(room, page_no=1).json() and "unreadable_pages" not in ask(room, page_no=2).json()
     # A passage picked on the page has text of its own.
     assert ask(room, page_no=2, question="", mode="explain", quote="mô đun đàn hồi").json()["status"] == "ANSWERED"
 
@@ -322,14 +322,16 @@ def test_concepts_are_proposed_for_a_lecturers_own_long_files(two, monkeypatch):
         async def generate(self, request):
             leaves_the_server(request)
             seen.append(content(request))
-            value = {"concepts": [{"label": "Ứng suất", "pages": ["P1", "P99", 5], "items": None}, {"label": "[SỐ_1]", "pages": ["P1"]}, {"label": "Trôi nổi", "pages": ["x"]}]}
+            value = {"concepts": [{"label": "Ứng suất", "pages": ["P1", "P99", 5], "items": None}, {"label": "[SỐ_1]", "pages": ["P1"]}, {"label": "Trôi nổi", "pages": ["x"]},
+                                  {"label": "Biến dạng", "description": "Xem [ĐỊA_CHỈ_1].", "pages": ["P2"]}]}
             return LlmResponse(LlmResponseStatus.COMPLETED, "f", "f", output_text=json.dumps(value, ensure_ascii=False))
     two.service.ai_gateway = Gateway()
 
     monkeypatch.setattr(runtime, "value", lambda key, fallback: key == "learning.ai_explanations" or fallback)
     reply = call(two.client, "POST", f"/mastery/offerings/{two.oid}/concept-suggestions", two.teacher, json={})
     assert reply.status_code == 200, reply.text
-    assert [c["label"] for c in reply.json()["proposed"]] == ["Ứng suất"] and reply.json()["dropped"] == 2
+    assert [c["label"] for c in reply.json()["proposed"]] == ["Ứng suất", "Biến dạng"] and reply.json()["dropped"] == 2
+    assert reply.json()["proposed"][1]["description"] == ""
     link = reply.json()["proposed"][0]["links"]
     assert len(link) == 1 and link[0]["target"].endswith(":1")
     sent = json.dumps(seen, ensure_ascii=False)
