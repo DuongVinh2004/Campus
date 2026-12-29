@@ -69,7 +69,7 @@ def register_practice_routes(router, read_endpoint, write_endpoint, actor, servi
     ):
         router.add_api_route(path, write_endpoint(action, target), methods=[method], name=f"learning_{action}")
 
-    @router.post("/practice-sets/{set_id}/drafts", name="learning_practice_drafts")
+    @router.post("/practice-sets/{set_id}/draft-questions", name="learning_practice_drafts")
     async def drafts(request: Request, set_id: UUID, body: LearningPracticeDraftInput):
         """Questions a model proposes for a draft set; nothing is stored until the lecturer saves one (PUT .../items)."""
         from campus247.features import runtime

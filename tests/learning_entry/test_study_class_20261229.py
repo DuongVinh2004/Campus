@@ -73,6 +73,16 @@ def test_a_question_beside_a_picture_goes_to_the_model_which_is_told(room):  # n
     assert ask(room, page_no=2, question="", mode="explain", quote="mô đun đàn hồi").json()["status"] == "ANSWERED"
 
 
+def test_a_picture_with_only_the_footer_of_every_page_has_no_text_to_read():
+    pages = {n: f"{'' if n in (3, 5) else f'Nội dung riêng của trang số {n}.'}\nBộ môn Kết cấu\nTrang {n}/8" for n in range(1, 9)}
+    index = LectureIndex.build("v", pages)
+    assert sorted(index.pages) == [1, 2, 4, 6, 7, 8] and {p.page_no for p in index.passages} == set(index.pages)
+    numbered = {n: f"{'' if n == 5 else f'Nội dung riêng của trang số {n}.'}\nBộ môn Kết cấu · tài liệu nội bộ · trang {n}/8" for n in range(1, 9)}
+    index = LectureIndex.build("v", numbered)
+    assert 5 not in index.pages and "Bộ môn" not in index.pages[7]
+    assert sorted(LectureIndex.build("v", dict.fromkeys(range(1, 7), "Trang trắng")).pages) == [1]
+
+
 # ------------------------------------------------------------------------------------------------ another lecture of the class
 def test_what_this_lecture_does_not_hold_is_pointed_to_in_another_one(two):
     reply = ask(two, question="độ võng giới hạn của dầm sàn là bao nhiêu").json()
@@ -227,7 +237,7 @@ def bank(room, monkeypatch):  # noqa: F811
 
 
 def drafts(bank, who=None, **body):
-    return call(bank.client, "POST", f"/practice-sets/{bank.set['id']}/drafts", who or bank.teacher, json=body)
+    return call(bank.client, "POST", f"/practice-sets/{bank.set['id']}/draft-questions", who or bank.teacher, json=body)
 
 
 def test_drafted_questions_are_only_proposed_and_go_the_way_of_any_question(bank):

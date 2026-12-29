@@ -13961,10 +13961,10 @@
     ]
    }
   },
-  "/v1/learning/practice-sets/{set_id}/drafts": {
+  "/v1/learning/practice-sets/{set_id}/draft-questions": {
    "post": {
     "description": "Questions a model proposes for a draft set; nothing is stored until the lecturer saves one (PUT .../items).",
-    "operationId": "learning_practice_drafts_v1_learning_practice_sets__set_id__drafts_post",
+    "operationId": "learning_practice_drafts_v1_learning_practice_sets__set_id__draft_questions_post",
     "parameters": [
      {
       "in": "path",

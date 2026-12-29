@@ -93,6 +93,7 @@ const RULES: Rule[] = [
   { test: /\/mastery\/(offerings\/[^/]+\/)?concepts/, message: "Đã lưu khái niệm." },
   { test: /\/practice-sets\/[^/]+\/retirement$/, message: "Đã thu hồi bộ câu hỏi." },
   { test: /\/practice-items\/[^/]+\/removal$/, message: "Đã gỡ câu hỏi khỏi bản nháp." },
+  { test: /\/practice-sets\/[^/]+\/draft-questions$|\/study-reports$/, message: null }, // proposed questions are saved one by one; the reply says the report went
   { test: /\/practice-items\/[^/]+\/(attempts|hints)$/, message: null }, // the answer itself is shown under the question
   { test: /\/versions\/[^/]+\/publish$/, message: "Đã công bố học liệu." },
   { test: /\/versions\/[^/]+\/(withdraw|unpublish|revoke)$/, message: "Đã thu hồi học liệu." },

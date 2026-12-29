@@ -211,7 +211,8 @@ class LearningStudyAssistant(LearningStudyClass):
             "after": {"enabled": payload["enabled"], "modes": payload["modes"]},
             "disclosure": (f"Khi bật, các đoạn liên quan của học liệu này (kể cả bản chữ và giải thích đã công bố của trang), câu hỏi, "
                            f"câu trả lời tự kiểm tra và vài lượt hỏi trước của sinh viên được gửi tới {self.study_provider_label} để "
-                           "soạn và kiểm chứng câu trả lời. Hệ thống không gửi kèm tên hay mã số của người hỏi; email, số điện thoại, mã "
+                           "soạn và kiểm chứng câu trả lời; khi giảng viên yêu cầu, các trang cũng được gửi để soạn nháp câu hỏi ôn tập, gợi "
+                           "ý và khái niệm của lớp. Hệ thống không gửi kèm tên hay mã số của người hỏi; email, số điện thoại, mã "
                            "sinh viên và số giấy tờ được che trước khi gửi. Họ tên viết trong tài liệu thì không che được, nên không bật "
                            "cho tệp có danh sách sinh viên. Cài đặt này áp dụng cho cả các phiên bản sau của học liệu. Có thể tắt bất cứ "
                            "lúc nào; sinh viên mất quyền dùng ngay khi tắt."),

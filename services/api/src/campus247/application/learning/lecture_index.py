@@ -88,7 +88,7 @@ class LectureIndex:
     @classmethod
     def build(cls, version_id: str, pages: dict[int, str], sources: dict[int, str] | None = None) -> "LectureIndex":
         index = cls(version_id, without_running_lines(pages), dict(sources or {}))
-        for page_no in sorted(pages):
+        for page_no in sorted(index.pages):
             for text in split_page(index.pages[page_no]):
                 index.passages.append(Passage(len(index.passages), page_no, text, index.sources.get(page_no, "PDF")))
         for passage in index.passages:
@@ -164,6 +164,7 @@ class LectureIndex:
         return [self.passages[i] for i, _ in best]
 
 
+_NUMBERED = re.compile(r"(?<!\w)(?:trang|slide|page|tr\.)\s*\d{1,3}(?:\s*(?:/|of|trên)\s*\d{1,3})?(?!\w)|(?<!\w)\d{1,3}\s*/\s*\d{1,3}$")
 _PAGE_NUMBER = re.compile(r"(?:trang|slide|page|tr\.)?\s*(\d{1,3})(?:\s*(?:/|of|trên)\s*\d{1,3})?")
 
 
@@ -173,13 +174,15 @@ def content_words(text: str) -> list[str]:
 
 
 def without_running_lines(pages: dict[int, str]) -> dict[int, str]:
-    """The pages without the lines printed on most of them (course title, author, "Trang 3/40"), each kept where it first stands:
-    as a heading such a line names every page the same, and it takes the place of the page's own words."""
+    """Pages without the lines printed on most of them (course title, author, "Trang 3/40"), each kept where it first stands:
+    as a heading such a line names every page the same, and it takes the place of the page's own words. A page that holds nothing but such lines (a picture with a footer) is left out: it has
+    no text to read."""
     if len(pages) < 4:
         return dict(pages)
     def key(line):
         line = clean(line).casefold()
-        return "" if len(line) > 120 or _PAGE_NUMBER.fullmatch(line) else line
+        # "Bộ môn Kết cấu · trang 7/11" is the same line on every page but for the number.
+        return "" if len(line) > 160 or _PAGE_NUMBER.fullmatch(line) else _NUMBERED.sub("#", line)
     lines = {n: text.splitlines() for n, text in pages.items()}
     # Only at the top and the foot of a page: a table row or a bullet that comes back is content.
     edges = {n: {key(x) for x in (*rows[:3], *rows[-3:])} - {""} for n, rows in lines.items()}
@@ -201,9 +204,9 @@ def without_running_lines(pages: dict[int, str]) -> dict[int, str]:
                     continue
                 kept.add(name)
             rows.append(line)
-        text = "\n".join(rows)
-        out[n] = text if clean(text) else pages[n]
-    return out
+        if clean(text := "\n".join(rows)):
+            out[n] = text
+    return out or dict(pages)
 
 
 def split_page(text: str) -> list[str]:

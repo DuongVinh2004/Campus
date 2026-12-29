@@ -12219,13 +12219,13 @@
         ]
       }
     },
-    "/v1/learning/practice-sets/{set_id}/drafts": {
+    "/v1/learning/practice-sets/{set_id}/draft-questions": {
       "post": {
         "tags": [
           "Learning"
         ],
         "summary": "Draft Practice Questions",
-        "operationId": "learning_post_practice_sets_set_id_drafts",
+        "operationId": "learning_post_practice_sets_set_id_draft_questions",
         "parameters": [
           {
             "name": "set_id",

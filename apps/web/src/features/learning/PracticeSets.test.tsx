@@ -135,7 +135,7 @@ describe("with the AI tutor on for the lecture", () => {
     fireEvent.change(within(form).getByLabelText("đến trang"), { target: { value: "6" } });
     fireEvent.submit(form);
     expect(await screen.findByText("Câu nháp 1?")).toBeInTheDocument();
-    expect(calls.write).toHaveBeenCalledWith("/practice-sets/s9/drafts", { first_page: 1, last_page: 6 });
+    expect(calls.write).toHaveBeenCalledWith("/practice-sets/s9/draft-questions", { first_page: 1, last_page: 6 });
     expect(screen.getAllByText("Đáp án: Kéo")).toHaveLength(2);
     expect(screen.getByText("Đã loại 1 câu không đạt kiểm tra.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Bỏ câu: Câu nháp 2?" }));

@@ -213,7 +213,7 @@ function DraftedItems({ set, pages, onSaved }: { set: SetRow; pages: number; onS
     event.preventDefault();
     setBusy("drafting"); setError(null);
     try {
-      const reply = await gateway.write<{ items: Draft[]; dropped: number }>(`/practice-sets/${set.id}/drafts`, { first_page: Number(from), last_page: Number(to) });
+      const reply = await gateway.write<{ items: Draft[]; dropped: number }>(`/practice-sets/${set.id}/draft-questions`, { first_page: Number(from), last_page: Number(to) });
       // Those not yet taken or left out stay; the same question is not listed twice.
       setDrafts((current) => { const kept = current ?? []; return [...kept, ...reply.items.filter((d) => !kept.some((k) => k.prompt === d.prompt))]; });
       setDropped(reply.dropped);
@@ -243,7 +243,7 @@ function DraftedItems({ set, pages, onSaved }: { set: SetRow; pages: number; onS
     {drafts && !busy && drafts.length === 0 && <p role="status">{t("psx.draftNone")}</p>}
     {drafts && !busy && dropped > 0 && <p className={styles.muted}>{t("psx.draftDropped", { n: dropped })}</p>}
     {error && <p role="alert">{error}</p>}
-    <form className={styles.row} onSubmit={(event) => void go(event)} aria-label={t("psx.draft")}>
+    <form className={styles.row} style={{ alignItems: "flex-end" }} onSubmit={(event) => void go(event)} aria-label={t("psx.draft")}>
       <label>{t("psx.draftFrom")} <input type="number" min={1} max={pages} value={from} required onChange={(event) => setFrom(event.target.value)} /></label>
       <label>{t("psx.draftTo")} <input type="number" min={Number(from) || 1} max={pages} value={to} required onChange={(event) => setTo(event.target.value)} /></label>
       <button type="submit" disabled={!!busy}>{busy === "drafting" ? t("psx.draftBusy") : drafts?.length ? t("psx.draftAgain") : t("psx.draftGo")}</button>
