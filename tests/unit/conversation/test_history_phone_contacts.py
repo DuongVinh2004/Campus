@@ -121,3 +121,9 @@ def test_a_staff_mailbox_becomes_a_pointer_to_the_source_that_prints_it_and_the_
     # An address no cited source prints is not explained away: the answer stays refused.
     for citations in ((), (citation("P.108 nhà A1."),), (citation("Email: synthetic.staff@huce.edu.vn", "SYNTHETIC"),)):
         assert without_staff_mailboxes(FinalChatResult("answered", "grounded_answer", answer, citations)).content == answer
+
+    # A source may break the address at the "@"; the answer writes it joined.
+    for broken in ("synthetic.staff@\nhuce.edu.vn", "synthetic.staff @huce.edu.vn"):
+        quoted = (citation(f"P.108 nhà A1. Email: {broken}, cokhi@huce.edu.vn"),)
+        result = without_staff_mailboxes(FinalChatResult("answered", "grounded_answer", answer, quoted))
+        assert "synthetic.staff" not in result.content and service.can_persist_content(result.content, quoted)
