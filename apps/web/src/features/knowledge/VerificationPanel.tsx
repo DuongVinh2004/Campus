@@ -10,7 +10,8 @@ import { ApiClientError } from "../../lib/api/client";
 const REASON_LABEL: Record<string, string> = {
   NUMBER_NOT_IN_SOURCE: "Số liệu không có trong nguồn", DATE_NOT_IN_SOURCE: "Ngày tháng không có trong nguồn", CODE_NOT_IN_SOURCE: "Mã không có trong nguồn",
   NEGATION_MISMATCH: "Ngược nghĩa phủ định so với nguồn", UNIT_NOT_CITED: "Không dẫn nguồn", UNIT_MISMATCH: "Sai đơn vị tính",
-  SEMANTIC_UNSUPPORTED: "Nguồn không nói như vậy", SCOPE_MISMATCH: "Sai phạm vi (ngành, khóa)", UNVERIFIED: "Chưa xác minh được",
+  SEMANTIC_UNSUPPORTED: "Nguồn không nói như vậy", SCOPE_MISMATCH: "Sai phạm vi (ngành, khóa)",
+  DIRECTION_MISMATCH: "Ngược chiều giới hạn (tối đa, tối thiểu)", LAYOUT_NOT_PROVEN: "Vị trí trên sơ đồ chưa có căn cứ", UNVERIFIED: "Chưa xác minh được",
 };
 /**
  * The latest day's dropped statements against the average of the 7 days before it: a spike when it is more than twice that
