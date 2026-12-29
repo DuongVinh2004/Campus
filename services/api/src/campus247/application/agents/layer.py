@@ -409,9 +409,10 @@ class AgentLayer:
                 value = said
             if value:
                 proposed[f["key"]] = value
-        free = next((f["key"] for f in fields if f["type"] == "text" and f.get("required") and f["key"] not in proposed), None)
+        free = next((f for f in fields if f["type"] == "text" and f.get("required") and f["key"] not in proposed), None)
         if left and free:
-            proposed[free] = left[0]
+            # "chữa bệnh" alone is shorter than the form takes: the clause it stands in, still the person's own words.
+            proposed[free["key"]] = left[0] if len(left[0]) >= (free.get("min") or 0) else planning.clause_with(left[0], turn_text)
         if proposed:
             found = dict(self.procedures.from_text(identity, turn_text[:1000], procedure_id=chosen, proposed=proposed))
         named = any(s["procedure_id"] == chosen for s in found.get("suggestions") or [])

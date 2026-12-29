@@ -130,10 +130,10 @@ def _own_words(candidate: str, turn: str) -> bool:
 
 # ---------------------------------------------------------------------------------------------- the model's reading
 # Cheap gate: a doing verb with a document behind it, or beside a request. Everything else never reaches the model.
-_DOES = re.compile(r"(?<![a-z])(?:lam|nop|viet|dien|tao|gui|soan|chuan bi|xin|dang ky|lap|khai|dat|muon|huy|rut|doi|chuyen|gia han)(?![a-z])")
+_DOES = re.compile(r"(?<![a-z])(?:cap(?= (?:lai )?(?:giup|ho|dum|gium|cho (?:em|minh|toi)))|lam|nop|viet|dien|tao|gui|soan|chuan bi|xin|dang ky|lap|khai|dat|muon|huy|rut|doi|chuyen|gia han)(?![a-z])")
 _DOCUMENT = re.compile(r"(?<![a-z])(?:don|ho so|giay|to khai|phieu|yeu cau|thu tuc|to trinh|phong)(?![a-z])")
 _ASKED = re.compile(r"(?<![a-z])(?:giup|ho|dum|gium|luon|nho|cho (?:em|minh|toi|tui)(?! (?:hoi|biet|xem)))(?![a-z])")
-_REFUSED = re.compile(r"(?<![a-z])(?:khong can|khong muon|khong nho|khong phai|chua can|chua muon|chua dinh|dung|khoi|khong dinh)(?![a-z])")
+_REFUSED = re.compile(r"(?<![a-z])(?:khong can|khong muon|khong nho|khong phai|chua can|chua muon|chua dinh|(?<!tam )dung(?! hoc| lai)|khoi|khong dinh)(?![a-z])")
 _OTHERS = re.compile(r"(?<![a-z])(?:ban ay|ban do|ban cung|ban em|ban minh|ban toi|nguoi khac|anh ay|chi ay|no|cua (?:sinh vien|nguoi) (?!dang))(?![a-z])")
 _CLAUSE_END = re.compile(r"[.?!;,\n]")
 NONE = "NONE"
@@ -172,10 +172,19 @@ def _clause_around(folded: str, start: int, end: int) -> str:
     return folded[before[-1] if before else 0:after.start() if after else len(folded)]
 
 
+# Written with its marks, only "đừng" refuses; "tạm dừng học", "dùng", "đúng" fold to the same four letters.
+_NOT_REFUSING = re.compile(r"(?<!\w)(?:dừng|dùng|đúng|dựng|dụng|đứng|đựng)(?!\w)", re.IGNORECASE)
+
+
+def _fold_refusals(text: str) -> str:
+    import unicodedata
+    return _fold(_NOT_REFUSING.sub("dzng", unicodedata.normalize("NFC", text)))
+
+
 def is_request(quote: str, turn: str) -> bool:
     """The quoted words are in the turn and ask for something to be done: not refused, not reported as done, not somebody
     else's, not a question about how it is done."""
-    folded, wanted = _fold(" ".join((turn or "").split())), _fold(" ".join((quote or "").split())).strip(" .?!,;")
+    folded, wanted = _fold_refusals(" ".join((turn or "").split())), _fold_refusals(" ".join((quote or "").split())).strip(" .?!,;")
     at = folded.find(wanted) if len(wanted) >= 6 else -1
     if at < 0 or not (_DOES.search(wanted) or _DOCUMENT.search(wanted)):
         return False
@@ -186,6 +195,26 @@ def is_request(quote: str, turn: str) -> bool:
     return bool(asked) or bool(_VERB_FIRST.match(clause.strip()) and not _QUESTION.search(clause))
 
 
+# Work of a course ("viết giúp em bài luận") is no matter for a form of the school, whatever verb asks for it.
+_COURSE_WORK = re.compile(r"(?<![a-z])(?:viet|lam|giai|soan|dich|tom tat|code|ve)(?![a-z])[^.?!;]*(?<![a-z])(?:bai (?:luan|tap|thu hoach|thuyet trinh|bao cao|nop|van|lab)|tieu luan"
+                          r"|do an|luan van|de cuong|slide|bao cao thuc tap|code)(?![a-z])")
+
+
+# A request nobody can read otherwise: "giúp" with a paper to be made. ("hồ sơ" folds to "ho so", which is not "hộ".)
+_PLAINLY = re.compile(r"(?<![a-z])(?:giup|ho(?! so)|dum|gium)(?![a-z])")
+
+
+def plain_request(turn: str) -> bool:
+    """The turn's own split shows a question beside a request for a paper, in words that leave no doubt: "nếu rẻ thì viết đơn hộ em luôn",
+    which a model reads as no request because of its "nếu". On 203 labelled turns this holds for 93 of 124 requests and for none of the others."""
+    return any(_DOCUMENT.search(_fold(clause)) and _PLAINLY.search(_fold(clause)) and is_request(clause, turn) for clause in parts(turn)[1])
+
+
+def clause_with(words: str, turn: str) -> str:
+    """The clause of the turn these words stand in, as the person wrote it; the words themselves when it is not found."""
+    return next((clause.strip() for clause in re.split(r"[.?!;,\n]", turn) if words in clause), words)
+
+
 def checked_reading(raw, turn: str, procedure_ids) -> tuple[bool, Plan | None]:
     """(usable, plan). Usable with no plan: the model read the turn as not asking for anything to be done. Not usable: the
     output is malformed or its request is not in the turn, and the code's own split decides."""
@@ -194,6 +223,8 @@ def checked_reading(raw, turn: str, procedure_ids) -> tuple[bool, Plan | None]:
     if not raw["request"]:
         return True, None
     quote, chosen, question = str(raw.get("action_quote") or ""), raw.get("procedure_id"), str(raw.get("question") or "").strip()
+    if chosen == NONE and _COURSE_WORK.search(_fold(quote)) and not _DOCUMENT.search(_fold(quote)):
+        return True, None
     if not is_request(quote, turn) or chosen != NONE and chosen not in procedure_ids:
         return False, None
     if question and not _own_words(question, turn):
@@ -237,6 +268,8 @@ async def plan(turn_text: str, roles, gateway=None, *, procedures=(), deadline_m
         if getattr(response, "status", LlmResponseStatus.COMPLETED) != LlmResponseStatus.COMPLETED:
             return fallback
         usable, read = checked_reading(response_object(response), turn_text, {p["id"] for p in procedures})
+        if usable and read is None and fallback is not None and plain_request(turn_text):
+            return fallback
         if usable:
             outcome["source"] = "model"
         return read if usable else fallback
