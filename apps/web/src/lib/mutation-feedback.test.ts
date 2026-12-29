@@ -48,6 +48,8 @@ describe("successMessage", () => {
     ["POST", "/v1/procedures/runs:from-text"],
     ["POST", "/v1/policy-simulator/what-if"],
     ["POST", "/v1/learning/versions/v1/explain"],
+    ["POST", "/v1/learning/versions/v1/study-reports"],
+    ["POST", "/v1/learning/practice-sets/s1/draft-questions"],
     ["POST", "/v1/policy-rules/drafts/d1/validate"],
     ["POST", "/v1/knowledge/platform/crawl-sources/s1/run"],
   ])("%s %s stays silent", (method, url) => {

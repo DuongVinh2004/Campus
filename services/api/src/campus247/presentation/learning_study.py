@@ -1,7 +1,8 @@
 """Routes of the lecture assistant (feature `learning.study_assistant`).
 
   POST /v1/learning/versions/{version_id}/study-questions   a question on a lecture (student or lecturer of the class)
-  GET  /v1/learning/versions/{version_id}/study-insights    pages students asked about, k >= 3 (lecturer of the class)
+  GET  /v1/learning/versions/{version_id}/study-insights    pages students asked about, k >= 5 (lecturer of the class)
+  POST /v1/learning/versions/{version_id}/study-reports     "this answer is wrong", by a student who got one (counts only)
   PUT  /v1/learning/materials/{material_id}/study-assistant switch it on/off per material (preview + confirmation)
 """
 from typing import Annotated, Literal
@@ -33,6 +34,11 @@ class StudyQuestionInput(BaseModel):
     student_answer: Annotated[str, StringConstraints(max_length=2000)] | None = None
 
 
+class StudyReportInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pages: list[Annotated[int, Field(strict=True, ge=1, le=500)]] = Field(min_length=1, max_length=5)
+
+
 def study_input_models(model):
     return {
         "study-assistant-settings": model("LearningStudyAssistantSettings", revision=(int, Field(strict=True, ge=0)),
@@ -51,4 +57,10 @@ def register_study_routes(router, read_endpoint, write_endpoint, actor, service)
     async def ask(version_id: str, request: Request, body: StudyQuestionInput):
         current = actor(request, write=True)
         result = await service.study_ask(current, version_id, body.model_dump(), still_valid=lambda: actor(request, write=True))
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.post("/versions/{version_id}/study-reports", name="learning_study_report")
+    async def report(version_id: str, request: Request, body: StudyReportInput):
+        current = actor(request, write=True)
+        result = await service.study_report(current, version_id, body.pages, still_valid=lambda: actor(request, write=True))
         return JSONResponse(result, headers={"Cache-Control": "no-store"})

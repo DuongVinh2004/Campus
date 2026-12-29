@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Lecture assistant, round of 29/12/2026 (`docs/05-ai/LECTURE_TUTOR_DESIGN_20261215.md`, section 10): it says when a page or a question is about a
+  picture it cannot see, points to another lecture of the class that holds what this one does not, answers English questions and lectures, and takes a
+  report that an answer was wrong. A lecturer can have practice questions drafted from a lecture, each checked against its page and solved again before it
+  is shown; nothing is stored until it is taken. A practice question can be taken to the assistant. Concept proposals now work for ordinary classes.
 - Learning materials on a server: scanned PDFs can be read (the lecturer reviews the text before students get it) and PowerPoint can be uploaded. Every
   file is read by a process of its own without network or access to the server's data (`campus247-reader`, `docs/CLOUD_OCR_WORKER_DESIGN_20261219.md`).
 - A face for the assistant and marks for the site, all drawn in the code (rules: `apps/web/DESIGN.md`): the assistant in five poses, an icon with the

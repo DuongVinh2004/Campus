@@ -1,0 +1,56 @@
+{
+ "key": "os-scheduling",
+ "course": "IT4100",
+ "title": "Lecture 5: CPU Scheduling and Virtual Memory",
+ "pages": [
+  {
+   "heading": "Goals of this lecture",
+   "html": "<p>An operating system decides which ready process runs next and which pages stay in memory. This lecture covers the classic scheduling policies, how they are compared, and how demand paging works.</p><ul><li>Compute waiting time and turnaround time from a Gantt chart.</li><li>Explain starvation and how aging prevents it.</li><li>Choose a time quantum for round robin.</li><li>Compute the effective access time of a paged memory.</li></ul><p>The programming assignment for this unit is described on the last page.</p>"
+  },
+  {
+   "heading": "Terms used to compare policies",
+   "html": "<p>Turnaround time is the time from submission of a process to its completion. Waiting time is the total time a process spends in the ready queue. Response time is the time from submission until the first response is produced, not the time to output the whole response.</p><p>CPU utilization should be kept as high as possible; in a real system it ranges from 40 percent on a lightly loaded system to 90 percent on a heavily used one.</p><p>Throughput is the number of processes completed per unit of time.</p>"
+  },
+  {
+   "heading": "First come, first served",
+   "html": "<p>The process that requests the CPU first gets it first. FCFS is nonpreemptive: once a process has the CPU it keeps it until it terminates or requests I/O.</p><table><tr><th>Process</th><th>Burst time (ms)</th></tr><tr><td>P1</td><td>24</td></tr><tr><td>P2</td><td>3</td></tr><tr><td>P3</td><td>3</td></tr></table><p>If the processes arrive in the order P1, P2, P3, the waiting times are 0, 24 and 27 ms, so the average waiting time is 17 ms. If they arrive in the order P2, P3, P1, the average waiting time falls to 3 ms.</p><p>Short processes stuck behind one long process is called the convoy effect.</p>"
+  },
+  {
+   "heading": "Shortest job first",
+   "html": "<p>SJF assigns the CPU to the process with the smallest next CPU burst. It is provably optimal: it gives the minimum average waiting time for a given set of processes.</p><p>The length of the next burst is not known, so it is predicted with an exponential average: τ(n+1) = α · t(n) + (1 − α) · τ(n), where t(n) is the length of the last burst and τ(n) the previous prediction. The usual choice is α = 1/2.</p><p>The preemptive version is called shortest remaining time first.</p>"
+  },
+  {
+   "heading": "Priority scheduling",
+   "html": "<p>Each process has a priority and the CPU goes to the process with the highest priority. In this course a smaller number means a higher priority.</p><p>The major problem is starvation: a low priority process may never run. The solution is aging, which gradually raises the priority of processes that wait for a long time. For example, the priority of a waiting process can be raised by 1 every 15 minutes.</p>"
+  },
+  {
+   "heading": "Round robin",
+   "html": "<p>Round robin is designed for time sharing. Each process gets a small unit of CPU time, the time quantum, generally from 10 to 100 milliseconds. When it expires the process is preempted and added to the end of the ready queue.</p><p>With n processes and a quantum q, no process waits more than (n − 1) × q time units until its next turn.</p><p>If the quantum is very large, round robin becomes FCFS. If it is very small, the overhead of context switches dominates. A rule of thumb is that 80 percent of the CPU bursts should be shorter than the time quantum.</p>"
+  },
+  {
+   "heading": "Figure 5.4: Turnaround time and the time quantum",
+   "html": "<svg width=\"480\" height=\"260\" viewBox=\"0 0 480 260\"><path d=\"M40 220H450M40 220V20\" stroke=\"#163b67\" stroke-width=\"3\" fill=\"none\"/><path d=\"M40 210C120 40 200 40 260 120S380 210 440 60\" stroke=\"#b3261e\" stroke-width=\"3\" fill=\"none\"/><path d=\"M40 200L440 40\" stroke=\"#1b7f4b\" stroke-width=\"3\"/></svg><p>Figure 5.4. Average turnaround time for two workloads.</p>"
+  },
+  {
+   "heading": "A round robin queue in C",
+   "html": "<pre>struct proc *pick_next(struct queue *q) {\n    struct proc *p = dequeue(q);\n    if (p == NULL)\n        return idle_proc;\n    p-&gt;ticks_left = QUANTUM;\n    return p;\n}\n\nvoid on_timer_tick(struct proc *p) {\n    if (--p-&gt;ticks_left == 0)\n        enqueue(&amp;ready, p);   /* back to the tail */\n}</pre><p>The function returns idle_proc when the ready queue is empty, so the scheduler always has something to run. The timer interrupt handler puts the process at the tail of the queue only when its ticks have run out.</p>"
+  },
+  {
+   "heading": "",
+   "html": "<svg width=\"480\" height=\"260\" viewBox=\"0 0 480 260\"><rect x=\"20\" y=\"90\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><rect x=\"190\" y=\"20\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><rect x=\"190\" y=\"160\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><path d=\"M130 120L190 50M130 120L190 190\" stroke=\"#163b67\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "heading": "Demand paging",
+   "html": "<p>With demand paging a page is brought into memory only when it is needed. A reference to a page marked invalid causes a page fault trap to the operating system.</p><p>Let p be the probability of a page fault, 0 ≤ p ≤ 1. The effective access time is (1 − p) × ma + p × page fault time, where ma is the memory access time.</p><p>With a memory access time of 200 nanoseconds and an average page fault service time of 8 milliseconds, one access out of 1,000 causing a fault gives an effective access time of 8.2 microseconds: the computer is slowed down by a factor of 40.</p>"
+  },
+  {
+   "heading": "Page replacement",
+   "html": "<table><tr><th>Algorithm</th><th>Page chosen</th><th>Belady&#x27;s anomaly</th></tr><tr><td>FIFO</td><td>The oldest page in memory</td><td>Possible</td></tr><tr><td>Optimal</td><td>The page that will not be used for the longest time</td><td>Never</td></tr><tr><td>LRU</td><td>The page that has not been used for the longest time</td><td>Never</td></tr></table><p>Belady&#x27;s anomaly means that the page fault rate may increase when the number of allocated frames increases. The optimal algorithm cannot be implemented because it needs knowledge of the future; it is used as a yardstick.</p>"
+  },
+  {
+   "heading": "Thrashing and the assignment",
+   "html": "<p>A process is thrashing if it spends more time paging than executing. The working set model prevents it: if the sum of the working sets is larger than the number of available frames, the operating system suspends a process.</p><p>Assignment 5 (graded). Consider processes A, B and C with burst times 6, 8 and 7 ms arriving at time 0. Draw the Gantt chart for round robin with a quantum of 4 ms and compute the average waiting time. Submit your own work on the course page.</p>"
+  }
+ ],
+ "cases": []
+}

@@ -84,3 +84,10 @@ def test_the_rule_offer_stays_for_a_question_about_that_rule():
     block = AgentLayer(policy_rules=_Rules(), mode=lambda name: "on").rule_result(
         "học lại nhiều thì hạng tốt nghiệp giỏi có bị giảm một mức không")
     assert block is not None and "Hạng tốt nghiệp (xuất sắc, giỏi) bị giảm một mức" in block
+
+
+@pytest.mark.parametrize("question", ["học lại bao nhiêu phần trăm tín chỉ thì hạng tốt nghiệp giỏi bị giảm một mức",
+                                      "Hạng tốt nghiệp xuất sắc, giỏi học lại mấy tín chỉ thì bị giảm một mức ạ?",
+                                      "Học lại trên 5% thì hạng tốt nghiệp giỏi bị giảm một mức à"])
+def test_asking_for_the_limit_itself_does_not_ask_for_the_persons_figures(question):
+    assert AgentLayer(policy_rules=_Rules(), mode=lambda name: "on").rule_result(question) is None

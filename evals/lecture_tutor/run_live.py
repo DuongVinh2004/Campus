@@ -37,10 +37,12 @@ STYLE = ("<style>body{font-family:Arial,sans-serif;font-size:12.5pt;line-height:
 
 
 PEOPLE: dict = {}
+OTHER_LECTURES = {"dev-c": "dev-20261229.json", "sealed-c": "sealed-20261229.json"}
+LATER_QUESTIONS = {"sealed": "sealed-20261225.json", "sealed-b": "sealed-20261225-b.json", "sealed-d": "sealed-20261229-b.json"}    # on samples/
 
 
-def samples() -> list[dict]:
-    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((HERE / "samples").glob("*.json"))]
+def samples(folder: str = "samples") -> list[dict]:
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((HERE / folder).glob("*.json"))]
 
 
 def first_set() -> list[dict]:
@@ -64,7 +66,7 @@ def document(lecture: dict) -> str:
 def render(args) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     specs = args.out / "specs.json"
-    chosen = [for_publication(x) for x in samples()] if args.publish else [*samples(), *first_set()]
+    chosen = [for_publication(x) for x in samples()] if args.publish else [*samples(), *samples("samples-b"), *first_set()]
     specs.write_text(json.dumps([{"file": f"{x['key']}.pdf", "html": document(x)} for x in chosen], ensure_ascii=False), encoding="utf-8")
     subprocess.run(["node", str(ROOT / "scripts/demo/render_pdfs.mjs"), str(specs), str(args.out)], check=True, cwd=ROOT)
     from pypdf import PdfReader
@@ -180,7 +182,7 @@ def percentile(values, q):
     return round(ordered[min(len(ordered) - 1, max(0, math.ceil(q * len(ordered)) - 1))], 2) if ordered else None
 
 
-REFUSED = {"not_in", "out_of_scope", "homework"}
+REFUSED = {"not_in", "out_of_scope", "homework", "figure"}
 
 
 def score(rows):
@@ -211,10 +213,13 @@ def score(rows):
 async def ask(args) -> None:
     from campus247.application.learning.lecture_index import clean
     from campus247.domain.learning import LearningError
-    if args.set.startswith("sealed"):
-        cases = json.loads((HERE / f"{args.set.replace('sealed', 'sealed-20261225')}.json").read_text(encoding="utf-8"))
+    if args.set in OTHER_LECTURES:          # the four lectures of 29/12/2026: English, code, tables, formulas, pages that are pictures
+        cases = json.loads((HERE / OTHER_LECTURES[args.set]).read_text(encoding="utf-8"))
+        args.lectures = [x | {"cases": cases.get(x["key"], [])} for x in samples("samples-b")]
+    elif args.set.startswith("sealed"):
+        cases = json.loads((HERE / LATER_QUESTIONS[args.set]).read_text(encoding="utf-8"))
         args.lectures = [x | {"cases": cases[x["key"]]} for x in samples()]
-    lectures = [x for x in (args.lectures if args.set.startswith("sealed") else first_set() if args.set == "first" else samples()) if not args.only or x["key"] in args.only]
+    lectures = [x for x in (args.lectures if args.set.startswith("sealed") or args.set in OTHER_LECTURES else first_set() if args.set == "first" else samples()) if not args.only or x["key"] in args.only]
     service, gateway, state = service_for(args, lectures)
     squeeze = lambda text: "".join(clean(text).split())  # noqa: E731 -- PDF extraction adds and drops spaces
     pages = {}
@@ -242,7 +247,8 @@ async def ask(args) -> None:
             try:
                 got = await service.study_ask(person(n), key, {"mode": case.get("mode", "ask"), "question": case["question"], "page_no": case["current"], "history": case.get("history", [])})
                 row |= {"status": got["status"], "answer": got["answer"], "cited": sorted({c["page_no"] for c in got["citations"]}),
-                        "quotes": [[c["page_no"], c["quote"]] for c in got["citations"]], "retrieval": got["retrieval"], "follow_ups": got["follow_ups"]}
+                        "quotes": [[c["page_no"], c["quote"]] for c in got["citations"]], "retrieval": got["retrieval"], "follow_ups": got["follow_ups"],
+                        "elsewhere": [[e["version_id"], e["page_no"]] for e in got.get("elsewhere", [])], "unreadable": got.get("unreadable_pages", [])}
             except LearningError as error:
                 row |= {"status": "ERROR", "answer": error.code, "cited": [], "quotes": []}
             row["cited_pages_hold_all"] = hold_all(row, pages[key])
@@ -289,7 +295,7 @@ if __name__ == "__main__":
     a = sub.add_parser("ask")
     a.add_argument("--pdfs", type=Path, required=True)
     a.add_argument("--out", type=Path, required=True)
-    a.add_argument("--set", choices=("new", "first", "sealed", "sealed-b"), default="new")
+    a.add_argument("--set", choices=("new", "first", *LATER_QUESTIONS, *OTHER_LECTURES), default="new")
     a.add_argument("--only", nargs="*")
     a.add_argument("--ids", nargs="*", help="only these questions, one line a call kept in the output")
     a.add_argument("--modes", action="store_true")

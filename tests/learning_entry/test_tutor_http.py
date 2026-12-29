@@ -21,7 +21,10 @@ def pages(room):
     async def extract_page(storage_key, page_no):
         return texts[page_no]
 
-    room.service.blobs.extract_page = extract_page
+    async def extract_pages(storage_key, page_count):
+        return [texts[1], texts[2]]
+
+    room.service.blobs.extract_page, room.service.blobs.extract_pages = extract_page, extract_pages
 
 
 @pytest.fixture

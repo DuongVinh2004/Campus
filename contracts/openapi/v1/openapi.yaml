@@ -120,6 +120,10 @@ paths:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1mastery~1offerings~1{offering_id}~1concept-suggestions"
   /v1/learning/versions/{version_id}/study-questions:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1versions~1{version_id}~1study-questions"
+  /v1/learning/versions/{version_id}/study-reports:
+    $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1versions~1{version_id}~1study-reports"
+  /v1/learning/practice-sets/{set_id}/draft-questions:
+    $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1practice-sets~1{set_id}~1draft-questions"
   /v1/learning/versions/{version_id}/study-insights:
     $ref: "./learning.openapi.pptx.json#/paths/~1v1~1learning~1versions~1{version_id}~1study-insights"
   /v1/learning/materials/{material_id}/study-assistant:

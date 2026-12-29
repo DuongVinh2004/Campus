@@ -1,0 +1,48 @@
+{
+ "key": "rc-beams",
+ "course": "XD3060",
+ "title": "Chapter 3: Flexural Design of Reinforced Concrete Beams",
+ "pages": [
+  {
+   "heading": "Scope",
+   "html": "<p>This chapter covers the flexural strength of rectangular reinforced concrete beams with tension steel only. All symbols are listed on page 2 and SI units are used throughout.</p><ul><li>State the assumptions of flexural theory.</li><li>Compute the nominal moment strength of a section.</li><li>Check minimum and maximum reinforcement.</li></ul>"
+  },
+  {
+   "heading": "Notation",
+   "html": "<table><tr><th>Symbol</th><th>Meaning</th><th>Unit</th></tr><tr><td>b</td><td>Width of the section</td><td>mm</td></tr><tr><td>h</td><td>Overall depth</td><td>mm</td></tr><tr><td>d</td><td>Effective depth, from the compression face to the centroid of the tension steel</td><td>mm</td></tr><tr><td>As</td><td>Area of tension steel</td><td>mm²</td></tr><tr><td>fc′</td><td>Specified compressive strength of concrete</td><td>MPa</td></tr><tr><td>fy</td><td>Yield strength of steel</td><td>MPa</td></tr><tr><td>a</td><td>Depth of the equivalent rectangular stress block</td><td>mm</td></tr><tr><td>φ</td><td>Strength reduction factor</td><td>-</td></tr></table>"
+  },
+  {
+   "heading": "Assumptions",
+   "html": "<p>Plane sections before bending remain plane after bending. The strain in the steel equals the strain in the surrounding concrete. The tensile strength of concrete is neglected.</p><p>Concrete is assumed to crush when the compressive strain reaches 0.003. The parabolic stress distribution is replaced by an equivalent rectangular block with a stress of 0.85 fc′ and a depth a = β1 · c, where c is the depth of the neutral axis.</p>"
+  },
+  {
+   "heading": "Stress block factor",
+   "html": "<table><tr><th>fc′ (MPa)</th><th>β1</th></tr><tr><td>17 to 28</td><td>0.85</td></tr><tr><td>35</td><td>0.80</td></tr><tr><td>42</td><td>0.75</td></tr><tr><td>55 and above</td><td>0.65</td></tr></table><p>Between 28 and 55 MPa the factor falls linearly by 0.05 for every 7 MPa. It is never taken below 0.65.</p>"
+  },
+  {
+   "heading": "Nominal moment strength",
+   "html": "<p>Equilibrium of forces gives the depth of the stress block: a = As · fy / (0.85 · fc′ · b).</p><p>The nominal moment strength is Mn = As · fy · (d − a/2). The design strength is φMn and must be at least the factored moment Mu.</p><p>For a tension-controlled section φ = 0.90. For a compression-controlled section with ties φ = 0.65.</p>"
+  },
+  {
+   "heading": "Worked example",
+   "html": "<p>Given b = 300 mm, d = 500 mm, As = 1500 mm², fc′ = 25 MPa and fy = 420 MPa.</p><p>a = 1500 × 420 / (0.85 × 25 × 300) = 98.8 mm. Mn = 1500 × 420 × (500 − 98.8/2) = 283.9 kN·m. With φ = 0.90 the design strength is 255.5 kN·m.</p>"
+  },
+  {
+   "heading": "Figure 3.5: Strain and stress distribution",
+   "html": "<svg width=\"480\" height=\"260\" viewBox=\"0 0 480 260\"><rect x=\"20\" y=\"90\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><rect x=\"190\" y=\"20\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><rect x=\"190\" y=\"160\" width=\"110\" height=\"60\" fill=\"#e6eef8\" stroke=\"#163b67\"/><path d=\"M130 120L190 50M130 120L190 190\" stroke=\"#163b67\" stroke-width=\"3\"/></svg>"
+  },
+  {
+   "heading": "Reinforcement limits",
+   "html": "<p>Minimum reinforcement prevents a sudden failure when the concrete cracks: As,min is the larger of 0.25 · √fc′ · b · d / fy and 1.4 · b · d / fy.</p><p>A section is tension-controlled when the net tensile strain in the extreme steel is at least 0.005. Such a beam gives warning before failure: large deflections and wide cracks are visible. A compression-controlled beam fails suddenly.</p>"
+  },
+  {
+   "heading": "Cover and spacing",
+   "html": "<table><tr><th>Condition</th><th>Minimum clear cover (mm)</th></tr><tr><td>Cast against earth</td><td>75</td></tr><tr><td>Exposed to weather, bars of 16 mm or smaller</td><td>40</td></tr><tr><td>Not exposed, beams and columns</td><td>40</td></tr><tr><td>Not exposed, slabs</td><td>20</td></tr></table><p>The clear spacing between parallel bars in a layer is at least 25 mm, the bar diameter, and 4/3 of the maximum aggregate size, whichever is largest.</p>"
+  },
+  {
+   "heading": "Design procedure and homework",
+   "html": "<p>Step 1: compute Mu from the factored loads. Step 2: choose b and h. Step 3: estimate As from Mu / (φ · fy · 0.9d). Step 4: select bars and check spacing. Step 5: recompute φMn and compare with Mu.</p><p>Homework 3 (to be handed in): design a simply supported beam with a span of 6 m carrying a uniform factored load of 40 kN/m. Show every step.</p>"
+  }
+ ],
+ "cases": []
+}

@@ -1,0 +1,1654 @@
+{
+ "rows": [
+  {
+   "lecture": "it3080-ipv4",
+   "kept": 6,
+   "dropped": 0,
+   "seconds": 6.0,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "short_answer",
+     "prompt": "Một địa chỉ IPv4 gồm bao nhiêu bit?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "32",
+      "32 bit",
+      "32-bit"
+     ],
+     "explanation": "Địa chỉ IPv4 dài 32 bit, chia thành 4 octet, mỗi octet 8 bit.",
+     "citations": [
+      {
+       "page_no": 3,
+       "quote": "Địa chỉ IPv4 dài 32 bit, chia thành 4 nhóm 8 bit gọi là octet."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi mượn 3 bit từ một mạng /24 để chia mạng con, tiền tố mới và số mạng con tạo được là gì?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tiền tố /27 và 6 mạng con"
+      },
+      {
+       "id": "b",
+       "text": "Tiền tố /27 và 8 mạng con"
+      },
+      {
+       "id": "c",
+       "text": "Tiền tố /26 và 6 mạng con"
+      },
+      {
+       "id": "d",
+       "text": "Tiền tố /28 và 8 mạng con"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Tiền tố mới là /(n + s) = /27 và số mạng con là 2^s = 2^3 = 8.",
+     "citations": [
+      {
+       "page_no": 15,
+       "quote": "Tiền tố mới là /(n + s). Số mạng con tạo được là 2ˢ."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Trong quá trình chuyển tiếp gói tin IPv4, router chọn dòng nào trong bảng định tuyến khi có nhiều dòng khớp với địa chỉ đích?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dòng khớp có tiền tố dài nhất"
+      },
+      {
+       "id": "b",
+       "text": "Dòng có khoảng cách quản trị lớn nhất"
+      },
+      {
+       "id": "c",
+       "text": "Dòng đầu tiên trong bảng định tuyến"
+      },
+      {
+       "id": "d",
+       "text": "Dòng khớp có tiền tố ngắn nhất"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "accepted": [],
+     "explanation": "Router so địa chỉ đích với bảng định tuyến và chọn dòng khớp có tiền tố dài nhất.",
+     "citations": [
+      {
+       "page_no": 27,
+       "quote": "So địa chỉ đích với bảng định tuyến, dùng mặt nạ riêng của từng dòng, chọn dòng khớp có tiền tố dài nhất."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi một gói tin đi qua mỗi router, thành phần nào của khung tin tầng liên kết được tạo lại?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Số hiệu cổng của giao thức tầng giao vận"
+      },
+      {
+       "id": "b",
+       "text": "Địa chỉ IP nguồn và đích"
+      },
+      {
+       "id": "c",
+       "text": "Cả địa chỉ MAC lẫn địa chỉ IP"
+      },
+      {
+       "id": "d",
+       "text": "Cặp địa chỉ MAC nguồn và đích"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu rõ khi gói tin đi qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới, còn địa chỉ IP nguồn và đích thường giữ nguyên (trừ khi có NAT).",
+     "citations": [
+      {
+       "page_no": 2,
+       "quote": "Khi gói tin đi qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới, còn địa chỉ IP nguồn và đích thường giữ nguyên (trừ khi có NAT)."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Một mạng con có tiền tố /27 thì có tối đa bao nhiêu địa chỉ host dùng được?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "30",
+      "30 host",
+      "ba mươi"
+     ],
+     "explanation": "Với /27, số bit host là 5 nên số địa chỉ dùng được là 2⁵ − 2 = 30.",
+     "citations": [
+      {
+       "page_no": 18,
+       "quote": "Số host tối đa Bit host h Tiền tố 2 2 /30 6 3 /29 14 4 /28 30 5 /27 62 6 /26 126 7 /25 254 8 /24"
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi một địa chỉ đích khớp với nhiều dòng trong bảng định tuyến, router chọn dòng nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dòng đứng đầu bảng định tuyến"
+      },
+      {
+       "id": "b",
+       "text": "Dòng có chặng kế tiếp gần nhất"
+      },
+      {
+       "id": "c",
+       "text": "Dòng có tiền tố dài nhất"
+      },
+      {
+       "id": "d",
+       "text": "Dòng có khoảng cách quản trị nhỏ nhất"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu router chọn dòng có tiền tố dài nhất (longest prefix match), tức dòng mô tả đích cụ thể nhất; thứ tự các dòng trong bảng không quyết định kết quả.",
+     "citations": [
+      {
+       "page_no": 26,
+       "quote": "Router chọn dòng có tiền tố dài nhất (longest prefix match), tức dòng mô tả đích cụ thể nhất. Thứ tự các dòng trong bảng không quyết định kết quả."
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Một địa chỉ IPv4 gồm bao nhiêu bit?\",\"options\":[],\"right\":null,\"accepted\":[\"32\",\"32 bit\",\"32-bit\"],\"explanation\":\"Địa chỉ IPv4 dài 32 bit, chia thành 4 octet, mỗi octet 8 bit.\",\"page_no\":3,\"quote\":\"Địa chỉ IPv4 dài 32 bit, chia thành 4 nhóm 8 bit gọi là octet.\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi mượn 3 bit từ một mạng /24 để chia mạng con, tiền tố mới và số mạng con tạo được là gì?\",\"options\":[\"Tiền tố /27 và 8 mạng con\",\"Tiền tố /26 và 6 mạng con\",\"Tiền tố /27 và 6 mạng con\",\"Tiền tố /28 và 8 mạng con\"],\"right\":1,\"accepted\":[],\"explanation\":\"Tiền tố mới là /(n + s) = /27 và số mạng con là 2^s = 2^3 = 8.\",\"page_no\":15,\"quote\":\"Tiền tố mới là /(n + s). Số mạng con tạo được là 2ˢ.\"},{\"kind\":\"single_choice\",\"prompt\":\"Trong quá trình chuyển tiếp gói tin IPv4, router chọn dòng nào trong bảng định tuyến khi có nhiều dòng khớp với địa chỉ đích?\",\"options\":[\"Dòng khớp có tiền tố ngắn nhất\",\"Dòng khớp có tiền tố dài nhất\",\"Dòng đầu tiên trong bảng định tuyến\",\"Dòng có khoảng cách quản trị lớn nhất\"],\"right\":2,\"accepted\":[],\"explanation\":\"Router so địa chỉ đích với bảng định tuyến và chọn dòng khớp có tiền tố dài nhất.\",\"page_no\":27,\"quote\":\"So địa chỉ đích với bảng định tuyến, dùng mặt nạ riêng của từng dòng, chọn dòng khớp có tiền tố dài nhất.\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"single_choice\",\"prompt\":\"Khi một gói tin đi qua mỗi router, thành phần nào của khung tin tầng liên kết được tạo lại?\",\"options\":[\"Cặp địa chỉ MAC nguồn và đích\",\"Địa chỉ IP nguồn và đích\",\"Cả địa chỉ MAC lẫn địa chỉ IP\",\"Số hiệu cổng của giao thức tầng giao vận\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu rõ khi gói tin đi qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới, còn địa chỉ IP nguồn và đích thường giữ nguyên (trừ khi có NAT).\",\"page_no\":2,\"quote\":\"Khi gói tin đi qua mỗi router, khung tin tầng liên kết được tạo lại với cặp địa chỉ MAC mới, còn địa chỉ IP nguồn và đích thường giữ nguyên (trừ khi có NAT).\"},{\"kind\":\"short_answer\",\"prompt\":\"Một mạng con có tiền tố /27 thì có tối đa bao nhiêu địa chỉ host dùng được?\",\"options\":[],\"right\":null,\"accepted\":[\"30\",\"30 host\",\"ba mươi\"],\"explanation\":\"Với /27, số bit host là 5 nên số địa chỉ dùng được là 2⁵ − 2 = 30.\",\"page_no\":18,\"quote\":\"Số host tối đa Bit host h Tiền tố 2 2 /30 6 3 /29 14 4 /28 30 5 /27 62 6 /26 126 7 /25 254 8 /24\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi một địa chỉ đích khớp với nhiều dòng trong bảng định tuyến, router chọn dòng nào?\",\"options\":[\"Dòng có tiền tố dài nhất\",\"Dòng đứng đầu bảng định tuyến\",\"Dòng có khoảng cách quản trị nhỏ nhất\",\"Dòng có chặng kế tiếp gần nhất\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu router chọn dòng có tiền tố dài nhất (longest prefix match), tức dòng mô tả đích cụ thể nhất; thứ tự các dòng trong bảng không quyết định kết quả.\",\"page_no\":26,\"quote\":\"Router chọn dòng có tiền tố dài nhất (longest prefix match), tức dòng mô tả đích cụ thể nhất. Thứ tự các dòng trong bảng không quyết định kết quả.\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":\"32 bit\",\"2\":[2],\"3\":[1],\"4\":[4],\"5\":\"30\",\"6\":[3]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "it3090-chuan-hoa",
+   "kept": 5,
+   "dropped": 1,
+   "seconds": 4.5,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "short_answer",
+     "prompt": "Trong lược đồ R(A, B, C, D, E, G) với F = {A → C, BC → D, D → E, CE → G}, bao đóng (AB)+ gồm những thuộc tính nào?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "{A, B, C, D, E, G}",
+      "ABCDEG",
+      "A, B, C, D, E, G"
+     ],
+     "explanation": "Khởi tạo {A, B}, áp dụng A → C, BC → D, D → E, CE → G nên bao đóng chứa đủ sáu thuộc tính.",
+     "citations": [
+      {
+       "page_no": 5,
+       "quote": "Vậy (AB)+ gồm đủ sáu thuộc tính, nên AB là siêu khóa của R."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Điều kiện nào mô tả đúng một lược đồ đạt dạng chuẩn 2NF?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lược đồ đạt 1NF và mọi thuộc tính chỉ nhận giá trị nguyên tố, không có nhóm lặp"
+      },
+      {
+       "id": "b",
+       "text": "Lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc bộ phận vào khóa ứng viên"
+      },
+      {
+       "id": "c",
+       "text": "Lược đồ đạt 1NF và mọi phụ thuộc hàm không tầm thường đều có vế trái là siêu khóa"
+      },
+      {
+       "id": "d",
+       "text": "Lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "2NF yêu cầu đạt 1NF và không có phụ thuộc bộ phận, tức mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên.",
+     "citations": [
+      {
+       "page_no": 7,
+       "quote": "Dạng chuẩn 2 (2NF): lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Vì sao lược đồ GiangDay(SV, MonHoc, GV) với các phụ thuộc (SV, MonHoc) → GV và GV → MonHoc không đạt BCNF?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Vì (SV, MonHoc) → GV có vế trái là siêu khóa"
+      },
+      {
+       "id": "b",
+       "text": "Vì lược đồ có hai khóa ứng viên là (SV, MonHoc) và (SV, GV)"
+      },
+      {
+       "id": "c",
+       "text": "Vì phân rã theo GV → MonHoc làm mất thông tin"
+      },
+      {
+       "id": "d",
+       "text": "Vì GV → MonHoc có vế trái GV không phải siêu khóa"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "BCNF yêu cầu mọi phụ thuộc hàm không tầm thường có vế trái là siêu khóa; ở đây GV không phải siêu khóa.",
+     "citations": [
+      {
+       "page_no": 9,
+       "quote": "GV → MonHoc vi phạm BCNF do GV không phải siêu khóa."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi một lược đồ gộp nhiều sự kiện độc lập vào cùng một bảng, dư thừa dữ liệu dẫn đến những loại dị thường nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dị thường nối, dị thường chiếu và dị thường chọn"
+      },
+      {
+       "id": "b",
+       "text": "Dị thường giao dịch, dị thường đồng thời và dị thường sao lưu"
+      },
+      {
+       "id": "c",
+       "text": "Dị thường thêm, dị thường sửa và dị thường xóa"
+      },
+      {
+       "id": "d",
+       "text": "Dị thường khóa, dị thường chỉ mục và dị thường truy vấn"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu rõ dư thừa dẫn đến ba loại dị thường: thêm, sửa và xóa, với biểu hiện cụ thể trên bảng DangKy.",
+     "citations": [
+      {
+       "page_no": 2,
+       "quote": "Dư thừa dẫn đến ba loại dị thường: Dị thường Biểu hiện trên bảng DangKy Thêm Không thể thêm học phần mới chưa có ai đăng ký, vì MaSV thuộc khóa và không được NULL."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Điều kiện nào dùng để kiểm tra một phân rã R thành R1 và R2 là không mất thông tin theo F?",
+     "options": [
+      {
+       "id": "a",
+       "text": "R1 ∩ R2 = ∅ hoặc R1 ∪ R2 = R"
+      },
+      {
+       "id": "b",
+       "text": "(R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2"
+      },
+      {
+       "id": "c",
+       "text": "(R1 ∪ R2) → R1 và (R1 ∪ R2) → R2"
+      },
+      {
+       "id": "d",
+       "text": "R1 → R2 hoặc R2 → R1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu điều kiện: phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con, tức (R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2.",
+     "citations": [
+      {
+       "page_no": 10,
+       "quote": "Với phân rã làm hai, điều kiện kiểm tra theo F là: (R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2"
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"single_choice\",\"prompt\":\"Khi một lược đồ gộp nhiều sự kiện độc lập vào cùng một bảng, dư thừa dữ liệu dẫn đến những loại dị thường nào?\",\"options\":[\"Dị thường thêm, dị thường sửa và dị thường xóa\",\"Dị thường khóa, dị thường chỉ mục và dị thường truy vấn\",\"Dị thường nối, dị thường chiếu và dị thường chọn\",\"Dị thường giao dịch, dị thường đồng thời và dị thường sao lưu\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu rõ dư thừa dẫn đến ba loại dị thường: thêm, sửa và xóa, với biểu hiện cụ thể trên bảng DangKy.\",\"page_no\":2,\"quote\":\"Dư thừa dẫn đến ba loại dị thường: Dị thường Biểu hiện trên bảng DangKy Thêm Không thể thêm học phần mới chưa có ai đăng ký, vì MaSV thuộc khóa và không được NULL.\"},{\"kind\":\"short_answer\",\"prompt\":\"Theo thuật toán bao đóng, tập mọi thuộc tính được X xác định theo F được gọi là gì?\",\"options\":[],\"right\":null,\"accepted\":[\"bao đóng của X\",\"X+\",\"bao đóng X\"],\"explanation\":\"Nguồn định nghĩa X+ là tập mọi thuộc tính được X xác định theo F, và dùng nó để kiểm tra phụ thuộc hàm, siêu khóa, khóa ứng viên.\",\"page_no\":4,\"quote\":\"Thay vào đó ta tính bao đóng X+: tập mọi thuộc tính được X xác định theo F.\"},{\"kind\":\"single_choice\",\"prompt\":\"Điều kiện nào dùng để kiểm tra một phân rã R thành R1 và R2 là không mất thông tin theo F?\",\"options\":[\"(R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2\",\"R1 → R2 hoặc R2 → R1\",\"(R1 ∪ R2) → R1 và (R1 ∪ R2) → R2\",\"R1 ∩ R2 = ∅ hoặc R1 ∪ R2 = R\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu điều kiện: phần thuộc tính chung phải là siêu khóa của ít nhất một trong hai lược đồ con, tức (R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2.\",\"page_no\":10,\"quote\":\"Với phân rã làm hai, điều kiện kiểm tra theo F là: (R1 ∩ R2) → R1 hoặc (R1 ∩ R2) → R2\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong lược đồ R(A, B, C, D, E, G) với F = {A → C, BC → D, D → E, CE → G}, bao đóng (AB)+ gồm những thuộc tính nào?\",\"options\":[],\"right\":null,\"accepted\":[\"{A, B, C, D, E, G}\",\"ABCDEG\",\"A, B, C, D, E, G\"],\"explanation\":\"Khởi tạo {A, B}, áp dụng A → C, BC → D, D → E, CE → G nên bao đóng chứa đủ sáu thuộc tính.\",\"page_no\":5,\"quote\":\"Vậy (AB)+ gồm đủ sáu thuộc tính, nên AB là siêu khóa của R.\"},{\"kind\":\"single_choice\",\"prompt\":\"Điều kiện nào mô tả đúng một lược đồ đạt dạng chuẩn 2NF?\",\"options\":[\"Lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên\",\"Lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc bộ phận vào khóa ứng viên\",\"Lược đồ đạt 1NF và mọi phụ thuộc hàm không tầm thường đều có vế trái là siêu khóa\",\"Lược đồ đạt 1NF và mọi thuộc tính chỉ nhận giá trị nguyên tố, không có nhóm lặp\"],\"right\":1,\"accepted\":[],\"explanation\":\"2NF yêu cầu đạt 1NF và không có phụ thuộc bộ phận, tức mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên.\",\"page_no\":7,\"quote\":\"Dạng chuẩn 2 (2NF): lược đồ đạt 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào mọi khóa ứng viên.\"},{\"kind\":\"single_choice\",\"prompt\":\"Vì sao lược đồ GiangDay(SV, MonHoc, GV) với các phụ thuộc (SV, MonHoc) → GV và GV → MonHoc không đạt BCNF?\",\"options\":[\"Vì GV → MonHoc có vế trái GV không phải siêu khóa\",\"Vì (SV, MonHoc) → GV có vế trái là siêu khóa\",\"Vì lược đồ có hai khóa ứng viên là (SV, MonHoc) và (SV, GV)\",\"Vì phân rã theo GV → MonHoc làm mất thông tin\"],\"right\":1,\"accepted\":[],\"explanation\":\"BCNF yêu cầu mọi phụ thuộc hàm không tầm thường có vế trái là siêu khóa; ở đây GV không phải siêu khóa.\",\"page_no\":9,\"quote\":\"GV → MonHoc vi phạm BCNF do GV không phải siêu khóa.\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":\"{A, B, C, D, E, G}\",\"2\":[4],\"3\":[4],\"4\":[3],\"5\":\"bao đóng X+\",\"6\":[2]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "kx3030-so-do-mang",
+   "kept": 6,
+   "dropped": 0,
+   "seconds": 3.9,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "single_choice",
+     "prompt": "Trong cách biểu diễn công việc trên nút (AON), mỗi nút và mỗi mũi tên biểu diễn điều gì?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nút là một đường găng, mũi tên là một dự trữ thời gian."
+      },
+      {
+       "id": "b",
+       "text": "Nút là một quan hệ phụ thuộc, mũi tên là một công việc."
+      },
+      {
+       "id": "c",
+       "text": "Nút là một công việc, mũi tên là một quan hệ phụ thuộc."
+      },
+      {
+       "id": "d",
+       "text": "Nút là một sự kiện mốc, mũi tên là một công việc tiêu tốn thời gian."
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "accepted": [],
+     "explanation": "Theo nguồn, AON biểu diễn mỗi nút là một công việc và mỗi mũi tên là một quan hệ phụ thuộc.",
+     "citations": [
+      {
+       "page_no": 1,
+       "quote": "Bài này dùng cách biểu diễn công việc trên nút (AON): mỗi nút là một công việc, mỗi mũi tên là một quan hệ phụ thuộc."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Theo sơ đồ mạng đã cho, thời gian hoàn thành dự án ngắn nhất là bao nhiêu ngày?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "30",
+      "30 ngày"
+     ],
+     "explanation": "Kết thúc sớm của công việc cuối cùng là 30, nên thời gian hoàn thành dự án ngắn nhất là 30 ngày.",
+     "citations": [
+      {
+       "page_no": 3,
+       "quote": "Kết thúc sớm của công việc cuối cùng là 30, vậy thời gian hoàn thành dự án ngắn nhất theo sơ đồ là 30 ngày."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Nếu một công việc trễ d ngày và các công việc khác không đổi, dự án bị trễ bao nhiêu ngày theo quy tắc dựa trên dự trữ toàn phần TF?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dự án bị trễ max(0, TF - d) ngày."
+      },
+      {
+       "id": "b",
+       "text": "Dự án bị trễ max(0, d - TF) ngày."
+      },
+      {
+       "id": "c",
+       "text": "Dự án không bao giờ bị trễ nếu công việc còn dự trữ tự do."
+      },
+      {
+       "id": "d",
+       "text": "Dự án bị trễ đúng d ngày."
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu quy tắc: nếu một công việc trễ d ngày thì dự án bị trễ max(0, d - TF) ngày, với giả thiết các công việc khác không đổi.",
+     "citations": [
+      {
+       "page_no": 7,
+       "quote": "Quy tắc: nếu một công việc trễ d ngày, dự án bị trễ max(0, d - TF) ngày, với giả thiết các công việc khác không đổi."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Trong ví dụ nhà kho một tầng, tổng thời lượng của đường găng là bao nhiêu ngày?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "30 ngày",
+      "30"
+     ],
+     "explanation": "Đường găng A → C → D → E → H → I có tổng thời lượng 3 + 5 + 3 + 8 + 5 + 6 = 30 ngày.",
+     "citations": [
+      {
+       "page_no": 6,
+       "quote": "Trong ví dụ, đường găng là A → C → D → E → H → I, tổng thời lượng 3 + 5 + 3 + 8 + 5 + 6 = 30 ngày."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi tính ngược tại một nút có nhiều công việc đi ra, giá trị LF của công việc đứng trước được xác định như thế nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lấy giá trị lớn nhất trong các LF của công việc đứng sau"
+      },
+      {
+       "id": "b",
+       "text": "Lấy giá trị nhỏ nhất trong các LF của công việc đứng sau"
+      },
+      {
+       "id": "c",
+       "text": "Lấy giá trị nhỏ nhất trong các LS của công việc đứng sau"
+      },
+      {
+       "id": "d",
+       "text": "Lấy giá trị lớn nhất trong các LS của công việc đứng sau"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "accepted": [],
+     "explanation": "Khi tính ngược, LF bằng min(LS của các công việc đứng sau); tại nút có nhiều công việc đi ra phải lấy giá trị nhỏ nhất.",
+     "citations": [
+      {
+       "page_no": 4,
+       "quote": "Tính ngược đi từ cuối về đầu: LF = min(LS của các công việc đứng sau)"
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi rút ngắn tiến độ dự án, nguyên tắc lựa chọn công việc để rút là gì?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Chọn công việc có chi phí đẩy nhanh lớn nhất làm ngắn được đường găng"
+      },
+      {
+       "id": "b",
+       "text": "Chọn công việc có độ dốc chi phí lớn nhất làm ngắn được mọi đường găng"
+      },
+      {
+       "id": "c",
+       "text": "Chọn công việc có thời lượng dài nhất làm ngắn được mọi đường găng"
+      },
+      {
+       "id": "d",
+       "text": "Chọn công việc có độ dốc chi phí nhỏ nhất làm ngắn được mọi đường găng"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Mỗi lần chỉ rút một ngày, chọn phương án rẻ nhất làm ngắn được mọi đường găng, tức ưu tiên độ dốc chi phí nhỏ nhất.",
+     "citations": [
+      {
+       "page_no": 8,
+       "quote": "Nguyên tắc: mỗi lần chỉ rút một ngày, chọn phương án rẻ nhất làm ngắn được mọi đường găng, rồi kiểm tra lại các đường."
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong ví dụ nhà kho một tầng, tổng thời lượng của đường găng là bao nhiêu ngày?\",\"options\":[],\"right\":null,\"accepted\":[\"30 ngày\",\"30\"],\"explanation\":\"Đường găng A → C → D → E → H → I có tổng thời lượng 3 + 5 + 3 + 8 + 5 + 6 = 30 ngày.\",\"page_no\":6,\"quote\":\"Trong ví dụ, đường găng là A → C → D → E → H → I, tổng thời lượng 3 + 5 + 3 + 8 + 5 + 6 = 30 ngày.\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi tính ngược tại một nút có nhiều công việc đi ra, giá trị LF của công việc đứng trước được xác định như thế nào?\",\"options\":[\"Lấy giá trị nhỏ nhất trong các LS của công việc đứng sau\",\"Lấy giá trị lớn nhất trong các LS của công việc đứng sau\",\"Lấy giá trị nhỏ nhất trong các LF của công việc đứng sau\",\"Lấy giá trị lớn nhất trong các LF của công việc đứng sau\"],\"right\":1,\"accepted\":[],\"explanation\":\"Khi tính ngược, LF bằng min(LS của các công việc đứng sau); tại nút có nhiều công việc đi ra phải lấy giá trị nhỏ nhất.\",\"page_no\":4,\"quote\":\"Tính ngược đi từ cuối về đầu: LF = min(LS của các công việc đứng sau)\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi rút ngắn tiến độ dự án, nguyên tắc lựa chọn công việc để rút là gì?\",\"options\":[\"Chọn công việc có chi phí đẩy nhanh lớn nhất làm ngắn được đường găng\",\"Chọn công việc có độ dốc chi phí nhỏ nhất làm ngắn được mọi đường găng\",\"Chọn công việc có thời lượng dài nhất làm ngắn được mọi đường găng\",\"Chọn công việc có độ dốc chi phí lớn nhất làm ngắn được mọi đường găng\"],\"right\":2,\"accepted\":[],\"explanation\":\"Mỗi lần chỉ rút một ngày, chọn phương án rẻ nhất làm ngắn được mọi đường găng, tức ưu tiên độ dốc chi phí nhỏ nhất.\",\"page_no\":8,\"quote\":\"Nguyên tắc: mỗi lần chỉ rút một ngày, chọn phương án rẻ nhất làm ngắn được mọi đường găng, rồi kiểm tra lại các đường.\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"single_choice\",\"prompt\":\"Trong cách biểu diễn công việc trên nút (AON), mỗi nút và mỗi mũi tên biểu diễn điều gì?\",\"options\":[\"Nút là một sự kiện mốc, mũi tên là một công việc tiêu tốn thời gian.\",\"Nút là một công việc, mũi tên là một quan hệ phụ thuộc.\",\"Nút là một quan hệ phụ thuộc, mũi tên là một công việc.\",\"Nút là một đường găng, mũi tên là một dự trữ thời gian.\"],\"right\":2,\"accepted\":[],\"explanation\":\"Theo nguồn, AON biểu diễn mỗi nút là một công việc và mỗi mũi tên là một quan hệ phụ thuộc.\",\"page_no\":1,\"quote\":\"Bài này dùng cách biểu diễn công việc trên nút (AON): mỗi nút là một công việc, mỗi mũi tên là một quan hệ phụ thuộc.\"},{\"kind\":\"short_answer\",\"prompt\":\"Theo sơ đồ mạng đã cho, thời gian hoàn thành dự án ngắn nhất là bao nhiêu ngày?\",\"options\":[],\"right\":null,\"accepted\":[\"30\",\"30 ngày\"],\"explanation\":\"Kết thúc sớm của công việc cuối cùng là 30, nên thời gian hoàn thành dự án ngắn nhất là 30 ngày.\",\"page_no\":3,\"quote\":\"Kết thúc sớm của công việc cuối cùng là 30, vậy thời gian hoàn thành dự án ngắn nhất theo sơ đồ là 30 ngày.\"},{\"kind\":\"single_choice\",\"prompt\":\"Nếu một công việc trễ d ngày và các công việc khác không đổi, dự án bị trễ bao nhiêu ngày theo quy tắc dựa trên dự trữ toàn phần TF?\",\"options\":[\"Dự án bị trễ đúng d ngày.\",\"Dự án bị trễ max(0, d - TF) ngày.\",\"Dự án bị trễ max(0, TF - d) ngày.\",\"Dự án không bao giờ bị trễ nếu công việc còn dự trữ tự do.\"],\"right\":2,\"accepted\":[],\"explanation\":\"Nguồn nêu quy tắc: nếu một công việc trễ d ngày thì dự án bị trễ max(0, d - TF) ngày, với giả thiết các công việc khác không đổi.\",\"page_no\":7,\"quote\":\"Quy tắc: nếu một công việc trễ d ngày, dự án bị trễ max(0, d - TF) ngày, với giả thiết các công việc khác không đổi.\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":[3],\"2\":\"30\",\"3\":[2],\"4\":\"30\",\"5\":[3],\"6\":[4]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "mi2020-phan-phoi",
+   "kept": 6,
+   "dropped": 0,
+   "seconds": 4.4,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "single_choice",
+     "prompt": "Với biến ngẫu nhiên rời rạc có hàm phân phối F(x) = P(X ≤ x), công thức nào đúng để tính P(a < X ≤ b)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "P(a < X ≤ b) = F(b) + F(a)"
+      },
+      {
+       "id": "b",
+       "text": "P(a < X ≤ b) = F(b) − F(a)"
+      },
+      {
+       "id": "c",
+       "text": "P(a < X ≤ b) = F(a) − F(b)"
+      },
+      {
+       "id": "d",
+       "text": "P(a < X ≤ b) = F(b) − F(a) + P(X = a)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu tính chất P(a < X ≤ b) = F(b) − F(a) với định nghĩa F(x) = P(X ≤ x).",
+     "citations": [
+      {
+       "page_no": 3,
+       "quote": "Tính chất: 0 ≤ F(x) ≤ 1; F không giảm; F(x) → 0 khi x → −∞ và F(x) → 1 khi x → +∞; P(a < X ≤ b) = F(b) − F(a)."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Trong phân phối Poisson tham số λ, phương sai D(X) bằng bao nhiêu?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "λ",
+      "lambda"
+     ],
+     "explanation": "Nguồn nêu đặc trưng nổi bật của phân phối Poisson là E(X) = λ và D(X) = λ.",
+     "citations": [
+      {
+       "page_no": 9,
+       "quote": "Đặc trưng nổi bật: E(X) = λ và D(X) = λ, nên σ(X) = √λ."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Điều kiện nào cho phép xấp xỉ phân phối nhị thức B(n; p) bằng phân phối chuẩn N(n·p; n·p·q) theo định lý Moivre – Laplace?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n·p ≥ 5 và n·q ≥ 5"
+      },
+      {
+       "id": "b",
+       "text": "n ≥ 30 và p ≥ 0,5"
+      },
+      {
+       "id": "c",
+       "text": "n·p ≥ 10 và n·q ≥ 10"
+      },
+      {
+       "id": "d",
+       "text": "n·p ≥ 5 và n·q < 5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn ghi rõ điều kiện xấp xỉ là n·p ≥ 5 và n·q ≥ 5.",
+     "citations": [
+      {
+       "page_no": 13,
+       "quote": "Định lý Moivre – Laplace: nếu X ~ B(n; p) với n·p ≥ 5 và n·q ≥ 5 thì X xấp xỉ N(n·p; n·p·q)."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Với biến ngẫu nhiên liên tục có hàm mật độ f(x), xác suất P(X = c) tại một điểm c bất kỳ bằng bao nhiêu?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "0",
+      "bằng 0",
+      "không"
+     ],
+     "explanation": "Với biến liên tục, xác suất tại một điểm bằng 0 nên thêm hay bớt dấu bằng ở đầu mút không làm đổi xác suất.",
+     "citations": [
+      {
+       "page_no": 4,
+       "quote": "Với biến liên tục, P(X = c) = 0 tại mọi điểm c, nên thêm hay bớt dấu bằng ở đầu mút không làm đổi xác suất."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Nếu X và Y là hai biến ngẫu nhiên độc lập, công thức nào đúng cho phương sai của X − Y?",
+     "options": [
+      {
+       "id": "a",
+       "text": "D(X − Y) = D(X) − D(Y)"
+      },
+      {
+       "id": "b",
+       "text": "D(X − Y) = D(X) · D(Y)"
+      },
+      {
+       "id": "c",
+       "text": "D(X − Y) = D(X) + D(Y) − 2·D(X)·D(Y)"
+      },
+      {
+       "id": "d",
+       "text": "D(X − Y) = D(X) + D(Y)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Khi X, Y độc lập thì D(X − Y) = D(X) + D(Y), dấu cộng chứ không phải dấu trừ.",
+     "citations": [
+      {
+       "page_no": 6,
+       "quote": "Nếu X, Y độc lập thì D(X − Y) = D(X) + D(Y), dấu cộng chứ không phải dấu trừ."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi xấp xỉ phân phối nhị thức B(n; p) bằng phân phối Poisson, điều kiện thường được dùng là gì?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n lớn, p lớn và n·p rất lớn"
+      },
+      {
+       "id": "b",
+       "text": "n lớn, p nhỏ và n·p vừa phải"
+      },
+      {
+       "id": "c",
+       "text": "n nhỏ, p nhỏ và n·p rất nhỏ"
+      },
+      {
+       "id": "d",
+       "text": "n nhỏ, p lớn và n·p vừa phải"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Xấp xỉ Poisson dùng khi n lớn, p nhỏ và λ = n·p vừa phải, thường n ≥ 100, p ≤ 0,01 và n·p ≤ 20.",
+     "citations": [
+      {
+       "page_no": 10,
+       "quote": "Xấp xỉ Poisson: nếu X ~ B(n; p) với n lớn, p nhỏ và λ = n·p vừa phải (thường dùng khi n ≥ 100, p ≤ 0,01 và n·p ≤ 20)"
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Với biến ngẫu nhiên liên tục có hàm mật độ f(x), xác suất P(X = c) tại một điểm c bất kỳ bằng bao nhiêu?\",\"options\":[],\"right\":null,\"accepted\":[\"0\",\"bằng 0\",\"không\"],\"explanation\":\"Với biến liên tục, xác suất tại một điểm bằng 0 nên thêm hay bớt dấu bằng ở đầu mút không làm đổi xác suất.\",\"page_no\":4,\"quote\":\"Với biến liên tục, P(X = c) = 0 tại mọi điểm c, nên thêm hay bớt dấu bằng ở đầu mút không làm đổi xác suất.\"},{\"kind\":\"single_choice\",\"prompt\":\"Nếu X và Y là hai biến ngẫu nhiên độc lập, công thức nào đúng cho phương sai của X − Y?\",\"options\":[\"D(X − Y) = D(X) − D(Y)\",\"D(X − Y) = D(X) + D(Y)\",\"D(X − Y) = D(X) · D(Y)\",\"D(X − Y) = D(X) + D(Y) − 2·D(X)·D(Y)\"],\"right\":2,\"accepted\":[],\"explanation\":\"Khi X, Y độc lập thì D(X − Y) = D(X) + D(Y), dấu cộng chứ không phải dấu trừ.\",\"page_no\":6,\"quote\":\"Nếu X, Y độc lập thì D(X − Y) = D(X) + D(Y), dấu cộng chứ không phải dấu trừ.\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi xấp xỉ phân phối nhị thức B(n; p) bằng phân phối Poisson, điều kiện thường được dùng là gì?\",\"options\":[\"n nhỏ, p lớn và n·p vừa phải\",\"n lớn, p nhỏ và n·p vừa phải\",\"n lớn, p lớn và n·p rất lớn\",\"n nhỏ, p nhỏ và n·p rất nhỏ\"],\"right\":2,\"accepted\":[],\"explanation\":\"Xấp xỉ Poisson dùng khi n lớn, p nhỏ và λ = n·p vừa phải, thường n ≥ 100, p ≤ 0,01 và n·p ≤ 20.\",\"page_no\":10,\"quote\":\"Xấp xỉ Poisson: nếu X ~ B(n; p) với n lớn, p nhỏ và λ = n·p vừa phải (thường dùng khi n ≥ 100, p ≤ 0,01 và n·p ≤ 20)\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"single_choice\",\"prompt\":\"Với biến ngẫu nhiên rời rạc có hàm phân phối F(x) = P(X ≤ x), công thức nào đúng để tính P(a < X ≤ b)?\",\"options\":[\"P(a < X ≤ b) = F(b) − F(a)\",\"P(a < X ≤ b) = F(a) − F(b)\",\"P(a < X ≤ b) = F(b) + F(a)\",\"P(a < X ≤ b) = F(b) − F(a) + P(X = a)\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu tính chất P(a < X ≤ b) = F(b) − F(a) với định nghĩa F(x) = P(X ≤ x).\",\"page_no\":3,\"quote\":\"Tính chất: 0 ≤ F(x) ≤ 1; F không giảm; F(x) → 0 khi x → −∞ và F(x) → 1 khi x → +∞; P(a < X ≤ b) = F(b) − F(a).\"},{\"kind\":\"short_answer\",\"prompt\":\"Trong phân phối Poisson tham số λ, phương sai D(X) bằng bao nhiêu?\",\"options\":[],\"right\":null,\"accepted\":[\"λ\",\"lambda\"],\"explanation\":\"Nguồn nêu đặc trưng nổi bật của phân phối Poisson là E(X) = λ và D(X) = λ.\",\"page_no\":9,\"quote\":\"Đặc trưng nổi bật: E(X) = λ và D(X) = λ, nên σ(X) = √λ.\"},{\"kind\":\"single_choice\",\"prompt\":\"Điều kiện nào cho phép xấp xỉ phân phối nhị thức B(n; p) bằng phân phối chuẩn N(n·p; n·p·q) theo định lý Moivre – Laplace?\",\"options\":[\"n·p ≥ 5 và n·q ≥ 5\",\"n·p ≥ 10 và n·q ≥ 10\",\"n ≥ 30 và p ≥ 0,5\",\"n·p ≥ 5 và n·q < 5\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn ghi rõ điều kiện xấp xỉ là n·p ≥ 5 và n·q ≥ 5.\",\"page_no\":13,\"quote\":\"Định lý Moivre – Laplace: nếu X ~ B(n; p) với n·p ≥ 5 và n·q ≥ 5 thì X xấp xỉ N(n·p; n·p·q).\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":[2],\"2\":\"λ\",\"3\":[1],\"4\":\"0\",\"5\":[4],\"6\":[2]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "ctdl-cay",
+   "kept": 5,
+   "dropped": 1,
+   "seconds": 3.7,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "single_choice",
+     "prompt": "Khi xóa một nút z có hai con trong cây nhị phân tìm kiếm, nút kế tiếp được chọn để thay thế là nút nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nút lá ngoài cùng bên phải của cây"
+      },
+      {
+       "id": "b",
+       "text": "Nút lớn nhất trong cây con trái của z"
+      },
+      {
+       "id": "c",
+       "text": "Nút gốc của cây con trái của z"
+      },
+      {
+       "id": "d",
+       "text": "Nút nhỏ nhất trong cây con phải của z"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Với nút có hai con, cần tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải, rồi chép khóa của nút đó vào z và xóa nút kế tiếp.",
+     "citations": [
+      {
+       "page_no": 5,
+       "quote": "z có hai con: tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải; chép khóa của nút kế tiếp vào z rồi xóa nút kế tiếp."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "So với bảng băm, cây AVL có ưu điểm nào khi cần duyệt các khóa theo thứ tự hoặc tìm khóa trong một khoảng?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cây AVL có thời gian tìm kiếm trung bình O(1), còn bảng băm là O(log n)"
+      },
+      {
+       "id": "b",
+       "text": "Cây AVL có thời gian tìm kiếm xấu nhất O(n), còn bảng băm là O(log n)"
+      },
+      {
+       "id": "c",
+       "text": "Cây AVL không cần so sánh khóa, còn bảng băm phải so sánh khóa"
+      },
+      {
+       "id": "d",
+       "text": "Cây AVL cho phép duyệt theo thứ tự và tìm khóa trong khoảng, còn bảng băm thì không"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng; cây AVL thì có.",
+     "citations": [
+      {
+       "page_no": 10,
+       "quote": "Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Trong cây nhị phân tìm kiếm, chiều cao của cây rỗng được quy ước bằng bao nhiêu?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "−1",
+      "-1"
+     ],
+     "explanation": "Nguồn quy ước cây rỗng có chiều cao −1, còn cây chỉ có một nút có chiều cao 0.",
+     "citations": [
+      {
+       "page_no": 2,
+       "quote": "Cây chỉ có một nút có chiều cao 0, cây rỗng có chiều cao −1."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n vào cây nhị phân tìm kiếm rỗng, cây thu được có đặc điểm gì?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cây cân bằng với chiều cao log n"
+      },
+      {
+       "id": "b",
+       "text": "Cây suy biến thành danh sách liên kết có chiều cao n − 1"
+      },
+      {
+       "id": "c",
+       "text": "Cây rỗng vì các khóa bị trùng"
+      },
+      {
+       "id": "d",
+       "text": "Cây có chiều cao 1 với mọi n"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu rõ chèn các khóa tăng dần làm cây suy biến thành danh sách liên kết có chiều cao n − 1, khi đó mọi phép toán mất O(n).",
+     "citations": [
+      {
+       "page_no": 4,
+       "quote": "Chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n thì cây suy biến thành một danh sách liên kết có chiều cao n − 1, khi đó mọi phép toán mất thời gian O(n)."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Cách duyệt cây nào thăm các nút theo thứ tự trái, gốc, phải và thường dùng để in các khóa theo thứ tự tăng dần?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Duyệt giữa (in-order)"
+      },
+      {
+       "id": "b",
+       "text": "Duyệt theo mức"
+      },
+      {
+       "id": "c",
+       "text": "Duyệt trước (pre-order)"
+      },
+      {
+       "id": "d",
+       "text": "Duyệt sau (post-order)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn ghi duyệt giữa (in-order) có thứ tự thăm trái, gốc, phải và dùng để in các khóa theo thứ tự tăng dần.",
+     "citations": [
+      {
+       "page_no": 6,
+       "quote": "Giữa (in-order) Trái, gốc, phải In các khóa theo thứ tự tăng dần"
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong cây nhị phân tìm kiếm, chiều cao của cây rỗng được quy ước bằng bao nhiêu?\",\"options\":[],\"right\":null,\"accepted\":[\"−1\",\"-1\"],\"explanation\":\"Nguồn quy ước cây rỗng có chiều cao −1, còn cây chỉ có một nút có chiều cao 0.\",\"page_no\":2,\"quote\":\"Cây chỉ có một nút có chiều cao 0, cây rỗng có chiều cao −1.\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n vào cây nhị phân tìm kiếm rỗng, cây thu được có đặc điểm gì?\",\"options\":[\"Cây cân bằng với chiều cao log n\",\"Cây suy biến thành danh sách liên kết có chiều cao n − 1\",\"Cây có chiều cao 1 với mọi n\",\"Cây rỗng vì các khóa bị trùng\"],\"right\":2,\"accepted\":[],\"explanation\":\"Nguồn nêu rõ chèn các khóa tăng dần làm cây suy biến thành danh sách liên kết có chiều cao n − 1, khi đó mọi phép toán mất O(n).\",\"page_no\":4,\"quote\":\"Chèn lần lượt các khóa đã sắp xếp tăng dần 1, 2, 3, ..., n thì cây suy biến thành một danh sách liên kết có chiều cao n − 1, khi đó mọi phép toán mất thời gian O(n).\"},{\"kind\":\"single_choice\",\"prompt\":\"Cách duyệt cây nào thăm các nút theo thứ tự trái, gốc, phải và thường dùng để in các khóa theo thứ tự tăng dần?\",\"options\":[\"Duyệt trước (pre-order)\",\"Duyệt giữa (in-order)\",\"Duyệt sau (post-order)\",\"Duyệt theo mức\"],\"right\":2,\"accepted\":[],\"explanation\":\"Nguồn ghi duyệt giữa (in-order) có thứ tự thăm trái, gốc, phải và dùng để in các khóa theo thứ tự tăng dần.\",\"page_no\":6,\"quote\":\"Giữa (in-order) Trái, gốc, phải In các khóa theo thứ tự tăng dần\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong cây AVL, hệ số cân bằng của một nút được tính bằng hiệu nào và có thể nhận những giá trị hợp lệ nào?\",\"options\":[],\"right\":null,\"accepted\":[\"chiều cao cây con trái − chiều cao cây con phải; giá trị hợp lệ là −1, 0 hoặc 1\",\"hiệu chiều cao cây con trái trừ cây con phải; nhận giá trị −1, 0, 1\",\"chiều cao trái − chiều cao phải; −1, 0, 1\"],\"explanation\":\"Hệ số cân bằng của nút bằng chiều cao cây con trái trừ chiều cao cây con phải, và giá trị hợp lệ là −1, 0 hoặc 1.\",\"page_no\":8,\"quote\":\"Hệ số cân bằng của nút = chiều cao cây con trái − chiều cao cây con phải. Giá trị hợp lệ là −1, 0 hoặc 1.\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi xóa một nút z có hai con trong cây nhị phân tìm kiếm, nút kế tiếp được chọn để thay thế là nút nào?\",\"options\":[\"Nút lớn nhất trong cây con trái của z\",\"Nút nhỏ nhất trong cây con phải của z\",\"Nút gốc của cây con trái của z\",\"Nút lá ngoài cùng bên phải của cây\"],\"right\":2,\"accepted\":[],\"explanation\":\"Với nút có hai con, cần tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải, rồi chép khóa của nút đó vào z và xóa nút kế tiếp.\",\"page_no\":5,\"quote\":\"z có hai con: tìm nút kế tiếp của z, tức nút nhỏ nhất trong cây con phải; chép khóa của nút kế tiếp vào z rồi xóa nút kế tiếp.\"},{\"kind\":\"single_choice\",\"prompt\":\"So với bảng băm, cây AVL có ưu điểm nào khi cần duyệt các khóa theo thứ tự hoặc tìm khóa trong một khoảng?\",\"options\":[\"Cây AVL cho phép duyệt theo thứ tự và tìm khóa trong khoảng, còn bảng băm thì không\",\"Cây AVL có thời gian tìm kiếm trung bình O(1), còn bảng băm là O(log n)\",\"Cây AVL không cần so sánh khóa, còn bảng băm phải so sánh khóa\",\"Cây AVL có thời gian tìm kiếm xấu nhất O(n), còn bảng băm là O(log n)\"],\"right\":1,\"accepted\":[],\"explanation\":\"Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng; cây AVL thì có.\",\"page_no\":10,\"quote\":\"Bảng băm nhanh hơn khi chỉ cần tra cứu, nhưng không cho phép duyệt các khóa theo thứ tự hay tìm khóa trong một khoảng.\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":\"Chiều cao cây con trái trừ chiều cao cây con phải; −1, 0 hoặc 1\",\"2\":[4],\"3\":[4],\"4\":\"−1\",\"5\":[2],\"6\":[1]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "kinhte-dutoan",
+   "kept": 6,
+   "dropped": 0,
+   "seconds": 2.8,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "short_answer",
+     "prompt": "Theo bảng ký hiệu và cách tính, chi phí chung C được tính bằng bao nhiêu phần trăm của chi phí trực tiếp T?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "6,2%",
+      "6.2%"
+     ],
+     "explanation": "Bảng ký hiệu và cách tính ghi chi phí chung C = T × 6,2%.",
+     "citations": [
+      {
+       "page_no": 3,
+       "quote": "Chi phí chung C T × 6,2%"
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi đo bóc khối lượng bê tông theo kích thước hình học của bản vẽ, thể tích lỗ rỗng được trừ trong trường hợp nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Không trừ bất kỳ lỗ rỗng nào"
+      },
+      {
+       "id": "b",
+       "text": "Chỉ trừ lỗ rỗng có thể tích từ 0,1 m³ trở lên"
+      },
+      {
+       "id": "c",
+       "text": "Chỉ trừ lỗ rỗng có thể tích dưới 0,1 m³"
+      },
+      {
+       "id": "d",
+       "text": "Trừ mọi lỗ rỗng có trong cấu kiện bê tông"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu không trừ lỗ rỗng có thể tích dưới 0,1 m³, nên chỉ trừ lỗ rỗng từ 0,1 m³ trở lên.",
+     "citations": [
+      {
+       "page_no": 8,
+       "quote": "Khối lượng bê tông đo theo kích thước hình học của bản vẽ, không trừ thể tích cốt thép và không trừ lỗ rỗng có thể tích dưới 0,1 m³."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Trong các bước lập dự toán, bước nào được thực hiện ngay sau bước đo bóc khối lượng?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Kiểm tra và thuyết minh"
+      },
+      {
+       "id": "b",
+       "text": "Nghiên cứu hồ sơ thiết kế"
+      },
+      {
+       "id": "c",
+       "text": "Áp định mức và đơn giá"
+      },
+      {
+       "id": "d",
+       "text": "Lập danh mục công tác"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "accepted": [],
+     "explanation": "Trình tự các bước là: nghiên cứu hồ sơ thiết kế, lập danh mục công tác, đo bóc khối lượng, áp định mức và đơn giá, tổng hợp chi phí, kiểm tra và thuyết minh.",
+     "citations": [
+      {
+       "page_no": 10,
+       "quote": "Bước 3: đo bóc khối lượng. Bước 4: áp định mức và đơn giá."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Chi phí xây dựng trước thuế được cấu thành từ những phần nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước"
+      },
+      {
+       "id": "b",
+       "text": "Chi phí vật liệu, chi phí nhân công và chi phí máy thi công"
+      },
+      {
+       "id": "c",
+       "text": "Chi phí chung, chi phí nhà tạm và chi phí công việc không xác định khối lượng"
+      },
+      {
+       "id": "d",
+       "text": "Chi phí dự phòng khối lượng phát sinh và dự phòng trượt giá"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu chi phí xây dựng trước thuế gồm ba phần: chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước.",
+     "citations": [
+      {
+       "page_no": 2,
+       "quote": "Chi phí xây dựng trước thuế gồm ba phần: chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Dự phòng cho khối lượng công việc phát sinh được tính bằng bao nhiêu phần trăm tổng các chi phí đứng trước nó?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "5%",
+      "5 %",
+      "năm phần trăm"
+     ],
+     "explanation": "Nguồn quy định dự phòng cho khối lượng phát sinh tính bằng 5% tổng các chi phí đứng trước nó.",
+     "citations": [
+      {
+       "page_no": 6,
+       "quote": "Dự phòng cho khối lượng phát sinh tính bằng 5% tổng các chi phí đứng trước nó."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Theo định mức, hao phí xi măng PCB40 cho 1 m³ bê tông móng M250 là bao nhiêu?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0,86 m³"
+      },
+      {
+       "id": "b",
+       "text": "1,64 công"
+      },
+      {
+       "id": "c",
+       "text": "0,47 m³"
+      },
+      {
+       "id": "d",
+       "text": "325 kg"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Bảng định mức ghi lượng xi măng PCB40 là 325 kg cho 1 m³ bê tông móng M250.",
+     "citations": [
+      {
+       "page_no": 4,
+       "quote": "Hao phí cho 1 m³ bê tông móng M250 Đơn vị Lượng Xi măng PCB40 kg 325"
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Theo bảng ký hiệu và cách tính, chi phí chung C được tính bằng bao nhiêu phần trăm của chi phí trực tiếp T?\",\"options\":[],\"right\":null,\"accepted\":[\"6,2%\",\"6.2%\"],\"explanation\":\"Bảng ký hiệu và cách tính ghi chi phí chung C = T × 6,2%.\",\"page_no\":3,\"quote\":\"Chi phí chung C T × 6,2%\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi đo bóc khối lượng bê tông theo kích thước hình học của bản vẽ, thể tích lỗ rỗng được trừ trong trường hợp nào?\",\"options\":[\"Trừ mọi lỗ rỗng có trong cấu kiện bê tông\",\"Chỉ trừ lỗ rỗng có thể tích từ 0,1 m³ trở lên\",\"Chỉ trừ lỗ rỗng có thể tích dưới 0,1 m³\",\"Không trừ bất kỳ lỗ rỗng nào\"],\"right\":2,\"accepted\":[],\"explanation\":\"Nguồn nêu không trừ lỗ rỗng có thể tích dưới 0,1 m³, nên chỉ trừ lỗ rỗng từ 0,1 m³ trở lên.\",\"page_no\":8,\"quote\":\"Khối lượng bê tông đo theo kích thước hình học của bản vẽ, không trừ thể tích cốt thép và không trừ lỗ rỗng có thể tích dưới 0,1 m³.\"},{\"kind\":\"single_choice\",\"prompt\":\"Trong các bước lập dự toán, bước nào được thực hiện ngay sau bước đo bóc khối lượng?\",\"options\":[\"Nghiên cứu hồ sơ thiết kế\",\"Lập danh mục công tác\",\"Áp định mức và đơn giá\",\"Kiểm tra và thuyết minh\"],\"right\":3,\"accepted\":[],\"explanation\":\"Trình tự các bước là: nghiên cứu hồ sơ thiết kế, lập danh mục công tác, đo bóc khối lượng, áp định mức và đơn giá, tổng hợp chi phí, kiểm tra và thuyết minh.\",\"page_no\":10,\"quote\":\"Bước 3: đo bóc khối lượng. Bước 4: áp định mức và đơn giá.\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"single_choice\",\"prompt\":\"Chi phí xây dựng trước thuế được cấu thành từ những phần nào?\",\"options\":[\"Chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước\",\"Chi phí vật liệu, chi phí nhân công và chi phí máy thi công\",\"Chi phí chung, chi phí nhà tạm và chi phí công việc không xác định khối lượng\",\"Chi phí dự phòng khối lượng phát sinh và dự phòng trượt giá\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu chi phí xây dựng trước thuế gồm ba phần: chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước.\",\"page_no\":2,\"quote\":\"Chi phí xây dựng trước thuế gồm ba phần: chi phí trực tiếp, chi phí gián tiếp và thu nhập chịu thuế tính trước.\"},{\"kind\":\"short_answer\",\"prompt\":\"Dự phòng cho khối lượng công việc phát sinh được tính bằng bao nhiêu phần trăm tổng các chi phí đứng trước nó?\",\"options\":[],\"right\":null,\"accepted\":[\"5%\",\"5 %\",\"năm phần trăm\"],\"explanation\":\"Nguồn quy định dự phòng cho khối lượng phát sinh tính bằng 5% tổng các chi phí đứng trước nó.\",\"page_no\":6,\"quote\":\"Dự phòng cho khối lượng phát sinh tính bằng 5% tổng các chi phí đứng trước nó.\"},{\"kind\":\"single_choice\",\"prompt\":\"Theo định mức, hao phí xi măng PCB40 cho 1 m³ bê tông móng M250 là bao nhiêu?\",\"options\":[\"325 kg\",\"0,47 m³\",\"0,86 m³\",\"1,64 công\"],\"right\":1,\"accepted\":[],\"explanation\":\"Bảng định mức ghi lượng xi măng PCB40 là 325 kg cho 1 m³ bê tông móng M250.\",\"page_no\":4,\"quote\":\"Hao phí cho 1 m³ bê tông móng M250 Đơn vị Lượng Xi măng PCB40 kg 325\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":\"6,2%\",\"2\":[2],\"3\":[3],\"4\":[1],\"5\":\"5%\",\"6\":[4]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "os-scheduling",
+   "kept": 6,
+   "dropped": 0,
+   "seconds": 3.2,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "short_answer",
+     "prompt": "Trong lập lịch ưu tiên, cơ chế nào dần dần nâng mức ưu tiên của các tiến trình đã chờ lâu để tránh tình trạng đói CPU?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "aging",
+      "cơ chế aging",
+      "aging (lão hóa)"
+     ],
+     "explanation": "Nguồn nêu rằng giải pháp cho starvation là aging, tức dần dần nâng ưu tiên của các tiến trình chờ lâu.",
+     "citations": [
+      {
+       "page_no": 5,
+       "quote": "The solution is aging, which gradually raises the priority of processes that wait for a long time."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Với thời gian truy cập bộ nhớ là 200 nanosecond và thời gian phục vụ page fault trung bình là 8 millisecond, nếu cứ 1.000 lần truy cập có 1 lần gây page fault thì thời gian truy cập hiệu dụng là bao nhiêu?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200 nanosecond"
+      },
+      {
+       "id": "b",
+       "text": "8,2 microsecond"
+      },
+      {
+       "id": "c",
+       "text": "8,2 millisecond"
+      },
+      {
+       "id": "d",
+       "text": "8,0 millisecond"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn tính thời gian truy cập hiệu dụng là 8,2 microsecond khi một trong 1.000 lần truy cập gây page fault.",
+     "citations": [
+      {
+       "page_no": 10,
+       "quote": "With a memory access time of 200 nanoseconds and an average page fault service time of 8 milliseconds, one access out of 1,000 causing a fault gives an effective access time of 8.2 microseconds: the computer is slowed down by a factor of 40."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Hiện tượng một tiến trình dành nhiều thời gian cho việc phân trang hơn là thực thi được gọi là gì?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Starvation"
+      },
+      {
+       "id": "b",
+       "text": "Thrashing"
+      },
+      {
+       "id": "c",
+       "text": "Aging"
+      },
+      {
+       "id": "d",
+       "text": "Convoy effect"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn định nghĩa thrashing là khi tiến trình dành nhiều thời gian phân trang hơn là thực thi.",
+     "citations": [
+      {
+       "page_no": 12,
+       "quote": "A process is thrashing if it spends more time paging than executing."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Trong lập lịch CPU, khoảng thời gian từ lúc tiến trình được nộp đến khi nó hoàn tất được gọi là gì?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "Turnaround time",
+      "Thời gian quay vòng",
+      "Thời gian hoàn tất"
+     ],
+     "explanation": "Nguồn định nghĩa turnaround time là thời gian từ khi nộp một tiến trình đến khi nó hoàn tất.",
+     "citations": [
+      {
+       "page_no": 2,
+       "quote": "Turnaround time is the time from submission of a process to its completion."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Trong thuật toán SJF, độ dài burst CPU kế tiếp được dự đoán bằng công thức nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "τ(n+1) = (1 − α) · t(n) + α · τ(n)"
+      },
+      {
+       "id": "b",
+       "text": "τ(n+1) = α · t(n) + (1 − α) · τ(n)"
+      },
+      {
+       "id": "c",
+       "text": "τ(n+1) = α · τ(n) + (1 − α) · t(n)"
+      },
+      {
+       "id": "d",
+       "text": "τ(n+1) = α · t(n) − (1 − α) · τ(n)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu công thức dự đoán burst kế tiếp là τ(n+1) = α · t(n) + (1 − α) · τ(n), với t(n) là burst gần nhất và τ(n) là dự đoán trước đó.",
+     "citations": [
+      {
+       "page_no": 4,
+       "quote": "The length of the next burst is not known, so it is predicted with an exponential average: τ(n+1) = α · t(n) + (1 − α) · τ(n), where t(n) is the length of the last burst and τ(n) the previous prediction."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Với n tiến trình và time quantum q trong lập lịch round robin, một tiến trình chờ tối đa bao lâu trước lượt tiếp theo?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(n − 1) × q đơn vị thời gian"
+      },
+      {
+       "id": "b",
+       "text": "q đơn vị thời gian"
+      },
+      {
+       "id": "c",
+       "text": "n × q đơn vị thời gian"
+      },
+      {
+       "id": "d",
+       "text": "(n + 1) × q đơn vị thời gian"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu rằng với n tiến trình và quantum q, không tiến trình nào chờ quá (n − 1) × q đơn vị thời gian trước lượt kế tiếp.",
+     "citations": [
+      {
+       "page_no": 6,
+       "quote": "With n processes and a quantum q, no process waits more than (n − 1) × q time units until its next turn."
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong lập lịch ưu tiên, cơ chế nào dần dần nâng mức ưu tiên của các tiến trình đã chờ lâu để tránh tình trạng đói CPU?\",\"options\":[],\"right\":null,\"accepted\":[\"aging\",\"cơ chế aging\",\"aging (lão hóa)\"],\"explanation\":\"Nguồn nêu rằng giải pháp cho starvation là aging, tức dần dần nâng ưu tiên của các tiến trình chờ lâu.\",\"page_no\":5,\"quote\":\"The solution is aging, which gradually raises the priority of processes that wait for a long time.\"},{\"kind\":\"single_choice\",\"prompt\":\"Với thời gian truy cập bộ nhớ là 200 nanosecond và thời gian phục vụ page fault trung bình là 8 millisecond, nếu cứ 1.000 lần truy cập có 1 lần gây page fault thì thời gian truy cập hiệu dụng là bao nhiêu?\",\"options\":[\"8,2 microsecond\",\"8,0 millisecond\",\"200 nanosecond\",\"8,2 millisecond\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn tính thời gian truy cập hiệu dụng là 8,2 microsecond khi một trong 1.000 lần truy cập gây page fault.\",\"page_no\":10,\"quote\":\"With a memory access time of 200 nanoseconds and an average page fault service time of 8 milliseconds, one access out of 1,000 causing a fault gives an effective access time of 8.2 microseconds: the computer is slowed down by a factor of 40.\"},{\"kind\":\"single_choice\",\"prompt\":\"Hiện tượng một tiến trình dành nhiều thời gian cho việc phân trang hơn là thực thi được gọi là gì?\",\"options\":[\"Convoy effect\",\"Starvation\",\"Thrashing\",\"Aging\"],\"right\":3,\"accepted\":[],\"explanation\":\"Nguồn định nghĩa thrashing là khi tiến trình dành nhiều thời gian phân trang hơn là thực thi.\",\"page_no\":12,\"quote\":\"A process is thrashing if it spends more time paging than executing.\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong lập lịch CPU, khoảng thời gian từ lúc tiến trình được nộp đến khi nó hoàn tất được gọi là gì?\",\"options\":[],\"right\":null,\"accepted\":[\"Turnaround time\",\"Thời gian quay vòng\",\"Thời gian hoàn tất\"],\"explanation\":\"Nguồn định nghĩa turnaround time là thời gian từ khi nộp một tiến trình đến khi nó hoàn tất.\",\"page_no\":2,\"quote\":\"Turnaround time is the time from submission of a process to its completion.\"},{\"kind\":\"single_choice\",\"prompt\":\"Trong thuật toán SJF, độ dài burst CPU kế tiếp được dự đoán bằng công thức nào?\",\"options\":[\"τ(n+1) = α · t(n) + (1 − α) · τ(n)\",\"τ(n+1) = (1 − α) · t(n) + α · τ(n)\",\"τ(n+1) = α · τ(n) + (1 − α) · t(n)\",\"τ(n+1) = α · t(n) − (1 − α) · τ(n)\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu công thức dự đoán burst kế tiếp là τ(n+1) = α · t(n) + (1 − α) · τ(n), với t(n) là burst gần nhất và τ(n) là dự đoán trước đó.\",\"page_no\":4,\"quote\":\"The length of the next burst is not known, so it is predicted with an exponential average: τ(n+1) = α · t(n) + (1 − α) · τ(n), where t(n) is the length of the last burst and τ(n) the previous prediction.\"},{\"kind\":\"single_choice\",\"prompt\":\"Với n tiến trình và time quantum q trong lập lịch round robin, một tiến trình chờ tối đa bao lâu trước lượt tiếp theo?\",\"options\":[\"(n − 1) × q đơn vị thời gian\",\"n × q đơn vị thời gian\",\"(n + 1) × q đơn vị thời gian\",\"q đơn vị thời gian\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu rằng với n tiến trình và quantum q, không tiến trình nào chờ quá (n − 1) × q đơn vị thời gian trước lượt kế tiếp.\",\"page_no\":6,\"quote\":\"With n processes and a quantum q, no process waits more than (n − 1) × q time units until its next turn.\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":\"Aging\",\"2\":[2],\"3\":[2],\"4\":\"Turnaround time\",\"5\":[2],\"6\":[1]}}"
+    }
+   ]
+  },
+  {
+   "lecture": "rc-beams",
+   "kept": 5,
+   "dropped": 1,
+   "seconds": 3.6,
+   "not_publishable": 0,
+   "items": [
+    {
+     "kind": "short_answer",
+     "prompt": "Theo lý thuyết uốn, bê tông được giả định bị vỡ (crush) khi biến dạng nén đạt giá trị nào?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "0.003",
+      "0,003"
+     ],
+     "explanation": "Giả thiết của lý thuyết uốn nêu rằng bê tông bị vỡ khi biến dạng nén đạt 0.003.",
+     "citations": [
+      {
+       "page_no": 3,
+       "quote": "Concrete is assumed to crush when the compressive strain reaches 0.003."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Công thức nào biểu diễn mômen danh nghĩa Mn của dầm bê tông cốt thép chịu uốn với chỉ cốt thép chịu kéo?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mn = As · fy · (d + a/2)"
+      },
+      {
+       "id": "b",
+       "text": "Mn = 0.85 · fc′ · b · a"
+      },
+      {
+       "id": "c",
+       "text": "Mn = φ · As · fy · d"
+      },
+      {
+       "id": "d",
+       "text": "Mn = As · fy · (d − a/2)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu công thức mômen danh nghĩa là Mn = As · fy · (d − a/2).",
+     "citations": [
+      {
+       "page_no": 5,
+       "quote": "The nominal moment strength is Mn = As · fy · (d − a/2)."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Một tiết diện được xem là tension-controlled khi biến dạng kéo thuần của cốt thép ngoài cùng đạt điều kiện nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ít nhất 0.010"
+      },
+      {
+       "id": "b",
+       "text": "Ít nhất 0.005"
+      },
+      {
+       "id": "c",
+       "text": "Ít nhất 0.002"
+      },
+      {
+       "id": "d",
+       "text": "Ít nhất 0.003"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn định nghĩa tiết diện tension-controlled khi biến dạng kéo thuần của cốt thép ngoài cùng ít nhất là 0.005.",
+     "citations": [
+      {
+       "page_no": 8,
+       "quote": "A section is tension-controlled when the net tensile strain in the extreme steel is at least 0.005."
+      }
+     ]
+    },
+    {
+     "kind": "single_choice",
+     "prompt": "Khi cường độ chịu nén quy định của bê tông fc′ nằm trong khoảng từ 28 đến 55 MPa, hệ số khối ứng suất β1 thay đổi như thế nào?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Giữ nguyên 0,85 cho toàn bộ khoảng này"
+      },
+      {
+       "id": "b",
+       "text": "Tăng tuyến tính 0,05 cho mỗi 7 MPa"
+      },
+      {
+       "id": "c",
+       "text": "Giảm tuyến tính 0,05 cho mỗi 7 MPa"
+      },
+      {
+       "id": "d",
+       "text": "Giảm tuyến tính 0,05 cho mỗi 1 MPa"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "accepted": [],
+     "explanation": "Nguồn nêu rõ trong khoảng 28 đến 55 MPa, hệ số giảm tuyến tính 0,05 cho mỗi 7 MPa và không bao giờ lấy dưới 0,65.",
+     "citations": [
+      {
+       "page_no": 4,
+       "quote": "Between 28 and 55 MPa the factor falls linearly by 0.05 for every 7 MPa. It is never taken below 0.65."
+      }
+     ]
+    },
+    {
+     "kind": "short_answer",
+     "prompt": "Với b = 300 mm, d = 500 mm, As = 1500 mm², fc′ = 25 MPa và fy = 420 MPa, chiều sâu khối ứng suất chữ nhật tương đương a bằng bao nhiêu mm?",
+     "options": [],
+     "answer": [],
+     "accepted": [
+      "98,8 mm",
+      "98.8 mm",
+      "98,8"
+     ],
+     "explanation": "Theo ví dụ tính toán, a = 1500 × 420 / (0,85 × 25 × 300) = 98,8 mm.",
+     "citations": [
+      {
+       "page_no": 6,
+       "quote": "a = 1500 × 420 / (0.85 × 25 × 300) = 98.8 mm."
+      }
+     ]
+    }
+   ],
+   "trace": [
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Theo lý thuyết uốn, bê tông được giả định bị vỡ (crush) khi biến dạng nén đạt giá trị nào?\",\"options\":[],\"right\":null,\"accepted\":[\"0.003\",\"0,003\"],\"explanation\":\"Giả thiết của lý thuyết uốn nêu rằng bê tông bị vỡ khi biến dạng nén đạt 0.003.\",\"page_no\":3,\"quote\":\"Concrete is assumed to crush when the compressive strain reaches 0.003.\"},{\"kind\":\"single_choice\",\"prompt\":\"Công thức nào biểu diễn mômen danh nghĩa Mn của dầm bê tông cốt thép chịu uốn với chỉ cốt thép chịu kéo?\",\"options\":[\"Mn = As · fy · (d − a/2)\",\"Mn = 0.85 · fc′ · b · a\",\"Mn = As · fy · (d + a/2)\",\"Mn = φ · As · fy · d\"],\"right\":1,\"accepted\":[],\"explanation\":\"Nguồn nêu công thức mômen danh nghĩa là Mn = As · fy · (d − a/2).\",\"page_no\":5,\"quote\":\"The nominal moment strength is Mn = As · fy · (d − a/2).\"},{\"kind\":\"single_choice\",\"prompt\":\"Một tiết diện được xem là tension-controlled khi biến dạng kéo thuần của cốt thép ngoài cùng đạt điều kiện nào?\",\"options\":[\"Ít nhất 0.002\",\"Ít nhất 0.003\",\"Ít nhất 0.005\",\"Ít nhất 0.010\"],\"right\":3,\"accepted\":[],\"explanation\":\"Nguồn định nghĩa tiết diện tension-controlled khi biến dạng kéo thuần của cốt thép ngoài cùng ít nhất là 0.005.\",\"page_no\":8,\"quote\":\"A section is tension-controlled when the net tensile strain in the extreme steel is at least 0.005.\"}]}"
+    },
+    {
+     "route": "learning_practice_draft",
+     "got": "{\"items\":[{\"kind\":\"short_answer\",\"prompt\":\"Trong tính toán tiết diện bê tông cốt thép, ký hiệu d biểu thị đại lượng nào và có đơn vị gì?\",\"options\":[],\"right\":null,\"accepted\":[\"Chiều cao hữu hiệu, mm\",\"Chiều cao hữu hiệu (mm)\",\"Effective depth, mm\"],\"explanation\":\"Nguồn định nghĩa d là chiều cao hữu hiệu, đo từ mặt chịu nén đến trọng tâm cốt thép chịu kéo, đơn vị mm.\",\"page_no\":2,\"quote\":\"d Effective depth, from the compression face to the centroid of the tension steel mm\"},{\"kind\":\"single_choice\",\"prompt\":\"Khi cường độ chịu nén quy định của bê tông fc′ nằm trong khoảng từ 28 đến 55 MPa, hệ số khối ứng suất β1 thay đổi như thế nào?\",\"options\":[\"Giữ nguyên 0,85 cho toàn bộ khoảng này\",\"Giảm tuyến tính 0,05 cho mỗi 7 MPa\",\"Giảm tuyến tính 0,05 cho mỗi 1 MPa\",\"Tăng tuyến tính 0,05 cho mỗi 7 MPa\"],\"right\":2,\"accepted\":[],\"explanation\":\"Nguồn nêu rõ trong khoảng 28 đến 55 MPa, hệ số giảm tuyến tính 0,05 cho mỗi 7 MPa và không bao giờ lấy dưới 0,65.\",\"page_no\":4,\"quote\":\"Between 28 and 55 MPa the factor falls linearly by 0.05 for every 7 MPa. It is never taken below 0.65.\"},{\"kind\":\"short_answer\",\"prompt\":\"Với b = 300 mm, d = 500 mm, As = 1500 mm², fc′ = 25 MPa và fy = 420 MPa, chiều sâu khối ứng suất chữ nhật tương đương a bằng bao nhiêu mm?\",\"options\":[],\"right\":null,\"accepted\":[\"98,8 mm\",\"98.8 mm\",\"98,8\"],\"explanation\":\"Theo ví dụ tính toán, a = 1500 × 420 / (0,85 × 25 × 300) = 98,8 mm.\",\"page_no\":6,\"quote\":\"a = 1500 × 420 / (0.85 × 25 × 300) = 98.8 mm.\"}]}"
+    },
+    {
+     "route": "learning_practice_solve",
+     "got": "{\"answers\":{\"1\":\"0.003\",\"2\":[4],\"3\":[2],\"4\":\"Effective depth, from the compression face to the centroid of the tension steel, mm\",\"5\":[3],\"6\":\"98.8\"}}"
+    }
+   ]
+  }
+ ],
+ "concepts": {
+  "offering_id": "class",
+  "proposed": [
+   {
+    "id": "01a2be61-c2ff-7e9b-b548-d24975bed27e",
+    "offering_id": "class",
+    "label": "Cây nhị phân tìm kiếm và phép toán cơ bản",
+    "description": "Tính chất BST và các phép tìm kiếm, chèn, xóa trên cây nhị phân tìm kiếm.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "ctdl-cay:1",
+      "weight": 1.0
+     },
+     {
+      "kind": "PAGE",
+      "target": "ctdl-cay:11",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-7bc1-b0e3-3112a96e45c1",
+    "offering_id": "class",
+    "label": "Duyệt cây nhị phân",
+    "description": "Ba cách duyệt pre-order, in-order, post-order và ứng dụng của chúng.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "ctdl-cay:6",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-7a0a-b1c1-4d47763c6a6e",
+    "offering_id": "class",
+    "label": "Cây AVL và phép xoay cân bằng",
+    "description": "Hệ số cân bằng và cách chọn phép xoay để giữ cây AVL cân bằng.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "ctdl-cay:1",
+      "weight": 1.0
+     },
+     {
+      "kind": "PAGE",
+      "target": "ctdl-cay:11",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-7050-86d4-e73560272442",
+    "offering_id": "class",
+    "label": "Đổi số thập phân sang nhị phân",
+    "description": "Phương pháp trừ theo trọng số và chia liên tiếp cho 2 để đổi số thập phân sang nhị phân.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "it3080-ipv4:5",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-7989-a57b-962c7a6050e1",
+    "offering_id": "class",
+    "label": "Địa chỉ IP riêng và chia mạng con",
+    "description": "Các khối địa chỉ riêng RFC 1918, chia mạng con /24 thành các mạng con bằng nhau và VLSM.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "it3080-ipv4:11",
+      "weight": 1.0
+     },
+     {
+      "kind": "PAGE",
+      "target": "it3080-ipv4:16",
+      "weight": 1.0
+     },
+     {
+      "kind": "PAGE",
+      "target": "it3080-ipv4:21",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-78a2-ad2c-373b508dd081",
+    "offering_id": "class",
+    "label": "Khớp tiền tố dài nhất trong định tuyến",
+    "description": "Router chọn dòng có tiền tố dài nhất khi một địa chỉ đích khớp nhiều tuyến.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "it3080-ipv4:26",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-76b9-8060-818b5389c076",
+    "offering_id": "class",
+    "label": "Kiểm tra và gỡ lỗi định tuyến",
+    "description": "Các lệnh kiểm tra giao diện, bảng định tuyến và trình tự khoanh vùng khi không ping được.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "it3080-ipv4:31",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-7ae3-a0f6-dddcb26a52dc",
+    "offering_id": "class",
+    "label": "Dư thừa dữ liệu và dị thường cập nhật",
+    "description": "Ba loại dị thường thêm, sửa, xóa do gộp nhiều sự kiện độc lập vào cùng một bảng.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "it3090-chuan-hoa:2",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-7a01-b711-167a39cf2a39",
+    "offering_id": "class",
+    "label": "Dạng chuẩn 1NF và 2NF",
+    "description": "Điều kiện 1NF, 2NF, phụ thuộc bộ phận và cách phân rã lược đồ để đạt 2NF.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "it3090-chuan-hoa:7",
+      "weight": 1.0
+     },
+     {
+      "kind": "PAGE",
+      "target": "it3090-chuan-hoa:12",
+      "weight": 1.0
+     }
+    ]
+   },
+   {
+    "id": "01a2be61-c2ff-79fb-b9c0-32c47b893a96",
+    "offering_id": "class",
+    "label": "Tính xuôi thời điểm sớm trong sơ đồ mạng",
+    "description": "Công thức ES, EF và cách xác định thời gian hoàn thành dự án ngắn nhất.",
+    "status": "PROPOSED",
+    "revision": 1,
+    "origin": "MODEL_CANDIDATE",
+    "links": [
+     {
+      "kind": "PAGE",
+      "target": "kx3030-so-do-mang:3",
+      "weight": 1.0
+     },
+     {
+      "kind": "PAGE",
+      "target": "kx3030-so-do-mang:8",
+      "weight": 1.0
+     }
+    ]
+   }
+  ],
+  "dropped": 0
+ },
+ "model_calls": 25
+}

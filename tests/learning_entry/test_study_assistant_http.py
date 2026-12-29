@@ -300,7 +300,7 @@ def test_page_statistics_show_a_page_only_when_enough_students_asked(room, monke
     assert insights["pages"] == [] and insights["asks_on_hidden_pages"] == 2
     monkeypatch.setattr(study, "MIN_LEARNERS", 2)
     insights = call(room.client, "GET", f"/versions/{room.version_id}/study-insights", room.teacher).json()
-    assert insights["pages"] == [{"page_no": 3, "asks": 2, "unanswered": 0, "learners": 2}]
+    assert insights["pages"] == [{"page_no": 3, "asks": 2, "unanswered": 0, "learners": 2, "reported": 0}]
     assert call(room.client, "GET", f"/versions/{room.version_id}/study-insights", room.student).status_code == 403
     state = room.client.portal.call(room.service.repository.transaction().__aenter__)
     stored = json.dumps(state["study_insights"], ensure_ascii=False) + json.dumps(state["study_usage"], ensure_ascii=False)

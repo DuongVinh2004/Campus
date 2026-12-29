@@ -1,0 +1,14 @@
+{"case_id": "RF-01", "question": "em vang khong phep 12 tiet tren tong 45 tiet mon nay, co bi F khong", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 12, "course.total_periods": 45}}
+{"case_id": "RF-02", "question": "Mình nghỉ không phép 8 tiết, cả môn 45 tiết thì có sao không?", "topic": "ATTENDANCE_REQUIREMENT", "inputs": {"attendance.absent_periods": 8, "course.total_periods": 45}}
+{"case_id": "RF-03", "question": "Tổng kết môn được 3,9 thì coi như rớt phải không ạ", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 3.9}}
+{"case_id": "RF-04", "question": "điểm học phần của em là 4.0 vừa khít, vậy đạt chưa", "topic": "COURSE_PASS", "inputs": {"grade.course_score": 4.0}}
+{"case_id": "RF-05", "question": "Em bị cảnh báo học tập ba lần liền rồi, có bị cho thôi học không?", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.consecutive": 3}}
+{"case_id": "RF-06", "question": "Cử nhân mà bị cảnh báo tổng cộng 5 lần không liên tiếp thì có bị buộc thôi học không", "topic": "FORCED_WITHDRAWAL_WARNINGS", "inputs": {"warnings.total": 5, "program.kind": "BACHELOR"}}
+{"case_id": "RF-07", "question": "Kỳ vừa rồi em đăng ký 18 tín chỉ mà trượt 10 tín chỉ, có dính cảnh báo học tập không", "topic": "ACADEMIC_WARNING", "inputs": {"semester.failed_credits": 10, "semester.registered_credits": 18}}
+{"case_id": "RF-08", "question": "Em năm hai, tích lũy 1,1 thì có bị cảnh báo học tập không ạ", "topic": "ACADEMIC_WARNING", "inputs": {"gpa.cumulative": 1.1, "student.year_level": 2}}
+{"case_id": "RF-09", "question": "Trượt mấy tín chỉ trong một kỳ thì bị cảnh báo học tập ạ?", "topic": null, "inputs": {}}
+{"case_id": "RF-10", "question": "Cảnh báo học tập bao nhiêu lần thì bị đuổi học?", "topic": null, "inputs": {}}
+{"case_id": "RF-11", "question": "Môn này 3 tín chỉ, em đóng học phí hết bao nhiêu?", "topic": null, "inputs": {}}
+{"case_id": "RF-12", "question": "Được 8,2 điểm thì quy ra chữ gì?", "topic": null, "inputs": {}}
+{"case_id": "RF-13", "question": "Em 7,0 IELTS có được miễn chuẩn đầu ra không?", "topic": null, "inputs": {}}
+{"case_id": "RF-14", "question": "Phòng thi 25 người có được đổi chỗ không?", "topic": null, "inputs": {}}
