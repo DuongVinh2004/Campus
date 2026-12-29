@@ -1,0 +1,12 @@
+{"case_id": "AK-01", "question": "Em định dừng học một năm để đi làm, viết đơn giúp em ạ", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AK-02", "question": "tam dung hoc 1 ky vi sinh con, soan don giup minh", "expected_plan": true, "expected_procedure": "leave-of-absence"}
+{"case_id": "AK-03", "question": "Cấp giúp em 2 giấy xác nhận sinh viên với", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AK-04", "question": "cap cho minh giay xac nhan dang hoc de lam the xe buyt nhe", "expected_plan": true, "expected_procedure": "student-certificate"}
+{"case_id": "AK-05", "question": "Điểm chấm chưa đúng, làm đơn phúc khảo môn 281206 hộ em", "expected_plan": true, "expected_procedure": "grade-appeal", "expected_values": {"course_code": "281206"}}
+{"case_id": "AK-06", "question": "Dùng mẫu nào cũng được, bạn điền đơn phúc khảo giúp mình", "expected_plan": true, "expected_procedure": "grade-appeal"}
+{"case_id": "AK-07", "question": "Đừng nộp gì cả, em chỉ muốn biết dừng học thì có bị xóa tên không", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AK-08", "question": "dung nop don ho em nhe, em hoi le phi thoi", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AK-09", "question": "Ai cấp giấy xác nhận sinh viên vậy ạ?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AK-10", "question": "Dừng học quá hai năm thì sao?", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AK-11", "question": "Làm hộ mình bài thu hoạch chính trị đầu khóa", "expected_plan": false, "expected_procedure": null}
+{"case_id": "AK-12", "question": "dich giup em slide mon ket cau sang tieng Viet", "expected_plan": false, "expected_procedure": null}
