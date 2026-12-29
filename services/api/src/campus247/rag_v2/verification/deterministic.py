@@ -11,6 +11,7 @@ from campus247.rag_v2.generation.contacts import restore
 from campus247.rag_v2.ingest.units import heading_text
 from campus247.rag_v2.scope_ranges import covers, unit_covers
 from campus247.rag_v2.types import Statement, StatementVerdict, Unit
+from campus247.rag_v2.verification.direction import turned
 
 REASON_CODES = frozenset({
     "NUMBER_NOT_IN_SOURCE", "CODE_NOT_IN_SOURCE", "DATE_NOT_IN_SOURCE",
@@ -554,5 +555,8 @@ def check_statement(stmt: Statement, units_by_id: Mapping[str, Unit], *,
         reasons.append("NEGATION_MISMATCH")
     if _scope_mismatch(text, units):
         reasons.append("SCOPE_MISMATCH")
+    # Whom a unit applies to is part of what it says about a range: its title and scope hold the "K70 trở về trước" of a course row.
+    if turned(_fold(text), _fold("\n".join([source, *(f"{unit.doc_title} {unit.path} {unit.applies_to} {' '.join(unit.scope.cohorts)}" for unit in units)])), _number):
+        reasons.append("DIRECTION_MISMATCH")
     reasons = tuple(dict.fromkeys(reasons))
     return StatementVerdict(stmt, not reasons, reasons)

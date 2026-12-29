@@ -19,7 +19,7 @@ const SOURCE_NOW: Record<string, MessageKey> = { UNCHANGED: "recx.same", CHANGED
 const REASONS: Record<string, string> = {
   NUMBER_NOT_IN_SOURCE: "số không có trong nguồn", CODE_NOT_IN_SOURCE: "mã không có trong nguồn", DATE_NOT_IN_SOURCE: "ngày không có trong nguồn",
   NEGATION_MISMATCH: "đảo phủ định so với nguồn", UNIT_NOT_CITED: "không dẫn nguồn", SEMANTIC_UNSUPPORTED: "ý không được nguồn đỡ",
-  SCOPE_MISMATCH: "nguồn thuộc phạm vi khác", UNIT_MISMATCH: "đơn vị đo khác nguồn", UNVERIFIED: "chưa kiểm được",
+  SCOPE_MISMATCH: "nguồn thuộc phạm vi khác", UNIT_MISMATCH: "đơn vị đo khác nguồn", DIRECTION_MISMATCH: "đảo chiều giới hạn so với nguồn", UNVERIFIED: "chưa kiểm được",
 };
 
 /** What each point of an answer went through, from the stored receipt. Shows nothing when there is no receipt (feature off, old answer). */
