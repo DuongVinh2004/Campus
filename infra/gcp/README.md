@@ -66,6 +66,17 @@ Kiểm tra ở bước 12:
   (chủ dự án quyết định 2026-12-07, chưa có SSO). Chỉ nhận qua HTTPS, tối đa 20 lần đăng nhập mỗi địa chỉ trong 5 phút
   (cộng giới hạn theo từng tài khoản). Tắt (mặc định) thì chỉ client loopback đăng nhập được (audit 2026-11-25, mục H1).
 
+## Chuyển sang project hoặc tài khoản khác
+
+Sao chép nguyên ổ đĩa thay cho cài lại từ đầu; dữ liệu, tài khoản, mô hình, chỉ mục và khóa đi theo ổ đĩa.
+
+1. Tạo hạ tầng trong project mới bằng một file `.tfvars` và một file state **riêng** (`-var-file`, `-state`), không dùng chung state với project cũ.
+2. Tạo image từ ổ đĩa của máy cũ, cấp `roles/compute.imageUser` trên image đó cho tài khoản mới, rồi đặt `boot_image` là đường dẫn đầy đủ của image.
+3. Chạy thử trên một máy không có IP ngoài và không có service account: máy thử không gửi cảnh báo, không thu thập trang và không ghi vào bucket cũ.
+   Diễn tập ngày 2026-12-30 (ổ 100 GB, dùng 36 GB): tạo image 4 phút 20 giây, tạo máy 5 phút, dịch vụ sẵn sàng sau khi khởi động 45 giây.
+4. Chuyển thật: dừng dịch vụ rồi tắt máy cũ trước khi tạo image cuối. Sau đó sửa `/etc/campus247/offsite.env` sang bucket mới và chạy `offsite.py init`.
+5. Tài khoản free trial chỉ được 12 vCPU trên mọi vùng (đọc ngày 2026-12-30), nên máy thử phải tắt trước khi tạo máy chính 8 vCPU.
+
 ## Gỡ bỏ (khi hết thí điểm hoặc trước ngày thứ 91 của trial)
 
 1. Tạo backup cuối và đẩy ra ngoài máy; tải một bản về máy local.

@@ -1,15 +1,17 @@
-# Runtime profile: cloud VM, Linux, 4 vCPU / 8 GB, non-burstable CPU (locked 2026-11-15).
-# Same codebase as local.toml; only these values differ. In use on the server since 30 November 2026.
+# Runtime profile: cloud VM, Linux, 8 vCPU / 32 GB (e2-standard-8, owner's decision of 2026-12-30). On a machine with 4 vCPU / 12 GB
+# take back: workers 2, provider_concurrency 24, shared_buffers 256MB, max_connections 40, postgres_mb 350.
+# Same codebase as local.toml; only these values differ. Workers, concurrency and Postgres are the settings measured on this size on
+# 16 December 2026 (docs/LOAD_CAPACITY_PLAN_20261216.md), with a stand-in for the provider.
 name = "cloud"
 
 [api]
-workers = 2
+workers = 6
 max_in_flight_per_worker = 16
-provider_concurrency = 24
+provider_concurrency = 64
 
 [postgres]
-shared_buffers = "256MB"
-max_connections = 40
+shared_buffers = "4GB"
+max_connections = 150
 
 [gateway]
 # The gateway refuses a call beyond either cap until midnight. The amounts are the owner's to change.
@@ -23,7 +25,7 @@ ai_turns_per_person = 40
 
 [memory]
 reserve_mb = 768
-postgres_mb = 350
+postgres_mb = 4500
 frontend_mb = 200
 api_worker_mb = 870
 worker_mb = 300

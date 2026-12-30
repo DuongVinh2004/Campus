@@ -1,7 +1,7 @@
 # Campus 24/7 on a cloud server: install, first start, backup, restore
 
-Target: one Ubuntu 24.04 LTS VM, 4 vCPU / 8 GB, CPU not burstable. The same code and the same files as the development machine;
-only `infra/profiles/cloud.toml` differs (2 API workers, in-flight limit 16 per worker, Postgres 256 MB, **temporary** provider caps).
+Target: one Ubuntu 24.04 LTS VM, 8 vCPU / 32 GB (e2-standard-8). The same code and the same files as the development machine;
+only `infra/profiles/cloud.toml` differs (6 API workers, in-flight limit 16 per worker, Postgres 4 GB, **temporary** provider caps). On 4 vCPU / 12 GB take the smaller values named in its first lines.
 In use since 30 November 2026; what is installed now is in `docs/PROJECT_STATUS_AND_ROADMAP_20261218.md` and, on the server, in
 `/opt/campus247/RELEASE.json`.
 
@@ -12,7 +12,7 @@ In use since 30 November 2026; what is installed now is in `docs/PROJECT_STATUS_
 | `postgresql@17-campus247` | 127.0.0.1:55437 | knowledge database (pgvector, btree_gist) and the shared rate limiter table |
 | `campus247-models` | 127.0.0.1:18081, 18082 | embedding (FP32 bge-m3) and reranker; unchanged model and index |
 | `campus247-gateway` | 127.0.0.1:8025 | the only process with the provider key, the paid-ledger lease and the daily cap |
-| `campus247-api` | 127.0.0.1:8015 | the API, `--workers 2`, shares the port; one worker runs the background jobs (advisory lock) |
+| `campus247-api` | 127.0.0.1:8015 | the API, `--workers 6`, shares the port; one worker runs the background jobs (advisory lock) |
 | `campus247-worker` | — | the background worker of the knowledge base: reads added documents (scans with Tesseract), crawls the school pages, publishes what was approved and rebuilds the retrieval index |
 | `campus247-frontend` | 127.0.0.1:3015 | Next.js frontend (internal) |
 | `caddy` | **:443** | HTTPS; the only listener reachable from outside besides SSH (22) |

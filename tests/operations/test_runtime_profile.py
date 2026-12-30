@@ -58,10 +58,10 @@ def test_local_gateway_is_uncapped_as_today_and_cloud_is_never_uncapped():
     assert local.ai_turns_per_person == 0 and 0 < cloud.ai_turns_per_person * 5 <= cloud.daily_call_cap / 30  # thirty people who use all of theirs leave some
 
 
-def test_cloud_profile_matches_the_design_table():
+def test_cloud_profile_is_the_one_measured_on_8_vcpu():
     cloud = rp.load_profile("cloud")
-    assert (cloud.api_workers, cloud.max_in_flight_per_worker, cloud.provider_concurrency) == (2, 16, 24)
-    assert (cloud.pg_shared_buffers, cloud.pg_max_connections) == ("256MB", 40)
+    assert (cloud.api_workers, cloud.max_in_flight_per_worker, cloud.provider_concurrency) == (6, 16, 64)
+    assert (cloud.pg_shared_buffers, cloud.pg_max_connections) == ("4GB", 150)
 
 
 def test_good_profile_loads(tmp_path):
