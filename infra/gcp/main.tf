@@ -169,7 +169,7 @@ resource "google_compute_instance" "server" {
   boot_disk {
     auto_delete = false # losing the VM must not lose the disk
     initialize_params {
-      image = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
+      image = var.boot_image
       size  = var.boot_disk_gb
       type  = "pd-balanced"
     }

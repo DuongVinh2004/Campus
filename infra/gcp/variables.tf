@@ -38,6 +38,15 @@ variable "boot_disk_gb" {
   default     = 100
 }
 
+variable "boot_image" {
+  description = <<-EOT
+    Image of the boot disk. The default is an empty Ubuntu. To move the server to another project, name an image made of the
+    present disk (projects/<old project>/global/images/<name>). Changing it replaces the server.
+  EOT
+  type        = string
+  default     = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
+}
+
 variable "ssh_via_iap_only" {
   description = "Allow SSH (22) only from Google's IAP range; the public internet reaches only 443."
   type        = bool
