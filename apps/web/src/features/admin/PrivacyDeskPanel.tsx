@@ -79,8 +79,8 @@ export function PrivacyDeskPanel() {
                   <span className="campus-pill" data-tone={STATUS[row.status].tone}>{STATUS[row.status].label}</span>
                   {view === "OPEN" && row.can_handle && <>
                     {!row.mine && <button type="button" className="campus-text-button" disabled={busy} onClick={() => void take(row)}>{row.handler_name ? "Nhận thay" : "Nhận xử lý"}<span className="sr-only"> yêu cầu của {row.requester_name}</span></button>}
-                    <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setNotice(""); setAnswering({ row, action: "COMPLETE" }); }}>Đã thực hiện<span className="sr-only"> yêu cầu của {row.requester_name}</span></button>
-                    <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => { setNotice(""); setAnswering({ row, action: "REJECT" }); }}>Không thực hiện<span className="sr-only"> yêu cầu của {row.requester_name}</span></button>
+                    <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => { setNotice(""); setAnswering({ row, action: "COMPLETE" }); }}>Ghi nhận đã làm<span className="sr-only"> yêu cầu của {row.requester_name}</span></button>
+                    <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => { setNotice(""); setAnswering({ row, action: "REJECT" }); }}>Từ chối<span className="sr-only"> yêu cầu của {row.requester_name}</span></button>
                   </>}
                 </div>
               </li>

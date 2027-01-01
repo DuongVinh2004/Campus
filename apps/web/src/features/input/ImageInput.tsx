@@ -75,7 +75,7 @@ export function ImageInput({ onSend, convert = imageToPng, recognize = ocrImage,
   // The native file control stays in the page for keyboard and screen readers but is drawn as a small button or an icon.
   const trigger = (
     <label className={compact ? "campus-input-icon" : "fluent-btn-secondary"} title={compact ? t("inp.pick") : undefined}>
-      <Camera size={compact ? 19 : 17} aria-hidden="true" />
+      <Camera size={compact ? 20 : 18} aria-hidden="true" />
       <span className={compact ? "sr-only" : undefined}>{t("inp.pick")}</span>
       <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy}
         onChange={e => void pick(e.target.files?.[0])} />

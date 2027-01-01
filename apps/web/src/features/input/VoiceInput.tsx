@@ -111,7 +111,7 @@ export function VoiceInput({ onSend, recorder: makeRecorder = microphoneRecorder
     <button type="button" className={compact ? `campus-input-icon${state === "recording" ? " campus-input-recording" : ""}` : "fluent-btn-secondary"}
       disabled={state === "working"} aria-describedby={noteId} aria-label={compact ? iconLabel : undefined}
       title={compact ? iconLabel : NOTE} onClick={() => void (state === "recording" ? stop() : start())}>
-      {state === "recording" ? <Square size={15} fill="currentColor" aria-hidden="true" /> : <Mic size={compact ? 19 : 17} aria-hidden="true" />}
+      {state === "recording" ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Mic size={compact ? 20 : 18} aria-hidden="true" />}
       {!compact && t("inp.record")}
     </button>
   );

@@ -38,7 +38,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(within(progress).getByText(/bước không cần làm lúc này/)).toBeInTheDocument();
     expect(within(progress).getByText("Trình và duyệt kế hoạch năm học")).toBeInTheDocument();
     expect(within(progress).getByText(/Ít nhất 6 tuần trước năm học\. Căn cứ: Điều 6\.5\./)).toBeInTheDocument();
-    expect(screen.getByTestId("simulated-note")).toHaveTextContent("Dữ liệu mô phỏng");
+    expect(screen.getByTestId("simulated-note")).toHaveTextContent("là mô phỏng, chưa nối với hệ thống của HUCE");
     expect(screen.getAllByRole("tab")).toHaveLength(9);
     expect(await screen.findByText("Sinh viên và giảng viên có lịch cá nhân sau khi chốt danh sách lớp.")).toBeInTheDocument();
   });

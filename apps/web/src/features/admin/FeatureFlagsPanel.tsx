@@ -27,14 +27,15 @@ function errorText(error: unknown): string {
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  default: "Mặc định", profile: "Theo cấu hình máy chủ", env: "Theo biến môi trường", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Phần lõi, luôn bật",
+  default: "Mặc định", profile: "Theo cấu hình máy chủ", env: "Đặt ở máy chủ", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Phần lõi, luôn bật",
 };
-// The registry's areas (campus247/features/registry.py AREAS) as section titles.
-const AREA_LABEL: Record<string, string> = {
+// The registry's areas (campus247/features/registry.py AREAS) as section titles; a test holds the two together.
+export const AREA_LABEL: Record<string, string> = {
   core: "Lõi hệ thống", chat: "Trò chuyện", assistant: "Trợ lý cá nhân", services: "Dịch vụ học vụ", campus: "Khuôn viên", learning: "Học liệu",
   knowledge: "Nguồn tài liệu", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
   agent: "Trợ lý làm thủ tục", proactive: "Nhắc việc", input: "Nhập liệu", output: "Đầu ra", identity: "Danh tính", notifications: "Hộp thư",
   tickets: "Yêu cầu hỗ trợ", rooms: "Phòng học", schedule: "Lịch học", reminders: "Nhắc lịch", ops: "Vận hành",
+  training: "Phòng Đào tạo", classes: "Lớp học phần", grades: "Điểm", account: "Tài khoản", advising: "Cố vấn học tập", exams: "Thi",
 };
 const VARIANT_LABEL: Record<string, string> = { off: "Tắt", shadow: "Chạy ngầm để so sánh", on: "Bật" };
 

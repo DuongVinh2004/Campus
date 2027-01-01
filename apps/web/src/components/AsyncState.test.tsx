@@ -82,19 +82,21 @@ describe("AsyncState Component (TASK-WEB-STATE-001)", () => {
 
   it("negative path: renders fallback error when error status has no message", () => {
     render(<AsyncState status="error" />);
-    expect(screen.getByText(/Chưa tải được dữ liệu/i)).toBeDefined();
+    expect(screen.getByText(/Chưa tải được phần này/i)).toBeDefined();
   });
 
-  it("auto-focuses retry button in error state for focus recovery", () => {
-    render(<AsyncState status="error" onRetry={() => {}} />);
-    const retryBtn = screen.getByRole("button", { name: /Thử lại/i });
-    expect(document.activeElement).toBe(retryBtn);
+  it.each(["error", "offline"] as const)("gives the focus back to the retry button when asking again fails too (%s)", (status) => {
+    const { rerender } = render(<AsyncState status={status} onRetry={() => {}} />);
+    const button = screen.getByRole("button", { name: /Thử lại/i });
+    button.focus(); fireEvent.click(button);
+    rerender(<AsyncState status="loading" />); // the pressed button goes with the message
+    rerender(<AsyncState status={status} onRetry={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Thử lại/i }));
   });
 
-  it("auto-focuses retry button in offline state for focus recovery", () => {
-    render(<AsyncState status="offline" onRetry={() => {}} />);
-    const retryBtn = screen.getByRole("button", { name: /Thử lại/i });
-    expect(document.activeElement).toBe(retryBtn);
+  it("leaves the focus at the start of a page that opens with a part that failed", () => {
+    render(<><a href="#x">first</a><AsyncState status="error" onRetry={() => {}} /></>);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("renders role='status' on polite regions for screen reader announcements without duplication", () => {

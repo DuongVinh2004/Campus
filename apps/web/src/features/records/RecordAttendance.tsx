@@ -10,6 +10,7 @@ import { Field, SearchField } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
 import { classesApi, type ClassDetail, type AttendanceSheet, type AttendanceState, type AttendanceValue, type SheetRow } from "@/lib/records-api";
 import { whenIn } from "@/lib/vn-date";
+import { Code } from "@/components/shared/Code";
 import { AbsencePill, Empty, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, sessionDay, sessionTime, STATES, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 interface Draft { state: AttendanceState; minutes: string; note: string }
@@ -30,7 +31,7 @@ export function RecordAttendance({ section, meetingKey, onSaved }: { section: Pi
   const kept = useRef<AttendanceSheet | null>(null);
   if (sheet.data) kept.current = sheet.data;
   const data = sheet.data ?? (kept.current?.session.key === meetingKey ? kept.current : null);
-  if (sheet.forbidden || (sheet.error && !data)) return <>{leave}<LoadError message={sheet.error ?? "Bạn không có quyền xem buổi học này."} onRetry={sheet.reload} /></>;
+  if (sheet.forbidden || (sheet.error && !data)) return <>{leave}<LoadError message={sheet.error} denied={"Bạn không có quyền xem buổi học này."} onRetry={sheet.reload} /></>;
   if (!data) return <>{leave}<Loading label="Đang tải danh sách lớp…" /></>;
   return <>{leave}{sheet.error && <LoadError message={sheet.error} onRetry={sheet.reload} />}<Sheet key={`${sectionId}:${meetingKey}`} data={data} sectionId={sectionId} name={`${section.course_name}, lớp ${section.section_code}`} back={back} onSaved={onSaved} onStale={sheet.reload} /></>;
 }
@@ -111,7 +112,7 @@ function Sheet({ data, sectionId, name, back, onSaved, onStale }: { data: Attend
             return (
               <li key={row.enrolment_id} data-state={d?.state}>
                 <p className="rec-roll-who"><span>{row.student_code}</span><strong>{who}</strong>
-                  <small>{row.class_code}{row.on_leave && <span className="campus-pill" data-tone="info">Có đơn đã duyệt</span>}<AbsencePill absence={row.absence} /></small></p>
+                  <small><Code>{row.class_code}</Code>{row.on_leave && <span className="campus-pill" data-tone="info">Có đơn đã duyệt</span>}<AbsencePill absence={row.absence} /></small></p>
                 {!d ? <p className="campus-note">Chưa vào lớp ở buổi này.</p> : !data.can_save ? <p className="rec-roll-state">{row.saved ? BUTTON[d.state] : "Chưa ghi"}{row.saved && d.note && `: ${d.note}`}</p> : (
                   <>
                     <fieldset className="rec-states"><legend className="sr-only">{row.student_code} {who}</legend>

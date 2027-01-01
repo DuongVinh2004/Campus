@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import Link from "@/components/shared/PageLink";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { gradesApi, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type SubmissionRow, type Submissions } from "@/lib/study-api";
 import { AssignmentForm } from "./AssignmentForm";
@@ -18,7 +19,7 @@ export function MarkAssignment({ id, section }: { id: string; section: ClassDeta
   const top = <BackToAssignments sectionId={section.id} />;
   const reload = () => { task.reload(); work.reload(); };
   const wrong = task.error ?? work.error;
-  if (wrong || task.forbidden) return <>{top}<LoadError message={wrong ?? "Bạn không phụ trách lớp này."} onRetry={reload} /></>;
+  if (wrong || task.forbidden) return <>{top}<LoadError message={wrong} denied={"Bạn không phụ trách lớp này."} onRetry={reload} /></>;
   if (!task.data || !work.data) return <>{top}<Loading label="Đang tải bài tập…" /></>;
   const data = task.data;
   return (

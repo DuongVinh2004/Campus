@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import "@testing-library/jest-dom/vitest";
 import { ShellActorContext, ShellRoleContext } from "@/lib/shell-actor";
 import { scheduleApi, staffApi, ticketsApi, type ScheduleItem, type Ticket } from "@/lib/campus-ops-api";
+import { classesApi } from "@/lib/records-api";
+import { overviewApi } from "@/lib/study-api";
 import { trainingApi } from "@/lib/training-api";
 import { answerQualityApi } from "@/lib/answer-quality-api";
 import { TodayHome } from "./TodayHome";
@@ -23,6 +25,8 @@ vi.mock("../announcements/AnnouncementsHomeCard", () => ({ AnnouncementsHomeCard
 vi.mock("@/lib/training-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/training-api")>()), trainingApi: { approvals: vi.fn(), years: vi.fn(), withdrawals: vi.fn() },
 }));
+vi.mock("@/lib/records-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/records-api")>()), classesApi: { waiting: vi.fn() } }));
+vi.mock("@/lib/study-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/study-api")>()), overviewApi: { week: vi.fn() } }));
 vi.mock("@/lib/answer-quality-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/answer-quality-api")>()), answerQualityApi: { report: vi.fn(), studentReports: vi.fn() },
 }));
@@ -47,6 +51,7 @@ beforeEach(() => {
   window.sessionStorage.clear(); flags.loaded = true;
   shell.role = "student"; shell.actor = { loaded: true, roles: ["STUDENT"], displayName: "Trịnh Quang Thắng" };
   schedule(EXAM, LESSON);
+  vi.mocked(classesApi.waiting).mockResolvedValue([]); vi.mocked(overviewApi.week).mockRejectedValue(new Error("off"));
   vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [ticket("a", "RESOLVED", "Đã xong"), ticket("b", "SUBMITTED", "Xin bảng điểm"), ticket("c", "NEED_INFO", "Hoãn thi")] } as never);
 });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
@@ -58,7 +63,7 @@ it("greets a student by given name and says when and where the first lesson of t
   const next = screen.getByRole("region", { name: "Sắp tới" });
   expect(within(next).getAllByRole("listitem").map(row => row.querySelector(".today-what strong")!.textContent)).toEqual(["Mạng máy tính", "Thi cuối kỳ Cơ sở dữ liệu"]);
   expect(screen.getByTestId("today-next-exam")).toHaveTextContent("Còn 15 ngày");
-  expect(next).toHaveTextContent("dữ liệu mô phỏng");
+  expect(next).toHaveTextContent("Lịch này là mô phỏng");
 });
 
 it("puts the next exam in the first sentence, above today's tasks, once lessons are over", async () => {
@@ -129,8 +134,44 @@ it("tells the board how many year plans wait for them, and the training office w
   board.unmount(); vi.mocked(trainingApi.approvals).mockClear();
   shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
   render(<TodayHome />);
-  expect(await screen.findByText("Không có yêu cầu rút bớt học phần nào đang chờ xử lý.")).toBeVisible();
+  expect(await screen.findByText("Không có việc nào đang chờ Phòng Đào tạo.")).toBeVisible();
   expect(trainingApi.approvals).not.toHaveBeenCalled();
+  expect(screen.queryByRole("heading", { name: "Yêu cầu rút bớt học phần" })).toBeNull(); // the blue card says it
+});
+
+it("counts what waits for the training office on the blue card, each number where it is answered, and nothing that is zero", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 2 }, { kind: "APPEALS_OFFICE", count: 2 }, { kind: "DEFERRALS", count: 1 }]);
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  expect(await screen.findByText("Có 5 việc đang chờ Phòng Đào tạo.")).toBeVisible();
+  const side = screen.getByRole("complementary", { name: "Việc của Phòng Đào tạo" });
+  expect(within(side).getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["2Bảng điểm chờ duyệt, công bố", "/grades/approvals"], ["2Hồ sơ phúc khảo", "/grades/approvals"], ["1Đơn xin hoãn thi", "/exams?tab=requests"]]);
+  expect(screen.queryByRole("heading", { name: "Việc ở lớp học" })).toBeNull(); // not the same things a second time
+});
+
+it("shows the board what is late this week beside the plans, and only the plans when the week is not switched on", async () => {
+  vi.mocked(trainingApi.approvals).mockResolvedValue([] as never);
+  vi.mocked(overviewApi.week).mockResolvedValue({ cases: { open: 90, overdue: 61, new_in_7_days: 3 }, grades: true, totals: { overdue: 4 }, to_make_up: 2 } as never);
+  shell.role = "board"; shell.actor = { loaded: true, roles: ["ACADEMIC_BOARD"], displayName: "PGS.TS. Hà Quang Hưng" };
+  const first = render(<TodayHome />);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Chào Hà Quang Hưng$/);
+  const late = await screen.findByRole("link", { name: /61\s*Hồ sơ thủ tục quá hạn/ });
+  expect(late).toHaveAttribute("href", "/overview"); expect(late).toHaveAttribute("data-late");
+  first.unmount(); vi.mocked(overviewApi.week).mockRejectedValue(new Error("off"));
+  render(<TodayHome />);
+  const side = await screen.findByRole("complementary", { name: "Kế hoạch năm học" });
+  await waitFor(() => expect(within(side).getAllByRole("link").map(link => link.textContent)).toEqual(["0Kế hoạch chờ bạn duyệt"]));
+});
+
+it("calls a case overdue on the first page as the page of the cases does, after what the student has to do", async () => {
+  vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [ticket("b", "IN_REVIEW", "Xin bảng điểm"), { ...ticket("d", "SUBMITTED", "Giấy xác nhận"), overdue: true }, { ...ticket("c", "NEED_INFO", "Hoãn thi"), overdue: true }] } as never);
+  render(<TodayHome />);
+  const cases = await screen.findByRole("region", { name: "Hồ sơ đang xử lý" });
+  const rows = await within(cases).findAllByRole("listitem");
+  expect(rows.map(row => [row.querySelector("strong")!.textContent, row.querySelector(".campus-pill")!.textContent])).toEqual([
+    ["Hoãn thi", "Cần bổ sung thông tin"], ["Giấy xác nhận", "Quá hạn"], ["Xin bảng điểm", "Đang xử lý"]]);
 });
 
 it("names the next entry and this week on the blue card, lessons already over included", async () => {
@@ -138,7 +179,7 @@ it("names the next entry and this week on the blue card, lessons already over in
   render(<TodayHome />);
   const side = await screen.findByRole("complementary", { name: "Tiếp theo" });
   await within(side).findByText("Mạng máy tính");
-  expect(side).toHaveTextContent("Còn 3 giờ"); expect(side).toHaveTextContent("Thứ Hai 21/12, 13:30 – 15:55");
+  expect(side).toHaveTextContent("Còn 3 giờ"); expect(side).toHaveTextContent("Thứ Hai 21/12, 13:30 –\u2060 15:55");
   const week = within(side).getByRole("list", { name: "Tuần này" });
   expect(within(week).getAllByRole("listitem")).toHaveLength(7);
   expect(within(week).getByRole("listitem", { name: "Thứ Hai 21/12, 2 lịch" })).toHaveAttribute("data-today");

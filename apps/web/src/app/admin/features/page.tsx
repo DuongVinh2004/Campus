@@ -11,7 +11,7 @@ export default function AdminFeaturesPage() {
     <div className="campus-page">
       <header className="campus-page-heading">
         <div>
-          <h1><PageMark />Bật tắt tính năng</h1>
+          <h1><PageMark />Tính năng</h1>
           <p>Tắt một tính năng thì mọi người không mở được nữa, dữ liệu vẫn được giữ.</p>
         </div>
       </header>

@@ -142,7 +142,7 @@ function TemplateManager({ items, placeholders, onClose, onChanged }: {
             <div className="campus-field">
               <small id="template-placeholders">Chèn chỗ trống, khi dùng mẫu sẽ tự điền theo từng hồ sơ:</small>
               <div className="campus-quick" role="group" aria-labelledby="template-placeholders">
-                {Object.entries(placeholders).map(([key, label]) => <button key={key} type="button" onClick={() => insert(key)}><Plus size={15} aria-hidden="true" />{label}</button>)}
+                {Object.entries(placeholders).map(([key, label]) => <button key={key} type="button" onClick={() => insert(key)}><Plus size={16} aria-hidden="true" />{label}</button>)}
               </div>
             </div>
           )}

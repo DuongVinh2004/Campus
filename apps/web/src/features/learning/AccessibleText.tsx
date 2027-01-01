@@ -1,6 +1,7 @@
 "use client";
 
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   LearningApiError, LearningGateway,

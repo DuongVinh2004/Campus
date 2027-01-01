@@ -2,6 +2,7 @@
 import { RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";
@@ -118,6 +119,6 @@ export function LearningPresentation({offeringId,versionId,actorId,canManage,pag
     {canManage&&!open&&<button disabled={busy} onClick={()=>void start()}>{t("lpx.start")}</button>}
     {open&&<button disabled={busy} onClick={()=>void end(open.id)}>{t(hosting?"lpx.end":"lpx.endOther")}</button>}
     {current&&<button className="campus-text-button" onClick={()=>setCurrent(null)}>{t(hosting?"lpx.hide":"lpx.leave")}</button>}
-    {!current&&<IconButton label={t("lpx.reload")} onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={17} />} />}
+    {!current&&<IconButton label={t("lpx.reload")} onClick={()=>{setError("");void reload();}} icon={<RefreshCw size={18} />} />}
   </section>;
 }

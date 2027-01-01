@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 type SessionState = "ready" | "checking" | "changed" | "permissions_changed" | "expired" | "unavailable";

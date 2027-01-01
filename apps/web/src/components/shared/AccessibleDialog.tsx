@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { focusBackSoon, focusGone, placeInUse, placeOf, type Place } from "./focus";
+import { focusBackSoon, focusGone, freeAgain, placeInUse, placeOf, type Place } from "./focus";
 
 interface AccessibleDialogProps {
   open: boolean;
@@ -152,7 +152,11 @@ export function AccessibleDialog({
   // A dialog that goes on to its next step takes the pressed button away: the new step is then read from its heading.
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!open || !dialog || openDialogs[openDialogs.length - 1] !== dialog || !focusGone()) return;
+    if (!open || !dialog || openDialogs[openDialogs.length - 1] !== dialog) return;
+    // The pressed button was disabled while the answer was awaited and lost the focus: after a refusal it is the place to go on from.
+    const pressed = freeAgain();
+    if (pressed && dialog.contains(pressed)) { pressed.focus(); return; }
+    if (!focusGone()) return;
     const next = dialog.querySelector<HTMLElement>("[data-autofocus]") ?? dialog.querySelector<HTMLElement>("h2, h3") ?? dialog;
     if (!next.matches(FOCUSABLE_SELECTOR) && !next.hasAttribute("tabindex")) next.tabIndex = -1;
     next.focus();

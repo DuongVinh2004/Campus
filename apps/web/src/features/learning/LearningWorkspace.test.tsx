@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
-import { LearningWorkspace, currentSession, sessionNames } from "./LearningWorkspace";
+import { LearningWorkspace, currentSession, sessionNames, sessionRows } from "./LearningWorkspace";
 import { ChangeDetails } from "./VersionChanges";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { TypedTextGuard } from "@/components/shared/unsaved";
@@ -279,5 +279,18 @@ describe("learning workspace authorization and publication",()=>{
       `/me/reader-state/${versionId}`, expect.objectContaining({page_no:3,revision:failure === "offline" ? 0 : 7}), "PUT", undefined, {"X-Campus-Reader-Actor": readerActor},
     ));
     expect(api.write).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("sessions without documents", () => {
+  const row = (id: string, material_count?: number) => ({ id, offering_id: "o", sequence_no: Number(id), title: `Tuần ${id}: Học trên lớp`, description: "", starts_at: null, revision: 1, material_count }) as unknown as Parameters<typeof sessionRows>[0][number];
+  const shape = (rows: ReturnType<typeof sessionRows>) => rows.map(r => "run" in r ? r.run.map(x => x.id).join("+") : r.item.id);
+  const term = [row("1", 2), row("2", 0), row("3", 0), row("4", 0), row("5", 1), row("6", 0), row("7", 0), row("8", 0), row("9", 0)];
+  it("stand as one line, except the one in use, two of them, and for somebody who adds documents", () => {
+    expect(shape(sessionRows(term, "1", new Set()))).toEqual(["1", "2+3+4", "5", "6+7+8+9"]);
+    expect(shape(sessionRows(term, "7", new Set()))).toEqual(["1", "2+3+4", "5", "6", "7", "8", "9"]);
+    expect(shape(sessionRows(term, "1", new Set(["2"])))).toEqual(["1", "2", "3", "4", "5", "6+7+8+9"]);
+    expect(shape(sessionRows(term, "1", null))).toEqual(term.map(x => x.id));
+    expect(shape(sessionRows([row("1"), row("2"), row("3"), row("4")], "1", new Set()))).toEqual(["1", "2", "3", "4"]); // not known how many documents
   });
 });

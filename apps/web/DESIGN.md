@@ -13,7 +13,10 @@ Values live in `src/styles/tokens.css`; components use the tokens, never a colou
 - Dark: the same tokens with dark values, for every screen.
 - Typography: Be Vietnam Pro, self-hosted, weights 400 to 700. Running text is at least 15px, nothing is smaller than 13px, inputs on a phone are 16px.
 - No uppercase labels above headings. Headings wrap naturally (`text-wrap: pretty`), Vietnamese compound words are not split to balance a line.
-- Spacing: 4px base; 8/12/16/24/32/40/48. Cards 18px radius, inputs/buttons 12px.
+- Nine text sizes and no others: 13 label, 14 secondary, 15 running text, 16 row titles and leads, 18 and 20 panel headings, 24 figures and the heading of an empty page, 30 page title, 36 greeting (`--font-size-xs` to `--font-size-display`). On a phone the last four are 18, 20, 24 and 28.
+- Spacing: 4px base; 4/8/12/16/20/24/32/40/48. Three values hold every page together: `--gutter` (edge of the page: 32, 24 on a tablet, 16 on a phone), `--card-pad` (inside a card: 24, 16 on a phone), `--card-gap` (between cards: 20, 16 on a phone). What is not text (a row that lights up, a quiet button) may stand out of the text edge by its own padding; the text itself always starts on the edge.
+- Corners: 6 marks, 8 small controls, 12 buttons and fields, 18 cards, 24 the first field and dialogs, or fully round (`--radius-*`).
+- Icons: 14, 16, 18, 20, 24 or 28px, one line weight (1.7px) at every size. Empty-state pictures are the exception.
 - Elevation: borders and restrained shadows. No acrylic panels, neon gradients, glowing blobs or animated status claims.
 
 ## Layout and navigation
@@ -41,7 +44,7 @@ All of it lives in `src/styles/desktop.css`, in `min-width` queries, so the phon
 Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus-facts`, `.campus-field`, `.campus-note`, `.campus-alert[data-tone]`, `.campus-empty-state[data-tone]`, `.campus-pill[data-tone]`, `.campus-sheet`, `.campus-skeleton`, `.fluent-btn-primary`, `.fluent-btn-secondary`, `.btn-danger`. `src/components/shared/fields.tsx`, `DateInput.tsx`, `DetailList.tsx` and `AccessibleDialog.tsx` wrap the common parts.
 - Three kinds of switching, each with one look everywhere: the parts of a page are underlined tabs (`.tr-tabs`); two to four views of one list are a segmented control (`.campus-segments`); filters and quick picks are bordered chips (`.campus-quick`, `.campus-filter-chips`), the chosen one tinted with a blue border.
 - Underlined tabs that change the page in place are real tabs (`role=tab`, `tabKeys`, a panel they name); those that change the address are links. A filter is a pressed button, never a tab.
-- The heading of a panel is 19px, of an opened record or a dialog 22px, both as heavy as the base rule says.
+- The heading of a panel, of an opened record and of a dialog is 20px, as heavy as the base rule says.
 - What changes without a move of the focus is said aloud: `ResultCount` after a search or a filter, `aria-busy` while an answer is written. When a press takes its own button away, `keepFocus` puts the focus on the part around it.
 - Key figures of one panel stand in one strip divided by hairlines, not in separate grey boxes (`.campus-panel .campus-figures`).
 - In a long list only what is late or waits for this person may be a coloured label. The rest is plain text with an icon (`.campus-pill[data-plain]`, `CaseStatus plain`).

@@ -7,6 +7,7 @@ import { AppShell } from "../../components/AppShell";
 import { AsyncState } from "../../components/AsyncState";
 import { FeatureGate, refreshFeatures, useFeaturesLoaded } from "../../lib/features";
 import { useT } from "../../lib/i18n";
+import "@/lib/i18n/records";
 import type { FeatureKey } from "../../lib/feature-registry.generated";
 
 const FLAGS_WITHIN_MS = 8000;
@@ -17,7 +18,7 @@ export function FeatureOff() {
   const loaded = useFeaturesLoaded();
   const [late, setLate] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setLate(true), FLAGS_WITHIN_MS); return () => clearTimeout(timer); }, []);
-  if (!loaded) return <AsyncState status={late ? "error" : "loading"} onRetry={() => void refreshFeatures()} autoFocusRetry={false} />;
+  if (!loaded) return <AsyncState status={late ? "error" : "loading"} onRetry={() => void refreshFeatures()} />;
   return (
     <div role="status" className="campus-empty-state">
       <PowerOff aria-hidden="true" />

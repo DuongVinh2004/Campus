@@ -15,7 +15,7 @@ export function ChangeWhat({ change, course }: { change: ChangeFacts; course?: s
   return (
     <>
       <div className="campus-entry-what">
-        <strong>{change.student_code} {change.display_name}</strong>
+        <strong>{[change.display_name, change.student_code].filter(Boolean).join(" · ")}</strong>
         {course && <span>{course}</span>}
         <span>Điểm học phần: {changeSide(change.before)} thành <strong>{changeSide(change.after)}</strong></span>
         <span>{change.origin_label}{change.ticket_code && ` (hồ sơ ${change.ticket_code})`}: {change.reason}</span>

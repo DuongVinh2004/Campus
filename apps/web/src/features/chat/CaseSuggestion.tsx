@@ -3,6 +3,7 @@
 import React from "react";
 import { FileText } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { useFeature } from "../../lib/features";
 import { caseIntent, type CaseKind } from "./case-intent";
 

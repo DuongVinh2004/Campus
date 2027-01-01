@@ -219,7 +219,7 @@ export function KnowledgeDocuments() {
         )}
         {problem && <p role="alert" className="campus-alert" data-tone="danger">{whatNow(knowledgeErrorText(item.error_detail, item.error_code), item.can_retry)}</p>}
         <div className="campus-entry-actions">
-          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} aria-expanded={undated(item) ? open === "approve" : undefined} onClick={() => undated(item) ? ask("approve") : void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
+          {item.can_approve && <button type="button" className="fluent-btn-secondary" disabled={busy} aria-expanded={undated(item) ? open === "approve" : undefined} onClick={() => undated(item) ? ask("approve") : void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
           {item.can_reject && <button type="button" className="fluent-btn-secondary" aria-expanded={open === "reject"} onClick={() => ask("reject")}>Từ chối</button>}
           {item.can_approve && !undated(item) && <button type="button" className="campus-text-button" aria-expanded={open === "approve"} onClick={() => ask("approve")}>Duyệt kèm ghi chú</button>}
@@ -239,7 +239,7 @@ export function KnowledgeDocuments() {
           </div>
         )}
         <div className="kb-extra">
-          {/^https?:/.test(item.canonical_uri) && <a href={item.canonical_uri} target="_blank" rel="noreferrer" className="campus-text-button">Mở trang gốc<ExternalLink size={15} aria-hidden="true" /><span className="sr-only"> (mở thẻ mới)</span></a>}
+          {/^https?:/.test(item.canonical_uri) && <a href={item.canonical_uri} target="_blank" rel="noreferrer" className="campus-text-button">Mở trang gốc<ExternalLink size={16} aria-hidden="true" /><span className="sr-only"> (mở thẻ mới)</span></a>}
           {!!item.checks.length && <details className="campus-more"><summary>Kết quả kiểm tra tự động{item.checks.some(check => !check.ok) ? ` (${item.checks.filter(check => !check.ok).length} chưa đạt)` : ""}</summary>
             <ul className="kb-checks">{item.checks.map(check => <li key={check.name} data-ok={check.ok}><span>{check.label}</span><strong>{!check.ok ? "Chưa đạt" : check.look ? "Cần xem" : "Đạt"}</strong>{check.detail && <small>{check.detail}</small>}</li>)}</ul></details>}
           {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
@@ -287,8 +287,8 @@ export function KnowledgeDocuments() {
         {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       </div>
       <section className="campus-panel" aria-label="Tiến độ tài liệu">
-        <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ duyệt</span>}
-          <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
+        <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ bạn duyệt</span>}
+          <IconButton label="Tải lại" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         <WorkerNotice worker={listing?.worker} />
         {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query} />}
         {listing && (!!search || !!listing.items.length) && <SearchField label="Tìm trong danh sách" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} onChange={setSearch} />}

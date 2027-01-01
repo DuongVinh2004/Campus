@@ -9,6 +9,7 @@ import { ChevronRight } from "lucide-react";
 import { CheckedForm, Field, SearchField } from "@/components/shared/fields";
 import { DateInput } from "@/components/shared/DateInput";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { gradesApi, type GradeChange, type GradeQueue, type SheetLine, type SheetStatus } from "@/lib/records-api";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { fullDate, whenIn } from "@/lib/vn-date";
@@ -16,6 +17,7 @@ import { AppealsPanel } from "./Appeals";
 import { ChangeWhat, changeSide } from "./GradeChange";
 import { SchemePanel } from "./SchemePanel";
 import { SheetPill } from "./SheetPill";
+import { Code } from "@/components/shared/Code";
 import { Empty, Forbidden, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, TermSelect, useLoad, useOpenPart, useRecordWrite } from "./shared";
 
 /** UAM grades.approve and grades.publish. */
@@ -88,8 +90,8 @@ function ToPublish({ rows, onDone }: { rows: SheetLine[]; onDone: () => void }) 
   };
   if (may.length < 2) return <Lines title={title} rows={rows} />;
   return (
-    <Lines title={title} rows={rows} pick={row => <input type="checkbox" checked={picked.has(row.id)} disabled={row.second_person || (!picked.has(row.id) && picked.size >= TOGETHER)}
-      aria-label={`Chọn lớp ${row.section_code}`} onChange={() => flip(row.id)} />}>
+    <Lines title={title} rows={rows} pick={row => <label className="rec-tick"><input type="checkbox" checked={picked.has(row.id)} disabled={row.second_person || (!picked.has(row.id) && picked.size >= TOGETHER)}
+      aria-label={`Chọn lớp ${row.section_code}`} onChange={() => flip(row.id)} /></label>}>
       <div className="rec-actions"><button type="button" className="fluent-btn-primary" disabled={write.busy || !picked.size} onClick={() => void publish()}>Công bố {picked.size} lớp đã chọn</button></div>
       <RecordOutcome write={write} />
     </Lines>
@@ -103,7 +105,7 @@ function Lines({ title, rows, pick, children }: { title: string; rows: SheetLine
       <h2>{title}</h2>
       <ul className="rec-sessions">{rows.map(row => (
         <li key={row.id} className={pick && "rec-pick"}>{pick?.(row)}<Link plain href={sheetHref(row.id)} className="rec-session">
-          <span><strong>{row.course_name}, lớp {row.section_code}</strong><span>{row.lecturer_name ?? "Chưa có giảng viên"} · {row.student_count} sinh viên{row.approved_at ? ` · duyệt ${whenIn(row.approved_at, t)}` : row.submitted_at ? ` · gửi ${whenIn(row.submitted_at, t)}` : ""}{row.second_person && " · bạn đã nhập, gửi hoặc duyệt nên người khác công bố"}</span></span>
+          <span><strong>{row.course_name}, lớp <Code>{row.section_code}</Code></strong><span>{row.lecturer_name ?? "Chưa có giảng viên"} · {row.student_count} sinh viên{row.approved_at ? ` · duyệt ${whenIn(row.approved_at, t)}` : row.submitted_at ? ` · gửi ${whenIn(row.submitted_at, t)}` : ""}{row.second_person && " · bạn đã nhập, gửi hoặc duyệt nên người khác công bố"}</span></span>
           <span className="rec-session-do" data-quiet>Mở bảng điểm</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
       ))}</ul>
       {children}
@@ -172,7 +174,7 @@ function TermProgress({ data, chosen, onTerm, onDone }: { data: GradeQueue; chos
         <table className="campus-table campus-rows">
           <thead><tr><th scope="col">Lớp</th><th scope="col">Giảng viên</th><th scope="col">Hạn gửi điểm</th><th scope="col">Tình trạng</th></tr></thead>
           <tbody>{shown.slice(0, SHOWN).map(row => (
-            <tr key={row.id}><th scope="row"><Link plain href={sheetHref(row.id)}>{row.course_name}</Link><small>{row.section_code} · {row.student_count} sinh viên</small></th>
+            <tr key={row.id}><th scope="row"><Link plain href={sheetHref(row.id)}>{row.course_name}</Link><small><Code>{row.section_code}</Code> · {row.student_count} sinh viên</small></th>
               <td data-label="Giảng viên">{row.lecturer_name ?? "Chưa có"}</td>
               <td data-label="Hạn gửi điểm">{row.due_on ? fullDate(row.due_on) : "Chưa có lịch thi"}{row.overdue && <small className="campus-warn">Quá hạn</small>}</td>
               <td data-label="Tình trạng"><SheetPill status={row.status} /></td></tr>

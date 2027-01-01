@@ -77,10 +77,10 @@ export function YearTab({ year, terms, reload, onYearCreated, onYearDeleted }: O
           <h2>{year.name || year.code}</h2>
           <span className="campus-pill" data-tone={YEAR_TONE[year.status]}>{YEAR_STATUS_LABEL[year.status]}</span>
           {editable && !open && <div className="tr-row-actions">
-            <button type="button" className="campus-text-button" onClick={() => show("edit")}><Pencil size={17} aria-hidden="true" />Sửa</button>
-            {terms.length === 0 && !year.amends_id && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={removeYear}><Trash2 size={17} aria-hidden="true" />Bỏ kế hoạch</button>}
+            <button type="button" className="campus-text-button" onClick={() => show("edit")}><Pencil size={18} aria-hidden="true" />Sửa</button>
+            {terms.length === 0 && !year.amends_id && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={removeYear}><Trash2 size={18} aria-hidden="true" />Bỏ kế hoạch</button>}
           </div>}
-          {year.status === "APPROVED" && !open && <button type="button" className="campus-text-button" onClick={() => show("amend")}><Pencil size={17} aria-hidden="true" />Điều chỉnh kế hoạch</button>}
+          {year.status === "APPROVED" && !open && <button type="button" className="campus-text-button" onClick={() => show("amend")}><Pencil size={18} aria-hidden="true" />Điều chỉnh kế hoạch</button>}
         </div>
         <p className="campus-note">
           Bắt đầu {viDate(year.starts_on)}, tuần 1 tính từ thứ Hai {viDate(year.week1_monday)}.

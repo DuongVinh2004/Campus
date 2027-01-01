@@ -3,7 +3,7 @@
 // Pieces every training office screen uses: the rule findings, the preview -> confirm write flow, the simulated-data
 // note and the plain loading / empty / error / forbidden states.
 import React, { useCallback, useState, type ReactNode } from "react";
-import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
+import { AlertTriangle, Ban, Inbox, Info, LockKeyhole } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import { keepFocus, placeOf } from "@/components/shared/focus";
@@ -17,7 +17,7 @@ export function SimulatedNote() {
   return (
     <p className="campus-data-note" data-testid="simulated-note">
       <Info size={16} aria-hidden="true" />
-      Dữ liệu mô phỏng để chạy thử, không phải dữ liệu thật của HUCE.
+      Dữ liệu trên trang này là mô phỏng, chưa nối với hệ thống của HUCE.
     </p>
   );
 }
@@ -179,12 +179,15 @@ export function Loading({ label = "Đang tải…" }: { label?: string }) {
   return <AsyncState status="loading" loadingMessage={label} />;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="campus-empty-state" data-testid="empty"><Inbox aria-hidden="true" /><p>{children}</p></div>;
+/** Nothing there. Where that is the whole page, `title` says so and `action` is what the person can do next. */
+export function Empty({ title, action, children }: { title?: string; action?: ReactNode; children?: ReactNode }) {
+  return <div className="campus-empty-state" data-testid="empty"><Inbox aria-hidden="true" />{title && <h2>{title}</h2>}{children && <p>{children}</p>}{action}</div>;
 }
 
-export function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <AsyncState status="error" errorMessage={message} onRetry={onRetry} autoFocusRetry={false} />;
+/** What could not be read, and a way to ask again; `denied` is what to say when nothing failed but the person may not see it. */
+export function LoadError({ message, denied, onRetry }: { message: string | null | undefined; denied?: string; onRetry?: () => void }) {
+  if (!message && denied) return <div role="alert" className="campus-empty-state" data-tone="warning"><LockKeyhole aria-hidden="true" /><p>{denied}</p></div>;
+  return <AsyncState status="error" errorMessage={message ?? undefined} onRetry={onRetry} />;
 }
 
 export { Forbidden } from "@/components/Forbidden";

@@ -83,7 +83,7 @@ function StepRow({ step, next, onOpen }: { step: Step; next: boolean; onOpen?: (
       {step.state !== "DONE" && (
         <div className="tr-step-side">
           {step.due && <span data-late={step.state === "LATE" || undefined}>{step.state === "LATE" ? "Trễ hạn" : "Hạn"} {viDate(step.due)}</span>}
-          {onOpen && <button type="button" className={next ? "fluent-btn-primary" : "campus-text-button"} onClick={onOpen}>Làm bước này{next && <ArrowRight size={17} aria-hidden="true" />}</button>}
+          {onOpen && <button type="button" className={next ? "fluent-btn-primary" : "campus-text-button"} onClick={onOpen}>{next ? <>Làm bước này<ArrowRight size={18} aria-hidden="true" /></> : <>Mở<span className="sr-only"> phần {step.title}</span></>}</button>}
         </div>
       )}
     </li>

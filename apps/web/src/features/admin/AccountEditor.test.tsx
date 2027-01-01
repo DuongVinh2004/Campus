@@ -27,7 +27,7 @@ const agree = async (name: string) => fireEvent.click(within((await screen.findB
 
 it("a new temporary password needs a reason, is shown once and is gone after closing", async () => {
   const api = open(["SYSTEM_ADMIN"]);
-  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Cấp mật khẩu tạm" }));
   const form = screen.getByRole("form", { name: "Cấp mật khẩu tạm" });
   fireEvent.submit(form);
@@ -49,7 +49,7 @@ it("gives an officer the office whose cases they see, and takes it away with the
   const offices = { MOT_CUA: "Bộ phận Một cửa", TAI_CHINH: "Phòng Tài chính - Kế toán" };
   const api = open(["SYSTEM_ADMIN"], { "GET /v1/admin/accounts/s1": () => detail({ roles: ["SUPPORT_OFFICER"], class_code: null, program_code: null, cohort: null, service_unit: "TAI_CHINH", service_units: offices,
     roles_allowed: { STUDENT: "Sinh viên", SUPPORT_OFFICER: "Cán bộ Một cửa", TRAINING_OFFICER: "Phòng Đào tạo" } }) });
-  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
   const office = await screen.findByLabelText(/Đơn vị xử lý hồ sơ/);
   expect((office as HTMLSelectElement).value).toBe("TAI_CHINH");
   expect(within(office).getByRole("option", { name: "Bộ phận Một cửa (thấy mọi hồ sơ)" })).toBeTruthy();
@@ -63,7 +63,7 @@ it("gives an officer the office whose cases they see, and takes it away with the
 
 it("takes the second step off for somebody who lost the phone, with a reason", async () => {
   const api = open(["SYSTEM_ADMIN"], { "GET /v1/admin/accounts/s1": () => detail({ second_step: true }), "POST /v1/admin/accounts/previews/pv-1:confirm": () => ({ message: "", subject_id: "s1" }) });
-  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Gỡ xác thực hai bước" }));
   const form = screen.getByRole("form", { name: "Gỡ xác thực hai bước" });
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Mất điện thoại, đã gặp trực tiếp" } });
@@ -75,7 +75,7 @@ it("takes the second step off for somebody who lost the phone, with a reason", a
 
 it("says how to go on when the only answer with the password was lost", async () => {
   open(["SYSTEM_ADMIN"], { "POST /v1/admin/accounts/previews/pv-1:confirm": () => ({ message: "", replayed: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Cấp mật khẩu tạm" }));
   const form = screen.getByRole("form", { name: "Cấp mật khẩu tạm" });
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Sinh viên quên mật khẩu" } });
@@ -102,7 +102,7 @@ it.each([[["KNOWLEDGE_ADMIN"], true], [["SYSTEM_ADMIN"], false]])("offers none o
   open(roles);
   expect(await screen.findByRole("rowheader", { name: "Nguyễn Văn A" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Tạo tài khoản" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /^Mở/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Sửa/ })).toBeNull();
 });
 
 it("cannot be closed while the write is in flight: its answer carries the only copy of the password", async () => {
@@ -111,7 +111,7 @@ it("cannot be closed while the write is in flight: its answer carries the only c
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
   api.spy.mockImplementation(async (input, init) => { if (String(input).endsWith(":confirm")) await held; return answer(input, init); });
-  fireEvent.click(await screen.findByRole("button", { name: /^Mở/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Sửa/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Cấp mật khẩu tạm" }));
   const form = screen.getByRole("form", { name: "Cấp mật khẩu tạm" });
   fireEvent.change(within(form).getByRole("textbox"), { target: { value: "Sinh viên quên mật khẩu" } });

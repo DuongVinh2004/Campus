@@ -3,12 +3,14 @@
 // One class: who is in it, its days, attendance, leave requests and marks. The open part is in the address (`?id=…&tab=…`), so a
 // notification can lead straight to it. What a person may do here comes from the API (`can`).
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "@/components/shared/PageLink";
 import { ArrowLeft, BookOpen } from "lucide-react";
 import { SearchField } from "@/components/shared/fields";
 import { useNavEnabled } from "@/lib/features";
 import { NAV_FEATURE } from "@/lib/feature-registry.generated";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { PersonMark } from "@/components/brand/PersonMark";
 import { CourseMark } from "@/components/brand/CourseMark";
 import { classesApi, type ClassDetail as Detail, type ClassStudent } from "@/lib/records-api";
@@ -16,11 +18,15 @@ import { termName } from "@/lib/training-api";
 import { slotText } from "@/lib/vn-date";
 import { AssignmentsPanel } from "./AssignmentsPanel";
 import { AttendancePanel } from "./AttendancePanel";
+import { Code } from "@/components/shared/Code";
 import { LeavePanel } from "./LeavePanel";
-import { MarkSheet } from "./MarkSheet";
+
 import { MyAttendance } from "./MyAttendance";
 import { MyMarks } from "./MyMarks";
 import { AbsencePill, Empty, Loading, LoadError, matches, RecordsNote, SaveFileButton, sessionDay, sessionTime, useLoad, useOpenPart } from "./shared";
+
+// Only who marks the class opens this.
+const MarkSheet = dynamic(() => import("./MarkSheet").then(module => module.MarkSheet), { loading: () => <Loading /> });
 
 export const CLASS_TABS = ["students", "schedule", "attendance", "leave", "assignments", "grades"] as const;
 export type ClassTab = (typeof CLASS_TABS)[number];
@@ -37,7 +43,7 @@ export function ClassDetail({ id, tab: asked, session, assignment }: { id: strin
   const bar = useOpenPart(tab, data);
 
   const back = <Link href="/classes" className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />{t("cls.all")}</Link>;
-  if (found.forbidden || found.error) return <div className="tr-office rec">{back}<LoadError message={found.error ?? t("cls.notYours")} onRetry={found.reload} /></div>;
+  if (found.forbidden || found.error) return <div className="tr-office rec">{back}<LoadError message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></div>;
   if (!data) return <div className="tr-office rec">{back}<Loading label={t("cls.loadingOne")} /></div>;
   const student = data.relation === "STUDIES";
   // Recording is done standing in front of the class: the names come first, without the card and the parts of the class above them.
@@ -69,7 +75,7 @@ function ClassHead({ data }: { data: Detail }) {
       <CourseMark name={data.course_name} large />
       <div>
         <h2>{data.course_name}</h2>
-        <p>{data.section_code} · {t("cls.credits", { n: data.credits })} · {termName({ name: data.term_name, year_code: data.year_code })}</p>
+        <p><Code>{data.section_code}</Code> · {t("cls.credits", { n: data.credits })} · {termName({ name: data.term_name, year_code: data.year_code })}</p>
         <p>{t("cls.lecturer")}: <strong>{data.lecturer_name ?? t("cls.noLecturer")}</strong>{data.target_classes.length > 0 && <> · {t("cls.for", { classes: data.target_classes.join(", ") })}</>}</p>
       </div>
       <div className="rec-head-side">
@@ -87,7 +93,7 @@ function Students({ data }: { data: Detail }) {
   const t = useT();
   const [words, setWords] = useState("");
   const list = useLoad(`class-students:${data.id}`, () => classesApi.students(data.id));
-  if (list.error || list.forbidden) return <LoadError message={list.error ?? t("cls.notYours")} onRetry={list.reload} />;
+  if (list.error || list.forbidden) return <LoadError message={list.error} denied={t("cls.notYours")} onRetry={list.reload} />;
   if (!list.data) return <Loading label={t("cls.loadingStudents")} />;
   const rows = list.data.filter(row => matches(words, row.student_code, row.display_name, row.class_code));
   const staff = data.relation !== "STUDIES";
@@ -118,7 +124,7 @@ function StudentRow({ row, absence }: { row: ClassStudent; absence: boolean }) {
       <td className="rec-no">{row.no}</td>
       <td className="rec-code">{row.student_code}</td>
       <th scope="row"><span className="person"><PersonMark name={row.display_name ?? ""} /><span>{row.display_name ?? t("cls.noName")}{row.joined_at && <small>{t("cls.joined", { day: sessionDay({ starts_at: row.joined_at }, t) })}</small>}</span></span></th>
-      <td data-label={t("cls.homeClass")} data-empty={!row.class_code || undefined}>{row.class_code}</td>
+      <td data-label={t("cls.homeClass")} data-empty={!row.class_code || undefined}><Code>{row.class_code}</Code></td>
       {absence && <td data-label={t("cls.away")}>{parts.length ? <span>{parts.join(", ")}</span> : <span>{t("att.never")}</span>} <AbsencePill absence={a} /></td>}
     </tr>
   );
@@ -127,7 +133,7 @@ function StudentRow({ row, absence }: { row: ClassStudent; absence: boolean }) {
 function Days({ data }: { data: Detail }) {
   const t = useT();
   const days = useLoad(`class-days:${data.id}`, () => classesApi.sessions(data.id));
-  if (days.error || days.forbidden) return <LoadError message={days.error ?? t("cls.notYours")} onRetry={days.reload} />;
+  if (days.error || days.forbidden) return <LoadError message={days.error} denied={t("cls.notYours")} onRetry={days.reload} />;
   if (!days.data) return <Loading label={t("cls.loadingDays")} />;
   const items = days.data.items;
   const next = items.findIndex(item => !item.cancelled && Date.parse(item.ends_at) > Date.now());

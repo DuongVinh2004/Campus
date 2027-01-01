@@ -18,7 +18,7 @@ export function SchemePanel({ course, office }: { course?: string | null; office
   // Where focus belongs after the person's own step: the form just opened, the button it was opened with, or the term select.
   const step = useRef<{ opened?: string; closed?: string; term?: boolean }>({});
   const shut = () => { step.current = { closed: open }; setOpen(""); };
-  if (list.error || list.forbidden) return <LoadError message={list.error ?? "Chỉ trưởng bộ môn và Phòng Đào tạo đặt cơ cấu điểm."} onRetry={list.reload} />;
+  if (list.error || list.forbidden) return <LoadError message={list.error} denied={"Chỉ trưởng bộ môn và Phòng Đào tạo đặt cơ cấu điểm."} onRetry={list.reload} />;
   const data = list.data;
   if (!data) return <Loading label="Đang tải cơ cấu điểm…" />;
   const rows = data.items.filter(item => item.course_code === open || matches(words, item.course_code, item.course_name)); // what is typed in the open form goes with its line

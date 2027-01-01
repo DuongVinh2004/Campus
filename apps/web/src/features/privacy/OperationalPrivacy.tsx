@@ -7,7 +7,7 @@ import { AsyncState } from "@/components/AsyncState";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import { ApiClient, ApiClientError } from "@/lib/api/client";
 import { useShellRole } from "@/lib/shell-actor";
-import { MyDataRequests } from "./MyDataRequests";
+import { DataCopy, MyDataRequests } from "./MyDataRequests";
 import { Check, ChevronRight, ShieldAlert, ShieldCheck } from "lucide-react";
 
 type Notice = { version: string; effective_at: string; data_categories: string[]; purposes: string[]; retention_summary: string | Record<string, unknown>; disclaimer?: { statement?: string } };
@@ -54,6 +54,8 @@ function dataRows(notice: Notice, t: T, english: boolean): { name: string; kept:
   return [...kinds.map(code => ({ name: label(code, t), kept: kept.get(code) ?? "" })), ...loose.map(text => ({ name: t("privx.8"), kept: text }))];
 }
 
+/** The notice in two columns, with one's own records and requests among it. Those stay in reach even while the notice cannot be read,
+ *  and keep their place, so nothing typed is lost when it arrives. */
 function PrivacyNotice() {
   const t = useT();
   const { language } = useLanguage();
@@ -74,68 +76,71 @@ function PrivacyNotice() {
   const day = (iso: string, time = false) => new Date(iso).toLocaleString(language === "vi" ? "vi-VN" : "en-GB", {
     timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) });
 
-  if (error) return (
-    <div role="alert" className="campus-empty-state" data-tone="danger">
-      <ShieldAlert aria-hidden="true" />
-      <p>{error.text}</p>
-      {error.signIn ? <Link href="/login" className="fluent-btn-primary">{t("privx.3")}</Link>
-        : <button type="button" className="fluent-btn-secondary" onClick={() => setTick(n => n + 1)}>{t("privx.retry")}</button>}
+  const role = useShellRole();
+  const own = role !== "guest";
+
+  return (
+    <div className="privacy">
+      {notice?.disclaimer?.statement && <div className="campus-alert" data-tone="info"><ShieldCheck size={18} aria-hidden="true" /><p>{notice.disclaimer.statement}</p></div>}
+      <div className="privacy-columns">
+        <div>
+          {error ? (
+            <div role="alert" className="campus-empty-state" data-tone="danger">
+              <ShieldAlert aria-hidden="true" />
+              <p>{error.text}</p>
+              {error.signIn ? <Link href="/login" className="fluent-btn-primary">{t("privx.3")}</Link>
+                : <button type="button" className="fluent-btn-secondary" onClick={() => setTick(n => n + 1)}>{t("privx.retry")}</button>}
+            </div>
+          // About as tall as the notice will be, so what stands below it does not jump when it arrives.
+          ) : !notice ? <div className="privacy-wait"><AsyncState status="loading" loadingMessage={t("privx.4")} /></div> : (
+            <section className="campus-panel">
+              <h2>{t("privx.6")}</h2>
+              <p>{t("privx.keptLead")}</p>
+              <dl className="privacy-data">
+                {dataRows(notice, t, language === "en").map(row => <div key={row.name + row.kept}><dt>{row.name}</dt><dd>{row.kept || t("privx.notStated")}</dd></div>)}
+              </dl>
+            </section>
+          )}
+          {role && own && <MyDataRequests />}
+        </div>
+        <div>
+          {notice && <>
+            <section className="campus-panel">
+              <h2>{t("privx.outTitle")}</h2>
+              <ul className="privacy-out">{OUTSIDE.map(key => <li key={key}>{t(key)}</li>)}</ul>
+            </section>
+            <section className="campus-panel">
+              <h2>{t("privx.7")}</h2>
+              <ul className="privacy-uses">{(notice.purposes ?? []).map(item => <li key={item}><Check size={18} aria-hidden="true" />{label(item, t)}</li>)}</ul>
+            </section>
+            {consents && <section className="campus-panel">
+              <h2>{t("privx.9")}</h2>
+              {consents.length === 0 ? <p>{t("privx.10")}</p> : (
+                <ul className="campus-entries">
+                  {consents.map(record => (
+                    <li key={record.id} className="campus-entry">
+                      <div className="campus-entry-what"><strong>{label(record.purpose, t)}</strong><small>{day(record.recorded_at, true)}</small></div>
+                      <span className="campus-pill" data-tone={AGREED.has(record.decision) ? "success" : "neutral"}>{label(record.decision, t)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>}
+          </>}
+          {own && <section className="campus-panel">
+            <h2>{t("privx.own")}</h2>
+            <p>{t("privx.11")}</p>
+            <ul className="campus-choices">
+              {(!role || role === "student") && <li><Link href="/tickets"><span><strong>{t("privx.12")}</strong><small>{t("privx.12s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>}
+              <li><Link href="/chat"><span><strong>{t("privx.13")}</strong><small>{t("privx.13s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+            </ul>
+          </section>}
+          {role && own && <DataCopy />}
+        </div>
+      </div>
+      {notice && <p className="campus-data-note">{t("privx.version", { v: notice.version, d: day(notice.effective_at) })}</p>}
     </div>
   );
-  // As tall as the notice will be at least, so the cards below it do not jump when it arrives.
-  if (!notice) return <div className="privacy-wait"><AsyncState status="loading" loadingMessage={t("privx.4")} /></div>;
-  return (
-    <>
-      {notice.disclaimer?.statement && <div className="campus-alert" data-tone="info"><ShieldCheck size={18} aria-hidden="true" /><p>{notice.disclaimer.statement}</p></div>}
-      <section className="campus-panel">
-        <h2>{t("privx.6")}</h2>
-        <p>{t("privx.keptLead")}</p>
-        <dl className="privacy-data">
-          {dataRows(notice, t, language === "en").map(row => <div key={row.name + row.kept}><dt>{row.name}</dt><dd>{row.kept || t("privx.notStated")}</dd></div>)}
-        </dl>
-      </section>
-      <section className="campus-panel">
-        <h2>{t("privx.outTitle")}</h2>
-        <ul className="privacy-out">{OUTSIDE.map(key => <li key={key}>{t(key)}</li>)}</ul>
-      </section>
-      <section className="campus-panel">
-        <h2>{t("privx.7")}</h2>
-        <ul className="privacy-uses">{(notice.purposes ?? []).map(item => <li key={item}><Check size={17} aria-hidden="true" />{label(item, t)}</li>)}</ul>
-      </section>
-      {consents && <section className="campus-panel">
-        <h2>{t("privx.9")}</h2>
-        {consents.length === 0 ? <p>{t("privx.10")}</p> : (
-          <ul className="campus-entries">
-            {consents.map(record => (
-              <li key={record.id} className="campus-entry">
-                <div className="campus-entry-what"><strong>{label(record.purpose, t)}</strong><small>{day(record.recorded_at, true)}</small></div>
-                <span className="campus-pill" data-tone={AGREED.has(record.decision) ? "success" : "neutral"}>{label(record.decision, t)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>}
-      <p className="campus-data-note">{t("privx.version", { v: notice.version, d: day(notice.effective_at) })}</p>
-    </>
-  );
-}
-
-/** The way to one's own records stays in reach even while the notice cannot be read. */
-function OwnData() {
-  const t = useT();
-  const role = useShellRole();
-  if (role === "guest") return null;
-  return (<>
-    <section className="campus-panel">
-      <h2>{t("privx.own")}</h2>
-      <p>{t("privx.11")}</p>
-      <ul className="campus-choices">
-        {(!role || role === "student") && <li><Link href="/tickets"><span><strong>{t("privx.12")}</strong><small>{t("privx.12s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>}
-        <li><Link href="/chat"><span><strong>{t("privx.13")}</strong><small>{t("privx.13s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>
-      </ul>
-    </section>
-    {role && <MyDataRequests />}
-  </>);
 }
 
 export function OperationalPrivacy() {
@@ -144,7 +149,7 @@ export function OperationalPrivacy() {
     <AppShell activeNav="privacy">
       <div className="campus-page campus-narrow">
         <header className="campus-page-heading"><div><h1><PageMark />{t("privx.1")}</h1><p>{t("privx.2")}</p></div></header>
-        <div className="privacy"><PrivacyNotice /><OwnData /></div>
+        <PrivacyNotice />
       </div>
     </AppShell>
   );

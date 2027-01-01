@@ -7,6 +7,7 @@ import { useT } from "../../lib/i18n";
 import { scheduleApi, type ScheduleItem } from "../../lib/campus-ops-api";
 import { examSeasonExams, vnDaysUntil } from "../../lib/exam-season";
 import { vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
+import { Code } from "@/components/shared/Code";
 import { roleGate, useShellActor } from "../../lib/shell-actor";
 
 const WINDOW_DAYS = 30; // the same window as the schedule page's "Sắp tới" panel
@@ -63,7 +64,7 @@ export function ExamSeasonCard() {
                 {exam.location_label && (
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    {exam.location_label}
+                    <Code>{exam.location_label}</Code>
                   </span>
                 )}
               </div>

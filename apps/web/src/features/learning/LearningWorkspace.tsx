@@ -1,24 +1,25 @@
 "use client";
 
+import { focusLost } from "@/components/shared/focus";
 import { PageMark } from "@/components/brand/page-mark";
 import { useLanguage } from "../../lib/i18n";
+import "@/lib/i18n/learning";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconButton } from "../../components/shared/IconButton";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, FileText, Link2, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ChevronDown, FileText, Link2, RefreshCw, Sparkles } from "lucide-react";
 import { AppShell, type Role } from "../../components/AppShell";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { DateInput } from "../../components/shared/DateInput";
 import { LearningGateway, LearningApiError, type LearningCapabilities, type LearningExitTicket, type LearningMaterial, type LearningOcrAnchor, type LearningOffering, type LearningPreview, type LearningReaderMetadata, type LearningSession, type LearningVersionChangeSet } from "../../lib/data/api/learning-gateway";
 import type { ReaderState, ReaderSelection, ReaderAnnotation } from "./reader/LearningPdfReader";
 import { hasLectureContent } from "./lecture-file";
-import { LearningDiscussion } from "./LearningDiscussion";
+
 import { ReadingInstructions, type ReadingInstruction } from "./ReadingInstructions";
-import { LearningPresentation,type PresentationPosition } from "./LearningPresentation";
+import type { PresentationPosition } from "./LearningPresentation";
 import { LearningNotifications,type LearningUpdate } from "./LearningNotifications";
-import { LearningExplanation } from "./LearningExplanation";
-import { LectureTutorSettings, StudySettingsPreview } from "./LectureTutorSettings";
+
 import { SessionPageFeedback, StudentPageFeedback } from "./PageFeedback";
 import { PageExplanations, explanationLabels } from "./PageExplanations";
 import { IdeaCards, IdeaShareSummary } from "./IdeaCards";
@@ -29,10 +30,9 @@ import { useFeatureSwitch } from "@/lib/features";
 import { leaveBy } from "@/components/shared/unsaved";
 import { wordOn } from "@/lib/mutation-feedback";
 import { dayMonth, shortWeekday } from "@/lib/vn-date";
-import { ExitTicketDetail } from "./ExitTicketDetail";
+
 import { ExitTicketPreviewDetails, SessionExitTickets } from "./ExitTickets";
 import { SessionPracticeSets } from "./PracticeSets";
-import { AccessibleText, OcrReleasePreview } from "./AccessibleText";
 import { CAMPUS_TIMEZONE, classDateTime, classDateTimeText, classDateTimeToUtc, classTimeZone, zoneName, zoneNote } from "./learning-time";
 import styles from "./learning.module.css";
 import { LearningSessionNotice, PreservedActivity, useLearningSession } from "./learning-session";
@@ -40,9 +40,17 @@ import { LearningMetadataForm } from "./LearningMetadataForm";
 import {LearningUploadForm,type UploadDraft} from './LearningUploadForm';
 import type {LearningVersion} from '../../lib/data/api/learning-gateway';
 
-// Opening a document brings the PDF viewer, and the tutor brings Markdown and formulas: the list of classes needs neither.
+// Opening a document brings the PDF viewer and what stands around it, and the tutor brings Markdown and formulas: the list of classes needs none of it.
 const LearningPdfReader = dynamic(() => import("./reader/LearningPdfReader").then(module => module.LearningPdfReader));
 const LectureTutor = dynamic(() => import("./LectureTutor").then(module => module.LectureTutor));
+const LectureTutorSettings = dynamic(() => import("./LectureTutorSettings").then(module => module.LectureTutorSettings));
+const StudySettingsPreview = dynamic(() => import("./LectureTutorSettings").then(module => module.StudySettingsPreview));
+const LearningDiscussion = dynamic(() => import("./LearningDiscussion").then(module => module.LearningDiscussion));
+const LearningPresentation = dynamic(() => import("./LearningPresentation").then(module => module.LearningPresentation));
+const LearningExplanation = dynamic(() => import("./LearningExplanation").then(module => module.LearningExplanation));
+const AccessibleText = dynamic(() => import("./AccessibleText").then(module => module.AccessibleText));
+const OcrReleasePreview = dynamic(() => import("./AccessibleText").then(module => module.OcrReleasePreview));
+const ExitTicketDetail = dynamic(() => import("./ExitTicketDetail").then(module => module.ExitTicketDetail));
 
 type Catalog = { id: string; name?: string; code?: string; title?: string; display_name?: string; subject_id?: string; user_id?: string; role?: string; status?: string; revision?: number };
 type Bookmark = { id: string; page_no: number; label: string; revision: number };
@@ -81,6 +89,20 @@ export function sessionNames(items: LearningSession[]) {
   const titles = items.map(item => sessionLabel(item).what);
   return new Map(items.map((item, index) => [item.id,
     item.first_material && titles.indexOf(titles[index]) !== titles.lastIndexOf(titles[index]) ? item.first_material : titles[index]]));
+}
+const RUN_MIN = 3;
+/** The sessions in order, where three or more in a row without documents stand as one line until it is opened. Never the one in use,
+ *  and never for somebody who adds documents (`open` null): they look for exactly those. */
+export function sessionRows(items: LearningSession[], current: string, open: ReadonlySet<string> | null): ({ item: LearningSession } | { run: LearningSession[] })[] {
+  const rows: ({ item: LearningSession } | { run: LearningSession[] })[] = [];
+  for (let i = 0; i < items.length;) {
+    let end = i;
+    while (open && end < items.length && items[end].material_count === 0 && items[end].id !== current) end++;
+    if (end - i >= RUN_MIN && !open?.has(items[i].id)) { rows.push({ run: items.slice(i, end) }); i = end; continue; }
+    const stop = Math.max(end, i + 1);
+    for (; i < stop; i++) rows.push({ item: items[i] });
+  }
+  return rows;
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function readLink(search:string):ReaderLink|null {
@@ -203,6 +225,7 @@ export function LearningWorkspace() {
   const timeZone = classTimeZone(offering?.timezone);
   // The list of a term is long: it opens at the session in use, by scrolling the list alone and never the page.
   const sessionList = useRef<HTMLElement>(null);
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set()); // weeks without documents that were unfolded
   useEffect(() => {
     const row = sessionList.current?.querySelector<HTMLElement>("[aria-pressed=true]"), nav = sessionList.current;
     if (!row || !nav) return;
@@ -490,7 +513,7 @@ export function LearningWorkspace() {
     if (!readerId || !reader || !Number.isInteger(page) || page < 1 || page > reader.page_count) return;
     setOcrNavigation(previous => ({ generation: readerGeneration, sequence: (previous?.sequence ?? 0) + 1, page, quote }));
     setIdeaCitation(undefined);
-    bringIntoView("learning-reader-page");
+    bringIntoView("learning-reader-page", focusLost() ? "learning-reader" : undefined);
   }
   /** Open a lecture with a question in the assistant's box, for the student to send or change. */
   function askIn(versionId: string, page: number, text: string) {
@@ -773,7 +796,7 @@ export function LearningWorkspace() {
             </option>)}
           </select>
         </label>}
-        <IconButton label={t("lwx.21")} variant="outline" icon={<RefreshCw size={17} />} disabled={busy || loading} onClick={() => {
+        <IconButton label={t("lwx.21")} variant="outline" icon={<RefreshCw size={18} />} disabled={busy || loading} onClick={() => {
           if (!capabilities || capabilities.enabled === false || capabilities.available === false) {
             restart(); return;
           }
@@ -841,9 +864,11 @@ export function LearningWorkspace() {
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
-        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name={...sessionLabel(item),what:called.get(item.id)};return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
+        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessionRows(sessions, sessionId, manageable ? null : openRuns).map(row=>{if("run" in row){const [first,last]=[row.run[0],row.run[row.run.length-1]].map(item=>sessionLabel(item).when);return <button key={row.run[0].id} className={styles.run} onClick={()=>setOpenRuns(old=>new Set(old).add(row.run[0].id))}>
+          <small>{first} – {last.replace(/^\D+/u,"")}</small> <span>{t("lwx.noDocs",{n:row.run.length})}<ChevronDown size={16} aria-hidden="true" /></span></button>;}
+          const item=row.item,name={...sessionLabel(item),what:called.get(item.id)};return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
           <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>
-          {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}{!!item.assisted_count && has("learning.study_assistant") && <> <em className={styles.aiMark}><Sparkles size={13} aria-hidden="true" /> {t("sta.badgeShort")}</em></>}</button>;})}</nav>}
+          {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}{!!item.assisted_count && has("learning.study_assistant") && <> <em className={styles.aiMark}><Sparkles size={14} aria-hidden="true" /> {t("sta.badgeShort")}</em></>}</button>;})}</nav>}
         {manageable && <details className={styles.addSession}><summary>Thêm buổi học</summary><LearningMetadataForm actorId={actorId} draftId={`new-session:${offeringId}`} className={styles.stack} disabled={busy}
           initialValues={{title:""}} basis={{sequence_no:Math.max(0,...sessions.map(item=>item.sequence_no))+1}}
           toPayload={({values,basis})=>({title:values.title.trim(),description:"",sequence_no:basis.sequence_no,starts_at:null})}
@@ -863,19 +888,19 @@ export function LearningWorkspace() {
           {activeSession && <p>{[sessionLabel(activeSession).when, activeSession.starts_at ? classDateTimeText(activeSession.starts_at, timeZone, language) : "", materials.length ? t("lwx.docs", { n: materials.length }) : ""].filter(Boolean).join(" · ")}</p>}
           {activeSession?.description && <p className={styles.sessionAbout}>{activeSession.description}</p>}
         </div>
-        {manageable && activeSession && sessions.length > 1 && <div className={styles.order}><IconButton label="Đưa buổi lên" icon={<ArrowUp size={17} />} disabled={busy||sessions[0]?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,-1))} /><IconButton label="Đưa buổi xuống" icon={<ArrowDown size={17} />} disabled={busy||sessions.at(-1)?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,1))} /></div>}
+        {manageable && activeSession && sessions.length > 1 && <div className={styles.order}><IconButton label="Đưa buổi lên" icon={<ArrowUp size={18} />} disabled={busy||sessions[0]?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,-1))} /><IconButton label="Đưa buổi xuống" icon={<ArrowDown size={18} />} disabled={busy||sessions.at(-1)?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,1))} /></div>}
         </header>
         {manageable && <p id="learning-class-timezone" className="sr-only">Giờ nhập theo {zoneName(timeZone)}.</p>}
         {sessionId && !materials.length && <div className="campus-empty-state"><FileText aria-hidden="true" /><p>{t("lwx.40")}</p></div>}
         <ul className={styles.materials}>{materials.map(item=><li key={item.id} className={styles.material}>
-          <div className={styles.materialHead}><i aria-hidden="true"><FileText size={21} /></i><div>
+          <div className={styles.materialHead}><i aria-hidden="true"><FileText size={20} /></i><div>
             <h3>{item.title}</h3>{item.description && <p>{item.description}</p>}
             {has("learning.study_assistant") && item.versions?.some(version => version.id === item.current_published_version_id && version.capabilities?.study_assistant?.available)
               && <p className={styles.aiMark}><Sparkles size={14} aria-hidden="true" /> {t("sta.badge")}</p>}
             {(manageable || item.visibility === "HIDDEN" || !item.current_published_version_id) && <p className={`${styles.badge} ${item.visibility === "HIDDEN" || !item.current_published_version_id ? styles.badgeMuted : styles.badgeLive}`}>{item.visibility === "HIDDEN" ? "Đang ẩn" : item.current_published_version_id ? "Đã công bố" : "Chưa công bố"}</p>}
           </div>
           {item.current_published_version_id && <button className={styles.primary} disabled={busy} onClick={()=>turnTo(()=>openVersion(item.current_published_version_id!,undefined,undefined,sessionId))}>{t("lwx.41")}</button>}
-          {manageable&&materials.length>1&&<div className={styles.order}><IconButton label="Đưa bài lên" icon={<ArrowUp size={17} />} disabled={busy||materials[0]?.id===item.id} onClick={()=>void run(()=>reorderMaterial(item.id,-1))} /><IconButton label="Đưa bài xuống" icon={<ArrowDown size={17} />} disabled={busy||materials.at(-1)?.id===item.id} onClick={()=>void run(()=>reorderMaterial(item.id,1))} /></div>}
+          {manageable&&materials.length>1&&<div className={styles.order}><IconButton label="Đưa bài lên" icon={<ArrowUp size={18} />} disabled={busy||materials[0]?.id===item.id} onClick={()=>void run(()=>reorderMaterial(item.id,-1))} /><IconButton label="Đưa bài xuống" icon={<ArrowDown size={18} />} disabled={busy||materials.at(-1)?.id===item.id} onClick={()=>void run(()=>reorderMaterial(item.id,1))} /></div>}
           </div>
           {(manageable || (item.versions?.length ?? 0) > 1 || !item.current_published_version_id) && <div className={styles.tools}>
           <details><summary>{t("lwx.42")}</summary>{item.versions?.length ? item.versions.map(version=><div className={styles.version} key={version.id}>

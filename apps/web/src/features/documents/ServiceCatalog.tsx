@@ -21,7 +21,7 @@ export function ServiceCatalog({ onChoose, authenticated, signedIn = false, load
   const guided = useFeature("agent.procedures");
   const action = (item: typeof services[number]) => {
     // One name per service: a screen reader listed three identical buttons.
-    const look = (key: MessageKey) => ({ className: "fluent-btn-secondary", "aria-label": `${t(key)}: ${t(item.title)}`, children: <>{t(key)}<ArrowRight size={17} aria-hidden="true" /></> });
+    const look = (key: MessageKey) => ({ className: "fluent-btn-secondary", "aria-label": `${t(key)}: ${t(item.title)}`, children: <>{t(key)}<ArrowRight size={18} aria-hidden="true" /></> });
     if (!authenticated && (signedIn || loading)) return null;
     if (!authenticated) return <Link href="/login?redirect=%2Fservices" {...look("svc.login")} />;
     // Three services of equal weight: none of them is the one thing to do here, so none is the solid button.

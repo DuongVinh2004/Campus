@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { AlertTriangle, ExternalLink, LockKeyhole, X } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { CitationSource, type CitationSourceBinding } from "./CitationSource";
 import { useSourceReviewStates } from "../../lib/use-source-review-states";
@@ -85,7 +86,7 @@ export function CitationDrawer({ isOpen, citations, activeId, onClose, onReportI
           return <article key={cite.id} data-source={cite.id} data-active={citations.length > 1 && cite.id === activeId || undefined}>
             <h3>{cite.index !== undefined && <b className="campus-citation-n">{cite.index}</b>}{cite.title}</h3>
             {(cite.locator || version) && <p className="campus-citation-place">{[cite.locator, version].filter(Boolean).join(" · ")}</p>}
-            {warning && <p className="campus-citation-warn" data-tone={warning[1]}><AlertTriangle size={17} aria-hidden="true" />{t(warning[0])}</p>}
+            {warning && <p className="campus-citation-warn" data-tone={warning[1]}><AlertTriangle size={18} aria-hidden="true" />{t(warning[0])}</p>}
             {cite.quote && <blockquote>{quoteOf(cite).nodes}</blockquote>}
             {(cite.authority || cite.effectiveDate) && <dl className="campus-facts">
               {cite.authority && <div><dt>{t("cite.1")}</dt><dd>{cite.authority}</dd></div>}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { LearningGateway, type LearningPreview } from "../../lib/data/api/learning-gateway";
@@ -165,7 +166,7 @@ export function LearningDiscussion({ versionId, renditionId, selection: chosen, 
         <button type="button" aria-pressed={tab==="notes"} onClick={()=>setTab("notes")}>{t("ldx.56")}{liveNotes.length>0&&<small>{liveNotes.length}</small>}</button>
         {asking&&<button type="button" aria-pressed={tab==="questions"} onClick={()=>setTab("questions")}>{t("ldx.57")}{questions.length>0&&<small>{questions.length}</small>}</button>}
       </div>
-      <IconButton label={t("ldx.11")} icon={<RefreshCw size={17} />} disabled={busy} onClick={()=>void run(async()=>{})} />
+      <IconButton label={t("ldx.11")} icon={<RefreshCw size={18} />} disabled={busy} onClick={()=>void run(async()=>{})} />
     </div>
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status" className={`${styles.alert} ${styles.done}`}>{notice}</p>}
     <p className={styles.where} data-chosen={picked&&picked.anchor.kind!=="PAGE"?true:undefined}>

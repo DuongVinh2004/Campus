@@ -46,7 +46,7 @@ export function SecondStep({ forced, onDone, onTurnedOn }: { forced?: boolean; o
   return (
     <section className="campus-panel rec-panel" aria-label={t("two.title")}>
       <div className="campus-panel-head"><h2>{t(forced ? "two.forcedTitle" : "two.title")}</h2>{now?.on && !codes && <span className="campus-pill" data-tone="success"><ShieldCheck size={16} aria-hidden="true" />{t("two.on")}</span>}</div>
-      {mine.error || mine.forbidden ? <LoadError message={mine.error ?? t("me.noAccess")} onRetry={mine.reload} /> : !now ? <Loading label={t("two.loading")} />
+      {mine.error || mine.forbidden ? <LoadError message={mine.error} denied={t("me.noAccess")} onRetry={mine.reload} /> : !now ? <Loading label={t("two.loading")} />
         : codes ? <RecoveryCodes codes={codes} onSaved={saved} />
         : setup ? <NewPhone setup={setup} busy={busy} onSend={confirm} onClose={stop} />
         : <>

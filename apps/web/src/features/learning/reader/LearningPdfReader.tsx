@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import React, { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask, TouchManager } from "pdfjs-dist";
 import type { PDFViewer, PDFLinkService, PDFFindController, EventBus } from "pdfjs-dist/web/pdf_viewer.mjs";
@@ -408,9 +409,9 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
   const downloadHref = (version.download_allowed ?? version.capabilities?.download) ? (version.download_path ?? version.content_path.replace(/\/content$/, "/download")) : null;
   const openSidebar = (tab: "pages" | "outline" | "bookmarks") => setSidebar(sidebar === tab ? null : tab);
   const viewModes: { id: ReaderState["scroll_mode"]; label: string; icon: React.ReactNode }[] = [
-    { id: "vertical", label: t("pdfx.16"), icon: <Rows3 size={17} aria-hidden="true" /> },
-    { id: "horizontal", label: t("pdfx.17"), icon: <Columns2 size={17} aria-hidden="true" /> },
-    { id: "page", label: t("pdfx.18"), icon: <FileIcon size={17} aria-hidden="true" /> },
+    { id: "vertical", label: t("pdfx.16"), icon: <Rows3 size={18} aria-hidden="true" /> },
+    { id: "horizontal", label: t("pdfx.17"), icon: <Columns2 size={18} aria-hidden="true" /> },
+    { id: "page", label: t("pdfx.18"), icon: <FileIcon size={18} aria-hidden="true" /> },
   ];
 
   return <section ref={shell} className={`learning-pdf-reader ${focused ? "learning-reader-focused" : ""} ${className}`} aria-label={t("pdfx.65", { v: version.title })}>
@@ -441,24 +442,24 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
       </div>
       <span className="lpr-divider" aria-hidden="true" />
       <div className="lpr-group">
-        <IconButton label={t("pdfx.22")} disabled={!ready} onClick={() => zoom(scale - 0.25)}><Minus size={17} aria-hidden="true" /></IconButton>
+        <IconButton label={t("pdfx.22")} disabled={!ready} onClick={() => zoom(scale - 0.25)}><Minus size={18} aria-hidden="true" /></IconButton>
         <output className="lpr-zoom" aria-label={t("pdfx.23")}>{Math.round(scale * 100)}%</output>
-        <IconButton label={t("pdfx.24")} disabled={!ready} onClick={() => zoom(scale + 0.25)}><Plus size={17} aria-hidden="true" /></IconButton>
-        <IconButton label={t("pdfx.25")} disabled={!ready} onClick={() => zoom("page-width")}><MoveHorizontal size={17} aria-hidden="true" /></IconButton>
-        <IconButton label={t("pdfx.26")} disabled={!ready} onClick={() => zoom("page-fit")}><Scan size={17} aria-hidden="true" /></IconButton>
+        <IconButton label={t("pdfx.24")} disabled={!ready} onClick={() => zoom(scale + 0.25)}><Plus size={18} aria-hidden="true" /></IconButton>
+        <IconButton label={t("pdfx.25")} disabled={!ready} onClick={() => zoom("page-width")}><MoveHorizontal size={18} aria-hidden="true" /></IconButton>
+        <IconButton label={t("pdfx.26")} disabled={!ready} onClick={() => zoom("page-fit")}><Scan size={18} aria-hidden="true" /></IconButton>
       </div>
       <span className="lpr-divider" aria-hidden="true" />
       <div className="lpr-group" role="group" aria-label={t("pdfx.15")}>
         {viewModes.map(item => <IconButton key={item.id} label={item.label} pressed={mode === item.id} disabled={!ready} onClick={() => changeMode(item.id)}>{item.icon}</IconButton>)}
-        <IconButton label="Xoay" disabled={!ready} onClick={() => { if (runtime.current) runtime.current.viewer.pagesRotation = (runtime.current.viewer.pagesRotation + 90) % 360; }}><RotateCw size={17} aria-hidden="true" /></IconButton>
+        <IconButton label="Xoay" disabled={!ready} onClick={() => { if (runtime.current) runtime.current.viewer.pagesRotation = (runtime.current.viewer.pagesRotation + 90) % 360; }}><RotateCw size={18} aria-hidden="true" /></IconButton>
       </div>
     </div>
     {searchOpen && <form className="lpr-search" role="search" onSubmit={e => { e.preventDefault(); search(); }}>
       <Search size={16} aria-hidden="true" />
       <input aria-label={t("pdfx.35")} placeholder={t("pdfx.35")} value={query} onChange={e => setQuery(e.target.value)} autoFocus />
       <span role="status" className="lpr-matches">{matches}</span>
-      <IconButton label={t("pdfx.37")} disabled={!ready || !query.trim()} onClick={() => search(true)}><ChevronUp size={17} aria-hidden="true" /></IconButton>
-      <IconButton label={t("pdfx.36")} type="submit" disabled={!ready || !query.trim()}><ChevronDown size={17} aria-hidden="true" /></IconButton>
+      <IconButton label={t("pdfx.37")} disabled={!ready || !query.trim()} onClick={() => search(true)}><ChevronUp size={18} aria-hidden="true" /></IconButton>
+      <IconButton label={t("pdfx.36")} type="submit" disabled={!ready || !query.trim()}><ChevronDown size={18} aria-hidden="true" /></IconButton>
     </form>}
     {version.has_text_layer === false && <p className="learning-reader-notice">{t("pdfx.38")}</p>}
     {status && <p className="learning-reader-notice" role="status">{status}</p>}
@@ -474,11 +475,11 @@ export function LearningPdfReader({ version, initialState, bookmarks = [], onSta
     <div className="learning-reader-body">
       {(sidebar || labelTyped) && <aside className="learning-reader-sidebar" hidden={!sidebar} aria-label={t("pdfx.51")}>
         <div className="lpr-side-tabs">
-          <IconButton label={t("pdfx.11")} pressed={sidebar === "pages"} onClick={() => openSidebar("pages")}><LayoutGrid size={17} aria-hidden="true" /></IconButton>
-          <IconButton label={t("pdfx.12")} pressed={sidebar === "outline"} onClick={() => openSidebar("outline")}><ListTree size={17} aria-hidden="true" /></IconButton>
-          <IconButton label={t("pdfx.13")} pressed={sidebar === "bookmarks"} onClick={() => openSidebar("bookmarks")}><Bookmark size={17} aria-hidden="true" /></IconButton>
+          <IconButton label={t("pdfx.11")} pressed={sidebar === "pages"} onClick={() => openSidebar("pages")}><LayoutGrid size={18} aria-hidden="true" /></IconButton>
+          <IconButton label={t("pdfx.12")} pressed={sidebar === "outline"} onClick={() => openSidebar("outline")}><ListTree size={18} aria-hidden="true" /></IconButton>
+          <IconButton label={t("pdfx.13")} pressed={sidebar === "bookmarks"} onClick={() => openSidebar("bookmarks")}><Bookmark size={18} aria-hidden="true" /></IconButton>
           <span className="lpr-spacer" />
-          <IconButton label={t("pdfx.52")} onClick={() => setSidebar(null)}><X size={17} aria-hidden="true" /></IconButton>
+          <IconButton label={t("pdfx.52")} onClick={() => setSidebar(null)}><X size={18} aria-hidden="true" /></IconButton>
         </div>
         <div className="lpr-side-list">
           {sidebar === "pages" && doc && Array.from({ length: count }, (_, i) => <PageThumbnail key={i} doc={doc} pageNo={i + 1} selected={current === i + 1} onSelect={() => go(i + 1)} />)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadProblem } from "@/features/home/loaded";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/shared/PageLink";
 import { CircleCheck, Clock3, EyeOff } from "lucide-react";
@@ -84,10 +85,11 @@ export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
   const roles = useShellActor()?.roles;
   const [items, setItems] = useState<NudgeItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string | null>(null); // the list itself could not be loaded
   const [removed, setRemoved] = useState<{ key: string; title: string; text: MessageKey } | null>(null);  // the last item pressed away, for "undo"
 
   const load = useCallback(() => {
-    nudgesApi.today().then(r => { setItems(r.items); setError(null); }).catch(e => setError(problemMessage(e, t("tasks.loadFailed"))));
+    nudgesApi.today().then(r => { setItems(r.items); setError(null); setUnread(null); }).catch(e => setUnread(problemMessage(e, t("tasks.loadFailed"))));
   }, [t]);
   useEffect(load, [load]);
 
@@ -100,14 +102,14 @@ export function TodayTasks({ quiet = false }: { quiet?: boolean }) {
     <section aria-labelledby="today-tasks-title" className="campus-panel today-panel">
       <header><h2 id="today-tasks-title">{t("tasks.title")}</h2></header>
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
-      {!items && !error && <p role="status" className="today-empty">{t("tasks.loading")}</p>}
+      {unread ? <LoadProblem text={unread} onRetry={load} /> : !items && <p role="status" className="today-empty">{t("tasks.loading")}</p>}
       {removed && (
         <p className="today-undo" role="status">
           <span>{t(removed.text, { title: removed.title })}</span>
           <button type="button" className="campus-text-button" onClick={() => void act(() => nudgesApi.restore(removed.key), null)}>{t("tasks.undo")}</button>
         </p>
       )}
-      {items && items.length === 0 && !error && <p className="today-empty"><CircleCheck size={19} aria-hidden="true" />{t("tasks.empty")}</p>}
+      {items && items.length === 0 && !error && !unread && <p className="today-empty"><CircleCheck size={20} aria-hidden="true" />{t("tasks.empty")}</p>}
       {items && items.length > 0 && (
         <ul className="today-tasks">
           {items.map(item => (

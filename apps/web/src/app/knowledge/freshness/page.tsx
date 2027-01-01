@@ -7,8 +7,8 @@ import { FreshnessPanel } from "../../../features/knowledge/FreshnessPanel";
 
 export default function KnowledgeFreshnessPage() {
   return (
-    <AppShell activeNav="knowledge" title="Hiệu lực của nguồn">
-      <KnowledgeArea current="freshness" title="Hiệu lực của nguồn" description="Nguồn nào sắp hết hạn hoặc cần rà soát lại, để trợ lý không dùng tài liệu đã cũ.">
+    <AppShell activeNav="knowledge" title="Hiệu lực">
+      <KnowledgeArea current="freshness" title="Hiệu lực" description="Nguồn nào sắp hết hạn hoặc cần rà soát lại, để trợ lý không dùng tài liệu đã cũ.">
         <FreshnessPanel />
       </KnowledgeArea>
     </AppShell>

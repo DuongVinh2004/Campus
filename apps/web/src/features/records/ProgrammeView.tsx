@@ -7,6 +7,7 @@ import Link from "@/components/shared/PageLink";
 import { Award, BookCheck, ChevronDown, Route } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { progressApi, type Condition, type ConditionCode, type CourseState, type Programme, type StudyWarning } from "@/lib/study-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";

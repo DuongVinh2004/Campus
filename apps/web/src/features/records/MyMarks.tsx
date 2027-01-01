@@ -5,6 +5,7 @@ import { Award, SpellCheck2 } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import Link from "@/components/shared/PageLink";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { gradesApi, type Standing } from "@/lib/records-api";
 import { fullDate } from "@/lib/vn-date";
 import { Empty, Loading, LoadError, useLoad, useNumbers } from "./shared";
@@ -19,7 +20,7 @@ export function MyMarks({ sectionId, courseName }: { sectionId: string; courseNa
   const t = useT();
   const { mark } = useNumbers();
   const own = useLoad(`my-marks:${sectionId}`, () => gradesApi.own(sectionId));
-  if (own.error || own.forbidden) return <LoadError message={own.error ?? t("cls.notYours")} onRetry={own.reload} />;
+  if (own.error || own.forbidden) return <LoadError message={own.error} denied={t("cls.notYours")} onRetry={own.reload} />;
   if (!own.data) return <Loading label={t("grd.loadingMine")} />;
   const { scheme, marks, result, appeal, status, versions } = own.data;
   return (

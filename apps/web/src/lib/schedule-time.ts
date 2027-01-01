@@ -1,4 +1,5 @@
 /** Schedule time helpers. Everything is computed in Asia/Ho_Chi_Minh, never in the browser's time zone. */
+import { clockRange } from "./vn-date";
 
 export const SCHEDULE_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
@@ -38,7 +39,7 @@ export function vnTimeRange(startIso: string, endIso: string): string {
   const start = new Date(startIso);
   const end = new Date(endIso);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
-  return `${clockFormat.format(start)} – ${clockFormat.format(end)}`;
+  return clockRange(clockFormat.format(start), clockFormat.format(end));
 }
 
 const EXAM_WORD = /(^|[\s\-–—:(])(thi|kiểm tra)(?=$|[\s\-–—:)])/iu;

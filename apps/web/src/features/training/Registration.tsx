@@ -5,8 +5,9 @@
 // "Lưu đăng ký" (preview, confirm card, Idempotency-Key), cancelling, changing class and waiting for a full class within the round,
 // withdrawal requests in the withdrawal round and wishes in the wish round. The rules run on the server; a BLOCK finding (credits above the maximum,
 // full section, clash...) refuses the save and is shown with its clause.
+import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, Info, Search } from "lucide-react";
+import { CalendarCheck, CircleCheck, Info, Search } from "lucide-react";
 import { leaveBy } from "@/components/shared/unsaved";
 import {
   ROUND_KIND_LABEL, WEEKDAY_LABEL, WITHDRAWAL_STATUS_LABEL, WISH_STATUS_LABEL, roundLate, termName, viDate,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/training-api";
 import { openRounds, registrationApi, type CreditLimits, type RegistrationEnrolment, type RegistrationTerm, type RegistrationWish, type WaitingPlace } from "@/lib/registration-api";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
+import { Code } from "@/components/shared/Code";
 import { WeekGrid, type GridEntry } from "./WeekGrid";
 
 const counted = (e: { counts_toward_credits?: boolean | number }) => e.counts_toward_credits === undefined || !!e.counts_toward_credits;
@@ -80,7 +82,7 @@ export function Registration() {
               {terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></label>
         )}
       </div>
-      {terms.length === 0 ? <Empty>Chưa có học kỳ nào công bố thời khóa biểu.</Empty>
+      {terms.length === 0 ? <Empty title="Chưa có học kỳ nào mở đăng ký" action={<Link href="/announcements" className="fluent-btn-secondary">Xem thông báo</Link>}>Phòng Đào tạo báo ngày mở đăng ký trong mục Thông báo.</Empty>
         : term && <TermRegistration key={term.id} term={term} limits={data.limits} onChanged={current.reload} />}
       <SimulatedNote />
     </div>
@@ -213,6 +215,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
     return <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => wait(s)}>Chờ chỗ<span className="sr-only"> lớp {s.section_code}</span></button>;
   };
   const myWishes = (wishes.data ?? []).filter(w => w.term_id === term.id);
+  const done = enrolOpen && active.length > 0 && mine.length === 0; // nothing left to choose
   const notice = open.find(r => r.notice?.text)?.notice?.text;
 
   return (
@@ -230,13 +233,14 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
           <p>Lời nhắn của phòng: {term.hold.note}</p>
         </div></div>
       )}
-      <div className="reg-columns">
+      <div className="reg-columns" data-done={done || undefined}>
         <aside className="reg-side" aria-label="Đăng ký của bạn">
           <CreditBar current={term.credits} adding={adding} limits={limits} />
           <WriteOutcome error={write.error} findings={write.findings} />
 
           <section className="campus-panel" aria-label="Lớp đã đăng ký">
             <h2>Lớp đã đăng ký{active.length > 0 && <small> {active.length} lớp</small>}</h2>
+            {done && <p className="reg-done"><CircleCheck size={18} aria-hidden="true" />Bạn đã đăng ký tất cả học phần đang mở cho ngành và khóa của mình.</p>}
             {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {termName(term)}.</p> : (
               <ul className="campus-entries">
                 {active.map(e => (
@@ -244,7 +248,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                     <div className="campus-entry-what">
                       <strong>{e.course_name}</strong>
                       <span>{slots(sectionsById[e.section_id])}</span>
-                      <small>{e.section_code}, {e.credits} tín chỉ{counted(e) ? "" : " (không tính vào tổng)"}</small>
+                      <small><Code>{e.section_code}</Code>, {e.credits} tín chỉ{counted(e) ? "" : " (không tính vào tổng)"}</small>
                     </div>
                     {e.withdrawal_status && <span className="campus-pill" data-tone={e.withdrawal_status === "PENDING" ? "warning" : "neutral"}>Rút bớt: {WITHDRAWAL_STATUS_LABEL[e.withdrawal_status].toLowerCase()}</span>}
                     <div className="campus-entry-actions">
@@ -294,7 +298,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
                 <h3 className="tr-sub">Lớp bạn đang chờ</h3>
                 <ul className="campus-entries">{queue.map(q => (
                   <li key={q.id} className="campus-entry" aria-label={`Chờ ${q.section_code}`}>
-                    <div className="campus-entry-what"><strong>{q.course_name}</strong><small>{q.section_code}{q.position ? `, bạn là người thứ ${q.position}` : ""}. Có chỗ thì hệ thống ghi bạn vào lớp và báo ngay.</small></div>
+                    <div className="campus-entry-what"><strong>{q.course_name}</strong><small><Code>{q.section_code}</Code>{q.position ? `, bạn là người thứ ${q.position}` : ""}. Có chỗ thì hệ thống ghi bạn vào lớp và báo ngay.</small></div>
                     <div className="campus-entry-actions"><button type="button" className="campus-text-button" disabled={write.busy} onClick={() => stopWaiting(q)}>Thôi chờ<span className="sr-only"> lớp {q.section_code}</span></button></div>
                   </li>
                 ))}</ul>
@@ -304,7 +308,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
               <details className="campus-more">
                 <summary>Đã hủy hoặc đã rút ({ended.length})</summary>
                 <ul className="campus-entries">{ended.map(e => (
-                  <li key={e.id} className="campus-entry" data-muted><div className="campus-entry-what"><strong>{e.course_name}</strong><small>{e.section_code}, {e.credits} tín chỉ</small></div>
+                  <li key={e.id} className="campus-entry" data-muted><div className="campus-entry-what"><strong>{e.course_name}</strong><small><Code>{e.section_code}</Code>, {e.credits} tín chỉ</small></div>
                     <span className="campus-pill" data-tone="neutral">{e.status === "WITHDRAWN" ? "Đã rút" : "Đã hủy"}</span></li>
                 ))}</ul>
               </details>
@@ -312,7 +316,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
           </section>
         </aside>
         <div className="reg-main">
-          {enrolOpen && (
+          {enrolOpen && !done && (
             <section className="campus-panel" aria-label="Lớp mở cho bạn">
               <h2>Lớp mở cho ngành và khóa của bạn{mine.length > 0 && <small> {new Set(mine.map(s => s.course_code)).size} học phần</small>}</h2>
               {mine.length > 0 && <div className="reg-filter" role="search" aria-label="Lọc lớp">

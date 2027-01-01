@@ -4,6 +4,7 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markd
 import remarkGfm from "remark-gfm";
 import { Check, Copy, Lightbulb, Mail, Phone } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { CITE, type AssistantBlock } from "./answer-marks";
 import { answerShapes } from "./answer-shapes";
 import { provideAnswer } from "./AssistantContent";
@@ -24,7 +25,7 @@ function CodeBlock({ children, language }: { children: string; language?: string
   return <div className="chat-code">
     <div><span>{language || t("chat2.5")}</span>
       <button type="button" onClick={() => void copy()} aria-label={copied ? t("chat.47") : t("chat.24")}>
-        {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{copied ? t("chat.23") : t("chat.24")}
+        {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copied ? t("chat.23") : t("chat.24")}
       </button></div>
     <pre tabIndex={0}><code>{children}</code></pre>
   </div>;
@@ -57,7 +58,7 @@ const MARKDOWN: Components = {
   h1: ({ children }) => <h2>{children}</h2>,
   table: Table,
   li: ({ className, children }) => className?.includes("answer-derived")
-    ? <li className={className}><Lightbulb size={19} aria-hidden="true" /><div>{children}</div></li> : <li className={className}>{children}</li>,
+    ? <li className={className}><Lightbulb size={20} aria-hidden="true" /><div>{children}</div></li> : <li className={className}>{children}</li>,
   code: ({ className, children }) => {
     const language = /language-(\w+)/.exec(className || "")?.[1];
     return language || String(children).includes("\n")

@@ -19,11 +19,12 @@ import { DateInput } from "@/components/shared/DateInput";
 import { ResultCount } from "@/components/shared/ResultCount";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { usePageHash } from "@/lib/use-page-hash";
-import { addDays, dayName, hhmm, minutesOf, vnToday } from "@/lib/vn-date";
+import { addDays, clockRange, dayName, hhmm, minutesOf, vnToday } from "@/lib/vn-date";
 import { RoomBookingDialog, type Slot } from "./RoomBookingDialog";
 import { MyBookings } from "./MyBookings";
 import { RoomDay, RoomDayScale } from "./RoomDay";
 import { RoomStatusAction } from "./RoomStatusAction";
+import { Code } from "@/components/shared/Code";
 import { buildingText, busyDuring, featureText, KIND_KEYS, placeText } from "./room-format";
 
 export { featureLabel, viDate } from "./room-format";
@@ -156,7 +157,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
     if (room.status === "MAINTENANCE") return t("rooms2.11");
     if (!day?.busy[room.id] && !closedText) return t("rooms5.dayUnknown"); // not known is not free
     const taken = busyDuring(day?.busy[room.id], slot.start, slot.end);
-    return taken.length > 0 ? t("rooms5.busyAt", { time: taken.map((b) => `${hhmm(minutesOf(b.starts_at))} – ${hhmm(minutesOf(b.ends_at))}`).join(", ") }) : null;
+    return taken.length > 0 ? t("rooms5.busyAt", { time: taken.map((b) => `${clockRange(hhmm(minutesOf(b.starts_at)), hhmm(minutesOf(b.ends_at)))}`).join(", ") }) : null;
   };
   // A room the person may not take at all (a student and a lecture hall) is shown apart, with who can take it said once.
   const allowed = rooms.filter((room) => room.booking_mode !== null);
@@ -168,7 +169,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
   const free = closedText ? [] : allowed.filter((room) => reasonFor(room) === null);
   const taken = allowed.filter((room) => !free.includes(room));
   const others = rooms.filter((room) => room.booking_mode === null);
-  const when = `${dayName(slot.date, t)}, ${slot.start} – ${slot.end}`;
+  const when = `${dayName(slot.date, t)}, ${clockRange(slot.start, slot.end)}`;
 
   const kindName = (room: Room) => (KIND_KEYS[room.kind] ? t(KIND_KEYS[room.kind]) : room.kind);
   const row = (room: Room, canBook: boolean) => {
@@ -178,7 +179,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
         <div className="room-what">
           <h3>{room.display_name}</h3>
           <p className="room-meta">
-            {!room.display_name.includes(room.room_code) && <span>{room.room_code}</span>}
+            {!room.display_name.includes(room.room_code) && <span><Code>{room.room_code}</Code></span>}
             <span>{placeText(room, t)}</span>
             <span>{t("rooms3.5", { n: room.capacity })}</span>
             {!room.display_name.toLowerCase().startsWith(kindName(room).toLowerCase()) && <span>{kindName(room)}</span>}
@@ -245,7 +246,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
             <select id="end-time-select" value={slot.end} onChange={(e) => setSlot((s) => ({ ...s, end: e.target.value }))}>{endTimes.map((time) => <option key={time}>{time}</option>)}</select>
           </div>
           <button type="button" className="fluent-btn-secondary rooms-more" aria-expanded={filtersOpen} aria-controls="room-more-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
-            <SlidersHorizontal size={17} aria-hidden="true" />{t("rooms5.more")}{extraFilters > 0 && ` (${extraFilters})`}
+            <SlidersHorizontal size={18} aria-hidden="true" />{t("rooms5.more")}{extraFilters > 0 && ` (${extraFilters})`}
           </button>
           <div id="room-more-filters" className="rooms-extra" data-open={filtersOpen || undefined}>
             <div className="campus-field">

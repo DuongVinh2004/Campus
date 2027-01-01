@@ -12,6 +12,7 @@ import { ALSO_CALLED, innerPages } from "../lib/inner-pages";
 import { BellMenu } from "./BellMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { takeFirst } from "@/lib/first-request";
+import { askWhoAmI } from "@/lib/who-am-i";
 import { useShortcuts } from "@/lib/shortcuts";
 import { GlobalSearch } from "./GlobalSearch";
 import { PageMark, PageMarkContext } from "./brand/page-mark";
@@ -56,6 +57,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  SquarePen,
   Sparkles,
   X,
   PanelLeftClose,
@@ -143,7 +145,7 @@ const knowledgeNavigation: NavigationItem[] = [
   { key: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard, roles: ["staff", "admin"], grantedTo: ["SUPPORT_OFFICER", "SYSTEM_ADMIN"] },
   { key: "notifications", label: "nav.notifications", href: "/notifications", icon: Bell, roles: ["student", "lecturer", "staff", "admin", "contributor", "training", "board"] },
   { key: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone, roles: ["student", "lecturer", "guest", "staff", "admin", "contributor", "training", "board"] },
-  { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone, roles: ["lecturer", "staff", "admin"] },
+  { key: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: SquarePen, roles: ["lecturer", "staff", "admin"] },
   { key: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck, roles: ["student", "lecturer", "staff", "admin"] },
   { key: "admin", label: "nav.adminOverview", href: "/admin", icon: Settings2, roles: ["admin"] },
   { key: "knowledge", label: "nav.knowledgeSources", href: "/knowledge/sources", icon: BookOpen, roles: ["admin"] },
@@ -214,7 +216,7 @@ const PAGE_TITLES: Record<string, MessageKey> = {
 };
 
 // Pages the menu does not list, or lists under the account.
-const PAGE_ICONS: Record<string, typeof House | undefined> = { account: CircleUserRound, help: CircleHelp, privacy: ShieldCheck, memory: Brain };
+const PAGE_ICONS: Record<string, typeof House | undefined> = { account: CircleUserRound, help: CircleHelp, privacy: LockKeyhole, memory: Brain };
 const pageMark = (key: string) => {
   const icon = PAGE_ICONS[key] ?? knowledgeNavigation.find(item => item.key === key)?.icon;
   return icon ? { icon, area: key } : null;
@@ -225,7 +227,7 @@ export function CampusBrand({ href = "/" }: { href?: string }) {
   return (
     <Link href={href} className="campus-brand">
       <span className="campus-brand-mark">
-        <GraduationCap size={22} strokeWidth={1.9} aria-hidden="true" />
+        <GraduationCap size={24} aria-hidden="true" />
       </span>
       <span className="campus-brand-text">
         <strong className="campus-brand-title">
@@ -265,6 +267,7 @@ export function AppShell({
   // "visitor": the server knows no account here; "ended": it knew one a moment ago, in this same visit.
   const [signedOut, setSignedOut] = useState<"visitor" | "ended" | null>(null);
   const [actorLoaded, setActorLoaded] = useState(false);
+  const [notKnown, setNotKnown] = useState(false); // asked three times, no answer
   const asking = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" && !actorLoaded;
   const currentActor = localActor ?? runtime?.actor;
   const shownActor = currentActor ?? (asking ? lastActor : null);
@@ -314,19 +317,28 @@ export function AppShell({
   const operational = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true";
   const unreadCount = useUnreadNotifications(operational && !!localActor);
   const session = useLearningSession(operational && activeNav !== "learning" ? localActor?.user_id || localActor?.subject_id || "" : "", localActor?.roles, checkSessionOnResume);
+  const [askAgain, setAskAgain] = useState(0);
   useEffect(() => {
     if (!operational) return;
-    let active = true;
-    const ask = () => fetch(`${CAMPUS_API_BASE_URL}/v1/users/me`, { credentials: "include", cache: "no-store" });
-    void (takeFirst("me")?.catch(ask) ?? ask())
-      .then(response => {
-        if (active) setSignedOut(response.status !== 401 ? null : lastActor ? "ended" : "visitor");
-        return response.ok ? response.json() : null;
-      })
-      .then(actor => { lastActor = actor; if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : actor); setActorLoaded(true); } })
-      .catch(() => { if (active) { setLocalActor(previous => checkSessionOnResume && previous ? previous : null); setActorLoaded(true); } });
-    return () => { active = false; };
-  }, [operational, checkSessionOnResume]);
+    const stop = new AbortController();
+    void askWhoAmI({ signal: stop.signal, first: takeFirst("me") }).then(async response => {
+      if (!response.ok && response.status !== 401) throw new Error(`account: ${response.status}`);
+      const actor: ShellActor | null = response.ok ? await response.json() : null;
+      const before = lastActor;
+      lastActor = actor;
+      if (stop.signal.aborted) return;
+      setSignedOut(actor ? null : before ? "ended" : "visitor");
+      setLocalActor(previous => checkSessionOnResume && previous ? previous : actor);
+      setActorLoaded(true); setNotKnown(false);
+    }).catch(() => { if (!stop.signal.aborted) setNotKnown(true); }); // no answer is not "nobody": the menu stays, the page says so
+    return () => stop.abort();
+  }, [operational, checkSessionOnResume, askAgain]);
+  useEffect(() => {
+    if (!notKnown) return;
+    const retry = () => { if (document.visibilityState === "visible") setAskAgain(value => value + 1); };
+    window.addEventListener("online", retry); document.addEventListener("visibilitychange", retry);
+    return () => { window.removeEventListener("online", retry); document.removeEventListener("visibilitychange", retry); };
+  }, [notKnown]);
   // With a temporary password the API opens nothing but its change, so every other page would fail piece by piece.
   const mustChangePassword = !!localActor?.must_change_password;
   const mustSetUpSecondStep = !!localActor?.must_set_up_second_step;
@@ -380,6 +392,11 @@ export function AppShell({
   useShortcuts({ "?": () => setKeysOpen(true), "[": toggleNavigation }, operational);
 
   const locked = !!signedOut && !localActor && needsAccount;
+  const accountFailed = <div role="alert" className={chat ? "campus-empty-state" : "campus-alert campus-session-alert"} data-tone="warning">
+    <AlertCircle size={18} aria-hidden="true" />
+    <p>{t("shell.accountFailed")}</p>
+    <button type="button" className="fluent-btn-secondary" onClick={() => setAskAgain(value => value + 1)}>{t("asx.retry")}</button>
+  </div>;
   const mark = useMemo(() => pageMark(activeNav), [activeNav]);
   const pageTitle = title ?? t(ROLE_LABELS[userRole]?.[activeNav] ?? PAGE_TITLES[activeNav] ?? "shellx.37");
 
@@ -399,7 +416,7 @@ export function AppShell({
     if (item.external) {
       return (
         <a key={item.key} href={item.href} target="_blank" rel="noreferrer" title={t(item.label)} onClick={closeMenu} className="campus-nav-item">
-          <item.icon size={20} strokeWidth={1.8} aria-hidden="true" />
+          <item.icon size={20} aria-hidden="true" />
           <span className="campus-nav-label">{t(item.label)}</span>
           <ExternalLink size={14} className="campus-external-icon" aria-hidden="true" />
         </a>
@@ -410,7 +427,7 @@ export function AppShell({
       <Link key={item.key} href={item.href} onClick={closeMenu} title={t(item.label)}
         aria-label={unread ? `${t(item.label)}, ${t("shell.unread", { n: unreadCount })}` : undefined}
         aria-current={isActive ? "page" : undefined} className={"campus-nav-item" + (isActive ? " is-active" : "")}>
-        <item.icon size={20} strokeWidth={isActive ? 2.1 : 1.8} aria-hidden="true" />
+        <item.icon size={20} aria-hidden="true" />
         <span className="campus-nav-label">{t(item.label)}</span>
         {unread && (
           <span className="campus-nav-count" data-testid="notification-badge">
@@ -451,7 +468,7 @@ export function AppShell({
           <div className="campus-nav-group">
             {navItems.filter(item => item.key === "rooms").map(renderNavItem)}
             {renderNavItem({ key: "notifications", label: "shellx.43", href: "/notifications", icon: Bell, roles: [] })}
-            {renderNavItem({ key: "privacy", label: "shellx.44", href: "/privacy", icon: ShieldCheck, roles: [] })}
+            {renderNavItem({ key: "privacy", label: "shellx.44", href: "/privacy", icon: LockKeyhole, roles: [] })}
           </div>
         )}
       </nav>
@@ -474,10 +491,11 @@ export function AppShell({
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     {/* React moves it to the head. Next's own metadata carries no title: it would come back over this one after every load. */}
     <title>{`${pageTitle} · Campus 24/7`}</title>
-    <div ref={shellRef} className={"campus-app" + (chat ? " campus-app-chat" : "")} data-campus-ui="v2">
+    <div ref={shellRef} className={"campus-app" + (chat ? " campus-app-chat" : "")} data-campus-ui="v2" data-tabbar={(operational && tabs.length > 0) || undefined}>
       <a href="#main-content" className="skip-link">
         {t("shellx.31")}
       </a>
+      {chat && <a href="#chat-input" className="skip-link">{t("shellx.toAsk")}</a>}
 
       <aside className="campus-sidebar" aria-label={t("shellx.32")} data-collapsed={navigationCollapsed} style={{ width: navigationCollapsed ? 72 : navigationWidth }}>
         <button type="button" className="campus-nav-collapse" aria-label={navigationCollapsed ? t("shellx.33") : t("shellx.34")} title={navigationCollapsed ? t("shellx.33") : t("shellx.34")} onClick={toggleNavigation}>{navigationCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}</button>
@@ -490,7 +508,7 @@ export function AppShell({
         {!chat && <header className="campus-toolbar" role="banner" data-search={searchOpen ? "open" : undefined}>
           <button ref={menuRef} type="button" className="campus-icon-button campus-menu-trigger" aria-label={t("shellx.36")}
             aria-expanded={mobileOpen} aria-controls="campus-mobile-navigation" onClick={() => setMobileOpen(true)}>
-            <Menu size={21} aria-hidden="true" />
+            <Menu size={20} aria-hidden="true" />
           </button>
           <div className="campus-toolbar-brand"><CampusBrand href={isPublic ? "/chat" : "/"} /></div>
 
@@ -500,7 +518,7 @@ export function AppShell({
               pages={[...navItems.map(item => ({ label: t(item.label), href: item.href, external: item.external, icon: item.icon, also: alsoCalled(item.key) })),
                 ...(operational ? [...(localActor && navEnabled("account") ? [{ label: t("nav.account"), href: "/account", icon: CircleUserRound, also: alsoCalled("account") }] : []),
                   { label: t("nav.help"), href: "/help", icon: CircleHelp, also: alsoCalled("help") },
-                  { label: t("nav.privacy"), href: "/privacy", icon: ShieldCheck, also: alsoCalled("privacy") }] : [])]}
+                  { label: t("nav.privacy"), href: "/privacy", icon: LockKeyhole, also: alsoCalled("privacy") }] : [])]}
               inner={navItems.flatMap(item => innerPages(item.key, actorRoles).filter(page => page.features?.some(featureOn) ?? true).map(page => ({ ...page, icon: item.icon })))}
               scope={operational && localActor ? (userRole === "student" ? "student"
                 // Only the roles the staff queue serves (STAFF_ROLES in the API); a knowledge administrator would get 403.
@@ -510,7 +528,7 @@ export function AppShell({
             />
             <button type="button" className="campus-icon-button campus-search-trigger" aria-label={searchOpen ? t("shell.closeSearch") : t("shell.openSearch")}
               aria-expanded={searchOpen} onClick={() => setSearchOpen(value => !value)}>
-              {searchOpen ? <X size={21} aria-hidden="true" /> : <Search size={20} aria-hidden="true" />}
+              {searchOpen ? <X size={20} aria-hidden="true" /> : <Search size={20} aria-hidden="true" />}
             </button>
             <BellMenu unread={unreadCount} signedIn={operational && !!localActor} />
           </div>
@@ -524,6 +542,7 @@ export function AppShell({
           <AlertCircle size={18} aria-hidden="true" />
           <p>{t("shell.sessionEnded")}. <a href={sessionLoginHref()}>{t("shell.signInAgain")}</a></p>
         </div>}
+        {notKnown && !chat && accountFailed}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>
           <PageMarkContext.Provider value={mark}>
           {locked ? (
@@ -536,17 +555,17 @@ export function AppShell({
                 <a href={sessionLoginHref()} className="fluent-btn-primary"><LogIn size={18} aria-hidden="true" />{t("account.signIn")}</a>
               </div>
             </div>
-          ) : children}
+          ) : notKnown && chat ? <div className="chat-not-opened">{accountFailed}</div> : children}
           </PageMarkContext.Provider>
         </main>
 
         {!chat && !operational && (
           <footer className="campus-footer" role="contentinfo">
             <span>
-              © 2026 Campus 24/7 <span aria-hidden="true">·</span> {t("shellx.39")}
+              © Campus 24/7 <span aria-hidden="true">·</span> {t("shellx.39")}
             </span>
             <Link href="/privacy">
-              Thông tin & quyền riêng tư <ArrowRight size={13} aria-hidden="true" />
+              Thông tin & quyền riêng tư <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </footer>
         )}
@@ -559,13 +578,13 @@ export function AppShell({
       {operational && tabs.length > 0 && <nav className="campus-tabbar" aria-label={t("shellx.40")}>
         {(pending ? TAB_WAIT.map(key => tabs.find(item => item.key === key) ?? key) : tabs).map(item => typeof item === "string" ? <span key={item} className="campus-tabbar-wait" aria-hidden="true"><span className="campus-skeleton" /></span> : (
           <Link key={item.key} href={item.href} aria-current={activeNav === item.key ? "page" : undefined} data-main={item.key === "chat" ? "" : undefined}>
-            <span className="campus-tabbar-icon"><item.icon size={22} strokeWidth={activeNav === item.key ? 2.2 : 1.8} aria-hidden="true" /></span>
+            <span className="campus-tabbar-icon"><item.icon size={24} aria-hidden="true" /></span>
             <span>{t(TAB_LABELS[item.key] ?? item.label)}</span>
           </Link>
         ))}
         <button type="button" aria-expanded={mobileOpen} aria-controls="campus-mobile-navigation" onClick={() => setMobileOpen(true)}
           data-current={!pending && !tabs.some(item => item.key === activeNav) ? "" : undefined}>
-          <span className="campus-tabbar-icon"><Menu size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+          <span className="campus-tabbar-icon"><Menu size={24} aria-hidden="true" /></span>
           <span>{t("nav.more")}</span>
         </button>
       </nav>}
@@ -587,7 +606,7 @@ export function AppShell({
             onClick={closeMenu}
             aria-label={t("shellx.42")}
           >
-            <X size={21} aria-hidden="true" />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
         <div id="campus-mobile-navigation" className="campus-mobile-nav-inner">

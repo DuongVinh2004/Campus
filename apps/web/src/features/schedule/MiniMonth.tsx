@@ -79,8 +79,8 @@ export function MiniMonth({ monday, today, version, onPick }: {
     <section ref={root} className="campus-panel month" aria-label={t("month.title")}>
       <header>
         <h2 aria-live="polite">{t("month.name", { month: month + 1, year })}</h2>
-        <IconButton label={t("month.back")} icon={<ChevronLeft size={19} />} onClick={() => step(-1)} />
-        <IconButton label={t("month.next")} icon={<ChevronRight size={19} />} onClick={() => step(1)} />
+        <IconButton label={t("month.back")} icon={<ChevronLeft size={20} />} onClick={() => step(-1)} />
+        <IconButton label={t("month.next")} icon={<ChevronRight size={20} />} onClick={() => step(1)} />
       </header>
       <table role="grid" aria-label={t("month.name", { month: month + 1, year })}>
         <thead><tr>{DAYS.map(name => <th key={name} scope="col">{t(name)}</th>)}</tr></thead>

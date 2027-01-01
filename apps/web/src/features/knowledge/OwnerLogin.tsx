@@ -28,7 +28,7 @@ export function OwnerLogin() {
     <main className="campus-login">
       <section className="campus-login-panel" aria-hidden="true">
         <div className="campus-login-brand campus-login-brand-inverse">
-          <span className="campus-login-mark"><GraduationCap size={25} strokeWidth={1.9} /></span>
+          <span className="campus-login-mark"><GraduationCap size={24} /></span>
           <span>Campus 24/7<small>{t("login.subtitle")}</small></span>
         </div>
         <div className="campus-login-pitch">
@@ -50,7 +50,7 @@ export function OwnerLogin() {
         </div>
         <div className="campus-login-card space-y-6">
           <div className="campus-login-brand campus-login-brand-compact">
-            <span className="campus-login-mark" aria-hidden="true"><GraduationCap size={25} strokeWidth={1.9} /></span>
+            <span className="campus-login-mark" aria-hidden="true"><GraduationCap size={24} /></span>
             <span>Campus 24/7<small>{t("login.subtitle")}</small></span>
           </div>
           <div>
@@ -93,7 +93,7 @@ export function OwnerLogin() {
               <span className="campus-login-password">
                 <input className="fluent-input campus-login-input" type={showPassword ? "text" : "password"} name="password" autoComplete="current-password" required maxLength={200} />
                 <button type="button" className="campus-login-reveal inline-flex items-center gap-1" aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>
-                  {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                   <span>{showPassword ? t("login.hide") : t("login.show")}</span>
                   <span className="sr-only">{t("login.passwordWord")}</span>
                 </button>
@@ -106,7 +106,7 @@ export function OwnerLogin() {
           </form>
           <Link href="/chat" className="campus-login-alt">
             <span>{t("login.openChat")}</span>
-            <ArrowRight size={17} aria-hidden="true" />
+            <ArrowRight size={18} aria-hidden="true" />
           </Link>
           <p className="campus-login-help">{t("login.forgot")} <a href="/help">{t("nav.help")}</a> · <a href="/privacy">{t("nav.privacy")}</a></p>
         </div>

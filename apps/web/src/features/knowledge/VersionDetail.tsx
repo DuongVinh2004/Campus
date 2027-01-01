@@ -38,7 +38,7 @@ export function VersionDetail({ version, source, job, mine, busy, draft, onDraft
         {source?.owner_unit && <div><dt>Đơn vị ban hành</dt><dd>{source.owner_unit}</dd></div>}
         {link && <div><dt>Trang gốc</dt><dd><a href={link} target="_blank" rel="noreferrer">{link.replace(/^https?:\/\//, "")}</a></dd></div>}
         <div><dt>Tệp gốc</dt><dd>{version.filename}
-          <button type="button" className="campus-text-button" disabled={busy} onClick={actions.download}><Download size={17} aria-hidden="true" />Tải tệp gốc</button></dd></div>
+          <button type="button" className="campus-text-button" disabled={busy} onClick={actions.download}><Download size={18} aria-hidden="true" />Tải tệp gốc</button></dd></div>
       </dl>
       {missing && <p role="status" className="campus-alert" data-tone="info" data-testid="rendition-missing">Chưa có phần chữ để đối chiếu: tài liệu này chưa xử lý xong hoặc xử lý bị lỗi.</p>}
       {rendition && <Reading rendition={rendition} />}

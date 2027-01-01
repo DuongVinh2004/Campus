@@ -9,6 +9,7 @@ import { rowKeys, useShortcuts } from "@/lib/shortcuts";
 import { useOpened } from "@/lib/use-opened";
 import { whenIn } from "@/lib/vn-date";
 import { CaseStatus, isOpenStatus } from "./CaseStatus";
+import { Code } from "@/components/shared/Code";
 import { TicketDetailView } from "./TicketDetailView";
 
 interface SubmittedTicketsProps {
@@ -132,7 +133,7 @@ export function SubmittedTickets({ initialId = null, refreshToken = 0, loaded = 
                 <li key={row.id}>
                   <button type="button" data-testid={`submitted-ticket-${row.id}`} aria-pressed={row.id === selectedId} className="case-row" onClick={() => select(row.id)}>
                     <strong>{row.title}</strong>
-                    <span className="case-row-meta"><span>{row.code}</span><span>{t("case.sentAt", { when: whenIn(row.created_at, t) })}</span></span>
+                    <span className="case-row-meta"><span><Code>{row.code}</Code></span><span>{t("case.sentAt", { when: whenIn(row.created_at, t) })}</span></span>
                     <span className="case-row-state">
                       <CaseStatus status={row.status} plain={row.status !== "NEED_INFO"} />
                       {row.overdue && isOpenStatus(row.status) && <span data-testid={`ticket-overdue-${row.id}`} className="campus-pill" data-tone="danger">{t("stx.44")}</span>}

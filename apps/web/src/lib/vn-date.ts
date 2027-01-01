@@ -41,8 +41,11 @@ export function dayName(date: string, t: Translate): string {
 /** "Thứ Ba 22/12, 14:00" for one instant: a time something is due, or begins. */
 export const momentText = (iso: string, t: Translate): string => `${dayName(iso, t)}, ${clock(iso)}`;
 
-/** "Thứ Ba 22/12, 14:00 – 16:00" for two instants of the same day; the two hours stay on one line. */
-export const slotText = (from: string, to: string, t: Translate): string => `${dayName(from, t)}, ${clock(from)}\u00a0–\u00a0${clock(to)}`;
+/** "14:00 – 16:00" on one line: a browser may break after the dash even before a no-break space, so a word joiner stands there. */
+export const clockRange = (from: string, to: string): string => `${from}\u00a0–\u2060\u00a0${to}`;
+
+/** "Thứ Ba 22/12, 14:00 – 16:00" for two instants of the same day. */
+export const slotText = (from: string, to: string, t: Translate): string => `${dayName(from, t)}, ${clockRange(clock(from), clock(to))}`;
 
 /** "Hôm nay, 14:30", "Hôm qua, 09:05", "Thứ Ba 15/12, 09:05", or with the year when it is another one. */
 export function whenText(iso: string | null | undefined, t: Translate, now: number = Date.now()): string {

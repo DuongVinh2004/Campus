@@ -33,7 +33,7 @@ export function CaseAttachments({ files, canAdd, uploading, message, inputId, on
         <div className="campus-upload">
           <input id={inputId} data-testid={inputId} type="file" className="sr-only" accept={ATTACHMENT_ACCEPT} disabled={uploading} aria-describedby={`${inputId}-hint`}
             onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = ""; }} />
-          <label htmlFor={inputId} data-disabled={uploading || undefined}><Upload size={17} aria-hidden="true" />{uploading ? t("stx.49") : t("case.addFile")}</label>
+          <label htmlFor={inputId} data-disabled={uploading || undefined}><Upload size={18} aria-hidden="true" />{uploading ? t("stx.49") : t("case.addFile")}</label>
           <small id={`${inputId}-hint`}>{t("stx.48")}</small>
         </div>
       )}

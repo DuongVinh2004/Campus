@@ -5,7 +5,7 @@ import React, { useEffect, useState, useCallback, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { AppShell } from "../../components/AppShell";
-import { TicketList, type StudentTicket } from "../../features/tickets/TicketList";
+import type { StudentTicket } from "../../features/tickets/TicketList";
 import { AsyncState, type AsyncStatus } from "../../components/AsyncState";
 import {
   Plus,
@@ -21,6 +21,7 @@ import { OperationalServiceWorkspace } from "../../features/documents/Operationa
 
 // Only the demo builds draw this; the running platform must not send its code.
 const CertificateWorkspace = dynamic(() => import("../../features/documents/CertificateWorkspace").then(module => module.CertificateWorkspace));
+const TicketList = dynamic(() => import("../../features/tickets/TicketList").then(module => module.TicketList));
 
 const API_BASE_URL = CAMPUS_API_BASE_URL;
 

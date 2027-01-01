@@ -5,6 +5,7 @@ import { UserRound } from "lucide-react";
 import { accountApi } from "../../lib/account-api";
 import { useShellRole } from "../../lib/shell-actor";
 import { useT } from "../../lib/i18n";
+import "@/lib/i18n/chat";
 import { asksWho } from "./chat-text";
 
 const NAMES_COHORT = /\bK\s?\d{2,3}\b|(?:khóa|khoá|khoa)\s+\d{2,3}\b/i;

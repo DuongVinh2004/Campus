@@ -69,7 +69,7 @@ export function BellMenu({ unread, signedIn }: { unread: number; signedIn: boole
         <section id={panelId} className="campus-bell-panel" aria-label={t("bell.title")}>
           <header>
             <h2>{t("bell.title")}</h2>
-            {unread > 0 && <button type="button" className="campus-text-button" disabled={marking} onClick={() => void readAll()}><CheckCheck size={17} aria-hidden="true" />{t("inbox.markAll")}</button>}
+            {unread > 0 && <button type="button" className="campus-text-button" disabled={marking} onClick={() => void readAll()}><CheckCheck size={18} aria-hidden="true" />{t("inbox.markAll")}</button>}
           </header>
           {error && <p role="alert" className="campus-alert" data-tone="danger"><span>{error}</span> <button type="button" className="campus-text-button" onClick={load}>{t("inbox.retry")}</button></p>}
           {!items && !error && <div role="status"><span className="sr-only">{t("inbox.loading")}</span>{[0, 1, 2, 3].map(i => <span key={i} className="campus-skeleton case-skeleton" aria-hidden="true" />)}</div>}

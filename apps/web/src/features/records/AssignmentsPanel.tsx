@@ -2,19 +2,24 @@
 
 // The part "Bài tập" of a class. `&assignment=` in the address opens one; what a person may do with it comes from the API.
 import React, { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { fileSize } from "@/lib/file-size";
 import { tellDone } from "@/lib/mutation-feedback";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { saveFile, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type Assignment, type AssignmentItem, type Attempt, type HandedFile } from "@/lib/study-api";
 import { trainingErrorMessage } from "@/lib/training-api";
 import { momentText, whenIn, whenText } from "@/lib/vn-date";
 import { AssignmentForm } from "./AssignmentForm";
-import { MarkAssignment } from "./MarkAssignment";
+
 import { Empty, Loading, LoadError, RecordOutcome, useLoad, useNumbers, useRecordWrite, useUnsaved } from "./shared";
+
+// Only who marks the class opens this.
+const MarkAssignment = dynamic(() => import("./MarkAssignment").then(module => module.MarkAssignment), { loading: () => <Loading /> });
 
 export const assignmentHref = (sectionId: string, id?: string) => `/classes?id=${encodeURIComponent(sectionId)}&tab=assignments${id ? `&assignment=${encodeURIComponent(id)}` : ""}`;
 
@@ -24,7 +29,7 @@ export function AssignmentsPanel({ section, open }: { section: ClassDetail; open
   const [adding, setAdding] = useState(false);
   const list = useLoad(open ? null : `assignments:${section.id}`, () => assignmentsApi.list(section.id));
   if (open) return staff ? <MarkAssignment key={open} id={open} section={section} /> : <Work key={open} id={open} sectionId={section.id} />;
-  if (list.error || list.forbidden) return <LoadError message={list.error ?? t("cls.notYours")} onRetry={list.reload} />;
+  if (list.error || list.forbidden) return <LoadError message={list.error} denied={t("cls.notYours")} onRetry={list.reload} />;
   if (!list.data) return <Loading label={t("asg.loading")} />;
   const { items } = list.data;
   return (
@@ -100,7 +105,7 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
   const found = useLoad(`assignment:${id}`, () => assignmentsApi.one(id));
   const [said, setSaid] = useState("");
   const top = <BackToAssignments sectionId={sectionId} />;
-  if (found.error || found.forbidden) return <>{top}<LoadError message={found.error ?? t("cls.notYours")} onRetry={found.reload} /></>;
+  if (found.error || found.forbidden) return <>{top}<LoadError message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label={t("asg.loadingOne")} /></>;
   const data = found.data;
   const back = data.mark;

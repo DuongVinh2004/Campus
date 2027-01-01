@@ -10,6 +10,7 @@ import { SearchField } from "@/components/shared/fields";
 import { studentRecordsApi, type StudentRecord } from "@/lib/records-api";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { TranscriptView } from "./TranscriptView";
+import { Code } from "@/components/shared/Code";
 import { AbsencePill, Empty, Facts, Forbidden, Loading, LoadError, RecordsNote, useLoad } from "./shared";
 
 /** UAM student_record.view. */
@@ -84,7 +85,7 @@ function Opened({ code, words }: { code: string; words: string }) {
       <section className="campus-panel rec-panel" aria-label="Lớp học phần">
         <h2>Lớp học phần</h2>
         {classes.length === 0 ? <Empty>Sinh viên chưa có lớp học phần nào.</Empty> : (
-          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span>{item.section_code} · {item.credits} tín chỉ · {item.term_name} · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
+          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span><Code>{item.section_code}</Code> · {item.credits} tín chỉ · {item.term_name} · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
         )}
       </section>
       {transcript && <><h2 className="rec-part">Kết quả học tập</h2><TranscriptView data={transcript} who={{ name: person.display_name, code: person.student_code, group: person.class_code }} /></>}

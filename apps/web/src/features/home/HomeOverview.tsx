@@ -161,7 +161,7 @@ export default function HomeOverview(props: HomePageProps) {
         <h2 id="home-assistant-title"><SparklesIcon size={20} />{t("homex.22")}</h2>
         <form action="/chat" method="GET" role="search" aria-label={t("homex.23")}>
           <label htmlFor="home-question">{t("homex.46")}</label>
-          <div className="campus-home-search"><SearchIcon size={20} /><input id="home-question" name="q" disabled={isChatUnavailable} aria-label={t("homex.24")} placeholder={isChatUnavailable ? t("homex.25") : t("homex.26")} /><button type="submit" className="fluent-btn-primary" disabled={isChatUnavailable}>{isChatUnavailable ? t("homex.27") : t("homex.28")}<ArrowRightIcon size={17} /></button></div>
+          <div className="campus-home-search"><SearchIcon size={20} /><input id="home-question" name="q" disabled={isChatUnavailable} aria-label={t("homex.24")} placeholder={isChatUnavailable ? t("homex.25") : t("homex.26")} /><button type="submit" className="fluent-btn-primary" disabled={isChatUnavailable}>{isChatUnavailable ? t("homex.27") : t("homex.28")}<ArrowRightIcon size={18} /></button></div>
         </form>
         <div className="campus-home-suggestions"><span>{t("homex.29")}</span>{["Điều kiện xét học bổng khuyến khích học tập?", "Quy chế đăng ký học phần bổ sung?"].map(question => isChatUnavailable ? <span key={question}>{question}</span> : <Link key={question} href={`/chat?q=${encodeURIComponent(question)}`}>{question}</Link>)}</div>
       </section>
@@ -170,11 +170,11 @@ export default function HomeOverview(props: HomePageProps) {
         return service.disabled ? <button type="button" disabled key={service.title} className="campus-service-card text-left" aria-label={service.title} aria-disabled="true">{content}</button> : <Link key={service.title} href={service.href} className="campus-service-card">{content}</Link>;
       })}</div></section>
       <div className="campus-overview-grid">
-        <section aria-labelledby="heading-next-schedule"><h2 id="heading-next-schedule"><CalendarIcon size={19} />{t("homex.31")}</h2><div className="campus-overview-body">
+        <section aria-labelledby="heading-next-schedule"><h2 id="heading-next-schedule"><CalendarIcon size={20} />{t("homex.31")}</h2><div className="campus-overview-body">
           {!isAuthenticated ? <p>{t("homex.32")}</p> : schedule ? <div><strong>{schedule.courseName} ({schedule.courseCode})</strong><p>{schedule.room} · {schedule.timeSlot}</p><p>{schedule.lecturer} · {schedule.syncTime}</p></div> : <><strong>{isScheduleEmpty ? t("homex.33") : t("homex.34")}</strong><p>{t("homex.35")}</p></>}
           <Link href={isAuthenticated ? "/schedule" : "/login?redirect=/schedule"}>{isAuthenticated ? t("homex.36") : t("homex.37")}</Link>
         </div></section>
-        <section aria-labelledby="heading-open-tickets"><h2 id="heading-open-tickets"><ClipboardListIcon size={19} />{t("homex.38")}</h2><div className="campus-overview-body">
+        <section aria-labelledby="heading-open-tickets"><h2 id="heading-open-tickets"><ClipboardListIcon size={20} />{t("homex.38")}</h2><div className="campus-overview-body">
           {!isAuthenticated ? <p>{t("homex.39")}</p> : tickets.length ? tickets.map(ticket => <div key={ticket.id} className="campus-overview-ticket"><div><strong>{ticket.title}</strong><small>{ticket.code} · {ticket.updatedAt}</small></div><span>{ticket.statusText}</span></div>) : <><strong>{t("homex.40")}</strong><p>{t("homex.41")}</p></>}
           <Link href={isAuthenticated ? "/tickets" : "/login?redirect=/tickets"}>{isAuthenticated ? t("homex.42") : t("homex.43")}</Link>
         </div></section>

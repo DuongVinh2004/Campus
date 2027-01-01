@@ -68,7 +68,7 @@ function Profile() {
   const mine = useLoad("account", accountApi.profile);
   const [saved, setSaved] = useState<AccountProfile | null>(null);
   const [ended, setEnded] = useState(0); // a new password or second step signs the other devices out: their list is read again
-  if (mine.error || mine.forbidden) return <LoadError message={mine.error ?? t("me.noAccess")} onRetry={mine.reload} />;
+  if (mine.error || mine.forbidden) return <LoadError message={mine.error} denied={t("me.noAccess")} onRetry={mine.reload} />;
   const me = saved ?? mine.data;
   if (!me) return <Loading label={t("me.loading")} />;
   const reload = () => { setSaved(null); setEnded(n => n + 1); mine.reload(); };
@@ -76,12 +76,18 @@ function Profile() {
   return (
     <div className="tr-office rec acc">
       {me.sample && <p className="campus-data-note"><Info size={16} aria-hidden="true" />{t("me.sample")}</p>}
-      <Identity me={me} />
-      <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />
-      {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} />}
-      <Password me={me} onDone={reload} />
-      {me.username && <SecondStep onTurnedOn={() => setEnded(n => n + 1)} />}
-      <Sessions key={ended} />
+      <div className="acc-columns">
+        <div>
+          <Identity me={me} />
+          <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />
+          {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} />}
+        </div>
+        <div>
+          <Password me={me} onDone={reload} />
+          {me.username && <SecondStep onTurnedOn={() => setEnded(n => n + 1)} />}
+          <Sessions key={ended} />
+        </div>
+      </div>
       <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
     </div>
   );
@@ -234,9 +240,9 @@ function Sessions() {
   return (
     <section className="campus-panel rec-panel" aria-label={t("ses.title")}>
       <div className="campus-panel-head"><h2>{t("ses.title")}</h2>{items.some(item => !item.current) && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void closeOthers()}>{t("ses.others")}</button>}</div>
-      {list.error || list.forbidden ? <LoadError message={list.error ?? t("me.noAccess")} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
+      {list.error || list.forbidden ? <LoadError message={list.error} denied={t("me.noAccess")} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
         <ul className="campus-entries">{items.map(item => (
-          <li key={item.id} className="campus-entry"><MonitorSmartphone size={22} aria-hidden="true" />
+          <li key={item.id} className="campus-entry"><MonitorSmartphone size={24} aria-hidden="true" />
             <div className="campus-entry-what"><strong>{item.device ? deviceText(item.device) : t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${item.network === "loopback" ? t("ses.sameMachine") : t("ses.network", { network: item.network })}`}</span></div>
             {item.current ? <span className="campus-pill" data-tone="success">{t("ses.here")}</span> : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void act(() => accountApi.close(item.id))}>{t("ses.close")}<span className="sr-only"> {item.device ? deviceText(item.device) : t("ses.unknown")}</span></button>}</li>
         ))}</ul>

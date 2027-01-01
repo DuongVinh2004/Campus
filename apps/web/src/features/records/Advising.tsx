@@ -12,6 +12,7 @@ import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";
 import { ProgrammeView, useConditionText } from "./ProgrammeView";
 import { TranscriptView } from "./TranscriptView";
+import { Code } from "@/components/shared/Code";
 import { AbsencePill, Empty, Facts, Forbidden, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, SaveFileButton, useLoad, useNumbers, useOpenPart, useRecordWrite, KeepTyped } from "./shared";
 
 /** UAM advising.view. */
@@ -90,7 +91,7 @@ function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: Advis
   return (
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
-        <strong><Link href={classHref(class_code)}>Lớp {class_code}</Link></strong>
+        <strong><Link href={classHref(class_code)}>Lớp <Code>{class_code}</Code></Link></strong>
         <span>{item.students} sinh viên{item.cohort && ` · khóa ${item.cohort}`}{item.program_code && ` · ngành ${item.program_code}`}</span>
         {canAssign && <span>{advisor ? `Cố vấn: ${advisor.display_name ?? "không rõ tên"}` : "Chưa có cố vấn"}</span>}
       </div>
@@ -205,7 +206,7 @@ function Student({ code, from }: { code: string; from: string | null }) {
       {classes.length > 0 && (
         <section className="campus-panel rec-panel" aria-label="Lớp đang học">
           <h2>Lớp đang học</h2>
-          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span>{item.section_code} · {item.credits} tín chỉ · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
+          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span><Code>{item.section_code}</Code> · {item.credits} tín chỉ · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
         </section>
       )}
       <ProgrammeView data={programme} />
@@ -232,7 +233,7 @@ function Warnings() {
       {rows.length === 0 ? <Empty>{items.length ? "Không có sinh viên nào khớp." : "Chưa có sinh viên nào chạm điều kiện."}</Empty> : (
         <ul className="rec-sessions">{rows.slice(0, 200).map(row => (
           <li key={row.student_code}><Link className="rec-session" href={studentHref(row.student_code)}>
-            <span><strong>{row.student_code} {row.display_name}</strong><span>Lớp {row.class_code} · {termName({ name: row.term_name, year_code: row.year_code })}: {row.conditions.map(c => { const said = text(c); return `${said.name.toLowerCase()} ${said.value}`; }).join("; ")}{!row.complete && " (chưa đủ kết quả nhưng đã chắc chắn)"}</span></span>
+            <span><strong>{row.student_code} {row.display_name}</strong><span>Lớp <Code>{row.class_code}</Code> · {termName({ name: row.term_name, year_code: row.year_code })}: {row.conditions.map(c => { const said = text(c); return `${said.name.toLowerCase()} ${said.value}`; }).join("; ")}{!row.complete && " (chưa đủ kết quả nhưng đã chắc chắn)"}</span></span>
             <span className="rec-session-do" data-quiet>Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
         ))}</ul>
       )}

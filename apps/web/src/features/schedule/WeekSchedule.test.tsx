@@ -97,7 +97,7 @@ describe("WeekSchedule", () => {
     });
 
     expect(
-      screen.getByText("Lịch đang là dữ liệu mô phỏng, chưa lấy từ Cổng đào tạo HUCE.")
+      screen.getByText("Dữ liệu trên trang này là mô phỏng, chưa nối với hệ thống của HUCE.")
     ).toBeInTheDocument();
 
     expect(screen.getByTestId("week-prev")).toBeInTheDocument();

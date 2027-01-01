@@ -80,7 +80,7 @@ export function AuditLogPanel({ person: startWith = null }: { person?: { id: str
       </div>
       {narrowed && (
         <p className="adm-chosen">
-          {person && <button type="button" onClick={() => setPerson(null)}>Người thực hiện: {person.name}<X size={15} aria-hidden="true" /><span className="sr-only">, bỏ lọc</span></button>}
+          {person && <button type="button" onClick={() => setPerson(null)}>Người thực hiện: {person.name}<X size={16} aria-hidden="true" /><span className="sr-only">, bỏ lọc</span></button>}
           <button type="button" className="campus-text-button" onClick={clear}>Bỏ hết bộ lọc</button>
         </p>
       )}

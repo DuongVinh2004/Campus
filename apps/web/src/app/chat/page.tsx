@@ -1,5 +1,6 @@
 "use client";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { usePageOpen } from "@/lib/features";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { limitMessage } from "@/lib/api/client";

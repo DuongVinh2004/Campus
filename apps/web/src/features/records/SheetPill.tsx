@@ -1,5 +1,6 @@
 import React from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import type { SheetStatus } from "@/lib/records-api";
 
 const STATUS: Record<SheetStatus, { label: MessageKey; tone: string }> = {

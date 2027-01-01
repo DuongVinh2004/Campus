@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   LearningApiError,
@@ -316,7 +317,7 @@ export function ExitTicketDetail({ actorId, ticketId, staff, canManage, material
   if(owner.enabled&&!owner.scope)return <p role="status">{t("etdx.21")}</p>;
   return <section className={`${styles.panel} ${styles.stack} ${styles.exitDetail}`} aria-labelledby={labelId}>
     <div className={styles.row}><h3 id={labelId} tabIndex={-1} ref={heading}>{t("etdx.22")}</h3>
-      <IconButton label={t("etdx.61")} disabled={busy} onClick={() => void work(async signal => { await readCurrent(signal); })} icon={<RefreshCw size={17} />} />
+      <IconButton label={t("etdx.61")} disabled={busy} onClick={() => void work(async signal => { await readCurrent(signal); })} icon={<RefreshCw size={18} />} />
       <button type="button" onClick={onClose}>{t("etdx.23")}</button></div>
     {error && <p role="alert">{error}</p>}
     {visible&&notice && <p role="status">{notice}</p>}

@@ -2,7 +2,8 @@ import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { AccountMenu, initials, type AccountMenuProps } from "./AccountMenu";
+import { initials, plainName } from "@/lib/person-name";
+import { AccountMenu, type AccountMenuProps } from "./AccountMenu";
 
 afterEach(cleanup);
 const show = (props: Partial<AccountMenuProps> = {}) => render(<AccountMenu layout="menu" name="Trịnh Quang Thắng" detail="Sinh viên" signedIn canSignOut signingOut={false} onSignOut={vi.fn()} {...props} />);
@@ -11,6 +12,12 @@ it("shortens a Vietnamese name to its first and last word", () => {
   expect(initials("Trịnh Quang Thắng")).toBe("TT");
   expect(initials("Đức")).toBe("Đ");
   expect(initials("  ")).toBe("?");
+  // A degree before the name, a unit or a remark after it are no part of it.
+  expect(initials("PGS.TS. Hà Quang Hưng")).toBe("HH");
+  expect(initials("ThS. Đỗ Anh Tuấn")).toBe("ĐT");
+  expect(initials("Lê Minh Châu (mô phỏng)")).toBe("LC");
+  expect(plainName("TS Phạm Hà — Phòng Đào tạo")).toBe("Phạm Hà");
+  expect(plainName("TS.")).toBe("TS.");
 });
 
 it("opens on the account button, closes on Escape and gives the focus back", () => {

@@ -7,10 +7,11 @@ import { Ban, Download, Info } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { focusBack, focusLost, keepFocus, placeOf, type Place } from "@/components/shared/focus";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { saveFile, type Absence, type AttendanceState, type OwnState, type RecordAction, type RecordProblem, type Term } from "@/lib/records-api";
 import { serverText } from "@/lib/server-text";
 import { termName, trainingErrorMessage } from "@/lib/training-api";
-import { clock, dayName, type Translate } from "@/lib/vn-date";
+import { clock, clockRange, dayName, type Translate } from "@/lib/vn-date";
 import { searchKey } from "@/features/knowledge/platform-model";
 import type { WriteCard } from "@/features/training/shared";
 import { confirmOnce } from "@/lib/one-key";
@@ -145,7 +146,7 @@ export function useNumbers() {
 }
 
 export const sessionDay = (s: { starts_at: string }, t: Translate) => dayName(s.starts_at, t);
-export const sessionTime = (s: { starts_at: string; ends_at: string }) => `${clock(s.starts_at)} – ${clock(s.ends_at)}`;
+export const sessionTime = (s: { starts_at: string; ends_at: string }) => clockRange(clock(s.starts_at), clock(s.ends_at));
 export const sessionText = (s: { starts_at: string; ends_at: string }, t: Translate) => `${sessionDay(s, t)}, ${sessionTime(s)}`;
 
 /** One word per state, for the narrow buttons and the cells of the term table. */
@@ -169,8 +170,9 @@ export function AbsencePill({ absence }: { absence: Absence | null | undefined }
 }
 
 /** Labelled facts about one thing. */
-export function Facts({ items }: { items: { label: string; value: React.ReactNode }[] }) {
-  return <dl className="campus-facts">{items.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
+/** `numbers`: the values are counts, read down the right edge. */
+export function Facts({ items, numbers }: { items: { label: string; value: React.ReactNode; tone?: "danger" }[]; numbers?: boolean }) {
+  return <dl className="campus-facts" data-numbers={numbers || undefined}>{items.map(item => <div key={item.label} data-tone={item.tone}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
 }
 
 export function TermSelect({ terms, value, onChange, autoFocus }: { terms: Term[]; value: string; onChange: (id: string) => void; autoFocus?: boolean }) {

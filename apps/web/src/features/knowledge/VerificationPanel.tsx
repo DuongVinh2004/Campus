@@ -41,8 +41,10 @@ export function VerificationPanel() {
   const [report, setReport] = useState<VerificationReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let alive = true;
+    setError(null);
     answerQualityApi.verification(days).then(r => { if (alive) { setReport(r); setError(null); } })
       .catch(e => {
         if (!alive) return;
@@ -51,7 +53,7 @@ export function VerificationPanel() {
         setError(e instanceof Error ? e.message : "Không tải được số liệu kiểm chứng.");
       });
     return () => { alive = false; };
-  }, [days]);
+  }, [days, turn]);
 
   if (denied) return null;
 
@@ -63,7 +65,7 @@ export function VerificationPanel() {
       <div className="campus-panel-head"><h2 id="verification-title">Đối chiếu câu trả lời với nguồn</h2>
         <div className="kb-window"><Field label="Khoảng thời gian"><select value={days} onChange={e => setDays(Number(e.target.value))}><option value={7}>7 ngày</option><option value={30}>30 ngày</option></select></Field></div></div>
       <p className="campus-note">Trước khi trả lời, mỗi ý được so với nguồn. Ý nào nguồn không có thì bị bỏ đi.</p>
-      {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
+      {error && <AsyncState status="error" errorMessage={error} onRetry={() => setTurn(value => value + 1)} />}
       {!report && !error && <AsyncState status="loading" loadingMessage="Đang tải…" />}
       {report && (
         <>

@@ -57,7 +57,16 @@ describe("what a page sends before it works", () => {
     expect(heavyIn(entry)).toEqual([]);
   });
 
-  it("the assistant's page brings only the Markdown its answers need", () => {
-    expect(heavyIn("app/chat/page.tsx")).toEqual(["markdown"]);
+  it("the assistant's page is drawn before the Markdown its answers need", () => {
+    expect(heavyIn("app/chat/page.tsx")).toEqual([]);
+  });
+
+  it("a page of the records brings its own view and not those of the other roles", () => {
+    const views = ["Advising", "BoardWeek", "ClassesHome", "ExamsHome", "GradeApprovals", "ProgrammeView", "StudentRecords", "TranscriptView"];
+    const own = { grades: "TranscriptView", programme: "ProgrammeView", classes: "ClassesHome", exams: "ExamsHome", overview: "BoardWeek" };
+    for (const [page, view] of Object.entries(own)) {
+      const files = staticImports(`app/${page}/page.tsx`);
+      expect(views.filter(name => files.has(`features/records/${name}.tsx`)), page).toEqual([view]);
+    }
   });
 });

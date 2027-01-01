@@ -19,7 +19,7 @@ function SimulatorHeading() {
   return (
     <header className="campus-page-heading">
       <div>
-        <h1><PageMark />Kiểm tra điều kiện theo quy chế</h1>
+        <h1><PageMark />Kiểm tra điều kiện</h1>
         <p data-testid="simulator-intro">{SIMULATOR_INTRO[role ?? "student"] ?? SIMULATOR_INTRO.student}</p>
       </div>
     </header>

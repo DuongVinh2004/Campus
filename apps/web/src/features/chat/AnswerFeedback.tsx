@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { Check, ThumbsDown, ThumbsUp } from "lucide-react";
 
 export type FeedbackRating = "helpful" | "not_helpful";

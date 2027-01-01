@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "@/components/shared/PageLink";
 import {
-  ArrowRight, ArrowUp, Award, BookOpen, Building2, CalendarDays, CircleCheck, CalendarCheck2, CalendarPlus, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
-  ContactRound, FileCheck2, ListChecks, MapPin, Megaphone, School, Settings2, ShieldCheck, UsersRound, type LucideIcon,
+  ArrowRight, ArrowUp, Award, BookOpen, Building2, CalendarDays, ChartColumn, CircleCheck, CalendarCheck2, CalendarPlus, ClipboardCheck, ClipboardList, FilePlus2, FolderOpen, LayoutDashboard,
+  ContactRound, FileCheck2, MapPin, SquarePen, Megaphone, School, Settings2, ShieldCheck, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import { MascotHead } from "../../components/brand/Mascot";
@@ -18,6 +18,7 @@ import { scheduleApi, ticketsApi, type ScheduleItem, type Ticket } from "../../l
 import { markAsk } from "../../lib/ask-handoff";
 import { vnDaysUntil, vnMondayEpoch } from "../../lib/exam-season";
 import { SCHEDULE_TIME_ZONE, vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
+import { plainName } from "../../lib/person-name";
 import { useShellActor, useShellRole } from "../../lib/shell-actor";
 import { STARTER_GROUPS } from "../chat/starters";
 import { DESKS, loadDesk, type Desk, type DeskLoad } from "./desks";
@@ -26,6 +27,7 @@ import { LoadProblem, Rows, useFlagsSettled, useLoaded, type Loaded } from "./lo
 import { AnnouncementsHomeCard } from "../announcements/AnnouncementsHomeCard";
 import { TodayTasks } from "../proactive/TodayTasks";
 import { WaitingPanel } from "../records/WaitingPanel";
+import { Code } from "@/components/shared/Code";
 import { CaseStatus } from "../tickets/CaseStatus";
 
 const WINDOW_DAYS = 30; // the same window as the schedule page's "Sắp tới" panel
@@ -39,7 +41,7 @@ const HINTS: Record<string, MessageKey> = {
   services: "today.hint.services", rooms: "today.hint.rooms", learning: "today.hint.learning", policySimulator: "today.hint.policy", schedule: "today.hint.schedule",
   announcements: "today.hint.news", staff: "today.hint.staff", announcementsManage: "today.hint.compose", admin: "today.hint.admin", knowledge: "today.hint.sources",
   documents: "today.hint.documents", training: "today.hint.training", trainingApprovals: "today.hint.approvals",
-  classes: "today.hint.classes", grades: "today.hint.grades", gradeApprovals: "today.hint.gradeApprovals", studentRecords: "today.hint.records",
+  classes: "today.hint.classes", grades: "today.hint.grades", gradeApprovals: "today.hint.gradeApprovals", studentRecords: "today.hint.records", overview: "today.hint.overview",
 };
 const SHORTCUTS_SHOWN = 4; // the first of these that are switched on
 const CLASSES: Shortcut = { feature: "classes", label: "nav.classes", href: "/classes", icon: UsersRound };
@@ -62,7 +64,7 @@ const SHORTCUTS: Record<string, Shortcut[]> = {
   staff: [
     { feature: "staff", label: "nav.staffQueue", href: "/staff", icon: LayoutDashboard },
     { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
-    { feature: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: Megaphone },
+    { feature: "announcementsManage", label: "nav.announcementsManage", href: "/announcements/manage", icon: SquarePen },
     { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
   ],
   admin: [
@@ -80,6 +82,7 @@ const SHORTCUTS: Record<string, Shortcut[]> = {
     { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
   ],
   board: [
+    { feature: "overview", label: "nav.overview", href: "/overview", icon: ChartColumn },
     { feature: "trainingApprovals", label: "nav.trainingApprovals", href: "/training/approvals", icon: ClipboardCheck },
     { feature: "rooms", label: "nav.rooms", href: "/rooms", icon: Building2 },
     { feature: "announcements", label: "nav.announcements", href: "/announcements", icon: Megaphone },
@@ -90,7 +93,7 @@ const SHORTCUTS: Record<string, Shortcut[]> = {
   ],
   guest: [
     { feature: "services", label: "nav.servicesAcademic", href: "/services", icon: ClipboardList },
-    { feature: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ListChecks },
+    { feature: "policySimulator", label: "nav.policySimulator", href: "/policy/simulator", icon: ShieldCheck },
   ],
 };
 
@@ -102,7 +105,7 @@ const QUESTIONS: { label: MessageKey; prompt: string }[] = [
 ];
 
 /** "Thắng" from "Trịnh Quang Thắng": people are greeted by their given name, the last word of a Vietnamese name. */
-const givenName = (name: string) => name.trim().split(/\s+/).pop() ?? name;
+const givenName = (name: string) => plainName(name).split(" ").pop() || name;
 const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: SCHEDULE_TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /** The person's next lessons, exams and own events, each with its date and how far away it is. */
@@ -114,7 +117,7 @@ export function NextUp({ schedule, onRetry, now }: { schedule: Loaded<ScheduleIt
       <header><h2 id="today-next-title">{t("today.next")}</h2><Link href="/schedule" className="today-link">{t("today.nextAll")}<ArrowRight size={16} aria-hidden="true" /></Link></header>
       {schedule.state === "loading" && <><p role="status" className="sr-only">{t("today.nextLoading")}</p><Rows n={3} /></>}
       {schedule.state === "error" && <LoadProblem text={t("today.nextError")} onRetry={onRetry} />}
-      {schedule.state === "ready" && items.length === 0 && <div className="today-empty" data-quiet><CalendarCheck2 size={19} aria-hidden="true" /><p>{t("today.nextHere")}</p><Link href="/schedule?add=1" className="fluent-btn-secondary"><CalendarPlus size={17} aria-hidden="true" />{t("quick.addEvent")}</Link></div>}
+      {schedule.state === "ready" && items.length === 0 && <div className="today-empty" data-quiet><CalendarCheck2 size={20} aria-hidden="true" /><p>{t("today.nextHere")}</p><Link href="/schedule?add=1" className="fluent-btn-secondary"><CalendarPlus size={18} aria-hidden="true" />{t("quick.addEvent")}</Link></div>}
       {items.length > 0 && (
         <ul className="today-next">
           {items.slice(0, NEXT_SHOWN).map((item) => {
@@ -127,7 +130,7 @@ export function NextUp({ schedule, onRetry, now }: { schedule: Loaded<ScheduleIt
                   <strong>{item.course_name}</strong>
                   <span>
                     {vnTimeRange(item.starts_at, item.ends_at)}
-                    {item.location_label && <span className="today-place"><MapPin size={15} aria-hidden="true" />{item.location_label}</span>}
+                    {item.location_label && <span className="today-place"><MapPin size={16} aria-hidden="true" /><Code>{item.location_label}</Code></span>}
                   </span>
                 </span>
                 <span className="today-when">{running ? t("today.now") : days <= 0 ? t("today.isToday") : days === 1 ? t("today.tomorrow") : t("today.inDays", { n: days })}</span>
@@ -146,7 +149,8 @@ function OpenCases() {
   const load = useCallback(() => ticketsApi.mine().then(r => r.items), []);
   const [cases, retry] = useLoaded<Ticket[]>(load, true);
   const open = cases.state === "ready"
-    ? cases.value.filter(item => OPEN_CASES.includes(item.status)).sort((a, b) => OPEN_CASES.indexOf(a.status) - OPEN_CASES.indexOf(b.status) || b.updated_at.localeCompare(a.updated_at))
+    ? cases.value.filter(item => OPEN_CASES.includes(item.status)).sort((a, b) => Number(b.status === "NEED_INFO") - Number(a.status === "NEED_INFO")
+      || Number(!!b.overdue) - Number(!!a.overdue) || OPEN_CASES.indexOf(a.status) - OPEN_CASES.indexOf(b.status) || b.updated_at.localeCompare(a.updated_at))
     : [];
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-cases-title">
@@ -154,16 +158,17 @@ function OpenCases() {
       {cases.state === "loading" && <Rows n={2} />}
       {cases.state === "error" && <LoadProblem text={t("today.casesError")} onRetry={retry} />}
       {cases.state === "ready" && open.length === 0 && (
-        <div className="today-empty" data-quiet><FolderOpen size={19} aria-hidden="true" /><p>{t("today.casesEmpty")}</p><Link href="/services" className="fluent-btn-secondary"><FilePlus2 size={17} aria-hidden="true" />{t("today.casesNew")}</Link></div>
+        <div className="today-empty" data-quiet><FolderOpen size={20} aria-hidden="true" /><p>{t("today.casesEmpty")}</p><Link href="/services" className="fluent-btn-secondary"><FilePlus2 size={18} aria-hidden="true" />{t("today.casesNew")}</Link></div>
       )}
       {open.length > 0 && (
         <ul className="today-rows">
           {open.slice(0, CASES_SHOWN).map(item => (
             <li key={item.id}>
               <Link href={`/tickets?id=${encodeURIComponent(item.id)}`}>
-                <FolderOpen size={19} aria-hidden="true" />
+                <FolderOpen size={20} aria-hidden="true" />
                 <span><strong>{item.title}</strong><small>{item.code} · {t("today.updated", { date: vnDayMonth(item.updated_at) })}</small></span>
-                <CaseStatus status={item.status} />
+                {/* The same word as on the page of the cases. What the student has to do comes before who is late. */}
+                {item.overdue && item.status !== "NEED_INFO" ? <span className="campus-pill" data-tone="danger">{t("stx.15")}</span> : <CaseStatus status={item.status} />}
               </Link>
             </li>
           ))}
@@ -176,18 +181,19 @@ function OpenCases() {
 /** What the desk should start with, each row opening the thing itself. */
 function DeskWork({ desk, load, onRetry }: { desk: Desk; load: Loaded<DeskLoad>; onRetry: () => void }) {
   const t = useT();
+  if (desk.quiet && load.state === "ready" && load.value.items.length === 0) return null;
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-queue-title">
       <header><h2 id="today-queue-title">{t(desk.work)}</h2><Link href={desk.href} className="today-link">{t(desk.open)}<ArrowRight size={16} aria-hidden="true" /></Link></header>
       {load.state === "loading" && <Rows n={3} />}
       {load.state === "error" && <LoadProblem text={t(desk.error)} onRetry={onRetry} />}
-      {load.state === "ready" && load.value.items.length === 0 && <p className="today-empty"><CircleCheck size={19} aria-hidden="true" />{t(desk.none ?? "today.workNone")}</p>}
+      {load.state === "ready" && load.value.items.length === 0 && <p className="today-empty"><CircleCheck size={20} aria-hidden="true" />{t("today.workNone")}</p>}
       {load.state === "ready" && load.value.items.length > 0 && (
         <ul className="today-rows">
           {load.value.items.map(item => (
             <li key={item.id}>
               <Link href={item.href}>
-                <desk.icon size={19} aria-hidden="true" />
+                <desk.icon size={20} aria-hidden="true" />
                 <span><strong>{item.title}</strong><small>{item.detail}</small></span>
                 {item.tag && <span className="campus-pill" data-tone={item.late ? "danger" : undefined}>{item.tag}</span>}
               </Link>
@@ -231,7 +237,8 @@ function TodayContent() {
   const [entries, retrySchedule] = useLoaded(loadSchedule, timetable);
   const schedule = useMemo<Loaded<ScheduleItem[]>>(() => (entries.state === "ready"
     ? { state: "ready", value: entries.value.filter(item => new Date(item.ends_at).getTime() > Date.now()) } : entries), [entries]);
-  const [work, retryDesk] = useLoaded(useCallback(() => loadDesk(desk!), [desk]), !!desk); // called only when there is a desk
+  const classesOn = enabled("classes"), overviewOn = enabled("overview");
+  const [work, retryDesk] = useLoaded(useCallback(() => loadDesk(desk!, { classes: classesOn, overview: overviewOn }), [desk, classesOn, overviewOn]), !!desk && settled); // called only when there is a desk
 
   const summary = (() => {
     if (guest) return t("today.guest");
@@ -253,7 +260,7 @@ function TodayContent() {
 
   const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature)).slice(0, SHORTCUTS_SHOWN);
   const name = actor?.displayName;
-  const greeted = !name ? "" : person ? givenName(name) : name.split(" — ")[0]; // a work account is greeted without its unit
+  const greeted = !name ? "" : person ? givenName(name) : plainName(name); // a work account is greeted without its unit
   const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)).replace("Chủ Nhật", "Chủ nhật") : "";
 
   return (
@@ -261,7 +268,7 @@ function TodayContent() {
       <section className="today-hero" aria-labelledby="today-title">
         <div className="today-main">
           <p className="today-now">{date || " "}</p>
-          <h1 id="today-title" data-long={(!person && greeted.length > 14) || undefined}>{name ? t("today.hello", { name: greeted }) : t("today.helloAnon")}</h1>
+          <h1 id="today-title" data-long={(!person && greeted.length > 24) || undefined}>{name ? t("today.hello", { name: greeted }) : t("today.helloAnon")}</h1>
           <p className="today-summary">{summary}</p>
           {chat && <><form action="/chat" method="GET" role="search" aria-label={t("today.askLabel")} className="today-ask"
             onSubmit={(event) => markAsk(String(new FormData(event.currentTarget).get("q") ?? ""))}>
@@ -284,7 +291,7 @@ function TodayContent() {
       )}
       {shortcuts.length > 0 && (
         <nav className="today-shortcuts" aria-label={t("today.shortcuts")}>
-          {shortcuts.map(item => <Link key={item.href + item.label} href={item.href}><span data-topic={toneOf(item.feature)}><item.icon size={21} aria-hidden="true" /></span><b>{t(item.label)}<small>{t(HINTS[item.feature])}</small></b></Link>)}
+          {shortcuts.map(item => <Link key={item.href + item.label} href={item.href}><span data-topic={toneOf(item.feature)}><item.icon size={20} aria-hidden="true" /></span><b>{t(item.label)}<small>{t(HINTS[item.feature])}</small></b></Link>)}
         </nav>
       )}
 
@@ -306,15 +313,19 @@ function TodayContent() {
         <div className="today-grid today-wait" aria-hidden="true">{[0, 1].map(n => <span key={n} className="campus-skeleton" />)}</div>
       )}
       {signedIn && !deskUnknown && (
-        // In the order of a phone; wide screens place the four by name (desktop.css).
+        // In the order of a phone. Two columns, each as long as its own cards; the widest screens place the four by name (desktop.css).
         <div className="today-grid">
-          <div data-tile="first">
-            {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
-            {desk && <DeskWork desk={desk} load={work} onRetry={retryDesk} />}
+          <div>
+            <div data-tile="first">
+              {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
+              {desk && <DeskWork desk={desk} load={work} onRetry={retryDesk} />}
+            </div>
+            <div data-tile="cases">{(person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} own={role === "training"} />}{role === "student" && enabled("tickets") && <OpenCases />}</div>
           </div>
-          <div data-tile="cases">{(person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} />}{role === "student" && enabled("tickets") && <OpenCases />}</div>
-          <div data-tile="tasks"><FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person || classWork} /></FeatureGate></div>
-          <div data-tile="news"><FeatureGate feature="announcements.inbox" fallback={settled ? null : held}><AnnouncementsHomeCard /></FeatureGate></div>
+          <div>
+            <div data-tile="tasks"><FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person || classWork} /></FeatureGate></div>
+            <div data-tile="news"><FeatureGate feature="announcements.inbox" fallback={settled ? null : held}><AnnouncementsHomeCard /></FeatureGate></div>
+          </div>
         </div>
       )}
     </div>

@@ -50,7 +50,7 @@ export function ReadAloud({ text }: { text: string }) {
   return (
     <div role="group" aria-label={t("chx.aloud")} className="chat-aloud">
       <button type="button" className="chat-act" data-wide onClick={speaking ? stop : start}>
-        {speaking ? <Square size={14} fill="currentColor" aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}{t(speaking ? "chx.aloudStop" : "chx.aloudStart")}
+        {speaking ? <Square size={14} fill="currentColor" aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}{t(speaking ? "chx.aloudStop" : "chx.aloudStart")}
       </button>
       <label>{t("chx.speed")}
         <select value={rate} onChange={e => setRate(Number(e.target.value))}>

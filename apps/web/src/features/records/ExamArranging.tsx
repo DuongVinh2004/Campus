@@ -5,8 +5,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Field, SearchField } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { examsApi, type ExamLine } from "@/lib/study-api";
 import { slotText } from "@/lib/vn-date";
+import { Code } from "@/components/shared/Code";
 import { Empty, Forbidden, Loading, LoadError, matches, RecordOutcome, TermSelect, useLoad, useRecordWrite } from "./shared";
 
 const TOGETHER = 40; // the API takes this many in one go
@@ -56,9 +58,9 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
       {shown.length > 0 && (
         <ul className="campus-entries">{shown.slice(0, 80).map(x => (
           <li key={x.exam_id} className="campus-entry rec-exam-line">
-            {!past && <input type="checkbox" aria-label={`Chọn ${x.course_name}, lớp ${x.section_code}`} checked={picked.has(x.exam_id)} disabled={x.status === "PUBLISHED" || (!picked.has(x.exam_id) && picked.size >= TOGETHER)} onChange={() => flip(x.exam_id)} />}
+            {!past && <label className="rec-tick"><input type="checkbox" aria-label={`Chọn ${x.course_name}, lớp ${x.section_code}`} checked={picked.has(x.exam_id)} disabled={x.status === "PUBLISHED" || (!picked.has(x.exam_id) && picked.size >= TOGETHER)} onChange={() => flip(x.exam_id)} /></label>}
             <div className="campus-entry-what">
-              <strong><Link href={`/exams?id=${encodeURIComponent(x.exam_id)}`}>{x.course_name}, lớp {x.section_code}</Link></strong>
+              <strong><Link href={`/exams?id=${encodeURIComponent(x.exam_id)}`}>{x.course_name}, lớp <Code>{x.section_code}</Code></Link></strong>
               <span>{x.kind_label} · {slotText(x.starts_at, x.ends_at, t)} · {x.rooms!.join(", ") || "chưa có phòng"}</span>
               <span>{x.students} sinh viên, {x.seats} chỗ{x.proctors_lacking! > 0 && ` · thiếu ${x.proctors_lacking} giám thị`}{past && x.recorded && ` · ${x.absent} vắng thi`}</span>
               {x.stale!.map(line => <small key={line} className="campus-warn">{line}</small>)}

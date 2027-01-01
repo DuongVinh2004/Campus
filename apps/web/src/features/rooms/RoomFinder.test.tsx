@@ -126,7 +126,7 @@ describe("RoomFinder", () => {
 
     expect(
       await screen.findByText(
-        "Phòng và lịch phòng đang là dữ liệu mô phỏng, chưa lấy từ hệ thống của HUCE."
+        "Dữ liệu trên trang này là mô phỏng, chưa nối với hệ thống của HUCE."
       )
     ).toBeInTheDocument();
 
@@ -284,7 +284,7 @@ describe("RoomFinder", () => {
     await screen.findByTestId("room-book-H1-101");
     fireEvent.change(screen.getByLabelText("Từ"), { target: { value: "14:30" } });
     expect(screen.getByLabelText("Đến")).toHaveValue("16:30"); // the end moves with the start
-    expect(screen.getByTestId("room-card-H1-101")).toHaveTextContent("Bận 14:00 – 16:00");
+    expect(screen.getByTestId("room-card-H1-101")).toHaveTextContent("Bận 14:00 –\u2060 16:00");
     expect(screen.queryByTestId("room-book-H1-101")).toBeNull();
   });
 

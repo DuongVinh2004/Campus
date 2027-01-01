@@ -12,6 +12,7 @@ import { fieldLabel } from "@/lib/ticket-labels";
 import { whenIn } from "@/lib/vn-date";
 import { CaseAttachments, type FileMessage } from "./CaseAttachments";
 import { CaseProgress, CaseStatus, isOpenStatus } from "./CaseStatus";
+import { Code } from "@/components/shared/Code";
 import { CaseThread } from "./CaseThread";
 
 const MAX_TEXT = 2000;
@@ -82,7 +83,7 @@ export function TicketDetailView({ detail, onChange, onReload, onBack }: { detai
         <CaseStatus status={detail.status} />
         <h2 id="case-title">{detail.title}</h2>
         <p className="case-meta">
-          <span>{detail.code}</span>
+          <span><Code>{detail.code}</Code></span>
           <span>{t("case.sentAt", { when: whenIn(detail.created_at, t) })}</span>
           {detail.assignee_display && <span>{t("stx.10")} {detail.assignee_display}</span>}
         </p>
@@ -205,7 +206,7 @@ function RatingForm({ detail, onChange }: FormProps) {
             <label key={n} data-on={n <= score || undefined}>
               <input type="radio" name="ticket-score" value={n} checked={score === n} onChange={() => setScore(n)} className="sr-only" />
               <span className="sr-only">{t("stx.60", { score: n })}</span>
-              <Star size={30} aria-hidden="true" />
+              <Star size={28} aria-hidden="true" />
             </label>
           ))}
         </div>
@@ -292,7 +293,7 @@ function CancelCase({ detail, onChange }: FormProps) {
         <form onSubmit={(event) => void submit(event)}>
           <div className="campus-sheet-head"><h2 id="case-cancel-title">{t("stx.30")}</h2></div>
           <p id="case-cancel-note" className="campus-sheet-lead">{t("stx.31")}</p>
-          <p className="case-cancel-what"><strong>{detail.title}</strong><span>{detail.code}</span></p>
+          <p className="case-cancel-what"><strong>{detail.title}</strong><span><Code>{detail.code}</Code></span></p>
           <div className="campus-field">
             <label htmlFor="ticket-cancel-reason">{t("stx.32")}</label>
             <input id="ticket-cancel-reason" data-autofocus value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} />

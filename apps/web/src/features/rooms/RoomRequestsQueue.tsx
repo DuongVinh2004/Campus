@@ -3,6 +3,7 @@
 // Teaching-room requests waiting for approval (UAM room.approve: SUPPORT_OFFICER, SYSTEM_ADMIN). When the app shell
 // knows the roles, the list is only requested for those roles; without a shell the API decides (403 renders nothing). Nobody approves their own request (the API says
 // so per row with can_decide), and a rejection needs a reason that the requester is shown.
+import { AsyncState } from "@/components/AsyncState";
 import React, { useCallback, useEffect, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { ApiClientError } from "../../lib/api/client";
@@ -31,14 +32,16 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string | null>(null); // the list itself could not be loaded
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
     try {
       setItems((await roomsApi.requests("PENDING")).items);
+      setUnread(null);
     } catch (err) {
       if (err instanceof ApiClientError && (err.status === 403 || err.status === 401)) setAllowed(false);
-      else setError(err instanceof ApiClientError ? err.message : String(err));
+      else setUnread(err instanceof ApiClientError ? err.message : String(err));
     }
   }, []);
 
@@ -88,7 +91,7 @@ export function RoomRequestsQueue({ onDecided, onSettled, onCount }: { onDecided
     <section className="campus-panel rooms-queue" aria-label={t("rooms4.11")} data-testid="room-requests">
       <p className="rooms-queue-lead">{t("rooms4.12")}</p>
       {error && <div role="alert" className="campus-alert" data-tone="danger">{error}</div>}
-      {items === null && !error && <div role="status" className="rooms-loading"><span className="sr-only">{t("rooms4.21")}</span>{[0, 1, 2].map((i) => <span key={i} className="campus-skeleton" aria-hidden="true" />)}</div>}
+      {unread ? <AsyncState status="error" errorMessage={unread} onRetry={() => void load()} /> : items === null && !error && <div role="status" className="rooms-loading"><span className="sr-only">{t("rooms4.21")}</span>{[0, 1, 2].map((i) => <span key={i} className="campus-skeleton" aria-hidden="true" />)}</div>}
       {items !== null && items.length === 0 && <div className="campus-empty-state"><ClipboardCheck aria-hidden="true" /><p>{t("rooms4.13")}</p></div>}
       {items !== null && items.length > 0 && (
         <ul className="campus-entries">

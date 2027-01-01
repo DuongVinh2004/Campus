@@ -14,6 +14,7 @@ import { whenIn } from "@/lib/vn-date";
 import { AgentBriefPanel } from "./AgentBriefPanel";
 import { ReplyTemplatePicker } from "./ReplyTemplates";
 import { TransferUnitForm } from "./TransferUnitForm";
+import { Code } from "@/components/shared/Code";
 import { dueText } from "./due-text";
 
 const MAX_TEXT = 2000;
@@ -76,9 +77,9 @@ export function StaffCase({ detail, news, draft, onDraft, onReload, onReplaced, 
           {detail.priority === "HIGH" && <span className="campus-pill" data-tone="warning">Ưu tiên cao</span>}
           {due?.late && <span className="campus-pill" data-tone="danger">{due.text}</span>}
         </div>
-        <h2 id="desk-case-title">{detail.title}</h2>
-        {can("reply") && <button type="button" className="fluent-btn-secondary desk-reply" aria-keyshortcuts="r" onClick={focusReply}><Reply size={17} aria-hidden="true" />Trả lời</button>}
-        <p className="case-meta"><span>{detail.code}</span>{detail.service_label !== detail.title && <span>{detail.service_label}</span>}<span>Gửi {whenIn(detail.created_at, t)}</span></p>
+        <h2 id="desk-case-title" tabIndex={-1}>{detail.title}</h2>
+        {can("reply") && <button type="button" className="fluent-btn-secondary desk-reply" aria-keyshortcuts="r" onClick={focusReply}><Reply size={18} aria-hidden="true" />Trả lời</button>}
+        <p className="case-meta"><span><Code>{detail.code}</Code></span>{detail.service_label !== detail.title && <span>{detail.service_label}</span>}<span>Gửi {whenIn(detail.created_at, t)}</span></p>
       </header>
 
       <div className="case-columns">
@@ -216,7 +217,7 @@ function Composer({ detail, draft, onDraft, onReload, canReply, canNote }: FormP
       {canReply && canNote && (
         <div className="campus-segments" role="group" aria-label="Viết cho ai">
           <button type="button" id="desk-write-reply" aria-pressed={showing === "reply"} onClick={() => setMode("reply")}>Trả lời sinh viên</button>
-          <button type="button" aria-pressed={showing === "note"} onClick={() => setMode("note")}><Lock size={15} aria-hidden="true" />Ghi chú nội bộ</button>
+          <button type="button" aria-pressed={showing === "note"} onClick={() => setMode("note")}><Lock size={16} aria-hidden="true" />Ghi chú nội bộ</button>
         </div>
       )}
       {canReply && <div hidden={showing !== "reply"}><ReplyForm detail={detail} draft={draft} onDraft={onDraft} onReload={onReload} /></div>}

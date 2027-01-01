@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useT } from "../../lib/i18n";
+import "@/lib/i18n/chat";
 
 type Answer = typeof import("./ChatMarkdown").AssistantContent;
 let drawn: Answer | null = null;

@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "../../features/chat/ChatMarkdown"; // fetched on demand by the page: brought in here so that the first test does not pay for it
 vi.mock("../../features/chat/ConversationHistory", () => ({ ConversationHistory: () => null }));
 
 const CONV = "019a0000-0024-7000-8000-000000000010";

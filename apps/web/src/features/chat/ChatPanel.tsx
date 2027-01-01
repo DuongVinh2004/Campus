@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import {
   ArrowDown, ArrowUp, Square, ArrowRight, GraduationCap, FileText, Calendar, Building2, AlertTriangle, PanelLeft, SquarePen, Headset,
   ChevronDown, PanelsTopLeft, MessageSquare, X,
@@ -280,7 +281,7 @@ export function ChatPanel({
       <header>
         <h2 id="chat-history-title">{t("chat.side")}</h2>
         <button type="button" className="campus-icon-btn" onClick={() => setIsSidebarOpen(false)} title={t("chat.39")} aria-label={t("chat.39")}>
-          {isMobile ? <X size={20} aria-hidden="true" /> : <PanelLeft size={19} aria-hidden="true" />}
+          {isMobile ? <X size={20} aria-hidden="true" /> : <PanelLeft size={20} aria-hidden="true" />}
         </button>
       </header>
       <button type="button" onClick={startNew} className="fluent-btn-secondary"><SquarePen size={18} aria-hidden="true" />{t("chat.5")}</button>
@@ -289,7 +290,7 @@ export function ChatPanel({
         {!operational && <section>
           <h3>{t("chat.31")}</h3>
           {QUICK_TOPICS.map(title => <button key={title} type="button" className="campus-chat-topic" onClick={() => handlePromptClick(title)}>
-            <MessageSquare size={17} aria-hidden="true" /><span>{title}</span>
+            <MessageSquare size={18} aria-hidden="true" /><span>{title}</span>
           </button>)}
         </section>}
       </div>
@@ -309,7 +310,7 @@ export function ChatPanel({
             {(isMobile || !isSidebarOpen) && <>
               <button type="button" className="campus-icon-btn" onClick={onOpenHistory || (() => setIsSidebarOpen(true))}
                 title={onOpenHistory ? t("chat.25") : t("chat.40")} aria-label={onOpenHistory ? t("chat.25") : t("chat.40")}><PanelLeft size={20} aria-hidden="true" /></button>
-              {onClearMessages && <button type="button" className="campus-icon-btn" onClick={onClearMessages} title={t("chat.5")} aria-label={t("chat.5")}><SquarePen size={19} aria-hidden="true" /></button>}
+              {onClearMessages && <button type="button" className="campus-icon-btn" onClick={onClearMessages} title={t("chat.5")} aria-label={t("chat.5")}><SquarePen size={20} aria-hidden="true" /></button>}
             </>}
             {/* The welcome text brings its own h1; a conversation is titled by this one. */}
             {messages.length || notice ? <h1 className="campus-chat-title">{t("chat.30")}</h1> : <p className="campus-chat-title">{t("chat.30")}</p>}
@@ -367,7 +368,7 @@ export function ChatPanel({
                               className="campus-prompt-chip"
                             >
                               <span>{t(promptCard.titleKey)}</span>
-                              <ArrowRight size={17} aria-hidden="true" />
+                              <ArrowRight size={18} aria-hidden="true" />
                             </button>
                           ))}
                         </div>
@@ -423,7 +424,7 @@ export function ChatPanel({
               onSubmit={handleSubmit}
               className="campus-composer-bar"
             >
-              {onComposerTools && <button type="button" className="campus-composer-add" aria-label={t("chat.44")} title={t("chat.44")} onClick={onComposerTools}><PanelsTopLeft size={19} aria-hidden="true" /></button>}
+              {onComposerTools && <button type="button" className="campus-composer-add" aria-label={t("chat.44")} title={t("chat.44")} onClick={onComposerTools}><PanelsTopLeft size={20} aria-hidden="true" /></button>}
               <label htmlFor="chat-input" className="sr-only">
                 {t("chat.27")}
               </label>

@@ -51,7 +51,7 @@ function AdminLayoutComponent({
   }
 
   return (
-    <AppShell userRole="admin" activeNav="admin" title={features ? "Bật tắt tính năng" : undefined}>
+    <AppShell userRole="admin" activeNav="admin" title={features ? "Tính năng" : undefined}>
       {children}
     </AppShell>
   );

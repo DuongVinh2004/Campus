@@ -25,6 +25,7 @@ import { roleGate, useShellActor, useShellRole } from "@/lib/shell-actor";
 import { useFeatureSwitch } from "@/lib/features";
 import { useShortcuts } from "@/lib/shortcuts";
 import { MiniMonth } from "./MiniMonth";
+import { Code } from "@/components/shared/Code";
 import { SlotPicker, clockOf } from "./SlotPicker";
 
 // Múi giờ Việt Nam cố định UTC+7 (không DST)
@@ -471,7 +472,7 @@ export function WeekSchedule() {
           <span className="campus-date-chip"><small>{t(DAY_KEYS[(parts.day + 6) % 7])}</small><strong>{formatVnDate(item.starts_at)}</strong></span>
           <span className="week-next-what">
             <strong>{item.course_name}</strong>
-            <span id={`exam-what-${item.id}`}>{formatVnTime(item.starts_at)} – {formatVnTime(item.ends_at)}{item.location_label && <> · {item.location_label}</>}</span>
+            <span id={`exam-what-${item.id}`}>{formatVnTime(item.starts_at)} – {formatVnTime(item.ends_at)}{item.location_label && <> · <Code>{item.location_label}</Code></>}</span>
           </span>
           <span className="week-next-when" id={`exam-when-${item.id}`}>{daysLeft <= 0 ? t("weekx.4") : t("weekx.5", { n: daysLeft })}</span>
         </button>
@@ -569,7 +570,7 @@ export function WeekSchedule() {
 
                 {scheduleItems.length === 0 && (
                   <div className="week-empty" role="status">
-                    <CalendarRange size={26} aria-hidden="true" />
+                    <CalendarRange size={28} aria-hidden="true" />
                     <p>{t("week.15")}</p>
                     {nearest && <button type="button" className="fluent-btn-secondary" onClick={() => openWeekOf(nearest)}>{t("week.nearest", { name: nearest.course_name, date: formatVnDate(nearest.starts_at) })}</button>}
                   </div>
@@ -609,7 +610,7 @@ export function WeekSchedule() {
                                 <div className="week-event-body">
                                   <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
                                   <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{lead && <span className="week-event-lead">{lead}</span>}{item.course_name.slice(lead.length)}</span></button></h3>
-                                  {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" />{item.location_label}</p>}
+                                  {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" /><Code>{item.location_label}</Code></p>}
                                   {clashes.length > 0 && (
                                     <p data-testid={`schedule-conflict-${item.id}`} className="week-event-clash" title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>
                                       {t("week.54")}: {clashes.map((c) => c.course_name).join(", ")}
@@ -666,7 +667,7 @@ export function WeekSchedule() {
             </div>
             <dl className="campus-facts">
               <div><dt>{t("week.when")}</dt><dd>{t(DAY_KEYS[(getVnParts(new Date(openItem.starts_at)).day + 6) % 7])}, {formatVnDate(openItem.starts_at)}, {formatVnTime(openItem.starts_at)} – {formatVnTime(openItem.ends_at)}</dd></div>
-              {openItem.location_label && <div><dt>{t("week.26")}</dt><dd>{openItem.location_label}</dd></div>}
+              {openItem.location_label && <div><dt>{t("week.26")}</dt><dd><Code>{openItem.location_label}</Code></dd></div>}
               {courseCode(openItem) && <div><dt>{t("week.code")}</dt><dd>{courseCode(openItem)}</dd></div>}
               {openItem.kind !== "PERSONAL" && openItem.instructor_display_name && <div><dt>{t("week.lecturer")}</dt><dd>{openItem.instructor_display_name}</dd></div>}
               {openItem.note && <div><dt>{t("week.27")}</dt><dd>{openItem.note}</dd></div>}
@@ -674,8 +675,8 @@ export function WeekSchedule() {
             </dl>
             {openItem.kind === "PERSONAL" && openItem.editable && (
               <div className="campus-sheet-foot">
-                <button type="button" className="campus-text-button" data-tone="danger" disabled={isDeleting} onClick={() => void handleDeleteItem(openItem.id, openItem.course_name)}><Trash2 size={17} aria-hidden="true" />{t("week.22")}</button>
-                <button type="button" className="fluent-btn-primary" onClick={() => openEditDialog(openItem)}><Pencil size={17} aria-hidden="true" />{t("week.21")}</button>
+                <button type="button" className="campus-text-button" data-tone="danger" disabled={isDeleting} onClick={() => void handleDeleteItem(openItem.id, openItem.course_name)}><Trash2 size={18} aria-hidden="true" />{t("week.22")}</button>
+                <button type="button" className="fluent-btn-primary" onClick={() => openEditDialog(openItem)}><Pencil size={18} aria-hidden="true" />{t("week.21")}</button>
               </div>
             )}
           </>

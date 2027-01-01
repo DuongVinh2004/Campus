@@ -54,7 +54,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <AccessibleDialog open onClose={() => answer(false)} labelledBy={titleId} describedBy={options.description ? descriptionId : undefined}
           className="campus-sheet confirm-card">
           <span className="confirm-mark" data-tone={options.destructive ? "danger" : undefined}>
-            {options.destructive ? <AlertTriangle size={22} aria-hidden="true" /> : <ShieldQuestion size={22} aria-hidden="true" />}
+            {options.destructive ? <AlertTriangle size={24} aria-hidden="true" /> : <ShieldQuestion size={24} aria-hidden="true" />}
           </span>
           <h2 id={titleId}>{options.title}</h2>
           {options.description && <div id={descriptionId} className="confirm-text">{options.description}</div>}

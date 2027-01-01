@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, ChevronRight, Copy, Headset, RefreshCw } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { Mascot, MascotHead, type MascotPose } from "../../components/brand/Mascot";
 import { DocumentIcon } from "../../components/brand/topics";
 import { FeatureGate } from "../../lib/features";
@@ -131,13 +132,13 @@ export function AssistantTurn({ message, asked, audience, conversationId, waitin
 
       {failed ? <div className="chat-failed">
         <p>{unknown ? FAILED_GUIDANCE : message.content}</p>
-        {onRetry && !TOMORROW.test(message.content) && <button type="button" className="fluent-btn-secondary" onClick={() => onRetry(message.id)}><RefreshCw size={17} aria-hidden="true" />{t("chat.15")}</button>}
+        {onRetry && !TOMORROW.test(message.content) && <button type="button" className="fluent-btn-secondary" onClick={() => onRetry(message.id)}><RefreshCw size={18} aria-hidden="true" />{t("chat.15")}</button>}
       </div>
         : body ? <div aria-busy={writing || undefined} /* read once it is written, not word by word; what is being done is still told */>
           <AssistantContent content={linkCitations(body, new Set(citations.map(item => item.index)))} blocks={message.blocks} audience={audience} onCite={openByNumber} answered={done && citations.length > 0} /></div>
           : writing && !progress && <p className="chat-writing" role="status"><Dots />{t("chat.21")}</p>}
 
-      {stopped && onRetry && asked && <button type="button" className="campus-text-button" disabled={waiting} onClick={() => onRetry(message.id)}><RefreshCw size={17} aria-hidden="true" />{t("chatx.askAgain")}</button>}
+      {stopped && onRetry && asked && <button type="button" className="campus-text-button" disabled={waiting} onClick={() => onRetry(message.id)}><RefreshCw size={18} aria-hidden="true" />{t("chatx.askAgain")}</button>}
 
       {done && citations.length > 0 && <Sources citations={citations} onOpen={onCitationClick} />}
       {done && <FeatureGate feature="chat.source_pages"><SourcePages citations={citations} /></FeatureGate>}

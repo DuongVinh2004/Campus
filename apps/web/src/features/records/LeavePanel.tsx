@@ -6,6 +6,7 @@ import React, { useState } from "react";
 import { CalendarOff } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { classesApi, type ClassDetail, type LeaveRequest, type LeaveStatus, type OwnAttendance } from "@/lib/records-api";
 import { whenIn } from "@/lib/vn-date";
 import { Empty, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, sessionText, useLoad, useRecordWrite } from "./shared";
@@ -22,7 +23,7 @@ export function LeavePanel({ section }: { section: ClassDetail }) {
   // After a request is sent or taken back the form starts again with the sessions that can be asked for now.
   const [round, setRound] = useState(0);
   const changed = () => { setRound(n => n + 1); list.reload(); };
-  if (list.error || list.forbidden) return <LoadError message={list.error ?? t("cls.notYours")} onRetry={list.reload} />;
+  if (list.error || list.forbidden) return <LoadError message={list.error} denied={t("cls.notYours")} onRetry={list.reload} />;
   return (
     <>
       {section.can.ask_leave && (section.leave_closed ? <p className="campus-note">{t("lv.closed")}</p> : <AskLeave sectionId={section.id} key={round} onSent={changed} />)}
@@ -114,7 +115,7 @@ function AskLeave({ sectionId, onSent }: { sectionId: string; onSent: () => void
   };
   return (
     <section className="campus-panel rec-panel" aria-label={t("lv.ask")}>
-      {own.error || own.forbidden ? <LoadError message={own.error ?? t("cls.notYours")} onRetry={own.reload} /> : !own.data ? <Loading label={t("cls.loadingDays")} /> : sessions.length === 0 ? <Empty>{t("lv.noSessions")}</Empty> : (
+      {own.error || own.forbidden ? <LoadError message={own.error} denied={t("cls.notYours")} onRetry={own.reload} /> : !own.data ? <Loading label={t("cls.loadingDays")} /> : sessions.length === 0 ? <Empty>{t("lv.noSessions")}</Empty> : (
         <CheckedForm label={t("lv.ask")} title={t("lv.ask")} note={t("lv.note")} submit={t("lv.send")} busy={write.busy} onSubmit={data => void send(data)} onClose={() => setOpen(false)} closeLabel={t("lv.close")}>
           <fieldset className="campus-field" data-wide>
             <legend>{t("lv.pick")}</legend>

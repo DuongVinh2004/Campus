@@ -2,6 +2,7 @@
 import { AlertTriangle } from "lucide-react";
 import { internalRef, readableLocator } from "./locator";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 
 import React, { useEffect, useRef, useState } from "react";
@@ -85,7 +86,7 @@ export function CitationSource({ binding }: { binding: CitationSourceBinding }) 
     {state === "denied" && <p role="alert">{t("c3CitationSource.19")}</p>}
     {state === "error" && <p role="alert">{t("c3CitationSource.20")}</p>}
     {source && <section aria-label={t("c3CitationSource.21")}>
-      {citation.source_status === "SYNTHETIC" && <p className="campus-citation-warn" data-tone="warning"><AlertTriangle size={17} aria-hidden="true" />{t("c3CitationSource.22")}</p>}
+      {citation.source_status === "SYNTHETIC" && <p className="campus-citation-warn" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" />{t("c3CitationSource.22")}</p>}
       <h4>{t("c3CitationSource.23")}</h4>
       <div className="campus-citation-passage" tabIndex={0} data-testid="original-source-text">{at < 0 || !citation.quote ? source.content_text
         : <>{source.content_text.slice(0, at)}<mark>{citation.quote}</mark>{source.content_text.slice(at + citation.quote.length)}</>}</div>
