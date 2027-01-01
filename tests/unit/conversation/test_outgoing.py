@@ -54,3 +54,16 @@ def test_earlier_messages_of_the_person_are_masked_and_the_answers_are_not():
     assert sent.query == "gọi lại cho em số [số điện thoại] nhé"
     assert [t.content for t in sent.history.turns] == ["em là [họ tên], số [số điện thoại]", "Bạn gọi Trạm Y tế: 0243.869.1834"]
     assert turn.query.endswith("0912-345-678 nhé") and for_model(sent, AN) == sent
+
+
+def test_the_lecture_assistant_sends_neither_the_name_nor_the_code_of_the_student_who_asks():
+    """It keeps the other figures of a question, which are figures of the lecture, as signs it can turn back."""
+    from campus247.application.learning.study_assistant import LearningStudyAssistant
+    from campus247.application.learning.study_text import Veil
+    typed = f"Em là {AN.display_name}, {AN.student_code}: vì sao 192.168.1.10 là địa chỉ riêng?"
+    p = {"question": typed, "quote": "", "student_answer": typed, "history": [{"role": "student", "text": typed}]}
+    veil = Veil()
+    seen = LearningStudyAssistant._study_masked(p, veil, AN)
+    for text in (seen["question"], seen["student_answer"], seen["history"][0]["text"]):
+        assert text.startswith("Em là [họ tên], [mã sinh viên]: vì sao [ĐỊA_CHỈ_")
+        assert AN.display_name not in text and AN.student_code not in text and "192.168.1.10" in veil.restore(text)

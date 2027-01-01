@@ -21,6 +21,7 @@ import logging
 from datetime import timedelta
 from typing import Any
 
+from campus247.application.conversation.outgoing import without_self
 from campus247.application.learning.study_text import Veil, messages, sent_bytes
 from campus247.application.learning.practice_sets import MIN_CLASS_FOR_STATS, _stamp, practice_clock
 from campus247.domain.learning import LearningError, require
@@ -34,6 +35,7 @@ TUTOR_WRITES = {"concept-create", "concept-update", "tutor-settings-save"}
 MAX_CONCEPTS_PER_CLASS = 200
 MODEL_HINTS_PER_STUDENT_DAY = 30
 MODEL_HINTS_PER_DAY = 500
+UNANSWERED = (["PROVIDER_FAILED"], ["EGRESS_DENIED"])
 TURN_RETENTION = timedelta(days=30)
 SUGGESTIONS_PER_CLASS_DAY = 60          # proposals stored per class per day (each request proposes at most 15)
 SUGGEST_FILES, SUGGEST_PAGES, SUGGEST_BYTES = 8, 24, 24_000    # one request holds 28,000 bytes
@@ -71,6 +73,17 @@ REJECTION_HELP = {
 
 def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _hints_of(row, day) -> int:
+    return row.get("hints", 0) if row.get("hints_day") == day else 0
+
+
+def _take_hint(state, who, day, n=1):
+    """Model hints asked for today, kept in the person's daily usage record beside the questions to the lecture assistant."""
+    usage = state.setdefault("study_usage", {})
+    row = usage.get(who) or {"student_id": who, "day": day, "count": 0}
+    usage[who] = row | {"hints_day": day, "hints": max(0, _hints_of(row, day) + n)}
 
 
 def _injection(text: str) -> bool:
@@ -285,7 +298,7 @@ class LearningTutor:
         require(action == "tutor-settings-save")
         self.tutor_offering(state, actor, target, manage=True)
         current = state.setdefault("tutor_settings", {}).get(target)
-        require((current or {}).get("revision", 0) == payload["revision"], 409, "REVISION_CONFLICT", "Cài đặt gia sư đã thay đổi.")
+        require((current or {}).get("revision", 0) == payload["revision"], 409, "REVISION_CONFLICT", "Cài đặt gợi ý ôn tập đã thay đổi.")
         row = {"offering_id": target, "tutor_enabled": payload["tutor_enabled"], "reveal_after_attempts": payload["reveal_after_attempts"],
                "model_hints_enabled": payload["model_hints_enabled"], "revision": payload["revision"] + 1,
                "updated_by": actor.subject_id, "updated_at": _stamp(now)}
@@ -308,7 +321,7 @@ class LearningTutor:
             set_row, session, offering, member = self.practice_set_access(state, actor, item["set_id"])
             require(member["role"] == "STUDENT", 403, "FORBIDDEN", "Chỉ sinh viên của lớp nhận gợi ý.")
             settings = self.tutor_settings_of(state, offering["id"])
-            require(settings["tutor_enabled"], 403, "TUTOR_DISABLED_FOR_OFFERING", "Giảng viên chưa bật gia sư cho lớp này.")
+            require(settings["tutor_enabled"], 403, "TUTOR_DISABLED_FOR_OFFERING", "Giảng viên chưa bật gợi ý ôn tập cho lớp này.")
             require(self.feedback_public_source(state, session, set_row["version_id"]), 409, "SOURCE_UNAVAILABLE", "Tài liệu của bộ câu hỏi không còn khả dụng.")
             mine = [a for a in state.get("practice_attempts", {}).values() if a["item_id"] == item_id and a["student_id"] == actor.subject_id]
             wrong = sum(1 for a in mine if not a["correct"])
@@ -325,47 +338,56 @@ class LearningTutor:
                 level = max(level, min(previous + 1, 2))
             version = state["versions"][set_row["version_id"]]
             page_no = item["citations"][0]["page_no"]
-            today = [t for t in state.get("tutor_turns", {}).values() if t["origin"] == "MODEL" and t["created_at"][:10] == day]
-            mine_today = sum(1 for t in today if t["student_id"] == actor.subject_id)
-            budget_left = min(MODEL_HINTS_PER_STUDENT_DAY - mine_today, MODEL_HINTS_PER_DAY - len(today))
+            used = {who: n for who, row in state.get("study_usage", {}).items() if (n := _hints_of(row, day))}
+            budget_left = min(MODEL_HINTS_PER_STUDENT_DAY - used.get(actor.subject_id, 0), MODEL_HINTS_PER_DAY - sum(used.values()))
             use_model = (model_allowed and level <= 2 and settings["model_hints_enabled"] and budget_left > 0
                          and self.ai_gateway is not None and self.hint_source_allowed(state, actor, version))
+            if use_model:       # taken before the model is called: requests sent together cannot all pass the same count
+                _take_hint(state, actor.subject_id, day)
             answers = ([o["text"] for o in item["options"] if o["id"] in item["answer"]] if item["kind"] != "short_answer" else list(item["accepted"]))
             labels = list(item["answer"]) if item["kind"] != "short_answer" else []
             history = [t["hint"] for t in sorted(turns, key=lambda t: t["created_at"])][-2:]
             storage_key = version["storage_key"]
             context = {"prompt": item["prompt"], "options": [o["text"] for o in item["options"]], "explanation": item.get("explanation", "")}
-        page_text = await self.blobs.extract_page(storage_key, page_no)
-        require(bool((page_text or "").strip()), 409, "NO_TEXT_SOURCE", "Trang này chưa có lớp chữ; chưa thể gợi ý theo trang.")
-        written = None
-        if use_model:
-            veil = Veil()
-            hidden = {"prompt": veil.mask(context["prompt"]), "options": [veil.mask(o) for o in context["options"]], "explanation": ""}
-            written = await self.model_hint(hidden, [veil.mask(a) for a in answers], labels, veil.mask(page_text), page_no, level,
-                                            [veil.mask(h) for h in history], veil.mask(reply) if reply else None)
+        written, asked = None, []
+        try:
+            page_text = await self.blobs.extract_page(storage_key, page_no)
+            require(bool((page_text or "").strip()), 409, "NO_TEXT_SOURCE", "Trang này chưa có lớp chữ; chưa thể gợi ý theo trang.")
+            if use_model:
+                veil = Veil()
+                hidden = {"prompt": veil.mask(context["prompt"]), "options": [veil.mask(o) for o in context["options"]], "explanation": ""}
+                written = await self.model_hint(hidden, [veil.mask(a) for a in answers], labels, veil.mask(page_text), page_no, level,
+                                                [veil.mask(h) for h in history], veil.mask(without_self(reply, actor)) if reply else None, trace=asked)
             if written is not None:
                 written = written | {"hint": veil.restore(written["hint"]), "quote": veil.restore(written["quote"])}
                 # Checked again as the student will read it: a sign that stands for the answer is the answer.
                 if hint_issues(written["hint"], written["quote"], page_text, level=level, correct_answers=answers, correct_labels=labels, page_no=page_no,
                                context="\n".join([context["prompt"], *context["options"], *history, reply or ""])):
                     written = None
-        if written is None:
-            solution = context["explanation"] or None
-            written = template_hint(page_text, context["prompt"], page_no, level, solution=solution, answer="; ".join(answers) if level >= 3 else None,
-                                    avoid=answers)
+            if written is None:
+                solution = context["explanation"] or None
+                written = template_hint(page_text, context["prompt"], page_no, level, solution=solution, answer="; ".join(answers) if level >= 3 else None,
+                                        avoid=answers)
+        finally:
+            counted = use_model and any(reasons not in UNANSWERED for reasons in asked)
+            if use_model and not counted:       # the model never answered: not the student's doing
+                async with self.repository.transaction() as state:
+                    _take_hint(state, actor.subject_id, day, -1)
         async with self.repository.transaction() as state:
             actor = self.recheck(actor, still_valid)
             item = state["practice_items"][item_id]
             self.practice_set_access(state, actor, item["set_id"])
+            given = sum(1 for t in state.get("tutor_turns", {}).values() if t["item_id"] == item_id and t["student_id"] == actor.subject_id)
+            require(given < MAX_TURNS, 429, "HINT_TURNS_EXHAUSTED", f"Mỗi câu có tối đa {MAX_TURNS} lượt gợi ý.")
             turn_id = generate_uuid7()
             state.setdefault("tutor_turns", {})[turn_id] = {
                 "id": turn_id, "item_id": item_id, "offering_id": item["offering_id"], "student_id": actor.subject_id, "attempt_no": wrong,
                 "level": written["level"], "origin": written["origin"], "hint": written["hint"][:1200], "quote_page": page_no,
                 "quote_sha256": _sha(written["quote"]), "reply_sha256": _sha(reply) if reply else None,
                 "created_at": _stamp(now), "expires_at": _stamp(now + TURN_RETENTION)}
-        remaining = max(0, budget_left - (1 if written["origin"] == "MODEL" else 0))
+        remaining = max(0, budget_left - counted)
         return {"level": written["level"], "hint": written["hint"], "quote": written["quote"], "page": page_no, "origin": written["origin"],
-                "remaining_today": remaining, "turns_left": MAX_TURNS - len(turns) - 1, "solution_after": reveal}
+                "remaining_today": remaining, "turns_left": MAX_TURNS - given - 1, "solution_after": reveal}
 
     def hint_source_allowed(self, state, actor, version) -> bool:
         """The page may go to the model provider: a sample file, or a file whose lecturer switched the lecture assistant on (the same
@@ -422,7 +444,17 @@ class LearningTutor:
 
     # ------------------------------------------------------------------------------------------------ concepts proposed by a model
     async def suggest_concepts(self, actor, offering_id, *, still_valid=None, model_allowed=False):
-        """Up to 15 concept proposals from the approved pages of the class; stored as PROPOSED for the lecturer to approve one by one."""
+        """Up to 15 concept proposals from the approved pages of the class; stored as PROPOSED for the lecturer to approve one by one.
+        Each request is one question of the lecturer's day, whatever it brings: a model that only repeats known concepts stores nothing."""
+        taken: list[str] = []
+        try:
+            return await self._suggest_concepts(actor, offering_id, still_valid, model_allowed, taken)
+        except Exception as error:
+            if taken and (not isinstance(error, LearningError) or error.status >= 500 or error.code in {"NO_TEXT_SOURCE", "LEARNING_AI_EGRESS_DENIED"}):
+                await self._study_refund(actor, taken[0])
+            raise
+
+    async def _suggest_concepts(self, actor, offering_id, still_valid, model_allowed, taken):
         from campus247.ports.llm import EgressViolationError, LlmRequest, LlmResponseStatus, PrivacyClass
         self.identity(actor)
         require(bool(self.practice_offerings) and self.tutor_available)
@@ -444,6 +476,7 @@ class LearningTutor:
                     "Chưa học liệu nào của lớp được phép gửi đến dịch vụ AI. Bạn bật trợ giảng AI cho học liệu trước.")
             items = {i["id"]: i["prompt"] for i in state.get("practice_items", {}).values() if i["offering_id"] == offering_id and not i.get("removed")}
             existing = {c["label"].casefold() for c in state.get("concepts", {}).values() if c["offering_id"] == offering_id}
+            taken.append(self._study_count(state, actor)[0])
         texts, failure = [], None
         for source in sources[:SUGGEST_FILES]:
             try:

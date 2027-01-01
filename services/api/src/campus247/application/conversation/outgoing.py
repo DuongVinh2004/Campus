@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import dataclasses
 
-from campus247.domain.contact_values import mask_typed
+from campus247.domain.contact_values import mask_own, mask_typed
+
+
+def _own(identity) -> dict:
+    code = getattr(identity, "student_code", None)
+    # The account of an office carries the name of the office, which a question may well be about.
+    return {"name": getattr(identity, "display_name", None) if code else None, "code": code}
 
 
 def typed_for_model(text: str, identity) -> str:
-    code = getattr(identity, "student_code", None)
-    # The account of an office carries the name of the office, which a question may well be about.
-    return mask_typed(text, name=getattr(identity, "display_name", None) if code else None, code=code)
+    return mask_typed(text, **_own(identity))
+
+
+def without_self(text: str, identity) -> str:
+    """Only the person's own name and code: for a question about a lecture, whose other figures are turned into signs and back."""
+    return mask_own(text, **_own(identity))
 
 
 def for_model(turn, identity):

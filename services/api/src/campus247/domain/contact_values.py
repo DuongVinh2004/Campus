@@ -66,11 +66,16 @@ def mask_person(text: str) -> str:
     return _PHONE_LIKE.sub(lambda m: "[số điện thoại]" if _is_phone(m.group(0)) else m.group(0), text)
 
 
+def mask_own(text: str, *, name: str | None = None, code: str | None = None) -> str:
+    """The name and the code of the person signed in, where they wrote them; everything else stays as it is."""
+    for value, word in ((name, "[họ tên]"), (code, "[mã sinh viên]")):
+        if words := (value or "").split():
+            text = re.sub(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", word, text or "", flags=re.IGNORECASE)
+    return text
+
+
 def mask_typed(text: str, *, name: str | None = None, code: str | None = None) -> str:
     """What a person typed, before a model outside reads it: each contact detail, code or long number becomes words saying what stood
     there. `name` and `code` are those of the person signed in, which no pattern can find; the names of others stay."""
     text = STUDENT_ID_PATTERN.sub("[mã sinh viên]", mask_person(EMAIL_PATTERN.sub("[email]", text or "")))
-    for value, word in ((name, "[họ tên]"), (code, "[mã sinh viên]")):
-        if words := (value or "").split():
-            text = re.sub(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", word, text, flags=re.IGNORECASE)
-    return PHONE_PATTERN.sub("[dãy số]", text)
+    return PHONE_PATTERN.sub("[dãy số]", mask_own(text, name=name, code=code))

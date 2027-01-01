@@ -1,4 +1,5 @@
 """F7 through the real HTTP entry: concepts, mastery updated by graded answers, the class map with k >= 5, and the hint ladder."""
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -283,6 +284,38 @@ def test_an_ordinary_student_gets_model_hints_when_the_lecturer_switched_the_ass
     assert hint(room, choice_id).json()["origin"] == "MODEL" and gateway.calls == 1
 
 
+def test_hints_asked_for_together_cannot_pass_the_limits(room, flags, monkeypatch):
+    """Each request is counted before the model is called, so thirty at once cost what thirty in a row would."""
+    _, choice_id, _ = published_set(room)
+    gateway = allow_model(room, flags, [{"hint": "Xem lại trang 1: vật liệu này mạnh ở loại lực nào?", "quote": LEAD}] * 30)
+    monkeypatch.setattr("campus247.application.learning.tutor.MODEL_HINTS_PER_STUDENT_DAY", 4)
+    seen, recheck, generate = [], room.service.recheck, gateway.generate
+    monkeypatch.setattr(room.service, "recheck", lambda who, valid=None: seen.append(recheck(who, valid)) or seen[-1])
+    answer(room, choice_id, ["b"])
+    actor = seen[-1]
+
+    async def slow(request):        # every request is past its first check before the first answer comes back
+        await asyncio.sleep(1)
+        return await generate(request)
+    gateway.generate = slow
+
+    async def together():
+        return await asyncio.gather(*(room.service.tutor_hint(actor, choice_id, {}, model_allowed=True) for _ in range(12)), return_exceptions=True)
+    results = room.client.portal.call(together)
+    given = [r for r in results if isinstance(r, dict)]
+    assert gateway.calls == 4 and len(given) == 6 and {r.code for r in results if not isinstance(r, dict)} == {"HINT_TURNS_EXHAUSTED"}
+    assert sorted(r["turns_left"] for r in given) == [0, 1, 2, 3, 4, 5] and len(state_of(room)["tutor_turns"]) == 6
+
+
+def test_a_model_that_does_not_answer_costs_the_student_nothing(room, flags):
+    _, choice_id, _ = published_set(room)
+    allow_model(room, flags, [])        # the gateway fails
+    answer(room, choice_id, ["b"])
+    shown = hint(room, choice_id).json()
+    assert shown["origin"] == "TEMPLATE" and shown["remaining_today"] == 30
+    assert [row["hints"] for row in state_of(room)["study_usage"].values()] == [0]
+
+
 def test_without_the_system_ai_feature_no_model_is_called(room, flags):
     _, choice_id, _ = published_set(room)
     gateway = allow_model(room, flags, [{"hint": "x", "quote": QUOTE}])
@@ -316,6 +349,15 @@ def test_model_proposals_are_checked_by_code_and_wait_for_the_lecturer(room, fla
     assert "Khả năng chịu nén" not in [c["label"] for c in seen]                 # a student sees it only after approval
     approved = call(room.client, "PATCH", f"/mastery/concepts/{body['proposed'][0]['id']}", room.teacher, json={"revision": 1, "status": "APPROVED"})
     assert approved.status_code == 200 and approved.json()["status"] == "APPROVED"
+
+
+def test_asking_for_proposals_is_counted_even_when_nothing_new_comes_back(room, flags):
+    published_set(room)
+    concept(room, "Đã có")
+    gateway = allow_model(room, flags, [{"concepts": [{"label": "đã có", "pages": [f"{room.version_id}:1"]}]}] * 5)
+    room.service.study_daily_limit = 2
+    assert [suggest(room).status_code for _ in range(3)] == [200, 200, 429] and gateway.calls == 2
+    assert suggest(room).json()["code"] == "STUDY_DAILY_LIMIT"
 
 
 def test_proposals_need_the_ai_feature_an_allowed_source_and_a_lecturer(room, flags):
