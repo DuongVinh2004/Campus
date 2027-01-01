@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it("opens the week the address names and follows a notice to another one", async () => {
   answer([], []);
   const { rerender } = render(<WeekSchedule />);
-  await waitFor(() => expect(list.mock.calls[0][0]).toBe("2027-02-15T00:00:00+07:00"));
+  await waitFor(() => expect(list.mock.calls.some((call: unknown[]) => call[0] === "2027-02-15T00:00:00+07:00")).toBe(true));
   query = "date=2027-03-04";
   rerender(<WeekSchedule />);
   await waitFor(() => expect(list.mock.calls.some((call: unknown[]) => call[0] === "2027-03-01T00:00:00+07:00")).toBe(true));

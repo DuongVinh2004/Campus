@@ -1692,7 +1692,7 @@ html [data-campus-ui] .kb-serving h2 { margin: 0; font-size: var(--font-size-md)
 
 /* A list beside what is open; on a phone one of the two */
 .kb-library { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--card-gap); align-items: start; }
-.kb-find { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(240px, 380px) minmax(0, 1fr); gap: 12px var(--card-gap); align-items: end; }
+.kb-find { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(240px, 480px) minmax(180px, 260px); gap: 12px var(--card-gap); align-items: end; }
 .kb-library > * { min-width: 0; }
 .kb-library:has(> .kb-detail[hidden]) { grid-template-columns: minmax(0, 1fr); } /* an empty library has nothing beside its message */
 .kb-list > ul { display: grid; gap: 2px; margin: 0 -12px !important; padding: 0; list-style: none; }

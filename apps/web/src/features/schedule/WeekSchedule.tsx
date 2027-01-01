@@ -4,7 +4,7 @@ import { PageMark } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { Forbidden } from "@/components/Forbidden";
 import { IconButton } from "@/components/shared/IconButton";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ApiClientError } from "@/lib/api/client";
 import { isSessionExpired } from "@/lib/api/session-message";
@@ -134,13 +134,22 @@ const DOWNLOAD_DAYS = 182;
 // UAM schedule.view: other accounts have no timetable, so it is not asked for.
 const SCHEDULE_ROLES = ["STUDENT", "LECTURER"];
 
+/** The day the address names (a notice of a changed session): told once, and again when a notice is opened while the timetable is on screen.
+ *  A part of its own, so that the page is still drawn before the address is read. */
+function AskedDay({ onDay }: { onDay: (day: string) => void }) {
+  const asked = useSearchParams()?.get("date") ?? "";
+  const tell = useRef(onDay);
+  useEffect(() => { tell.current = onDay; });
+  useEffect(() => { if (asked) tell.current(asked); }, [asked]);
+  return null;
+}
+
 export function WeekSchedule() {
   const t = useT();
   const gate = roleGate(useShellActor(), SCHEDULE_ROLES);
   const role = useShellRole();
   const canDownload = useFeatureSwitch()("schedule.ics");
-  const asked = useSearchParams()?.get("date") ?? "";
-  const [refDate, setRefDate] = useState<Date>(() => noonOf(asked) ?? new Date());
+  const [refDate, setRefDate] = useState<Date>(() => new Date());
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
   /** Sessions of these classes that are not held when the timetable said; shown in their place, never counted as something to go to. */
   const [notHeld, setNotHeld] = useState<ScheduleItem[]>([]);
@@ -162,7 +171,7 @@ export function WeekSchedule() {
   const said = useErrorWords(errorMessage);
   const [examJumpFrom, setExamJumpFrom] = useState<number | null>(null);
   const [skippedPersonal, setSkippedPersonal] = useState(0);
-  const autoJumpRef = useRef(!noonOf(asked));
+  const autoJumpRef = useRef(true);
   // Only the latest request may fill the grid: an answer for a week already left (a jump, quick clicks) is dropped.
   const requestSeq = useRef(0);
 
@@ -307,9 +316,6 @@ export function WeekSchedule() {
     leaveExamJump();
     setRefDate(day);
   };
-  // A notice opened while the timetable is already on screen only changes its address.
-  const followed = useRef(asked);
-  useEffect(() => { if (asked !== followed.current) { followed.current = asked; handleJumpToDate(asked); } });
   const handleToday = () => {
     leaveExamJump();
     setRefDate(new Date());
@@ -504,6 +510,7 @@ export function WeekSchedule() {
 
   return (
     <div className="campus-page week min-w-0">
+      <Suspense fallback={null}><AskedDay onDay={handleJumpToDate} /></Suspense>
       <header className="campus-page-heading">
         <div>
           <h1><PageMark />{t(teaching ? "rooms4.23" : "week.1")}</h1>

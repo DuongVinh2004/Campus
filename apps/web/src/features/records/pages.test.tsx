@@ -12,9 +12,9 @@ import { StudentRecords } from "./StudentRecords";
 import { TranscriptView } from "./TranscriptView";
 import { away, classDetail, markSheet, recordPreview } from "./test-data";
 
-const here = vi.hoisted(() => ({ query: "", went: [] as string[], roles: ["TRAINING_OFFICER"] }));
+const here = vi.hoisted(() => ({ query: "", went: [] as string[], roles: ["TRAINING_OFFICER"], id: "u-1" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (to: string) => here.went.push(to) }), usePathname: () => "/student-records", useSearchParams: () => new URLSearchParams(here.query) }));
-vi.mock("@/lib/shell-actor", async original => ({ ...(await original<object>()), useShellActor: () => ({ roles: here.roles, loaded: true }) }));
+vi.mock("@/lib/shell-actor", async original => ({ ...(await original<object>()), useShellActor: () => ({ id: here.id, roles: here.roles, loaded: true }) }));
 vi.mock("@/lib/features", async original => ({ ...(await original<object>()), useNavEnabled: () => () => true }));
 beforeEach(() => { Object.assign(here, { query: "", went: [], roles: ["TRAINING_OFFICER"] }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -192,4 +192,23 @@ it("keeps the course whose scheme is being written while another one is searched
   fireEvent.change(screen.getByRole("searchbox", { name: "Tìm học phần" }), { target: { value: "PM1007" } });
   expect((within(screen.getByRole("form")).getAllByLabelText("Trọng số (%)")[0] as HTMLInputElement).value).toBe("35");
   expect(screen.getAllByText(/^Học phần số/).map(name => name.textContent)).toEqual(["Học phần số 2", "Học phần số 7"]);
+});
+
+it("offers the records this person opened since the page was loaded, and none of anybody else", async () => {
+  const person = (code: string, name: string) => ({ person: { student_code: code, display_name: name, class_code: "66PM1", program_code: null, cohort: null }, contact: {}, classes: [], transcript: null });
+  fakeApi({ "GET /v1/student-records/0212367": () => person("0212367", "Nguyễn An"), "GET /v1/student-records/0212368": () => person("0212368", "Trần Bình") });
+  for (const [code, name] of [["0212367", "Nguyễn An"], ["0212368", "Trần Bình"], ["0212367", "Nguyễn An"]]) {
+    here.query = `code=${code}`;
+    render(<StudentRecords />);
+    await screen.findByRole("heading", { name });
+    cleanup();
+  }
+  here.query = "";
+  render(<StudentRecords />);
+  expect(screen.getAllByRole("link", { name: /Mở hồ sơ/ }).map(link => link.getAttribute("href"))).toEqual(["/student-records?code=0212367", "/student-records?code=0212368"]);
+  cleanup();
+  here.id = "u-2";
+  render(<StudentRecords />);
+  expect(screen.queryByText("Bạn vừa mở")).toBeNull();
+  here.id = "u-1";
 });

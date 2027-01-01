@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AlertCircle, FileText } from "lucide-react";
-import { SearchField } from "@/components/shared/fields";
+import { Field, SearchField } from "@/components/shared/fields";
 import { LIBRARY_GROUPS, jobText, isWorking, hasFailed, searchKey, versionStatus, versionText, type LibraryGroup, type PlatformState } from "./platform-model";
 
 const PAGE = 30;
@@ -33,11 +33,9 @@ export function VersionList({ state, selected, busy, onChoose, onAdd }: {
   return <>
     <div className="kb-find">
       <SearchField label="Tìm tài liệu" value={query} placeholder="Tên, tệp hoặc trạng thái" onChange={value => { setQuery(value); setLimit(PAGE); }} />
-      <div className="campus-quick" role="group" aria-label="Lọc theo trạng thái">
-        {LIBRARY_GROUPS.filter(g => g.key === "all" || g.key === group || count(g.key) > 0).map(g => (
-          <button key={g.key} type="button" aria-pressed={group === g.key} onClick={() => { setGroup(g.key); setLimit(PAGE); }}>{g.label} <small>{count(g.key)}</small></button>
-        ))}
-      </div>
+      <Field label="Trạng thái"><select value={group} onChange={event => { setGroup(event.target.value as LibraryGroup); setLimit(PAGE); }}>
+        {LIBRARY_GROUPS.filter(g => g.key === "all" || g.key === group || count(g.key) > 0).map(g => <option key={g.key} value={g.key}>{g.label} ({count(g.key)})</option>)}
+      </select></Field>
     </div>
     <section className="campus-panel kb-list" aria-label="Danh sách tài liệu">
       {found.length === 0 && <p role="status" className="campus-note">Không có tài liệu nào khớp. <button type="button" className="campus-text-button" onClick={() => { setQuery(""); setGroup("all"); }}>Bỏ lọc</button></p>}
