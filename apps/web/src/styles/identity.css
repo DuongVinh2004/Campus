@@ -4,10 +4,7 @@
    Load order: tokens.css → stitch.css → this file. See DESIGN.md. */
 
 html:root {
-  --ink: var(--text-primary);
-  --ink-line: var(--border-color);
   --brand-ink: #1b43b4;
-  --brand-deep: #0e1b45;
   --font-display: var(--font-sans);
   --ring: 0 0 0 3px rgba(34, 80, 211, .18);
   --kind-class: #2250d3; --kind-class-bg: #edf2fe; --kind-class-line: #c6d4f8;
@@ -17,7 +14,6 @@ html:root {
 }
 html.dark {
   --brand-ink: #b2c9ff;
-  --brand-deep: #0b1220;
   --ring: 0 0 0 3px rgba(143, 176, 255, .28);
   --kind-class: #9dbaff; --kind-class-bg: #16243f; --kind-class-line: #2b3f6e;
   --kind-exam: #ffae7a; --kind-exam-bg: #2c1f17; --kind-exam-line: #5a3a24;
@@ -174,7 +170,6 @@ html [data-campus-ui] .campus-page-heading::after { display: none; }
 html [data-campus-ui] .campus-page-heading h1 { font-size: clamp(25px, 2.3vw, 30px); line-height: 1.2; }
 html [data-campus-ui] .campus-page-heading p { margin-top: 3px; text-wrap: pretty; max-width: 68ch; font-size: 15.5px; line-height: 1.5; color: var(--text-secondary); }
 html [data-campus-ui] .campus-page-heading > div:last-child:not(:first-child) { flex: 0 1 auto; }
-html [data-campus-ui] .campus-section-eyebrow { display: none; }
 :where(html [data-campus-ui] a:not([class])) { color: var(--color-primary); font-weight: 500; text-underline-offset: 3px; }
 
 @media (max-width: 640px) {
