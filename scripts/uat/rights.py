@@ -33,7 +33,7 @@ RULES: tuple[tuple[str, str, str | tuple[str, ...]], ...] = (
     ("*", r"/v1/(auth/demo-session|capabilities|document-requests.*|handovers/.*|operations/capabilities|staff/handovers|logout)", CLOSED),
     ("POST", r"/v1/tickets/(preview|\{preview_id\}/confirm)", CLOSED),
     ("*", r"/mcp", ANY),
-    ("*", r"/v1/(auth/logout|users/me)", ANY),
+    ("*", r"/v1/(auth/(logout|renew)|users/me)", ANY),
     ("*", r"/v1/account/password", "account.password"),
     ("*", r"/v1/account/.*", ANY),  # one's own profile, password and sessions
     ("*", r"/v1/admin/accounts/(\{subject_id\}|import-template|import-preview|previews.*)", "account.manage"),
@@ -67,7 +67,7 @@ RULES: tuple[tuple[str, str, str | tuple[str, ...]], ...] = (
     ("*", r"/v1/admin/.*", "admin.overview"),
     ("*", r"/v1/announcements/(mine|\{announcement_id\}|\{announcement_id\}/ack)", "announcement.read"),
     ("*", r"/v1/announcements/(approvals|\{announcement_id\}:(approve|reject))", "announcement.approve"),
-    ("GET", r"/v1/announcements/duty", "announcement.compose"),
+    ("GET", r"/v1/announcements/duty", "announcement.approve"),  # read by those an urgent notice waits for, not by every author
     ("*", r"/v1/announcements/duty.*", "announcement.duty"),
     ("*", r"/v1/announcements.*", "announcement.compose"),
     ("*", r"/v1/answer-gap-reports.*", "chat.gap_report"),
