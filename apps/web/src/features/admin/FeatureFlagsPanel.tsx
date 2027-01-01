@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Search } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { ResultCount } from "@/components/shared/ResultCount";
 import { useT } from "@/lib/i18n";
 import { whenText } from "@/lib/vn-date";
 import { featuresApi, type FeatureAdminList, type FeatureAudience, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
@@ -121,6 +122,7 @@ export function FeatureFlagsPanel() {
         {view === "flags" && <span className="desk-search"><Search size={18} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Tìm tính năng" placeholder="Tìm tính năng" /></span>}
       </div>
 
+      <ResultCount count={view === "flags" && (needle || filter !== "all") ? shown.length + locked.length : null} />
       {view === "history" ? (
         <div className="campus-panel">
           {!audit ? <p role="status" className="case-none">Đang tải…</p> : audit.length === 0 ? <p className="case-none">Chưa có thay đổi nào.</p> : (

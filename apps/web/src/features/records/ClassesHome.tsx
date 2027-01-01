@@ -8,6 +8,7 @@ import { useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { CourseMark } from "@/components/brand/CourseMark";
 import { SearchField } from "@/components/shared/fields";
+import { ResultCount } from "@/components/shared/ResultCount";
 import { useFeature } from "@/lib/features";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { classesApi, type ClassItem, type Relation } from "@/lib/records-api";
@@ -51,7 +52,6 @@ function ClassIndex() {
   const shown = items.filter(item => (!chosen || item.relations.includes(chosen)) && matches(words, item.course_name, item.section_code, item.lecturer_name));
   return (
     <div className="tr-office rec">
-      <RecordsNote />
       {teaches && attendance && <LeaveInbox />}
       {teaches && <AppealsPanel mine />}
       {data && (data.terms.length > 1 || items.length >= SEARCH_FROM) && (
@@ -65,12 +65,14 @@ function ClassIndex() {
           {relations.map(key => <button key={key} type="button" aria-pressed={chosen === key} onClick={() => setRelation(key)}>{t(RELATION[key])} <small>{items.filter(item => item.relations.includes(key)).length}</small></button>)}
         </div>
       )}
+      <ResultCount count={data && (words || chosen) ? shown.length : null} />
       {!data ? <Loading label={t("cls.loading")} /> : items.length === 0 ? <Empty>{t(teaches ? "cls.noneTeach" : "cls.none")}</Empty> : shown.length === 0 ? <Empty>{t("asx.noMatch")}</Empty> : (
         <>
           <ul className="rec-classes" aria-busy={list.loading || undefined}>{shown.slice(0, SHOWN).map(item => <li key={item.id}><ClassCard item={item} /></li>)}</ul>
           {shown.length > SHOWN && <p className="campus-note">{t("cls.more", { n: shown.length - SHOWN })}</p>}
         </>
       )}
+      <RecordsNote />
     </div>
   );
 }

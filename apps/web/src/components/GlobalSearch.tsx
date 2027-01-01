@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bot, CornerDownLeft, FileText, LayoutGrid, Search, Zap, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { ResultCount } from "@/components/shared/ResultCount";
 import { leaveBy } from "@/components/shared/unsaved";
 import { markAsk } from "@/lib/ask-handoff";
 import { usePageOpen } from "@/lib/features";
@@ -138,6 +139,7 @@ export function GlobalSearch({ pages, inner = NONE, actions = NONE, scope, expan
           else if (event.key === "ArrowUp") { event.preventDefault(); setActive(chosenAt <= 0 ? results.length - 1 : chosenAt - 1); }
         }} />
       <kbd aria-hidden="true">Ctrl K</kbd>
+      <ResultCount count={open && typed ? results.length : null} />
       {showList && (
         <div className="campus-search-results">
           {/* A scrolling box is a Tab stop by itself; this one closes on Tab, which would drop the keyboard focus. */}

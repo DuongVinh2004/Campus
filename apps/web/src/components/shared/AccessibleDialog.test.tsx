@@ -39,6 +39,29 @@ describe("a dialog opened over another", () => {
   });
 });
 
+function Steps() {
+  const [step, setStep] = useState(1), [busy, setBusy] = useState(false);
+  return (
+    <AccessibleDialog open onClose={() => undefined} labelledBy="step">
+      <h2 id="step">{step === 1 ? "Chọn giờ" : "Kiểm tra lại"}</h2>
+      {step === 1 ? <button key="1" type="button" disabled={busy} onClick={() => setBusy(true)}>Tiếp tục</button> : <button key="2" type="button">Xác nhận</button>}
+      <button type="button" onClick={() => setStep(2)}>Câu trả lời đến</button>
+    </AccessibleDialog>
+  );
+}
+
+describe("a dialog that goes on to its next step", () => {
+  it("puts focus on the heading of the new step once the pressed button is gone, and not while it waits", () => {
+    render(<Steps />);
+    const go = screen.getByRole("button", { name: "Tiếp tục" });
+    go.focus();
+    fireEvent.click(go);
+    expect(screen.getByRole("heading")).not.toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Câu trả lời đến" })); // the answer, not a press: focus is not moved by fireEvent
+    expect(screen.getByRole("heading", { name: "Kiểm tra lại" })).toHaveFocus();
+  });
+});
+
 function Opener({ gone }: { gone?: boolean }) {
   const [open, setOpen] = useState(false);
   return (

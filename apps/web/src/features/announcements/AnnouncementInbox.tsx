@@ -120,9 +120,9 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
     <div className="news-columns" data-beside={(wide && (openId !== null || !nothing)) || undefined}>
     <section className="news" aria-label={t("annc.title")}>
       {!publicOnly && (
-        <div role="tablist" aria-label={t("annc.filter")} className="campus-segments">
+        <div role="group" aria-label={t("annc.filter")} className="campus-segments">
           {([["active", t("annc.active")], ["unread", t("annc.unread")], ["all", t("annc.all")]] as [Filter, string][]).map(([value, label]) => (
-            <button key={value} type="button" role="tab" aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>
+            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
           ))}
         </div>
       )}

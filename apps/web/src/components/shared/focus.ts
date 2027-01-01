@@ -32,6 +32,9 @@ if (typeof window !== "undefined") window.addEventListener("focusin", event => {
 /** The control in use now. A button that was pressed and waits for the answer is disabled, so the browser says that nothing is in use. */
 export const placeInUse = () => focusLost() && last?.element.matches(":disabled") ? last : placeOf(document.activeElement);
 
+/** The control in use was taken off the page, and nothing has focus since: a button that only waits is still there and gets it back. */
+export const focusGone = () => focusLost() && last !== null && !last.element.isConnected;
+
 /** As `focusBack`, for a dialog that closes: the button that asked is free again a moment after a "no". */
 export function focusBackSoon(place: Place | null, forMs = 300) {
   if (!place?.element.isConnected || !place.element.matches(":disabled")) { focusBack(place); return; }

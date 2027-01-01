@@ -16,6 +16,7 @@ import {
   MAX_AVAILABILITY_BATCH,
 } from "@/lib/campus-ops-api";
 import { DateInput } from "@/components/shared/DateInput";
+import { ResultCount } from "@/components/shared/ResultCount";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { usePageHash } from "@/lib/use-page-hash";
 import { addDays, dayName, hhmm, minutesOf, vnToday } from "@/lib/vn-date";
@@ -293,6 +294,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
           </div>
         ) : (
           <div className="rooms-results" aria-busy={roomsLoading || undefined}>
+            <ResultCount count={waiting || roomsLoading ? null : free.length} of={t("rooms5.freeTitle")} />
             {closedText && (
               <div role="status" data-testid="rooms-day-closed" className="campus-alert" data-tone="warning"><AlertCircle size={18} aria-hidden="true" /><span>{closedText}</span></div>
             )}

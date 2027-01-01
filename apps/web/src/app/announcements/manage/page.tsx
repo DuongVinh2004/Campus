@@ -2,6 +2,7 @@
 
 import { PageMark } from "@/components/brand/page-mark";
 import React, { useRef, useState } from "react";
+import { tabKeys } from "@/components/shared/tab-keys";
 import { leaveBy } from "@/components/shared/unsaved";
 import { useT } from "@/lib/i18n";
 import { usePageHash } from "@/lib/use-page-hash";
@@ -45,14 +46,15 @@ function Content() {
           <p>{t("annw.lead")}</p>
         </div>
       </header>
-      <div role="tablist" aria-label={t("annw.heading")} className="campus-segments mb-[18px]">
-        {tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={shown === value} onClick={() => setTab(value)}>{label}{value === "approvals" && <small>{waiting}</small>}</button>)}
+      <div role="tablist" aria-label={t("annw.heading")} className="campus-segments tr-tabs mb-[18px]" onKeyDown={tabKeys(tabs.map(([value]) => value), shown, setTab)}>
+        {tabs.map(([value, label]) => <button key={value} type="button" role="tab" id={`annw-tab-${value}`} aria-controls={value === "write" ? "annw-write" : "annw-list"}
+          aria-selected={shown === value} tabIndex={shown === value ? 0 : -1} onClick={() => setTab(value)}>{label}{value === "approvals" && <small>{waiting}</small>}</button>)}
       </div>
       {/* Kept while the other tabs are open, so a half-written announcement is not lost. */}
-      <div ref={written} hidden={shown !== "write"}>{lecturer
+      <div ref={written} id="annw-write" role="tabpanel" aria-labelledby="annw-tab-write" hidden={shown !== "write"}>{lecturer
         ? <LecturerCompose key={form.count} draft={form.draft} onNew={() => void edit()} />
         : <AnnouncementCompose key={form.count} draft={form.draft} onNew={() => void edit()} />}</div>
-      <div hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={shellAllows(actor, STAFF_ROLES) === true} onApprovals={setWaiting} onEdit={draft => void edit(draft)} /></div>
+      <div id="annw-list" role="tabpanel" aria-labelledby={`annw-tab-${shown === "approvals" ? "approvals" : "sent"}`} hidden={shown === "write"}><AnnouncementManager show={shown === "approvals" ? "approvals" : "sent"} approver={shellAllows(actor, STAFF_ROLES) === true} onApprovals={setWaiting} onEdit={draft => void edit(draft)} /></div>
       {shellAllows(actor, STAFF_ROLES) === true && <div className="mt-[18px]" hidden={shown !== "sent"}><DutyRoster /></div>}
     </div>
   );

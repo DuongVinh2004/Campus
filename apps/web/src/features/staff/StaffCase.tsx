@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ArrowLeft, Lock, Reply } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { keepFocus, placeInUse } from "@/components/shared/focus";
 import { CaseAttachments, type FileMessage } from "@/features/tickets/CaseAttachments";
 import { CaseStatus, DESK_WAITING, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { CaseThread } from "@/features/tickets/CaseThread";
@@ -132,11 +133,13 @@ function ClaimCase({ detail, onReload }: FormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const claim = async () => {
+    const place = placeInUse();
     try {
       setBusy(true);
       setError(null);
       await staffApi.claim(detail.id);
       changed();
+      keepFocus(place); // the button goes with the answer
       await onReload();
     } catch (err) {
       const taken = err instanceof ApiClientError && err.status === 409;
