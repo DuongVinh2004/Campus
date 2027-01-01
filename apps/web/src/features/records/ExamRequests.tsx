@@ -5,7 +5,7 @@ import React, { useState } from "react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { examsApi, type ExamRequest, type ExamToDefer, type RequestStatus } from "@/lib/study-api";
-import { slotText, whenIn } from "@/lib/vn-date";
+import { momentText, whenIn } from "@/lib/vn-date";
 import { Empty, KeepTyped, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite } from "./shared";
 
 const STATUS: Record<RequestStatus, { label: MessageKey; tone?: string }> = {
@@ -38,7 +38,7 @@ function Ask({ exams, onDone }: { exams: ExamToDefer[]; onDone: () => void }) {
   return (
     <section className="campus-panel rec-panel" aria-label={t("exm.ask")}>
       <CheckedForm label={t("exm.ask")} title={t("exm.ask")} note={t("exm.askNote")} submit={t("lv.send")} busy={write.busy} closeLabel={t("lv.close")} onEdit={write.clear} onClose={() => setOpen(false)} onSubmit={form => void send(form)}>
-        <Field wide label={t("exm.which")}><select name="exam" required>{exams.map(x => <option key={x.exam_id} value={x.exam_id}>{x.course_name}, {slotText(x.starts_at, x.starts_at, t).replace(/ – .*$/, "")}</option>)}</select></Field>
+        <Field wide label={t("exm.which")}><select name="exam" required>{exams.map(x => <option key={x.exam_id} value={x.exam_id}>{x.course_name}, {momentText(x.starts_at, t)}</option>)}</select></Field>
         <Field wide label={t("lv.why", { n: NOTE_MIN })} hint={t("exm.whyHint")}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need={t("lv.reason")} /></Field><KeepTyped />
       </CheckedForm>
       <RecordOutcome write={write} />
@@ -61,7 +61,7 @@ function Request({ item, staff, onDone }: { item: ExamRequest; staff: boolean; o
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
         <strong>{staff ? `${item.student_code} ${item.display_name ?? ""}` : item.course_name}</strong>
-        <span>{staff && `${what} · `}{item.starts_at && slotText(item.starts_at, item.starts_at, t).replace(/ – .*$/, "")}</span>
+        <span>{staff && `${what} · `}{item.starts_at && momentText(item.starts_at, t)}</span>
         <span>{t("lv.reason")}: {item.reason}</span>{item.note && <span>{t("exm.answer")}: {item.note}</span>}<small>{t("lv.sent", { when: whenIn(item.created_at, t) })}</small>
       </div>
       <span className="campus-pill" data-tone={STATUS[item.status].tone}>{t(STATUS[item.status].label)}</span>

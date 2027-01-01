@@ -1,6 +1,7 @@
 import React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RoleGate } from "@/components/Forbidden";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { ShellActorContext } from "@/lib/shell-actor";
 import { WeekSchedule } from "../schedule/WeekSchedule";
@@ -22,6 +23,12 @@ describe("/training is the training office's own workspace", () => {
     expect(screen.queryByRole("tab")).toBeNull();
     expect(api.calls).toEqual([]);
   });
+});
+
+it("leaves the answer to the API when the roles could not be read", () => {
+  render(as(<RoleGate roles={["STUDENT"]} who="sinh viên"><p>Trang</p></RoleGate>, []));
+  expect(screen.getByText("Trang")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 describe("a training office officer opens pages that are not theirs", () => {

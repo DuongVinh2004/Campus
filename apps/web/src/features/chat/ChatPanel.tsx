@@ -339,7 +339,7 @@ export function ChatPanel({
           ref={scrollAreaRef}
           onScroll={handleScroll}
           role="log"
-          aria-busy={isStreaming || undefined} /* read once it is written, not word by word */
+
           aria-label={t("chat.26")}
           className="campus-chat-log flex-1 overflow-y-auto w-full px-4 flex flex-col"
         >

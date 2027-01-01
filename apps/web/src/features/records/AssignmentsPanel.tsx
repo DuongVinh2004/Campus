@@ -11,14 +11,12 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { saveFile, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type Assignment, type AssignmentItem, type Attempt, type HandedFile } from "@/lib/study-api";
 import { trainingErrorMessage } from "@/lib/training-api";
-import { slotText, whenIn, whenText } from "@/lib/vn-date";
+import { momentText, whenIn, whenText } from "@/lib/vn-date";
 import { AssignmentForm } from "./AssignmentForm";
 import { MarkAssignment } from "./MarkAssignment";
 import { Empty, Loading, LoadError, RecordOutcome, useLoad, useNumbers, useRecordWrite, useUnsaved } from "./shared";
 
 export const assignmentHref = (sectionId: string, id?: string) => `/classes?id=${encodeURIComponent(sectionId)}&tab=assignments${id ? `&assignment=${encodeURIComponent(id)}` : ""}`;
-/** "Thứ Ba 22/12, 23:00": the day and hour a piece of work is due. */
-export const dueText = (iso: string, t: Parameters<typeof slotText>[2]) => slotText(iso, iso, t).replace(/ – .*$/, "");
 
 export function AssignmentsPanel({ section, open }: { section: ClassDetail; open: string | null }) {
   const t = useT();
@@ -51,7 +49,7 @@ function Line({ item, staff }: { item: AssignmentItem; staff: boolean }) {
       : item.phase === "OVER" ? { text: t("asg.missed"), tone: "danger" } : { text: t(item.phase === "LATE" ? "asg.late" : "asg.todo"), tone: "warning" };
   return (
     <li><Link className="rec-session" href={assignmentHref(item.section_id, item.id)} data-muted={item.status === "CANCELLED" || undefined}>
-      <span><strong>{item.title}</strong><span>{t("asg.due", { when: dueText(item.due_at, t) })}{staff && item.component_key && ` · tính vào điểm quá trình, hệ số ${item.weight}`}</span></span>
+      <span><strong>{item.title}</strong><span>{t("asg.due", { when: momentText(item.due_at, t) })}{staff && item.component_key && ` · tính vào điểm quá trình, hệ số ${item.weight}`}</span></span>
       <span className="campus-pill" data-tone={state.tone}>{state.text}</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
   );
 }
@@ -66,7 +64,7 @@ export function Task({ data }: { data: Assignment }) {
   const t = useT();
   return (
     <>
-      <p>{t("asg.due", { when: dueText(data.due_at, t) })}. {data.late_until ? t("asg.lateRule", { when: dueText(data.late_until, t), n: data.late_penalty_pct }) : t("asg.noLate")} {t("asg.attempts", { n: data.max_attempts })}</p>
+      <p>{t("asg.due", { when: momentText(data.due_at, t) })}. {data.late_until ? t("asg.lateRule", { when: momentText(data.late_until, t), n: data.late_penalty_pct }) : t("asg.noLate")} {t("asg.attempts", { n: data.max_attempts })}</p>
       {data.instructions ? <div className="rec-task">{data.instructions}</div> : <p className="campus-note">{t("asg.noText")}</p>}
       {data.status === "CANCELLED" && <p className="campus-alert" data-tone="warning">{t("asg.cancelled")}{data.note && `: ${data.note}`}</p>}
     </>

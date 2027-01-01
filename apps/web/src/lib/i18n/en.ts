@@ -2118,6 +2118,7 @@ export const en: Record<MessageKey, string> = {
   "chatx.archivedList": "Archived conversations",
   "chatx.backToList": "Back to conversations",
   "chatx.askAgain": "Ask this again",
+  "chatx.form": "Load the formatting again",
   "chatx.longer": "This question needs a little longer, please wait.",
   "chatx.toLatest": "Back to latest",
   "leaf.open": "See the original page",

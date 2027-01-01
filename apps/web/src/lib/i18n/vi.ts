@@ -2117,6 +2117,7 @@ export const vi = {
   "chatx.archivedList": "Xem hội thoại đã lưu trữ",
   "chatx.backToList": "Về danh sách hội thoại",
   "chatx.askAgain": "Hỏi lại câu này",
+  "chatx.form": "Tải lại cách trình bày",
   "chatx.longer": "Câu hỏi này cần thêm một lúc, bạn chờ chút nhé.",
   "chatx.toLatest": "Xuống cuối",
   "leaf.open": "Xem trang văn bản gốc",

@@ -38,6 +38,9 @@ export function dayName(date: string, t: Translate): string {
   return valid(iso) ? `${t(WEEKDAY_KEYS[vn(iso).getUTCDay()])} ${dayMonth(iso)}` : date;
 }
 
+/** "Thứ Ba 22/12, 14:00" for one instant: a time something is due, or begins. */
+export const momentText = (iso: string, t: Translate): string => `${dayName(iso, t)}, ${clock(iso)}`;
+
 /** "Thứ Ba 22/12, 14:00 – 16:00" for two instants of the same day; the two hours stay on one line. */
 export const slotText = (from: string, to: string, t: Translate): string => `${dayName(from, t)}, ${clock(from)}\u00a0–\u00a0${clock(to)}`;
 
