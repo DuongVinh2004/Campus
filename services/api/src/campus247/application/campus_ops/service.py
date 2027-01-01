@@ -1485,7 +1485,8 @@ class CampusOpsService:
                                      WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL AND resolved_at IS NOT NULL""")
         on_time = sum(1 for r in closed if r["resolved_at"] <= r["due_at"])
         # The figure above is about closed cases only; a case still open past its due time is said next to it, not hidden by it.
-        late_open = self.store.one("""SELECT COUNT(*) n FROM ops_tickets_live WHERE status NOT IN ('RESOLVED','REJECTED','CANCELLED')
+        # Waiting for the student stops the clock, so it counts here no more than it does among the overdue cases above it.
+        late_open = self.store.one("""SELECT COUNT(*) n FROM ops_tickets_live WHERE status IN ('SUBMITTED','IN_REVIEW')
                                       AND due_at IS NOT NULL AND due_at < ?""", (now_iso(),))["n"]
         # Only ratings of cases that stand closed with a result count (a reopened or cancelled case's old rating does not).
         ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets_live t ON t.id=r.ticket_id
