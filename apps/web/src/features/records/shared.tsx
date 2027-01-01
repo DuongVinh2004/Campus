@@ -171,8 +171,14 @@ export function AbsencePill({ absence }: { absence: Absence | null | undefined }
 
 /** Labelled facts about one thing. */
 /** `numbers`: the values are counts, read down the right edge. */
-export function Facts({ items, numbers }: { items: { label: string; value: React.ReactNode; tone?: "danger" }[]; numbers?: boolean }) {
-  return <dl className="campus-facts" data-numbers={numbers || undefined}>{items.map(item => <div key={item.label} data-tone={item.tone}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
+export function Facts({ items, numbers, wide }: { items: { label: string; value: React.ReactNode; tone?: "danger" }[]; numbers?: boolean; /** Two columns where the card is as wide as the page. */ wide?: boolean }) {
+  return <dl className="campus-facts" data-numbers={numbers || undefined} data-wide={wide || undefined}>{items.map(item => <div key={item.label} data-tone={item.tone}><dt>{item.label}</dt><dd>{typeof item.value === "string" ? <Address text={item.value} /> : item.value}</dd></div>)}</dl>;
+}
+
+/** An e-mail address that needs two lines breaks before its @, not one letter before its end. */
+export function Address({ text }: { text: string }) {
+  const at = /^\S+@\S+$/.test(text) ? text.indexOf("@") : -1;
+  return at > 0 ? <>{text.slice(0, at)}<wbr />{text.slice(at)}</> : <>{text}</>;
 }
 
 export function TermSelect({ terms, value, onChange, autoFocus }: { terms: Term[]; value: string; onChange: (id: string) => void; autoFocus?: boolean }) {

@@ -29,7 +29,7 @@
 
 /* ---- Sessions of the class */
 .columns { display:grid; grid-template-columns:minmax(240px,296px) minmax(0,1fr); gap:var(--card-gap); align-items:start; }
-.columns > :global(.campus-skeleton) { height:260px; opacity:.55; border-radius:var(--radius-card); }
+.columns > :global(.campus-skeleton) { height:260px; border-radius:var(--radius-card); }
 .panel.outline { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:20px calc(var(--card-pad) - 12px); }
 .outline > :is(h2,p) { padding-inline:12px; }
 .sessions { display:grid; gap:2px; }
@@ -75,6 +75,8 @@
 .workspace details { min-width:0; border:0; }
 .workspace summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; list-style:none; cursor:pointer; font-size:var(--font-size-base); font-weight:600; color:var(--color-primary); user-select:none; }
 .workspace summary::-webkit-details-marker { display:none; }
+.workspace details.panel > summary { font-size:var(--font-size-xl); font-weight:700; color:var(--text-primary); }
+.workspace details.panel > summary::after { border-color:var(--text-muted); }
 .workspace summary::after { content:""; flex-shrink:0; width:8px; height:8px; margin:-4px 4px 0 0; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform var(--duration-fast); }
 .workspace details[open] > summary::after { margin-top:4px; transform:rotate(225deg); }
 .workspace details[open] > summary { color:var(--text-primary); }

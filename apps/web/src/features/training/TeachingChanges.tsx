@@ -168,6 +168,7 @@ function CalledOff({ item, data, onDone }: { item: TaughtSession; data: Data; on
       </div>
       {data.can_decide && !form && !past && <span className="rec-actions"><button type="button" className="fluent-btn-secondary" onClick={() => setForm("set")}>{item.made_up ? "Đổi buổi bù" : "Xếp buổi bù"}<span className="sr-only"> lớp {item.section_code}</span></button>
         {item.made_up && <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setForm("cancel")}>Hủy buổi bù<span className="sr-only"> lớp {item.section_code}</span></button>}</span>}
+      {!data.can_decide && !item.held && <span className="rec-share">Phòng Đào tạo sẽ xếp buổi bù</span>}
       {past && <span className="campus-pill" data-tone="success">Đã dạy bù</span>}
       {form && <div className="campus-entry-form"><CheckedForm key={form} label={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} submit={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} danger={form === "cancel"} busy={write.busy} onEdit={write.clear} onClose={() => { setForm(null); write.clear(); }} onSubmit={form_ => void save(String(form_.get("reason")).trim())}>
         {form === "set" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} seats={item.capacity} />}

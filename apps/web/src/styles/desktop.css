@@ -93,7 +93,7 @@ html .campus-keys dl { display: block; margin: 0; }
   .today-week li[data-today] { background: var(--color-primary); color: var(--color-on-primary); }
   .today-week li[data-today] small { color: inherit; }
   .today-week li[data-today] i { background: currentColor; }
-  .today-shortcuts small { display: block; margin-top: 1px; font-size: var(--font-size-sm); font-weight: 400; color: var(--text-muted); }
+  .today-shortcuts small { display: block; margin-top: 1px; text-wrap: balance; font-size: var(--font-size-sm); font-weight: 400; color: var(--text-muted); }
   .today-common > div { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 
 }
@@ -228,6 +228,7 @@ html [data-campus-ui] .month th { background: none; padding: 4px 0; font-size: v
 @media (min-width: 960px) { html [data-campus-ui] .campus-page.campus-narrow { max-width: var(--campus-content-max); } }
 @media (min-width: 1320px) {
   .help-columns { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--card-gap); align-items: start; }
+  .help-columns:has(> :nth-child(3)) { grid-template-rows: auto 1fr; } /* what the long column has left goes below the second card, not between the two */
   .help-columns:has(> :nth-child(3)) > :first-child { grid-row: 1 / span 2; }
   .privacy-columns { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 }

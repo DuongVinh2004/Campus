@@ -260,6 +260,7 @@ export const chatVi = {
   "chx.opening": "Đang mở trợ lý học vụ…",
   "chx.title": "Trợ lý học vụ",
   "chx.needSignIn": "Cần đăng nhập để hỏi trợ lý. Nếu bạn vừa đăng nhập, trang sẽ tự mở trong giây lát.",
+  "chx.needSignInAsked": "Cần đăng nhập để hỏi trợ lý. Câu hỏi của bạn được giữ lại.",
   "chx.signIn": "Đăng nhập để tiếp tục",
 } as const;
 

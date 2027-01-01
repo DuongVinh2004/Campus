@@ -227,6 +227,7 @@ function TodayContent() {
   useEffect(() => setNow(Date.now()), []);
   const [classWork, setClassWork] = useState(false); // something waits in the classes, so "nothing to do today" would be wrong
   const foundClassWork = useCallback(() => setClassWork(true), []);
+  const classPanel = (person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} own={role === "training"} />;
 
   const loadSchedule = useCallback(() => {
     const at = Date.now();
@@ -320,10 +321,11 @@ function TodayContent() {
               {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
               {desk && <DeskWork desk={desk} load={work} onRetry={retryDesk} />}
             </div>
-            <div data-tile="cases">{(person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} own={role === "training"} />}{role === "student" && enabled("tickets") && <OpenCases />}</div>
+            {/* A student has cases beside the work of the classes: one in each column, so neither side stands empty. */}
+            <div data-tile="cases">{role !== "student" && classPanel}{role === "student" && enabled("tickets") && <OpenCases />}</div>
           </div>
           <div>
-            <div data-tile="tasks"><FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person || classWork} /></FeatureGate></div>
+            <div data-tile="tasks">{role === "student" && classPanel}<FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person || classWork} /></FeatureGate></div>
             <div data-tile="news"><FeatureGate feature="announcements.inbox" fallback={settled ? null : held}><AnnouncementsHomeCard /></FeatureGate></div>
           </div>
         </div>

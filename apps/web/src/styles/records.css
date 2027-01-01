@@ -185,7 +185,7 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
 .rec-checks input { flex-shrink: 0; width: 22px; height: 22px; margin: 0; accent-color: var(--color-primary); }
 .rec-work > .campus-entry { align-items: start; }
 .rec-work-form { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px 14px; }
-.rec-seat { display: grid; grid-template-columns: minmax(132px, auto) minmax(84px, auto); gap: 20px; margin: 0; }
+.rec-seat { display: grid; grid-template-columns: minmax(144px, auto) minmax(92px, auto); gap: 20px; margin: 0; }
 .rec-seat dt { font-size: var(--font-size-sm); color: var(--text-muted); }
 .rec-seat dd { margin: 0; font-size: var(--font-size-2xl); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 /* The box is 24px, the place a finger may press 44px. */

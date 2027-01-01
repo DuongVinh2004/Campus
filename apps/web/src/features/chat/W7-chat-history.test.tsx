@@ -114,7 +114,7 @@ it.each(["restore", "send"])("offers login with the current redirect after %s re
     fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
   }
   await screen.findByText(/Phiên đăng nhập đã hết hạn/);
-  const redirect = action === "restore" ? `/chat?conversation_id=${conv}` : "/chat";
+  const redirect = action === "restore" ? `/chat?conversation_id=${conv}` : `/chat?q=${encodeURIComponent("Học phí")}`; // the question comes back after the sign-in
   expect(screen.getByRole("link", { name: "Đăng nhập lại" }).getAttribute("href")).toBe(`/login?redirect=${encodeURIComponent(redirect)}`);
   expect(fetcher.mock.calls.some(([url]) => String(url).includes("demo-session"))).toBe(false);
 });

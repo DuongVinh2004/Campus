@@ -54,7 +54,7 @@ function Numbers({ data }: { data: Week }) {
       {exams && <section className="campus-panel rec-panel" aria-label="Thi"><h2>Thi trong {exams.days} ngày tới</h2><Facts numbers items={[{ label: "Kỳ thi", value: exams.coming }, { label: "Chưa công bố danh sách", value: exams.without_list }, { label: "Đơn hoãn thi đang chờ", value: people(exams.deferrals_waiting) }]} /></section>}
       </div>}
       {warnings && <section className="campus-panel rec-panel" aria-label="Điều kiện cảnh báo học tập"><h2>Điều kiện cảnh báo học tập</h2>
-        <Facts numbers items={[{ label: "Sinh viên chạm điều kiện", value: people(warnings.touched) }, { label: "Không chạm điều kiện", value: people(warnings.clear) }, { label: "Chưa đủ kết quả để xét", value: people(warnings.waiting) }, { label: "Chưa đối chiếu được với quy chế", value: people(warnings.unknown) }]} />
+        <Facts numbers wide items={[{ label: "Sinh viên chạm điều kiện", value: people(warnings.touched) }, { label: "Không chạm điều kiện", value: people(warnings.clear) }, { label: "Chưa đủ kết quả để xét", value: people(warnings.waiting) }, { label: "Chưa đối chiếu được với quy chế", value: people(warnings.unknown) }]} />
         <p className="campus-note">Theo {warnings.basis}, tính từ kết quả đã công bố ở đây. Đây không phải số quyết định cảnh báo. Nhóm dưới 5 sinh viên không ghi số cụ thể; “không ghi số” là để không suy ra được nhóm đó.</p></section>}
 
     </>

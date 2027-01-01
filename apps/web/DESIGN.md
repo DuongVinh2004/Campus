@@ -55,8 +55,10 @@ Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus
 - Lists/tables: readable row spacing, aligned columns, selected row state; on a phone a table becomes rows or scrolls inside itself, never the page.
 - Dialogs are centred on a desktop and sheets from the bottom on a phone. They trap/restore focus and close with Escape.
 - Chat: quiet canvas, prominent composer, useful prompt cards, accessible history drawer, source references near answers.
-- Loading: stable skeleton or concise status, no jump when the data comes.
-- Failure: the panel says what failed and offers "Thử lại". A list that could not be read is never called empty, and a sign-in is offered only when the server says the session has ended.
+- Two things fold, each with one look: a card whose own line is its title (20px, grey arrow at the right edge: `.drafts`, `.rooms-group`, `.campus-folds` alone in its card) and a part inside a card (`.campus-more`, blue 15px).
+- Loading: the outline of the rows that are coming (`.campus-skeleton` in a list, `.card-skeleton` for a card), white with grey bones, never a grey slab; one sentence with `role=status` beside it; no jump when the data comes.
+- A list that is empty has a title that says what is missing and, where there is one, the next step (`Empty title action`).
+- Failure: the panel says what failed and offers "Thử lại". A list that could not be read is never called empty. `useErrorWords` chooses the sentence: a visitor is asked to sign in, only a session that really ended is called ended, and a locked account is told once for the whole page. A page of another role says whose it is (`LoadError`, `Forbidden`), without "Thử lại".
 - One outcome is told once: on the page, or as a toast, not both.
 - A toast says "saved" only when something was saved. Asking, checking and previewing are silent.
 - Internal codes and history are folded away; people see names, dates and states in Vietnamese.
@@ -103,9 +105,11 @@ One thing has one name on every page. New text follows these; `src/lib/i18n/{vi,
 - Errors: "Chưa … được. Hãy thử lại.", or the server's own sentence. No codes, no English, no blame. A refusal names the rule in words.
 - Examples in a field start with "Ví dụ:"; a field that may stay empty says "(không bắt buộc)". Quotes are curly.
 - In a student's own mouth the person is "tôi" ("Tôi đang vướng ở trang này"); the page calls them "bạn".
-- Names of people, courses and offices instead of codes and ids, in lists, notifications and the audit log.
+- Names of people, courses and offices instead of codes and ids, in lists, notifications and the audit log. A code that is needed stands in `Code` and is never broken over two lines.
+- Hours are written "07:00 – 09:00" (`clockRange`), dates "Thứ Hai 04/01" or "04/01/2027". A field of date or time has our own icon in the accent of the theme.
+- A session that is off stays in its place in the timetable, struck through, and says where it is made up; the one that stands for it names the planned day. The reason is for the lecturer and the office.
 - English: case, Academic assistant, Training Office, One-stop office, university.
 - The student pages, the assistant, sign-in, privacy and the shared parts exist in Vietnamese and English. The staff, training, knowledge and administration pages, the lecturer's tools, course registration and the eligibility check are in Vietnamese only: their rules and their data come from the server in Vietnamese.
 
 ## Validation
-Check main routes at 1920, 1440, 1180, 768 and 390px; every role and a signed-out visitor; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.
+Check main routes at 1920, 1440, 1180, 768, 390 and 320px, with the letter spacing of WCAG 1.4.12; every role and a signed-out visitor; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.

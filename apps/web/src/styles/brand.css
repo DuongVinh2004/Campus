@@ -98,9 +98,9 @@ html [data-campus-ui] .campus-panel > :is(h2, .campus-panel-head) ~ .campus-empt
 html [data-campus-ui] .campus-panel > :is(h2, .campus-panel-head) ~ .campus-empty-state:not([data-tone]) > svg:first-child:not(.mascot) { width: 108px; height: 72px; padding: 15.75px 43.5px 35.25px; }
 
 /* ---------------------------------------------------------------- Waiting: the outline of the rows that are coming, not grey slabs */
-:is(.campus-async-loading, .rooms-loading) .campus-skeleton, .case-skeleton, .today-skeleton > span, .adm-skeleton { --bone: color-mix(in srgb, var(--color-border-strong) 44%, transparent); position: relative; overflow: hidden; border: 1px solid var(--border-color); background: var(--surface-card); opacity: 1; animation: none; }
-:is(.campus-async-loading, .rooms-loading) .campus-skeleton::before, .case-skeleton::before, .today-skeleton > span::before { content: ""; position: absolute; left: 16px; top: 14px; width: 38px; height: 38px; border-radius: var(--radius-control); background: var(--bone); animation: campus-wait 1.6s ease-in-out infinite; }
-:is(.campus-async-loading, .rooms-loading) .campus-skeleton::after, .case-skeleton::after, .today-skeleton > span::after, .adm-skeleton::after { content: ""; position: absolute; left: 70px; top: 18px; width: min(46%, 340px); height: 10px; border-radius: var(--radius-full); background: var(--bone); box-shadow: 0 20px 0 -1px var(--bone); animation: campus-wait 1.6s ease-in-out infinite; }
+:is(.campus-async-loading, .rooms-loading, .today-wait) .campus-skeleton, .today-held, .card-skeleton, .case-skeleton, .today-skeleton > span, .adm-skeleton { --bone: color-mix(in srgb, var(--color-border-strong) 44%, transparent); position: relative; overflow: hidden; border: 1px solid var(--border-color); background: var(--surface-card); opacity: 1; animation: none; }
+:is(.campus-async-loading, .rooms-loading, .today-wait) .campus-skeleton::before, .today-held::before, .card-skeleton::before, .case-skeleton::before, .today-skeleton > span::before { content: ""; position: absolute; left: 16px; top: 14px; width: 38px; height: 38px; border-radius: var(--radius-control); background: var(--bone); animation: campus-wait 1.6s ease-in-out infinite; }
+:is(.campus-async-loading, .rooms-loading, .today-wait) .campus-skeleton::after, .today-held::after, .card-skeleton::after, .case-skeleton::after, .today-skeleton > span::after, .adm-skeleton::after { content: ""; position: absolute; left: 70px; top: 18px; width: min(46%, 340px); height: 10px; border-radius: var(--radius-full); background: var(--bone); box-shadow: 0 20px 0 -1px var(--bone); animation: campus-wait 1.6s ease-in-out infinite; }
 .adm-skeleton::after { left: 18px; top: 22px; width: 52%; }
 .campus-async-loading .campus-skeleton { height: 72px; }
 .campus-panel :is(.campus-async-loading .campus-skeleton, .case-skeleton) { border-color: transparent; box-shadow: inset 0 -1px 0 var(--border-color); border-radius: 0; }
@@ -121,7 +121,7 @@ html [data-campus-ui] .campus-panel > :is(h2, .campus-panel-head) ~ .campus-empt
 .chat-avatar { background: var(--color-primary-light); }
 .chat-signed-out .mascot { margin-bottom: -4px; }
 .campus-chat-welcome > header { display: flex; align-items: center; gap: 22px; margin-bottom: 26px; }
-html [data-campus-ui] .campus-chat-welcome > header p { margin: 0; font-size: var(--font-size-md); line-height: 1.55; color: var(--text-secondary); text-wrap: pretty; }
+html [data-campus-ui] .campus-chat-welcome > header p { margin: 0; font-size: var(--font-size-md); line-height: 1.55; color: var(--text-secondary); text-wrap: balance; }
 html [data-campus-ui] .campus-starter-group h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; color: var(--text-primary); }
 .chat-history-row > a { display: flex; align-items: center; gap: 10px; }
 .chat-history-row > a > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

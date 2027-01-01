@@ -287,7 +287,7 @@ export function KnowledgeDocuments() {
         {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       </div>
       <section className="campus-panel" aria-label="Tiến độ tài liệu">
-        <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ bạn duyệt</span>}
+        <div className="campus-panel-head kb-progress-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ bạn duyệt</span>}
           <IconButton label="Tải lại" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         <WorkerNotice worker={listing?.worker} />
         {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query}

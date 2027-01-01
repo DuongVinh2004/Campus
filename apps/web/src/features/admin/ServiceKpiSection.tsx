@@ -41,7 +41,7 @@ export function ServiceKpiSection({ kpis }: { kpis: ServiceKpis }) {
         <Figure testId="kpi-first-response" title="Chờ trả lời lần đầu" value={first.value === null ? null : `${decimal(first.value, 1)} giờ`}
           detail={first.cases ? `một nửa trong ${first.cases} hồ sơ được trả lời nhanh hơn mức này` : "Chưa có hồ sơ được phản hồi"} />
         <Figure testId="kpi-csat" title="Mức hài lòng" value={csat.average === null ? null : `${decimal(csat.average, 2)} / 5`}
-          detail={csat.count ? `từ ${csat.count} lượt đánh giá: ${["5", "4", "3", "2", "1"].map((score) => `${csat.distribution[score] ?? 0} lượt ${score} sao`).join(", ")}` : "Chưa có lượt đánh giá nào"} />
+          detail={csat.count ? `từ ${csat.count} lượt đánh giá: ${["5", "4", "3", "2", "1"].filter((score) => csat.distribution[score]).map((score) => `${csat.distribution[score]} lượt ${score} sao`).join(", ")}` : "Chưa có lượt đánh giá nào"} />
         <Figure testId="kpi-reopened" title="Hồ sơ phải mở lại" value={String(kpis.reopened_cases)} detail="vì sinh viên báo chưa giải quyết xong" />
       </div>
       <div className="campus-panel adm-calendar" data-testid="kpi-calendar">

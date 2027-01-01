@@ -811,7 +811,7 @@ export function LearningWorkspace() {
     </div> : <div role="alert" className={`${styles.alert} ${styles.error}`}><p>{error}</p></div>)}
     {notice && <p role="status" className={`${styles.alert} ${styles.done}`}>{notice}</p>}
     {busy&&<p role="status" className={styles.busy}>{t("lwx.23")}</p>}
-    {loading ? <div className={styles.columns}><p role="status" className="sr-only">{t("lwx.24")}</p><i className="campus-skeleton" aria-hidden="true" /><i className="campus-skeleton" aria-hidden="true" /></div>
+    {loading ? <div className={styles.columns}><p role="status" className="sr-only">{t("lwx.24")}</p><i className="campus-skeleton card-skeleton" aria-hidden="true" /><i className="campus-skeleton card-skeleton" aria-hidden="true" /></div>
       : capabilities && (capabilities.enabled === false || capabilities.available === false) ? <div className="campus-panel campus-empty-state"><BookOpen aria-hidden="true" /><p>{t("lwx.25")}</p></div> : <>
       <div className={styles.library} hidden={reading && (!manageable || (!!exitTicketId && !reader))}>
       {!offerings.length && role !== "guest" && <div className="campus-panel campus-empty-state">

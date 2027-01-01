@@ -182,3 +182,11 @@ it("keeps the earlier unacknowledged text alongside a newer unsent edit after na
   expect(composer().value).toBe("Newer unsent edit");
   expect(screen.queryByText("Earlier unacknowledged question")).toBeNull();
 });
+
+it("brings a visitor back to the question that was typed before the sign-in", () => {
+  window.history.replaceState(null, "", "/chat?q=" + encodeURIComponent("Học phí K68"));
+  render(<View scope={null} />);
+  expect(screen.getByRole("status").textContent).toContain("Câu hỏi của bạn được giữ lại");
+  expect(new URL(screen.getByRole("link").getAttribute("href")!, "http://x").searchParams.get("redirect")).toBe("/chat?q=" + encodeURIComponent("Học phí K68"));
+  window.history.replaceState(null, "", "/chat");
+});
