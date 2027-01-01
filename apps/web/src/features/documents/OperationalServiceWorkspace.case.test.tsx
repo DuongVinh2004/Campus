@@ -33,13 +33,14 @@ function mockApi() {
   });
 }
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-16T03:00:00Z")); // the deadline is named without its year only in that year
   window.localStorage.clear(); window.sessionStorage.clear(); saved = null;
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
   mine.mockResolvedValue({ items: [] });
   submit.mockResolvedValue({ id: "t9", code: "HS-2026-000999", due_at: "2026-12-18T09:00:00Z", sla_basis: "WORKING_DAYS_DEMO" });
 });
 afterEach(() => {
-  cleanup(); vi.restoreAllMocks(); submit.mockReset(); window.history.replaceState(null, "", "/");
+  vi.useRealTimers(); cleanup(); vi.restoreAllMocks(); submit.mockReset(); window.history.replaceState(null, "", "/");
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
   else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
 });
