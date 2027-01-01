@@ -14,6 +14,7 @@ describe("successMessage", () => {
     ["POST", "/v1/learning/replies/r1/endorse", "Đã xác nhận câu trả lời."],
     ["POST", "/v1/learning/versions/v1/publish", "Đã công bố học liệu."],
     ["DELETE", "/v1/students/me/schedule/events/e1", "Đã cập nhật lịch cá nhân."],
+    ["POST", "/v1/students/me/schedule/events", "Đã cập nhật lịch cá nhân."], // ends like the stream of an answer, which stays silent
     ["DELETE", "/v1/learning/me/something/1", "Đã xóa."],
     ["POST", "/v1/answer-gap-reports", "Đã gửi báo thiếu thông tin."],
     ["POST", "/v1/knowledge/platform/documents/v1/approve", "Đã duyệt tài liệu."],

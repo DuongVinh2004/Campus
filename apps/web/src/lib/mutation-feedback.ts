@@ -32,6 +32,8 @@ const RULES: Rule[] = [
   { test: /\/v1\/account\/profile$/, message: "Đã lưu thông tin cá nhân." },
   { test: /\/v1\/account\/password$/, message: "Đã đổi mật khẩu. Các phiên đăng nhập khác đã kết thúc." },
   { test: /\/v1\/account\/sessions/, message: "Đã đăng xuất ở thiết bị kia." },
+  // ---- schedule (before the silent rule below: that one knows "/events" as the stream of an answer)
+  { test: /\/schedule\/events(\/|$)/, message: "Đã cập nhật lịch cá nhân." },
   // ---- reads, previews and helpers sent as POST
   { test: /(preview|:read|\/read$|search|evaluate|\/match$|:resolve|\/resolve$|:compose|:revalidate|:prepare|\/prepare$|draft:prepare|batch:prepare|projection|agent-brief|audience-preview|assistant\/student|study-questions|document-assistant|service-assistant|\/conversations(\/|$)|\/chat\/|\/messages|reader-state|\/seen$|\/events$|local-session|\/session$|demo-login|\/logout$|push\/subscriptions|\/notifications\/[^/]+\/read$|\/notifications\/read-all|\/me\/notifications\/|cases\/notification:open|context:|:ocr$|:transcribe$|:resume$|:stream$|surface:resolve)/i, message: null },
   // Asked for an answer, not to keep anything: "saved" under a question to the assistant or a what-if would be untrue.
@@ -67,8 +69,7 @@ const RULES: Rule[] = [
   { test: /\/rooms\/book$/, message: null },
   { test: /\/rooms\/bookings\/[^/]+\/cancel$/, message: "Đã hủy lượt đặt phòng." },
   { test: /\/rooms\/requests\/[^/]+\/decision$/, message: "Đã báo kết quả cho người gửi yêu cầu phòng." },
-  // ---- schedule
-  { test: /schedule\/events/, message: "Đã cập nhật lịch cá nhân." },
+
   // ---- today's tasks
   { test: /\/nudges\/[^/]+\/(done|snooze|restore)$/, message: null }, // the list itself says what was put away, with "Hoàn tác"
   // ---- announcements
