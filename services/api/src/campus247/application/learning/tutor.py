@@ -28,6 +28,7 @@ from campus247.domain.learning import LearningError, require
 from campus247.domain.learning.mastery import MODEL_VERSION, NEEDS_REVIEW, Mastery, class_map, guess_for, option_rates, review_order
 from campus247.domain.learning.tutor_hints import MAX_TURNS, hint_issues, level_for, quotable, template_hint
 from campus247.domain.shared.values import generate_uuid7
+from campus247.observability.logs import note_failure
 
 TUTOR_COLLECTIONS = ("concepts", "concept_mastery", "tutor_settings", "tutor_turns")  # PostgreSQL: migration 0033
 TUTOR_READS = {"concepts", "my_mastery", "mastery_map", "tutor_settings"}
@@ -83,6 +84,8 @@ def _take_hint(state, who, day, n=1):
     """Model hints asked for today, kept in the person's daily usage record beside the questions to the lecture assistant."""
     usage = state.setdefault("study_usage", {})
     row = usage.get(who) or {"student_id": who, "day": day, "count": 0}
+    if n < 0 and row.get("hints_day") != day:       # given back after midnight: the new day has its own count
+        return
     usage[who] = row | {"hints_day": day, "hints": max(0, _hints_of(row, day) + n)}
 
 
@@ -371,8 +374,11 @@ class LearningTutor:
         finally:
             counted = use_model and any(reasons not in UNANSWERED for reasons in asked)
             if use_model and not counted:       # the model never answered: not the student's doing
-                async with self.repository.transaction() as state:
-                    _take_hint(state, actor.subject_id, day, -1)
+                try:
+                    async with self.repository.transaction() as state:
+                        _take_hint(state, actor.subject_id, day, -1)
+                except LearningError:
+                    note_failure("learning.hint_refund")
         async with self.repository.transaction() as state:
             actor = self.recheck(actor, still_valid)
             item = state["practice_items"][item_id]

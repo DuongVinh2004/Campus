@@ -1,5 +1,6 @@
 """A model outside never reads the contact details, codes and identity numbers a person typed, in this question or an earlier one."""
 import dataclasses
+import unicodedata
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,8 @@ AN = SimpleNamespace(subject_id="a", display_name="Nguyễn Văn An", student_co
     ("MSV0309867 của em", "[mã sinh viên] của em"),
     ("nguyễn  văn an, 0309867, học lại môn này được không", "[họ tên], [mã sinh viên], học lại môn này được không"),
     ("mã hồ sơ 2026122800123 xử lý đến đâu", "mã hồ sơ [dãy số] xử lý đến đâu"),
+    ("em la Nguyen Van An, hoc lai mon nay duoc khong", "em la [họ tên], hoc lai mon nay duoc khong"),
+    (unicodedata.normalize("NFD", "em là Nguyễn Văn An"), "em là [họ tên]"),
 ])
 def test_what_a_student_typed(typed, sent):
     assert typed_for_model(typed, AN) == sent
@@ -33,6 +36,13 @@ def test_what_a_student_typed(typed, sent):
 ])
 def test_an_ordinary_question_leaves_as_it_was_typed(question):
     assert mask_typed(question) == question == typed_for_model(question, AN)
+
+
+def test_a_code_is_found_without_its_dash_and_a_name_of_one_syllable_stays_a_word():
+    someone = SimpleNamespace(subject_id="b", display_name="An", student_code="SIM-0000001")
+    assert typed_for_model("SIM0000001 hỏi về an toàn lao động, mã sim 0000001", someone) == "[mã sinh viên] hỏi về an toàn lao động, mã [mã sinh viên]"
+    minh = SimpleNamespace(subject_id="c", display_name="Đỗ Ánh", student_code="SIM-0000002")
+    assert typed_for_model("do anh em ở xa nên đỗ anh văn muộn, em là Do Anh", minh).endswith("em là [họ tên]")
 
 
 def test_the_name_of_an_office_account_is_not_a_personal_name():

@@ -4,6 +4,7 @@ Used by the outbound policy (to deny) and by the evidence view builder (to
 replace values with neutral markers before a model sees them).
 """
 import re
+import unicodedata
 
 EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 PHONE_PATTERN = re.compile(r"(?<!\w)(?:\+?[1-9]\d{9,14}|0\d{9,10})(?!\w)")
@@ -66,11 +67,22 @@ def mask_person(text: str) -> str:
     return _PHONE_LIKE.sub(lambda m: "[số điện thoại]" if _is_phone(m.group(0)) else m.group(0), text)
 
 
+def _unmarked(word: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", word.replace("đ", "d")) if not unicodedata.combining(c))
+
+
 def mask_own(text: str, *, name: str | None = None, code: str | None = None) -> str:
-    """The name and the code of the person signed in, where they wrote them; everything else stays as it is."""
-    for value, word in ((name, "[họ tên]"), (code, "[mã sinh viên]")):
-        if words := (value or "").split():
-            text = re.sub(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", word, text or "", flags=re.IGNORECASE)
+    """The name and the code of the person signed in, where they wrote them; everything else stays as it is. People leave out the marks of
+    a name and the dash of a code, so those are found too. A name of one syllable is a common word and is left alone."""
+    text, words = text or "", unicodedata.normalize("NFC", name or "").lower().split()
+    if len(words) > 1:
+        typed = unicodedata.normalize("NFC", text)
+        plain = [_unmarked(w) for w in words]
+        spelled = r"\s+".join(w if w == p else f"(?:{w}|{p})" for w, p in zip(map(re.escape, words), map(re.escape, plain)))
+        masked = re.sub(rf"(?<!\w){spelled}(?!\w)", "[họ tên]", typed, flags=re.IGNORECASE)
+        text = masked if masked != typed else text
+    if parts := re.findall(r"[^\W_]+", code or ""):
+        text = re.sub(r"(?<!\w)" + r"[\s\-_.]?".join(map(re.escape, parts)) + r"(?!\w)", "[mã sinh viên]", text, flags=re.IGNORECASE)
     return text
 
 

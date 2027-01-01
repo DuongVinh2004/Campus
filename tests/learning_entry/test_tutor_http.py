@@ -316,6 +316,15 @@ def test_a_model_that_does_not_answer_costs_the_student_nothing(room, flags):
     assert [row["hints"] for row in state_of(room)["study_usage"].values()] == [0]
 
 
+def test_a_hint_given_back_after_midnight_leaves_the_new_day_as_it_is():
+    from campus247.application.learning.tutor import _take_hint
+    state = {"study_usage": {"s": {"student_id": "s", "day": "2026-12-23", "count": 2, "hints_day": "2026-12-23", "hints": 5}}}
+    _take_hint(state, "s", "2026-12-22", -1)
+    assert state["study_usage"]["s"]["hints"] == 5 and state["study_usage"]["s"]["hints_day"] == "2026-12-23"
+    _take_hint(state, "s", "2026-12-23", -1)
+    assert state["study_usage"]["s"]["hints"] == 4
+
+
 def test_without_the_system_ai_feature_no_model_is_called(room, flags):
     _, choice_id, _ = published_set(room)
     gateway = allow_model(room, flags, [{"hint": "x", "quote": QUOTE}])
