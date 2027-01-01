@@ -51,7 +51,7 @@ function Find({ words }: { words: string }) {
           {found.data.items.length === 0 ? <Empty>{found.data.all_students ? "Không tìm thấy sinh viên nào." : "Không tìm thấy trong những sinh viên đang có hồ sơ chờ xử lý hoặc vừa được trả lời trong 30 ngày."}</Empty> : (
             <ul className="rec-sessions">{found.data.items.map(item => (
               <li key={item.student_code}><Link className="rec-session" href={`/student-records?code=${encodeURIComponent(item.student_code)}&q=${encodeURIComponent(words)}`}>
-                <span><strong>{item.student_code} {item.display_name}</strong><span>{item.class_code ? `Lớp ${item.class_code}` : "Chưa có lớp"}</span></span><span className="rec-session-do">Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+                <span><strong>{item.student_code} {item.display_name}</strong><span>{item.class_code ? `Lớp ${item.class_code}` : "Chưa có lớp"}</span></span><span className="rec-session-do" data-quiet>Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
             ))}</ul>
           )}
           {found.data.more && <p className="campus-note">Chỉ hiện {found.data.limit} người đầu tiên. Nhập thêm để thu hẹp.</p>}

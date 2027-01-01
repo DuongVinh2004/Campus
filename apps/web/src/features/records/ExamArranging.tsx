@@ -50,8 +50,7 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
     <section className="campus-panel rec-panel" aria-label="Danh sách dự thi">
       <h2>{coming.filter(x => x.status === "PUBLISHED").length}/{coming.length} kỳ thi sắp tới đã công bố danh sách</h2>
       <div className="tr-filters"><TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={onTerm} />{data.items.length >= 8 && <SearchField label="Tìm lớp" value={words} placeholder="Mã lớp hoặc học phần" onChange={setWords} />}</div>
-      <div className="campus-quick" role="group" aria-label="Thời gian thi"><button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Sắp thi <small>{coming.length}</small></button><button type="button" aria-pressed={past} onClick={() => { setPast(true); setFilter("all"); }}>Đã thi <small>{data.items.length - coming.length}</small></button></div>
-      {!past && <div className="campus-quick" role="group" aria-label="Lọc theo tình trạng">{chip("all", "Tất cả")}{chip("none", "Chưa lập")}{chip("draft", "Bản nháp")}{chip("stale", "Cần lập lại")}{chip("lacking", "Thiếu giám thị")}</div>}
+      <div className="campus-quick" role="group" aria-label="Lọc kỳ thi"><button type="button" aria-pressed={!past && filter === "all"} onClick={() => { setPast(false); setFilter("all"); }}>Sắp thi <small>{coming.length}</small></button>{!past && <>{chip("none", "Chưa lập")}{chip("draft", "Chưa công bố")}{chip("stale", "Cần lập lại")}{chip("lacking", "Thiếu giám thị")}</>}<button type="button" aria-pressed={past} onClick={() => { setPast(true); setFilter("all"); }}>Đã thi <small>{data.items.length - coming.length}</small></button></div>
       {shown.length === 0 && <Empty>Không có kỳ thi nào.</Empty>}
       <div className="contents" data-one-save>
       {shown.length > 0 && (

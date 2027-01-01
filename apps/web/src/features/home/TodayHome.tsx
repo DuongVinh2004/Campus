@@ -253,6 +253,7 @@ function TodayContent() {
 
   const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature)).slice(0, SHORTCUTS_SHOWN);
   const name = actor?.displayName;
+  const greeted = !name ? "" : person ? givenName(name) : name.split(" — ")[0]; // a work account is greeted without its unit
   const date = now ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { timeZone: SCHEDULE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)).replace("Chủ Nhật", "Chủ nhật") : "";
 
   return (
@@ -260,7 +261,7 @@ function TodayContent() {
       <section className="today-hero" aria-labelledby="today-title">
         <div className="today-main">
           <p className="today-now">{date || " "}</p>
-          <h1 id="today-title">{name ? t("today.hello", { name: person ? givenName(name) : name }) : t("today.helloAnon")}</h1>
+          <h1 id="today-title" data-long={(!person && greeted.length > 14) || undefined}>{name ? t("today.hello", { name: greeted }) : t("today.helloAnon")}</h1>
           <p className="today-summary">{summary}</p>
           {chat && <><form action="/chat" method="GET" role="search" aria-label={t("today.askLabel")} className="today-ask"
             onSubmit={(event) => markAsk(String(new FormData(event.currentTarget).get("q") ?? ""))}>

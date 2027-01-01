@@ -45,7 +45,7 @@ export function HelpPage() {
     <AppShell activeNav="help">
       <div className="campus-page campus-narrow">
         <header className="campus-page-heading"><div><h1><PageMark />{t("nav.help")}</h1><p>{t("help.lead")}</p></div></header>
-        <div className="privacy"><Help /></div>
+        <div className="privacy help-columns"><Help /></div>
       </div>
     </AppShell>
   );

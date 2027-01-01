@@ -95,6 +95,9 @@ html [data-campus-ui] .campus-toolbar-brand { display: none; }
 html [data-campus-ui] .campus-toolbar-actions { flex: 1; margin: 0; gap: 12px; justify-content: space-between; }
 html [data-campus-ui] .campus-toolbar-search { flex: 1; max-width: 560px; }
 html [data-campus-ui] .campus-toolbar-search input { width: 100%; height: 44px; padding: 0 74px 0 44px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--surface-card); font-size: 15px; box-shadow: var(--shadow-xs); }
+/* The box opens the command panel and says what it is with words and an icon; a full field border made it the darkest line of every page. */
+html [data-campus-ui] .campus-toolbar .campus-toolbar-search input[name=q][role=combobox]:not(:focus) { border-color: var(--color-border-strong); }
+html [data-campus-ui] .campus-toolbar .campus-toolbar-search input[name=q][role=combobox]:hover:not(:focus) { border-color: var(--color-border-control); }
 html [data-campus-ui] .campus-toolbar-search input::placeholder { color: var(--text-muted); }
 html [data-campus-ui] .campus-toolbar-search input:focus { width: 100%; border-color: var(--color-primary); outline: 0; box-shadow: var(--ring); }
 html [data-campus-ui] .campus-toolbar-search > svg { left: 15px; color: var(--text-muted); }
@@ -128,7 +131,9 @@ html [data-campus-ui] .campus-search-trigger { display: none; }
   html [data-campus-ui] .campus-toolbar-search kbd { display: none; }
   .campus-tabbar { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--tabbar-height); padding: 6px 6px env(safe-area-inset-bottom); border-top: 1px solid var(--border-color); background: color-mix(in srgb, var(--surface-card) 94%, transparent); backdrop-filter: blur(16px) saturate(170%); }
   .campus-tabbar > :is(a, button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 50px; padding: 0 2px; border: 0; border-radius: 12px; background: transparent; color: var(--text-muted); font: 500 13px/1.25 var(--font-sans); text-decoration: none; }
-  .campus-tabbar > * > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .campus-tabbar > * > span:last-child { max-width: calc(100% + 4px); margin-inline: -2px; letter-spacing: -.012em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A low screen (a phone on its side, a page zoomed to 400%) keeps its height for the page: the names stay for a screen reader only. */
+  @media (max-height: 420px) { html:root { --tabbar-height: calc(42px + env(safe-area-inset-bottom)); } .campus-tabbar { padding-block: 3px env(safe-area-inset-bottom); } .campus-tabbar > :is(a, button) { min-height: 36px; } .campus-tabbar > * > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   .campus-tabbar-icon { display: grid; place-items: center; height: 28px; min-width: 46px; border-radius: 999px; transition: background var(--duration-fast); }
   .campus-tabbar > :is([aria-current=page], [data-current]) { color: var(--brand-ink); font-weight: 600; }
   .campus-tabbar > :is([aria-current=page], [data-current]) .campus-tabbar-icon { background: var(--color-primary-light); color: var(--color-primary); }
@@ -164,20 +169,20 @@ html [data-campus-ui] :is(h1, h2, h3) { text-wrap: pretty; } /* not "balance": i
 html [data-campus-ui] h1 { font-weight: 700; letter-spacing: -.028em; font-size: clamp(27px, 2.7vw, 34px); line-height: 1.18; }
 html [data-campus-ui] h2 { font-weight: 650; letter-spacing: -.014em; line-height: 1.35; }
 html [data-campus-ui] h3 { font-weight: 600; letter-spacing: -.006em; }
-html [data-campus-ui] .campus-page-heading { position: relative; padding: 0; margin-bottom: 24px; border-bottom: 0; align-items: center; gap: 14px 24px; }
+html [data-campus-ui] .campus-page-heading { position: relative; padding: 0; margin-bottom: 22px; border-bottom: 0; align-items: center; gap: 14px 24px; }
 html [data-campus-ui] .campus-page-heading::after { display: none; }
-html [data-campus-ui] .campus-page-heading h1 { font-size: clamp(27px, 2.7vw, 34px); line-height: 1.18; }
-html [data-campus-ui] .campus-page-heading p { margin-top: 6px; text-wrap: pretty; max-width: 68ch; font-size: 15.5px; line-height: 1.55; color: var(--text-secondary); }
+html [data-campus-ui] .campus-page-heading h1 { font-size: clamp(25px, 2.3vw, 30px); line-height: 1.2; }
+html [data-campus-ui] .campus-page-heading p { margin-top: 3px; text-wrap: pretty; max-width: 68ch; font-size: 15.5px; line-height: 1.5; color: var(--text-secondary); }
 html [data-campus-ui] .campus-page-heading > div:last-child:not(:first-child) { flex: 0 1 auto; }
 html [data-campus-ui] .campus-section-eyebrow { display: none; }
 :where(html [data-campus-ui] a:not([class])) { color: var(--color-primary); font-weight: 500; text-underline-offset: 3px; }
 
 @media (max-width: 640px) {
   /* The title and what the page is for have the whole width, the one main action comes under them: a title is never squeezed. */
-  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child { display: contents; }
-  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child > p { flex: 1 0 100%; order: 1; margin: 0; }
-  html [data-campus-ui] .campus-page-heading:has(> :is(button, a):last-child) > div:first-child > h1 { flex: 1 0 100%; }
+  html [data-campus-ui] .campus-page-heading:has(> :is(button:not(.campus-icon-btn), a):last-child) { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  html [data-campus-ui] .campus-page-heading:has(> :is(button:not(.campus-icon-btn), a):last-child) > div:first-child { display: contents; }
+  html [data-campus-ui] .campus-page-heading:has(> :is(button:not(.campus-icon-btn), a):last-child) > div:first-child > p { flex: 1 0 100%; order: 1; margin: 0; }
+  html [data-campus-ui] .campus-page-heading:has(> :is(button:not(.campus-icon-btn), a):last-child) > div:first-child > h1 { flex: 1 0 100%; }
   html [data-campus-ui] .campus-page-heading > :is(button, a):last-child { order: 2; margin-top: 6px; }
   html [data-campus-ui] .campus-page-heading > :is(.fluent-btn-primary, .fluent-btn-secondary):last-child { padding: 10px 15px; }
 }
@@ -194,6 +199,9 @@ html [data-campus-ui] .campus-card:hover { border-color: var(--border-color); bo
 .campus-alert[role=alert] { scroll-margin: 84px 0 96px; }
 html [data-campus-ui] .campus-alert { border-radius: 14px; font-size: 15px; line-height: 1.55; padding: 13px 16px; }
 html [data-campus-ui] .campus-pill { padding: 3px 10px; font-size: 13px; font-weight: 600; border-color: transparent; }
+/* The same label without its colour field: for lists where one thing at a time may stand out. */
+html [data-campus-ui] .campus-pill[data-plain] { padding-inline: 0; background: none; font-weight: 500; color: var(--text-secondary); }
+html [data-campus-ui] .campus-pill[data-plain][data-tone=warning] { color: var(--color-warning); }
 html [data-campus-ui] .campus-empty-state { padding: 40px 24px; gap: 10px; box-shadow: none; }
 html [data-campus-ui] .campus-panel .campus-empty-state { padding: 28px 16px; border: 0; background: transparent; box-shadow: none; }
 html [data-campus-ui] .campus-empty-state > svg { width: 56px; height: 56px; padding: 15px; border-radius: 18px; }
@@ -206,6 +214,14 @@ html [data-campus-ui] .campus-empty-state p { text-wrap: balance; font-size: 15p
 .campus-figure > strong { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -.03em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .campus-figure > small { font-size: 13px; color: var(--text-muted); }
 .campus-figure[data-tone=danger] > strong { color: var(--color-danger); }
+@media (max-width: 640px) { /* two beside each other: four short numbers are not a screen of their own */
+  .campus-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campus-figures > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .campus-figure { padding: 13px 14px; }
+}
+/* Inside a card they are one strip with lines between, not cards in a card. */
+.campus-panel .campus-figures { gap: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: 14px; }
+.campus-panel .campus-figure { margin: 0 -1px -1px 0; border-width: 0 1px 1px 0; border-radius: 0; box-shadow: none; }
 
 /* ---------------------------------------------------------------- Actions and fields */
 :is(html [data-campus-ui], html .campus-dialog) :is(.fluent-btn-primary, .campus-btn-primary, .btn-primary, .fluent-btn-secondary, .campus-btn-secondary, .btn-secondary, .btn-danger) { border-radius: var(--radius-button); font-size: 15px; font-weight: 600; line-height: 1.3; padding: 10px 18px; gap: 8px; transition: background var(--duration-fast), border-color var(--duration-fast), box-shadow var(--duration-fast), transform var(--duration-fast); }
@@ -221,10 +237,15 @@ html [data-campus-ui] .campus-empty-state p { text-wrap: balance; font-size: 15p
 :is(html [data-campus-ui], html .campus-dialog) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: -1px; box-shadow: var(--ring); }
 :is(html [data-campus-ui], html .campus-dialog) :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
 @media (max-width: 959px) { :is(html [data-campus-ui], html .campus-dialog) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; } } /* below 16px iOS zooms the page on focus */
-html [data-campus-ui] .campus-filter-chips button { min-height: 40px; padding: 6px 15px; font-size: 14.5px; font-weight: 500; border-color: var(--color-border-strong); }
-html [data-campus-ui] .campus-filter-chips button[aria-pressed=true] { background: var(--color-primary-light); color: var(--brand-ink); border-color: var(--color-primary); font-weight: 600; }
+
 
 /* One choice out of a few: tabs and view switches. */
+/* The pages of one part of the site: a line under the names, so that they do not look like a choice inside the page. */
+html [data-campus-ui] .tr-tabs { display: flex; max-width: none; justify-self: stretch; gap: 4px; padding: 0; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--border-highlight); }
+html [data-campus-ui] .tr-tabs > :is(button, a) { min-height: 44px; padding: 8px 12px 10px; border-radius: 10px 10px 0 0; box-shadow: none; }
+html [data-campus-ui] .tr-tabs > :is(button, a):hover { background: color-mix(in srgb, var(--color-primary) 6%, transparent); }
+html [data-campus-ui] .tr-tabs > :is([aria-selected=true], [aria-current=page]) { background: none; color: var(--brand-ink); box-shadow: inset 0 -2.5px 0 var(--color-primary); }
+html [data-campus-ui] .tr-tabs > :is(button, a):focus-visible { outline-offset: -3px; }
 .campus-segments { display: inline-flex; max-width: 100%; gap: 2px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--color-border-strong) 38%, transparent); overflow-x: auto; scrollbar-width: none; }
 .campus-segments > :is(button, a) { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 6px 15px; border: 0; border-radius: 10px; background: transparent; color: var(--text-secondary); font: 500 15px/1.3 var(--font-sans); text-decoration: none; white-space: nowrap; cursor: pointer; }
 .campus-segments > :is(button, a):hover { color: var(--text-primary); }
@@ -256,7 +277,7 @@ html .campus-dialog { border-radius: 22px; box-shadow: var(--shadow-modal); }
 html .campus-dialog.campus-sheet { max-width: 500px; padding: 24px; background: var(--surface-card); border-color: var(--border-color); color: var(--text-primary); }
 html .campus-dialog.campus-sheet[data-wide] { max-width: 720px; }
 .campus-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.campus-sheet-head h2 { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.3; letter-spacing: -.018em; color: var(--text-primary); }
+.campus-sheet-head h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -.018em; color: var(--text-primary); }
 .campus-sheet-head > button { margin: -6px -8px 0 0; }
 .campus-sheet-kind { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--kind-class); }
 .campus-sheet-kind[data-kind=EXAM] { color: var(--kind-exam); }
@@ -293,9 +314,18 @@ html .campus-dialog.campus-sheet[data-wide] { max-width: 720px; }
 .campus-entry:last-child { padding-bottom: 2px; }
 .campus-entry-what { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .campus-entry-what > strong { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--text-primary); }
+/* A title that opens its row is black like every other title; the words under it are part of what can be pressed. */
+.campus-entry-what:has(> strong > a) { position: relative; }
+.campus-entry-what > strong > a { color: inherit; text-decoration: none; }
+.campus-entry-what > strong > a::after { content: ""; position: absolute; inset: -6px -8px; border-radius: 10px; }
+.campus-entry-what:hover > strong > a { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
 .campus-entry-what > span { font-size: 15px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
 .campus-entry-what > small { font-size: 14px; color: var(--text-muted); }
 .campus-entry-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* Text buttons side by side keep their own ground: with the outdent of a lone one, the edge of the first opened the second. */
+:is(html [data-campus-ui], html .campus-dialog) .campus-entry-actions > .campus-text-button:not(:only-child) { margin-inline: 0; }
+/* A page whose only tool is one icon keeps it on the line of the title, on a phone too. */
+@media (max-width: 640px) { html [data-campus-ui] .campus-page-heading:has(> .campus-icon-btn) { flex-wrap: nowrap; align-items: flex-start; } .campus-page-heading > .campus-icon-btn { flex-shrink: 0; } }
 .campus-entry-form { flex: 1 0 100%; display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: var(--surface-subtle); }
 .campus-entry[data-muted] .campus-date-chip { background: var(--surface-subtle); color: var(--text-muted); }
 .campus-entry[data-muted] .campus-entry-what > strong { font-weight: 500; color: var(--text-secondary); }
@@ -365,6 +395,7 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 :is(html [data-campus-ui], html .campus-dialog) .campus-text-button[data-tone=danger] { color: var(--color-danger); }
 :is(html [data-campus-ui], html .campus-dialog) .campus-text-button[data-tone=danger]:hover { background: var(--color-danger-subtle); }
 .campus-text-button:disabled { opacity: .55; cursor: default; }
+:is(html [data-campus-ui], html .campus-dialog) :is(button, a) + .campus-text-button { margin-left: 2px; }
 
 /* Choosing one of a few things: each row is a link with a name and one line about it. */
 .campus-choices { display: grid; margin: 6px -10px -8px; padding: 0; list-style: none; }
@@ -419,10 +450,15 @@ fieldset.campus-field { margin: 0; padding: 0; border: 0; }
 .campus-options label:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .campus-options input { width: 19px; height: 19px; margin: 0; accent-color: var(--color-primary); }
 .campus-options label small { display: block; font-size: 13.5px; font-weight: 400; color: var(--text-secondary); }
-.campus-quick { display: flex; flex-wrap: wrap; gap: 8px; }
-.campus-quick > button { min-height: 38px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--surface-subtle); font-size: 14.5px; font-weight: 500; color: var(--text-secondary); cursor: pointer; }
-.campus-quick > button:hover { background: var(--color-primary-light); color: var(--brand-ink); }
-.campus-quick > button[aria-pressed=true] { background: var(--color-primary-light); color: var(--brand-ink); font-weight: 600; }
+/* Filters and quick picks: one look on every page, on the canvas and inside a card. */
+:is(.campus-quick, .campus-filter-chips) { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(.campus-quick, .campus-filter-chips) > button { display: inline-flex; align-items: center; min-height: 38px; padding: 6px 14px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--surface-card); font-size: 14.5px; font-weight: 500; color: var(--text-secondary); cursor: pointer; transition: background var(--duration-fast), border-color var(--duration-fast), color var(--duration-fast); }
+:is(.campus-quick, .campus-filter-chips) > button:hover:not(:disabled) { border-color: var(--color-primary-border); background: var(--color-primary-subtle); color: var(--brand-ink); }
+:is(.campus-quick, .campus-filter-chips) > button[aria-pressed=true] { background: var(--color-primary-light); border-color: var(--color-primary); color: var(--brand-ink); font-weight: 600; }
+@media (max-width: 640px) { /* one line that scrolls: four lines of filters would push the list off the screen */
+  :is(.campus-quick, .campus-filter-chips) { flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-block: -3px; padding-block: 3px; overflow-x: auto; scrollbar-width: none; }
+  :is(.campus-quick, .campus-filter-chips) > button { flex-shrink: 0; }
+}
 
 /* A small table of numbers. */
 .campus-table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }

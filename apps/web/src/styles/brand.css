@@ -42,6 +42,11 @@ html.dark {
 
 /* The icon of a page, inside its title */
 html [data-campus-ui] h1:has(> .topic-icon) { display: flex; align-items: center; gap: 14px; }
+/* In the heading of a page the mark stands beside both lines, so that the title and its sentence share one edge. */
+@media (min-width: 641px) {
+  html [data-campus-ui] header > div:has(> h1 > .topic-icon) { position: relative; min-height: 48px; padding-left: 64px; }
+  html [data-campus-ui] header > div > h1 > .topic-icon { position: absolute; left: 0; top: 4px; width: 48px; height: 48px; }
+}
 /* On the page's own grey the soft colours of a card would fade: a title's icon stands on a small card of its own. */
 h1 > .topic-icon[data-topic] { width: 46px; height: 46px; border-radius: 14px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--border-color), 0 4px 12px rgba(20, 40, 95, .07); }
 html.dark h1 > .topic-icon[data-topic] { box-shadow: 0 0 0 1px var(--border-color); }
@@ -84,6 +89,9 @@ html [data-campus-ui] .campus-empty-state > svg:first-child:not(.mascot) { box-s
 html [data-campus-ui] .campus-empty-state[data-tone=warning] > svg:first-child:not(.mascot) { background: var(--empty-art) center / contain no-repeat; color: var(--color-warning); }
 html [data-campus-ui] .campus-empty-state[data-tone=danger] > svg:first-child:not(.mascot) { background: var(--empty-art) center / contain no-repeat; color: var(--color-danger); }
 .today-empty[data-quiet] > svg { color: var(--text-muted); }
+/* Beside parts that do have something, an empty one is a sentence. The drawing is for a page that is empty as a whole. */
+html [data-campus-ui] .rec > .campus-panel:not(:only-of-type) > h2 ~ .campus-empty-state:not([data-tone]) { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 0; text-align: left; }
+html [data-campus-ui] .rec > .campus-panel:not(:only-of-type) > h2 ~ .campus-empty-state:not([data-tone]) > svg:first-child:not(.mascot) { width: 20px; height: 20px; padding: 0; background: none; color: var(--text-muted); }
 
 /* Under a heading of its own card the drawing is a smaller one: two empty parts of a page do not fill the screen. */
 html [data-campus-ui] .campus-panel > :is(h2, .campus-panel-head) ~ .campus-empty-state:not([data-tone]) { padding: 10px 16px 14px; gap: 6px; }

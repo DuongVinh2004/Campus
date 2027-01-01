@@ -2,6 +2,7 @@
 
 import { PageMark } from "@/components/brand/page-mark";
 import { useT, type MessageKey } from "@/lib/i18n";
+import { Forbidden } from "@/components/Forbidden";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "@/lib/api/client";
@@ -19,6 +20,7 @@ import { examSeasonWeek, vnDaysUntil, vnMondayEpoch } from "@/lib/exam-season";
 import { DateInput } from "@/components/shared/DateInput";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { keepFocus, placeInUse } from "@/components/shared/focus";
 import { roleGate, useShellActor, useShellRole } from "@/lib/shell-actor";
 import { useFeatureSwitch } from "@/lib/features";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -84,8 +86,11 @@ const overlaps = (a: ScheduleItem, b: ScheduleItem) =>
   new Date(a.starts_at).getTime() < new Date(b.ends_at).getTime() && new Date(b.starts_at).getTime() < new Date(a.ends_at).getTime();
 
 /** Whole lines of the name that fit a block of the week grid (62 px an hour, styles/screens.css) once the time, the kind, the room and a clash have theirs. */
-const nameLines = (hours: number, item: ScheduleItem, clash: boolean) =>
-  Math.max(1, Math.floor((hours * 62 - 35 - (hours >= 2 && item.kind !== "CLASS" ? 18 : 0) - (item.location_label ? 20 : 0) - (clash ? 20 : 0)) / 19));
+const nameLines = (hours: number, item: ScheduleItem, clash: boolean, beside: boolean) =>
+  Math.max(1, Math.floor((hours * 62 - 35 - (hours >= 2 && item.kind !== "CLASS" ? 18 : 0) - (item.location_label && !beside ? 20 : 0) - (clash ? 20 : 0)) / 19));
+
+/** "Thi cuối kỳ — ": an exam is named after its kind first. In a narrow column its colour says that already, so the subject gets the room. */
+const leadOf = (item: ScheduleItem) => item.kind === "EXAM" ? item.course_name.match(/^[^—]{1,30}— (?=\S)/)?.[0] ?? "" : "";
 
 /** Entries that share time stand side by side: which lane each one takes, out of how many. `events` is sorted by start. */
 function lanesOf(events: ScheduleItem[]): Map<string, { lane: number; lanes: number }> {
@@ -411,8 +416,10 @@ export function WeekSchedule() {
     setOpenItem(null);
     if (!(await confirm({ title: t("week.19"), description: title, confirmLabel: t("week.22"), destructive: true }))) return;
     setIsDeleting(true);
+    const place = placeInUse();
     try {
       await scheduleApi.remove(id);
+      keepFocus(place); // the card that opened the dialog goes with the event
       window.dispatchEvent(new Event("campus:notifications-changed"));
       setSaved((n) => n + 1);
       await loadData();
@@ -498,20 +505,21 @@ export function WeekSchedule() {
         )}
       </header>
 
-      <div className="week-layout">
+      {forbidden && <Forbidden title={errorMessage ?? t("week.59")} />}
+      {!forbidden && <div className="week-layout">
         <section data-testid="week-schedule" className="week-section" aria-label={t(teaching ? "rooms4.23" : "week.1")}>
           <div className="campus-panel week-panel">
             <div className="week-bar">
               <div className="week-steps">
-                <IconButton label={t("week.12")} variant="outline" icon={<ChevronLeft size={20} />} data-testid="week-prev" disabled={forbidden} onClick={handlePrevWeek} />
-                <button type="button" data-testid="week-today" className="fluent-btn-secondary" disabled={forbidden || isCurrentWeek} onClick={handleToday}>{t("week.4")}</button>
-                <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={20} />} data-testid="week-next" disabled={forbidden} onClick={handleNextWeek} />
+                <IconButton label={t("week.12")} variant="outline" icon={<ChevronLeft size={20} />} data-testid="week-prev" onClick={handlePrevWeek} />
+                <button type="button" data-testid="week-today" className="fluent-btn-secondary" disabled={isCurrentWeek} onClick={handleToday}>{t("week.4")}</button>
+                <IconButton label={t("week.13")} variant="outline" icon={<ChevronRight size={20} />} data-testid="week-next" onClick={handleNextWeek} />
               </div>
               {/* The dates are the control: the whole label opens the date picker. */}
               <label className="week-label">
                 <span aria-live="polite">{weekLabel}</span>
                 <CalendarDays size={18} aria-hidden="true" />
-                <input type="date" aria-label={t("week.58")} data-testid="week-jump" disabled={forbidden} onClick={showPicker} onChange={(event) => handleJumpToDate(event.target.value)} />
+                <input type="date" aria-label={t("week.58")} data-testid="week-jump" onClick={showPicker} onChange={(event) => handleJumpToDate(event.target.value)} />
               </label>
               <ul className="week-legend" aria-hidden="true">
                 <li data-kind="CLASS">{kindLabel("CLASS")}</li>
@@ -520,7 +528,7 @@ export function WeekSchedule() {
               </ul>
             </div>
 
-            {examJumpFrom !== null && (
+            {examJumpFrom !== null && answered && (
               <p data-testid="exam-season-note" role="status" className="week-note" data-kind="EXAM">
                 <GraduationCap size={18} aria-hidden="true" />
                 <span>{t(teaching ? "week.dutyWeek" : "week.56", { from: formatVnDate(new Date(examJumpFrom).toISOString()) })}{skippedPersonal > 0 ? " " + t("week.57", { n: skippedPersonal }) : ""}</span>
@@ -541,7 +549,7 @@ export function WeekSchedule() {
                 <p>{errorMessage}</p>
                 {isSessionExpired(errorMessage)
                   ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a>
-                  : !forbidden && <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
+                  : <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
               </div>
             )}
 
@@ -590,17 +598,17 @@ export function WeekSchedule() {
                           {day.events.length === 0 && <p className="week-free">{t("week.5")}</p>}
                           {day.events.map((item) => {
                             // Another entry the same day that shares any minute with this one (an exam during a class, a personal plan over a lesson).
-                            const clashes = clashesOf(item, day.events);
+                            const clashes = clashesOf(item, day.events), lead = leadOf(item);
                             const from = minutesOfDay(item.starts_at) / 60 - firstHour;
                             const length = Math.max(0.5, (new Date(item.ends_at).getTime() - new Date(item.starts_at).getTime()) / 3600000);
                             const { lane, lanes: count } = lanes.get(item.id) ?? { lane: 0, lanes: 1 };
                             return (
-                              <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} className="week-event"
-                                style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count, "--lines": nameLines(length, item, clashes.length > 0) } as React.CSSProperties}>
+                              <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} data-beside={count > 1 || undefined} className="week-event"
+                                style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count, "--lines": nameLines(length, item, clashes.length > 0, count > 1) } as React.CSSProperties}>
                                 <p className="week-event-time"><b>{formatVnTime(item.starts_at)}</b><i> – </i><span>{formatVnTime(item.ends_at)}</span></p>
                                 <div className="week-event-body">
                                   <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
-                                  <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{item.course_name}</span></button></h3>
+                                  <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{lead && <span className="week-event-lead">{lead}</span>}{item.course_name.slice(lead.length)}</span></button></h3>
                                   {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" />{item.location_label}</p>}
                                   {clashes.length > 0 && (
                                     <p data-testid={`schedule-conflict-${item.id}`} className="week-event-clash" title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>
@@ -625,7 +633,7 @@ export function WeekSchedule() {
           </div>
         </section>
 
-        {!forbidden && answered && (
+        {answered && (
           <div data-testid="upcoming-panel" className="week-upcoming">
             <MiniMonth monday={mondayEpoch} today={todayKey} version={saved} onPick={handleJumpToDate} />
             {/* A lecturer's teaching view has no exams of their own. */}
@@ -643,7 +651,7 @@ export function WeekSchedule() {
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Everything about one entry, with edit and delete when it is the person's own */}
       <AccessibleDialog open={openItem !== null} onClose={() => setOpenItem(null)} labelledBy="week-detail-title" className="campus-sheet" testId="event-detail">

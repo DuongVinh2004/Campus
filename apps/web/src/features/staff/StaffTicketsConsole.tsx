@@ -2,9 +2,11 @@
 
 import { PageMark } from "@/components/brand/page-mark";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Inbox, Lock, MessageSquareText, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, Flag, Inbox, MessageSquareText, RefreshCw, Search } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
-import { CaseStatus, isOpenStatus } from "@/features/tickets/CaseStatus";
+import { Forbidden } from "@/components/Forbidden";
+import { ResultCount } from "@/components/shared/ResultCount";
+import { CaseStatus, DESK_NEW, DESK_WAITING, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { ApiClientError, problemMessage, staffApi, type StaffQueue, type Ticket, type TicketDetail, type TicketStatus } from "@/lib/campus-ops-api";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
 import { sessionLoginHref } from "@/features/chat/local-session";
@@ -24,9 +26,9 @@ type FilterKey = "open" | "SUBMITTED" | "IN_REVIEW" | "NEED_INFO" | "closed";
 
 const FILTERS: { key: FilterKey; label: string; has: (status: TicketStatus) => boolean }[] = [
   { key: "open", label: "Đang mở", has: isOpenStatus },
-  { key: "SUBMITTED", label: "Chờ tiếp nhận", has: (status) => status === "SUBMITTED" },
+  { key: "SUBMITTED", label: DESK_NEW, has: (status) => status === "SUBMITTED" },
   { key: "IN_REVIEW", label: "Đang xử lý", has: (status) => status === "IN_REVIEW" },
-  { key: "NEED_INFO", label: "Chờ sinh viên", has: (status) => status === "NEED_INFO" },
+  { key: "NEED_INFO", label: DESK_WAITING, has: (status) => status === "NEED_INFO" },
   { key: "closed", label: "Đã đóng", has: (status) => !isOpenStatus(status) },
 ];
 const EMPTY: Record<FilterKey, string> = {
@@ -177,11 +179,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
       </header>
 
       {queueForbidden ? (
-        <div role="alert" className="campus-panel campus-empty-state" data-tone="warning">
-          <Lock aria-hidden="true" />
-          <h2>Tài khoản này chưa được xử lý hồ sơ</h2>
-          <p>{queueError}</p>
-        </div>
+        <Forbidden who="cán bộ xử lý hồ sơ" />
       ) : queueError && !queue ? (
         <div role="alert" className="campus-panel campus-empty-state" data-tone="danger">
           <AlertCircle aria-hidden="true" />
@@ -218,6 +216,7 @@ export function StaffTicketsConsole({ initialId = null }: StaffTicketsConsolePro
                   <label className="desk-mine"><input type="checkbox" checked={mineOnly} onChange={(event) => setMineOnly(event.target.checked)} />Của tôi</label>
                 </div>
               </div>
+              <ResultCount count={queue ? items.length : null} />
               {queueError && <p role="alert" className="campus-field-error">{queueError}{queueError === SESSION_EXPIRED_MESSAGE && <> <a href={sessionLoginHref()}>Đăng nhập lại</a></>}</p>}
               {stale && queue && !queueError && <p role="status" className="desk-stale">Chưa cập nhật được hàng đợi, danh sách có thể đã cũ. Trang sẽ tự thử lại.</p>}
               {!queue ? (
@@ -272,8 +271,8 @@ function QueueRow({ row, pressed, onOpen }: { row: Ticket; pressed: boolean; onO
       <strong>{row.title}</strong>
       <span className="case-row-meta"><span>{row.owner_display}</span><span>{row.code}</span></span>
       <span className="case-row-state">
-        <CaseStatus status={row.status} desk />
-        {row.priority === "HIGH" && <span className="campus-pill" data-tone="warning">Ưu tiên cao</span>}
+        <CaseStatus status={row.status} desk plain />
+        {row.priority === "HIGH" && <span className="campus-pill" data-tone="warning" data-plain><Flag size={14} aria-hidden="true" />Ưu tiên cao</span>}
         {due && <span className={due.late ? "campus-pill" : "desk-due"} data-tone={due.late ? "danger" : undefined}>{due.text}</span>}
       </span>
     </button>

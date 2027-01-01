@@ -214,7 +214,7 @@ export function PolicyRulesAdmin() {
       {list.drafts.length > 0 && (
         <section aria-label="Bản nháp chờ duyệt" className="campus-panel">
           <div className="campus-panel-head"><h2>Bản nháp chờ duyệt</h2><span className="campus-pill" data-tone="warning">{list.drafts.length}</span></div>
-          <ul className="campus-entries">{list.drafts.map(d => {
+          <ul className="campus-entries kb-drafts">{list.drafts.map(d => {
             const shown = open?.kind === "draft" && open.id === d.id;
             return (
               <li key={d.id} className="campus-entry">

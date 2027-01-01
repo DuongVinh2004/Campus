@@ -76,6 +76,12 @@ export function sessionLabel(item: Pick<LearningSession, "sequence_no" | "title"
   const week = /^(Tuần\s+\d+)\s*[:.–-]\s*(\S.*)$/u.exec(item.title.trim());
   return week ? { when: week[1], what: week[2] } : { when: `Buổi ${item.sequence_no}`, what: item.title };
 }
+/** Sessions that share one title ("Học trên lớp", week after week) are told apart by what is taught: the name of the first document. */
+export function sessionNames(items: LearningSession[]) {
+  const titles = items.map(item => sessionLabel(item).what);
+  return new Map(items.map((item, index) => [item.id,
+    item.first_material && titles.indexOf(titles[index]) !== titles.lastIndexOf(titles[index]) ? item.first_material : titles[index]]));
+}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function readLink(search:string):ReaderLink|null {
   const params=new URLSearchParams(search),version=params.get("version_id"),page=params.get("page_no"),anchor=params.get("anchor_id");
@@ -205,7 +211,7 @@ export function LearningWorkspace() {
     if (side && side.scrollHeight > side.clientHeight) { const box = side.getBoundingClientRect(); side.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2); }
     if (nav.scrollWidth > nav.clientWidth) { const box = nav.getBoundingClientRect(); nav.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2); }
   }, [sessions, sessionId]);
-  const activeSession = sessions.find(item => item.id === sessionId);
+  const activeSession = sessions.find(item => item.id === sessionId), called = sessionNames(sessions);
   const manageable = !!offering?.capabilities.manage && offering.status === "ACTIVE";
   // A class can have a part that an administrator has switched off for everyone: then the card is not drawn at all,
   // instead of a card that only says it cannot load. Before the switches are known every part stays.
@@ -835,7 +841,7 @@ export function LearningWorkspace() {
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
-        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name=sessionLabel(item);return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
+        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessions.map(item=>{const name={...sessionLabel(item),what:called.get(item.id)};return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
           <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>
           {!!item.material_count && <> <em>{t("lwx.docs", { n: item.material_count })}</em></>}{!!item.assisted_count && has("learning.study_assistant") && <> <em className={styles.aiMark}><Sparkles size={13} aria-hidden="true" /> {t("sta.badgeShort")}</em></>}</button>;})}</nav>}
         {manageable && <details className={styles.addSession}><summary>Thêm buổi học</summary><LearningMetadataForm actorId={actorId} draftId={`new-session:${offeringId}`} className={styles.stack} disabled={busy}
@@ -853,7 +859,7 @@ export function LearningWorkspace() {
           onChange={event=>{const download_allowed=event.target.checked;void run(async()=>{await gateway.write(`/offerings/${offeringId}`,{download_allowed,revision:offering.revision},"PATCH");setOfferings(await gateway.offerings(admin));});}}/><span>Cho sinh viên tải tệp gốc của học liệu</span></label>}
       </aside><section className={styles.session} aria-label={t("lwx.38")}><div className={styles.panel}>
         <header className={styles.sessionHead}><div>
-          <h2>{activeSession ? sessionLabel(activeSession).what : t("lwx.39")}</h2>
+          <h2>{activeSession ? called.get(activeSession.id) ?? sessionLabel(activeSession).what : t("lwx.39")}</h2>
           {activeSession && <p>{[sessionLabel(activeSession).when, activeSession.starts_at ? classDateTimeText(activeSession.starts_at, timeZone, language) : "", materials.length ? t("lwx.docs", { n: materials.length }) : ""].filter(Boolean).join(" · ")}</p>}
           {activeSession?.description && <p className={styles.sessionAbout}>{activeSession.description}</p>}
         </div>

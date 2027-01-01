@@ -75,7 +75,7 @@ export function Registration() {
       <div className="reg-who">
         <p>{data.program ? `${data.program.name || `${data.program.program_code} ${data.program.cohort}`}` : "Chưa xác định chương trình đào tạo"}{data.class_code ? `, lớp ${data.class_code}` : ""}</p>
         {terms.length > 1 && (
-          <label className="campus-field"><span className="sr-only">Học kỳ</span>
+          <label className="campus-field"><span>Học kỳ</span>
             <select value={termId} onChange={e => { const id = e.target.value; void leaveBy(() => setTermId(id)); }}>
               {terms.map(t => <option key={t.id} value={t.id}>{termName(t)}</option>)}</select></label>
         )}

@@ -22,6 +22,9 @@ Values live in `src/styles/tokens.css`; components use the tokens, never a colou
 - `/` is the page after sign-in: what is on today and what waits for this account. Every role has its own figures and tasks there.
 - Navigation keeps role filtering and existing environment-specific destinations. Each page sets its own browser tab title.
 - No duplicated global navigation inside content. Page header gives title, purpose, and one main action.
+- The first screen after sign-in opens on one deep blue field (`--gradient-deep`) that holds the greeting, the question box and one white card with what comes next. The sign-in page has the same field. Nothing else in the product uses it.
+- Every page fills the content width. Help and privacy put their parts side by side where there is room; running text stays under 96 characters a line.
+- One place for "this data is simulated": the foot of the page. A page with no other sentence says it under its title.
 - A page that needs an account shows one sign-in card to visitors, not a list of failed parts. A page for another role shows one card that says who it is for.
 - Empty states explain what is missing and offer a relevant next step. Never manufacture academic records; simulated data is labelled as simulated.
 
@@ -36,6 +39,13 @@ All of it lives in `src/styles/desktop.css`, in `min-width` queries, so the phon
 
 ## Components
 Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus-facts`, `.campus-field`, `.campus-note`, `.campus-alert[data-tone]`, `.campus-empty-state[data-tone]`, `.campus-pill[data-tone]`, `.campus-sheet`, `.campus-skeleton`, `.fluent-btn-primary`, `.fluent-btn-secondary`, `.btn-danger`. `src/components/shared/fields.tsx`, `DateInput.tsx`, `DetailList.tsx` and `AccessibleDialog.tsx` wrap the common parts.
+- Three kinds of switching, each with one look everywhere: the parts of a page are underlined tabs (`.tr-tabs`); two to four views of one list are a segmented control (`.campus-segments`); filters and quick picks are bordered chips (`.campus-quick`, `.campus-filter-chips`), the chosen one tinted with a blue border.
+- Underlined tabs that change the page in place are real tabs (`role=tab`, `tabKeys`, a panel they name); those that change the address are links. A filter is a pressed button, never a tab.
+- The heading of a panel is 19px, of an opened record or a dialog 22px, both as heavy as the base rule says.
+- What changes without a move of the focus is said aloud: `ResultCount` after a search or a filter, `aria-busy` while an answer is written. When a press takes its own button away, `keepFocus` puts the focus on the part around it.
+- Key figures of one panel stand in one strip divided by hairlines, not in separate grey boxes (`.campus-panel .campus-figures`).
+- In a long list only what is late or waits for this person may be a coloured label. The rest is plain text with an icon (`.campus-pill[data-plain]`, `CaseStatus plain`).
+- A title that opens its row is black like other titles, and the whole text of the row can be pressed. Blue text is for links inside sentences and for quiet actions.
 - One main button at a time: brand blue, white text. Secondary: surface with border. Destructive actions keep explicit labels and confirmation, and focus starts on the safe button.
 - A button says what happens ("Gửi hồ sơ"), not "OK". Avoid buttons that are disabled without saying why. A review tick that guards sending stays required.
 - Forms open next to the row they belong to: visible label, helpful description, error tied to its field, preserved draft, clear preview before commit.

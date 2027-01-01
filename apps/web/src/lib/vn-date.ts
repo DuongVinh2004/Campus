@@ -38,8 +38,8 @@ export function dayName(date: string, t: Translate): string {
   return valid(iso) ? `${t(WEEKDAY_KEYS[vn(iso).getUTCDay()])} ${dayMonth(iso)}` : date;
 }
 
-/** "Thứ Ba 22/12, 14:00 – 16:00" for two instants of the same day. */
-export const slotText = (from: string, to: string, t: Translate): string => `${dayName(from, t)}, ${clock(from)} – ${clock(to)}`;
+/** "Thứ Ba 22/12, 14:00 – 16:00" for two instants of the same day; the two hours stay on one line. */
+export const slotText = (from: string, to: string, t: Translate): string => `${dayName(from, t)}, ${clock(from)}\u00a0–\u00a0${clock(to)}`;
 
 /** "Hôm nay, 14:30", "Hôm qua, 09:05", "Thứ Ba 15/12, 09:05", or with the year when it is another one. */
 export function whenText(iso: string | null | undefined, t: Translate, now: number = Date.now()): string {

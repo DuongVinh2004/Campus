@@ -41,7 +41,8 @@ const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string
   return (item.days_left ?? 0) < 0 ? { text: t("wait.late"), tone: "danger" } : { text: t("wait.until", { day: vnDayMonth(`${item.due_on}T00:00:00+07:00`) }) };
 };
 
-/** On "Hôm nay": what waits in one's classes. Nothing is drawn while it loads or when nothing waits; `onFound` hears of anything that does. */
+/** On "Hôm nay": what waits in one's classes. Nothing is drawn when nothing waits; while it loads its place is held, so the cards
+ *  around it do not move twice. `onFound` hears of anything that waits. */
 export function WaitingPanel({ onFound }: { onFound: () => void }) {
   const t = useT();
   const { share } = useNumbers();
@@ -49,7 +50,8 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
   const items = load.state === "ready" ? load.value.filter(item => item.kind in ROWS) : []; // a page left open while the server learns a new kind of thing passes over it
   const some = items.length > 0;
   useEffect(() => { if (some) onFound(); }, [some, onFound]);
-  if (load.state === "loading" || (load.state === "ready" && !some)) return null;
+  if (load.state === "loading") return <span className="campus-skeleton today-held" data-hold aria-hidden="true" />;
+  if (load.state === "ready" && !some) return null;
   const mine = !items.length || items.some(item => item.section_id);
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-classes-title">

@@ -14,7 +14,10 @@
 @font-face { font-family: 'Be Vietnam Pro'; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/BeVietnamPro-700-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Be Vietnam Pro'; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/BeVietnamPro-700-vietnamese.woff2) format('woff2'); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
 @font-face { font-family: 'Be Vietnam Pro'; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/BeVietnamPro-700-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-:root { --font-inter: "Be Vietnam Pro"; }
+/* Until the files above arrive the words stand in Arial drawn to the same size, so nothing on the page moves when they change over. */
+@font-face { font-family: 'Be Vietnam Pro stand-in'; font-weight: 400 599; src: local('Arial'); size-adjust: 110.36%; ascent-override: 90.61%; descent-override: 24.01%; line-gap-override: 0%; }
+@font-face { font-family: 'Be Vietnam Pro stand-in'; font-weight: 600 700; src: local('Arial Bold'), local('Arial-BoldMT'); size-adjust: 106.46%; ascent-override: 93.93%; descent-override: 24.89%; line-gap-override: 0%; }
+:root { --font-inter: "Be Vietnam Pro", "Be Vietnam Pro stand-in"; }
 @theme {
   /* Reading sizes: nothing on a page is smaller than 13px, running text is 15px. */
   --text-xs: 0.8125rem;
@@ -61,7 +64,7 @@
 [data-campus-ui] .campus-sidebar-brand { padding: 10px 16px 16px; }
 [data-campus-ui] .campus-navigation { min-height: 0; overflow-y: auto; padding: 0 10px; gap: 2px; }
 [data-campus-ui] .campus-nav-item { min-height: 44px; padding: 9px 10px; gap: 10px; font-size: 14px; }
-[data-campus-ui] .campus-nav-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-campus-ui] .campus-nav-item > span { overflow-wrap: anywhere; } /* a long name takes a second line: cut short, two pages could read the same */
 [data-campus-ui] .campus-sidebar-bottom { padding: 10px; flex-shrink: 0; }
 [data-campus-ui] .campus-sidebar[data-collapsed=true] .campus-brand-text,
 [data-campus-ui] .campus-sidebar[data-collapsed=true] .campus-nav-item > span,
@@ -95,7 +98,7 @@
 [data-campus-ui] button:disabled, .campus-auth button:disabled, .campus-dialog button:disabled { cursor: not-allowed; opacity: .5; }
 [data-campus-ui] :is(.fluent-input, .campus-input), .campus-auth .fluent-input, .campus-dialog .fluent-input { border: 1px solid var(--border-color); background: var(--surface-card); color: var(--text-primary); border-radius: 8px; font-size: 15px; box-shadow: none; }
 [data-campus-ui] :is(input, textarea, select):not([type=checkbox]):not([type=radio]) { min-width: 0; max-width: 100%; }
-[data-campus-ui] :is(input[type=checkbox], input[type=radio]), .campus-dialog :is(input[type=checkbox], input[type=radio]) { min-width: 18px; min-height: 18px; width: 18px; height: 18px; accent-color: var(--color-primary); vertical-align: middle; }
+[data-campus-ui] :is(input[type=checkbox], input[type=radio]), .campus-dialog :is(input[type=checkbox], input[type=radio]) { min-width: 20px; min-height: 20px; width: 20px; height: 20px; accent-color: var(--color-primary); vertical-align: middle; }
 /* The label toggles its checkbox, so the label is the tap target: at least 24px tall (WCAG 2.2 target size, AA). */
 /* Boxes and dots are drawn, so they look the same in every browser and in the dark theme. */
 :is([data-campus-ui], .campus-dialog, .campus-auth) :is(input[type=checkbox], input[type=radio]):not(.campus-switch, .sr-only) { appearance: none; position: relative; flex-shrink: 0; padding: 0; border: 1.5px solid var(--text-muted); border-radius: 6px; background: var(--surface-card); cursor: pointer; }
@@ -105,7 +108,13 @@
 :is([data-campus-ui], .campus-dialog, .campus-auth) :is(input[type=checkbox], input[type=radio]):not(.campus-switch, .sr-only):checked::before { content: ""; position: absolute; inset: 12%; background: var(--color-on-primary); clip-path: polygon(14% 48%, 26% 36%, 42% 52%, 74% 18%, 86% 30%, 42% 76%); }
 :is([data-campus-ui], .campus-dialog, .campus-auth) input[type=radio]:not(.sr-only):checked::before { inset: 26%; border-radius: 50%; clip-path: none; }
 :is([data-campus-ui], .campus-dialog, .campus-auth) :is(input[type=checkbox], input[type=radio]):not(.campus-switch, .sr-only):disabled { opacity: .55; cursor: default; }
-@media (forced-colors: active) { :is([data-campus-ui], .campus-dialog, .campus-auth) :is(input[type=checkbox], input[type=radio]):not(.campus-switch, .sr-only) { appearance: auto; } }
+@media (forced-colors: active) {
+  :is([data-campus-ui], .campus-dialog, .campus-auth) :is(input[type=checkbox], input[type=radio]):not(.campus-switch, .sr-only) { appearance: auto; }
+  /* High contrast drops every ground colour. What was told by colour alone, the open tab, the chosen filter and the bars of a figure, keeps a mark. */
+  :is([data-campus-ui], .campus-dialog) :is([aria-selected=true], [aria-pressed=true], [aria-current]:not([aria-current=false])) { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is([data-campus-ui], .campus-dialog) :is(.room-day, .adm-track, .kb-bars i, .tr-progress > div, .campus-switch) { forced-color-adjust: none; }
+  .room-legend li::before, .case-progress li::before, .case-progress li::after { forced-color-adjust: none; }
+}
 :is([data-campus-ui], .campus-dialog) label:has(> input:is([type=checkbox], [type=radio])) { min-height: 24px; }
 /* Data tables without their own styling (feature flags, policy rules): padded left-aligned cells; on a narrow screen the table
    scrolls sideways instead of squeezing a column to one word per line. Tables that carry utility classes are left alone. */
@@ -206,9 +215,7 @@
 .campus-catalog-tools > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .campus-catalog-search { display: flex; align-items: center; gap: 8px; flex: 1 1 280px; max-width: 440px; border: 1px solid var(--border-color); border-radius: 8px; padding-inline: 12px; background: var(--surface-card); color: var(--text-secondary); }
 .campus-catalog-search input { background: transparent; outline: none; flex: 1; min-width: 0; }
-.campus-filter-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.campus-filter-chips button { display: flex; align-items: center; gap: 8px; min-height: 44px; background: var(--surface-card); border: 1px solid var(--border-color); border-radius: 99px; padding: 6px 14px; font-size: 13px; color: var(--text-secondary); }
-.campus-filter-chips button[aria-pressed=true] { background: var(--color-primary); color: var(--color-text-inverse); border-color: var(--color-primary); }
+
 .campus-filter-chips button span { font-size: 13px; opacity: .85; }
 .campus-catalog-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 20px; }
 .campus-catalog-card { display: flex; flex-direction: column; background: var(--surface-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px; gap: 12px; }
@@ -389,7 +396,7 @@
 .campus-auth-benefits p { color: var(--text-secondary); }
 .campus-auth-form { padding: 44px 48px; }
 .campus-auth-form h2, .campus-auth-form h1 { font-size: 28px; }
-.campus-auth :is(input[type=checkbox], input[type=radio]) { min-width: 18px; min-height: 18px; width: 18px; height: 18px; accent-color: var(--color-primary); }
+.campus-auth :is(input[type=checkbox], input[type=radio]) { min-width: 20px; min-height: 20px; width: 20px; height: 20px; accent-color: var(--color-primary); }
 .campus-auth .fluent-input.pl-9 { padding-left: 36px; }
 .campus-auth .fluent-input.pr-10 { padding-right: 40px; }
 .campus-auth-demo { padding-top: 16px; border-top: 1px solid var(--border-color); font-size: 13px; }

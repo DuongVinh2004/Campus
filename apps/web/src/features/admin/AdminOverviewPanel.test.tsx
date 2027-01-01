@@ -104,7 +104,7 @@ describe("AdminOverviewPanel", () => {
 
     expect(screen.getByText("Dữ liệu vận hành được mô phỏng phục vụ kiểm thử.")).toBeInTheDocument();
 
-    const progressBar = screen.getByRole("img", { name: /Đã gửi, chờ tiếp nhận: 3 \(30%\)/ });
+    const progressBar = screen.getByRole("img", { name: /Chờ tiếp nhận: 3 \(30%\)/ });
     expect(progressBar).toBeInTheDocument();
 
     const auditTable = screen.getByTestId("admin-audit-table");

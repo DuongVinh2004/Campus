@@ -5,6 +5,7 @@ import Link from "@/components/shared/PageLink";
 import { ArrowLeft, Check, ChevronRight, CircleCheck, CircleHelp, CircleMinus, HelpCircle, ListChecks, X } from "lucide-react";
 import { ApiClientError } from "@/lib/api/client";
 import { AsyncState } from "../../components/AsyncState";
+import { Forbidden } from "../../components/Forbidden";
 import { DateInput } from "../../components/shared/DateInput";
 import { useOpened } from "../../lib/use-opened";
 import { useShellRole } from "../../lib/shell-actor";
@@ -231,7 +232,8 @@ export function PolicySimulator() {
   };
 
   if (!topic) {
-    if (topicsError) return <AsyncState status="error" errorMessage={topicsError} onRetry={topicsDenied ? undefined : loadTopics} />;
+    if (topicsDenied) return <Forbidden title="Bạn chưa được dùng trang này" />;
+    if (topicsError) return <AsyncState status="error" errorMessage={topicsError} onRetry={loadTopics} />;
     if (!topics) return <AsyncState status="loading" loadingMessage="Đang tải các điều kiện…" />;
     if (!topics.length) return (
       <div className="campus-empty-state">

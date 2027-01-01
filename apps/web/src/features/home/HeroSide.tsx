@@ -32,7 +32,7 @@ export function HeroNext({ schedule, now }: { schedule: Loaded<ScheduleItem[]>; 
   const monday = vnMondayEpoch(now || 0);
   return (
     <aside className="today-side" data-kind="next" aria-label={t("today.sideNext")} aria-busy={schedule.state === "loading" || undefined}>
-      <div className="today-side-next">
+      <div className="today-side-next" data-entry={next?.kind}>
         <p><CalendarCheck2 size={17} aria-hidden="true" />{t("today.sideNext")}{next && now > 0 && <b>{distance(next, now, t)}</b>}</p>
         {next ? <>
           <strong>{next.course_name}</strong>

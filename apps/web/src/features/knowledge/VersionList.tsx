@@ -45,7 +45,7 @@ export function VersionList({ state, selected, busy, onChoose, onAdd }: {
             <strong>{source?.title || v.filename}</strong>
             <span>{v.filename}</span>
             <em className="campus-pill" data-tone={status.tone}>{status.text}</em>
-            {job && (isWorking(job) || hasFailed(job)) && jobText(job) && <small>{jobText(job)}</small>}
+            {job && (isWorking(job) || hasFailed(job)) && jobText(job, true) && <small>{jobText(job, true)}</small>}
             {!v.effective_from && !v.is_historical && !v.revoked_at && <small className="campus-warn"><AlertCircle size={15} aria-hidden="true" />Chưa có ngày hiệu lực nên chưa phát hành được</small>}
           </button>
         </li>

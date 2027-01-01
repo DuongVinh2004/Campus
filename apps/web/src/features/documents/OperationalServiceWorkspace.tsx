@@ -482,7 +482,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
             </dl>
             <p className="draft-note">{t(OPS_ENABLED ? "osw.40" : "osw.23")}</p>
             <label className="campus-check"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /><span>{t("osw.24")}</span></label>
-            {!reviewed && !busy && <p className="sr-only" data-testid="preview-needs-review">{t("oswx.17", { label: t("osw.24") })}</p>}
+            {!reviewed && !busy && <p className="draft-note" data-testid="preview-needs-review">{t("oswx.17", { label: t("osw.24") })}</p>}
             <div className="draft-foot">{uncertain
               ? <button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save(sendIntent.current)}>{t("osw.31")}</button>
               : <>

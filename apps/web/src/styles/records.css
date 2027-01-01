@@ -148,6 +148,10 @@ html [data-campus-ui] .rec-stand select { max-width: 210px; min-height: 44px; fo
   html:has(.rec-print-head[data-copy="door"]) :is(.rec-not-on-door, .rec-candidates .rec-sign) { display: none !important; }
   .rec-candidates .rec-not-yet { display: none; } /* left empty for the invigilator's pen */
 }
+@media (max-width: 640px) { /* the row opens as a whole and says so with its arrow: the name keeps the width */
+  .rec-session:has(> [data-quiet]) { position: relative; grid-template-columns: minmax(0, 1fr) 20px; }
+  .rec-session > [data-quiet] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (max-width: 420px) {
   /* Beside a checkbox there is no room for three columns: the action goes under the class. */
   .rec-pick > .rec-session { grid-template-columns: minmax(0, 1fr) 20px; }

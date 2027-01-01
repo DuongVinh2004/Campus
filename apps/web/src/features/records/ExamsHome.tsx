@@ -78,7 +78,7 @@ function Watched() {
   const lines = (rows: typeof items) => <ul className="rec-sessions">{rows.map(exam => (
     <li key={exam.exam_id}><Link className="rec-session" href={`/exams?id=${encodeURIComponent(exam.exam_id)}`}>
       <span><strong>Phòng {exam.room_code}: {exam.course_name}, lớp {exam.section_code}</strong><span>{slotText(exam.starts_at, exam.ends_at, t)} · {exam.duty_label}</span>{exam.moved && <span className="campus-warn">Lịch thi đã đổi phòng ({exam.rooms?.join(", ") || "chưa có phòng"}). Chờ Phòng Đào tạo lập lại danh sách.</span>}</span>
-      <span className="rec-session-do">Mở danh sách</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+      <span className="rec-session-do" data-quiet>Mở danh sách</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
   ))}</ul>;
   return (
     <>

@@ -134,7 +134,7 @@ export function SubmittedTickets({ initialId = null, refreshToken = 0, loaded = 
                     <strong>{row.title}</strong>
                     <span className="case-row-meta"><span>{row.code}</span><span>{t("case.sentAt", { when: whenIn(row.created_at, t) })}</span></span>
                     <span className="case-row-state">
-                      <CaseStatus status={row.status} />
+                      <CaseStatus status={row.status} plain={row.status !== "NEED_INFO"} />
                       {row.overdue && isOpenStatus(row.status) && <span data-testid={`ticket-overdue-${row.id}`} className="campus-pill" data-tone="danger">{t("stx.44")}</span>}
                     </span>
                   </button>

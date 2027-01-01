@@ -37,7 +37,7 @@ describe("a training office officer opens pages that are not theirs", () => {
   it("/schedule says so without asking for a timetable", async () => {
     const api = fakeApi({});
     render(as(<WeekSchedule />, ["TRAINING_OFFICER"]));
-    expect((await screen.findByRole("alert")).textContent).toContain("Lịch dành cho tài khoản sinh viên và giảng viên.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Lịch dành cho tài khoản sinh viên và giảng viên");
     expect(api.calls).toEqual([]);
   });
 

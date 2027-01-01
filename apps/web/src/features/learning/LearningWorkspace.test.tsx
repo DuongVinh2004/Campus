@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
-import { LearningWorkspace, currentSession } from "./LearningWorkspace";
+import { LearningWorkspace, currentSession, sessionNames } from "./LearningWorkspace";
 import { ChangeDetails } from "./VersionChanges";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { TypedTextGuard } from "@/components/shared/unsaved";
@@ -67,6 +67,11 @@ describe("learning workspace authorization and publication",()=>{
     expect(currentSession([w9], now)?.id).toBe("w9");
     expect(currentSession([row("a", null), row("b", null)], now)?.id).toBe("a");
     expect(currentSession([], now)).toBeUndefined();
+  });
+  it("names sessions that share a title by their first document, and leaves a title of its own alone", () => {
+    const row = (id: string, title: string, first_material?: string | null) => ({ id, offering_id: offeringId, sequence_no: 1, title, description: "", starts_at: null, revision: 1, first_material });
+    const names = sessionNames([row("a", "Tuần 1: Học trên lớp", "Bài 1: Mô hình quan hệ"), row("b", "Tuần 2: Học trên lớp", null), row("c", "Tuần 3: Khóa chính", "Bài 3")]);
+    expect([...names.values()]).toEqual(["Bài 1: Mô hình quan hệ", "Học trên lớp", "Khóa chính"]);
   });
   it("opens the session a reminder points to, and says so when the class is no longer yours", async () => {
     const later = "019a0000-0000-7000-8000-000000000009";

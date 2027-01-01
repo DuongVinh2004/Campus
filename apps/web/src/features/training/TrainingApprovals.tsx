@@ -29,7 +29,6 @@ export function TrainingApprovals() {
   const planned = newest.flatMap(y => (y.terms ?? []).filter(t => t.status !== "FINALIZED"));
   return (
     <div className="tr-office">
-      <SimulatedNote />
       {list.data === null && !list.error ? <Loading label="Đang tải kế hoạch chờ duyệt…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         idle ? (
           <>
@@ -44,6 +43,7 @@ export function TrainingApprovals() {
           <SpecialSchedule terms={planned} />
         </section>
       )}
+      <SimulatedNote />
     </div>
   );
 }

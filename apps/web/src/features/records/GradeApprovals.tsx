@@ -104,7 +104,7 @@ function Lines({ title, rows, pick, children }: { title: string; rows: SheetLine
       <ul className="rec-sessions">{rows.map(row => (
         <li key={row.id} className={pick && "rec-pick"}>{pick?.(row)}<Link plain href={sheetHref(row.id)} className="rec-session">
           <span><strong>{row.course_name}, lớp {row.section_code}</strong><span>{row.lecturer_name ?? "Chưa có giảng viên"} · {row.student_count} sinh viên{row.approved_at ? ` · duyệt ${whenIn(row.approved_at, t)}` : row.submitted_at ? ` · gửi ${whenIn(row.submitted_at, t)}` : ""}{row.second_person && " · bạn đã nhập, gửi hoặc duyệt nên người khác công bố"}</span></span>
-          <span className="rec-session-do">Mở bảng điểm</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+          <span className="rec-session-do" data-quiet>Mở bảng điểm</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
       ))}</ul>
       {children}
     </section>

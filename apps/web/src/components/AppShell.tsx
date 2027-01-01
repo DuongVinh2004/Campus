@@ -177,7 +177,7 @@ export const ROLE_LABELS: Record<string, Record<string, MessageKey> | undefined>
 const TAB_LABELS: Record<string, MessageKey> = {
   chat: "nav.ask", schedule: "nav.scheduleShort", tickets: "nav.ticketsShort", staff: "nav.queueShort", rooms: "nav.roomsShort",
   classes: "nav.classesShort", trainingApprovals: "nav.approvalsShort", training: "nav.trainingShort", documents: "nav.documentsShort", admin: "nav.adminShort",
-  notifications: "nav.notificationsShort", services: "nav.services",
+  notifications: "nav.notificationsShort", overview: "nav.overviewShort", services: "nav.services",
 };
 // Pages with something for a visitor: the assistant asks for the sign-in itself, the rest shows its public part.
 const OPEN_PAGES = new Set(["home", "chat", "services", "announcements", "privacy", "help"]);

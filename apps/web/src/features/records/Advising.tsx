@@ -233,7 +233,7 @@ function Warnings() {
         <ul className="rec-sessions">{rows.slice(0, 200).map(row => (
           <li key={row.student_code}><Link className="rec-session" href={studentHref(row.student_code)}>
             <span><strong>{row.student_code} {row.display_name}</strong><span>Lớp {row.class_code} · {termName({ name: row.term_name, year_code: row.year_code })}: {row.conditions.map(c => { const said = text(c); return `${said.name.toLowerCase()} ${said.value}`; }).join("; ")}{!row.complete && " (chưa đủ kết quả nhưng đã chắc chắn)"}</span></span>
-            <span className="rec-session-do">Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+            <span className="rec-session-do" data-quiet>Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
         ))}</ul>
       )}
       {rows.length > 200 && <p className="campus-note">Còn {rows.length - 200} sinh viên. Tìm để thu hẹp, hoặc tải Excel.</p>}

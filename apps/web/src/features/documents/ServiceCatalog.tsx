@@ -21,11 +21,12 @@ export function ServiceCatalog({ onChoose, authenticated, signedIn = false, load
   const guided = useFeature("agent.procedures");
   const action = (item: typeof services[number]) => {
     // One name per service: a screen reader listed three identical buttons.
-    const look = (key: MessageKey, tone: "primary" | "secondary") => ({ className: `fluent-btn-${tone}`, "aria-label": `${t(key)}: ${t(item.title)}`, children: <>{t(key)}<ArrowRight size={17} aria-hidden="true" /></> });
+    const look = (key: MessageKey) => ({ className: "fluent-btn-secondary", "aria-label": `${t(key)}: ${t(item.title)}`, children: <>{t(key)}<ArrowRight size={17} aria-hidden="true" /></> });
     if (!authenticated && (signedIn || loading)) return null;
-    if (!authenticated) return <Link href="/login?redirect=%2Fservices" {...look("svc.login", "secondary")} />;
-    if (item.key === "certificate" && !onCertificate) return <Link href="/tickets?new=1" {...look("svc.create", "primary")} />;
-    return <button type="button" {...look("svc.create", "primary")} onClick={() => (item.key === "certificate" ? onCertificate?.() : onChoose(item.key as ServiceKind))} />;
+    if (!authenticated) return <Link href="/login?redirect=%2Fservices" {...look("svc.login")} />;
+    // Three services of equal weight: none of them is the one thing to do here, so none is the solid button.
+    if (item.key === "certificate" && !onCertificate) return <Link href="/tickets?new=1" {...look("svc.create")} />;
+    return <button type="button" {...look("svc.create")} onClick={() => (item.key === "certificate" ? onCertificate?.() : onChoose(item.key as ServiceKind))} />;
   };
   return (
     <div className="services">

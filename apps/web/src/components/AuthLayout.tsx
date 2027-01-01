@@ -12,7 +12,7 @@ interface AuthLayoutProps { children: React.ReactNode; introContent?: React.Reac
 export function AuthLayout({ children, introContent }: AuthLayoutProps) {
   const t = useT();
   return <div className="campus-auth">
-    <header className="campus-auth-header"><span><GraduationCap size={17} />{t("auth.headerTitle")}</span><span><Link href="/chat">{t("auth.guide")}</Link><LanguageToggle /><ThemeToggle /></span></header>
+    <header className="campus-auth-header"><span><GraduationCap size={17} />{t("auth.headerTitle")}</span><span><Link href="/chat" prefetch={false}>{t("auth.guide")}</Link><LanguageToggle /><ThemeToggle /></span></header>
     <main className="campus-auth-main"><div className="campus-auth-frame">
       <section className="campus-auth-intro">
         <Link href="/" className="campus-auth-brand"><GraduationCap size={28} /><div><strong>Campus 24/7</strong><small>ĐẠI HỌC XÂY DỰNG HÀ NỘI</small></div></Link>

@@ -13,20 +13,22 @@ const STATUS: Record<TicketStatus, { label: MessageKey; icon: typeof Clock }> = 
   CANCELLED: { label: "ticket.status.CANCELLED", icon: Ban },
 };
 
-/** The words of the office for the same state, on the queue, the case and the choice under a reply. */
+/** The words of the office for the same two states: on the queue and its filters, the case, the figures and the choice under a reply. */
+export const DESK_NEW = "Chờ tiếp nhận";
 export const DESK_WAITING = "Chờ sinh viên bổ sung";
 
 export const isOpenStatus = (status: TicketStatus): boolean => status === "SUBMITTED" || status === "IN_REVIEW" || status === "NEED_INFO";
 
-/** Where a case stands, in the same words and colour on every page. `desk`: the office waits for the student, not the other way round. */
-export function CaseStatus({ status, desk = false }: { status: TicketStatus; desk?: boolean }) {
+/** Where a case stands, in the same words and colour on every page. `desk`: the office waits for the student, not the other way round.
+ *  `plain`: in a long list, where only what is late may carry a coloured label. */
+export function CaseStatus({ status, desk = false, plain = false }: { status: TicketStatus; desk?: boolean; plain?: boolean }) {
   const t = useT();
   const known = STATUS[status];
   const Icon = known?.icon ?? Clock;
   return (
-    <span className="campus-pill" data-tone={TICKET_TONE[status] ?? "neutral"}>
+    <span className="campus-pill" data-tone={TICKET_TONE[status] ?? "neutral"} data-plain={plain || undefined}>
       <Icon size={14} aria-hidden="true" />
-      <span>{desk && status === "NEED_INFO" ? DESK_WAITING : known ? t(known.label) : status}</span>
+      <span>{desk && status === "NEED_INFO" ? DESK_WAITING : desk && status === "SUBMITTED" ? DESK_NEW : known ? t(known.label) : status}</span>
     </span>
   );
 }

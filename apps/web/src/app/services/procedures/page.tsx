@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { AppShell } from "../../../components/AppShell";
+import { RoleGate } from "../../../components/Forbidden";
 import { ProcedureRunner } from "../../../features/procedures/ProcedureRunner";
 import { MyProcedures } from "../../../features/procedures/MyProcedures";
 
@@ -36,7 +37,9 @@ function ProcedureContent() {
           </div>
         </header>
       </div>
-      <Suspense fallback={<p role="status" className="sr-only">{t("stx.5")}</p>}><Content /></Suspense>
+      <RoleGate roles={["STUDENT"]} who={t("proc.who")}>
+        <Suspense fallback={<p role="status" className="sr-only">{t("stx.5")}</p>}><Content /></Suspense>
+      </RoleGate>
     </div>
   );
 }

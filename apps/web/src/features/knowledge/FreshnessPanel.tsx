@@ -34,6 +34,7 @@ function Row({ item, onReviewed, onForm }: { item: FreshnessItem; onReviewed: ()
   // An expired source is already left out of answers; checking it again would not bring it back, so no button.
   const canReview = item.state !== "EXPIRED";
   const urgent = item.state === "OVERDUE" || item.state === "DUE_SOON";
+  const made = /[0-9a-f]{8}-[0-9a-f]{4}-/.test(item.version_label ?? ""); // a name the system gave the version, not one printed on the document
 
   async function submit() {
     setBusy(true); setError(null);
@@ -52,7 +53,7 @@ function Row({ item, onReviewed, onForm }: { item: FreshnessItem; onReviewed: ()
     <li data-testid={`freshness-${item.source_id}`} data-state={item.state} className="campus-entry">
       <div className="campus-entry-what">
         <strong>{item.title}</strong>
-        <span>{[item.owner_unit, item.version_label].filter(Boolean).join(", ")}</span>
+        <span>{[item.owner_unit, made ? "" : item.version_label].filter(Boolean).join(", ")}</span>
         <span className={urgent ? "campus-warn" : undefined}>{dueText(item)}</span>
         {item.applicability_unknown && <small>Chưa rõ nguồn này áp dụng cho ai.</small>}
         {item.last_review && <small>Rà soát gần nhất {fullDate(item.last_review.reviewed_at)}: {item.last_review.note}</small>}
@@ -61,6 +62,7 @@ function Row({ item, onReviewed, onForm }: { item: FreshnessItem; onReviewed: ()
       {canReview && !open && <div className="campus-entry-actions"><button type="button" onClick={() => setOpen(true)} className={urgent ? "fluent-btn-secondary" : "campus-text-button"}>Đã rà soát<span className="sr-only"> {item.title}</span></button></div>}
       {open && (
         <div className="campus-entry-form">
+          {made && <p className="campus-note">Mã bản: {item.version_label}</p>}
           <CheckedForm label={`Rà soát ${item.title}`} submit={busy ? "Đang ghi…" : "Ghi nhận"} busy={busy} onClose={() => { setOpen(false); setError(null); }} onSubmit={() => void submit()}
             note="Mở văn bản gốc, so với bản trợ lý đang dùng rồi ghi lại kết quả.">
             <Field label="Ghi chú rà soát" wide><textarea value={note} onChange={event => setNote(event.target.value)} rows={3} maxLength={1000} required data-min={MIN_NOTE}

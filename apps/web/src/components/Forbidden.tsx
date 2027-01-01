@@ -2,15 +2,18 @@
 
 import React, { type ReactNode } from "react";
 import { LockKeyhole } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { shellAllows, useShellActor } from "@/lib/shell-actor";
 
-/** What a signed-in person sees on a page made for another role. No "try again": the answer would be the same. */
-export function Forbidden({ who }: { who: string }) {
+/** What a signed-in person sees on a page made for another role. No "try again": the answer would be the same.
+ *  `title` is for the page that has its own sentence about who it is for. */
+export function Forbidden({ who, title }: { who: string; title?: undefined } | { who?: undefined; title: string }) {
+  const t = useT();
   return (
     <div role="alert" className="campus-empty-state" data-tone="warning">
       <LockKeyhole aria-hidden="true" />
-      <h2>Trang này dành cho {who}</h2>
-      <p>Tài khoản của bạn không có quyền xem. Nếu cần dùng, hãy nhờ quản trị hệ thống cấp quyền.</p>
+      <h2>{title ?? t("asx.forWho", { who: who! })}</h2>
+      <p>{t("asx.noRight")}</p>
     </div>
   );
 }

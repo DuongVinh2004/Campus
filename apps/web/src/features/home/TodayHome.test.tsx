@@ -197,6 +197,6 @@ it("holds the place of a card until it is known whether it is switched on, so th
   expect(screen.queryByRole("heading", { name: "Việc cần làm" })).toBeNull();
   flags.loaded = true;
   rerender(<TodayHome />);
-  expect(container.querySelector(".today-held")).toBeNull();
+  expect(container.querySelector("[data-tile=tasks] .today-held")).toBeNull();
   expect(screen.getByRole("heading", { name: "Việc cần làm" })).toBeVisible();
 });

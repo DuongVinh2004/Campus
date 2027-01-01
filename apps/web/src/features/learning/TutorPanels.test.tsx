@@ -104,7 +104,7 @@ describe("mastery views", () => {
     expect(table.textContent).toContain("29%");
     expect(await screen.findByRole("button", { name: "Duyệt" })).toBeTruthy();
     calls.write.mockResolvedValueOnce({ tutor_enabled: true, reveal_after_attempts: 2, model_hints_enabled: false, revision: 1 });
-    fireEvent.click(screen.getByLabelText("Bật gia sư cho lớp"));
+    fireEvent.click(screen.getByLabelText("Bật gợi ý ôn tập cho lớp"));
     fireEvent.click(screen.getByRole("button", { name: "Lưu cài đặt" }));
     expect(await screen.findByText("Đã lưu.")).toBeTruthy();
     expect(calls.write).toHaveBeenCalledWith("/tutor/offerings/o1/settings", { tutor_enabled: true, reveal_after_attempts: 2, model_hints_enabled: false, revision: 0 }, "PUT");

@@ -122,6 +122,8 @@
 
   /* Gradients */
   --gradient-primary: linear-gradient(135deg, #2F63EE 0%, #2250D3 48%, #1A3DA6 100%);
+  /* Large surfaces with white text (home, sign-in): the deep end of the brand blue. */
+  --gradient-deep: linear-gradient(112deg, #132B70 0%, #1A3C9F 54%, #2250D3 100%);
   --gradient-danger: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
   --gradient-success: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
 
@@ -242,6 +244,7 @@
   --fluent-shadow-flyout: 0 8px 24px -4px rgba(0, 0, 0, 0.5);
 
   --gradient-primary: linear-gradient(135deg, #2C55CC 0%, #21409C 55%, #182E70 100%);
+  --gradient-deep: linear-gradient(112deg, #13214A 0%, #182E6C 56%, #21409C 100%);
   --gradient-danger: linear-gradient(135deg, #f87171 0%, #b91c1c 100%);
   --gradient-success: linear-gradient(135deg, #34d399 0%, #059669 100%);
 }

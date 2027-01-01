@@ -8,7 +8,8 @@ export interface LearningPage<T> { items: T[]; page?: { next_cursor: string | nu
 export interface LearningOffering { id: string; course_id: string; term_id: string; section_code: string; title: string; status: string; revision: number; download_allowed?: boolean; term_name?: string | null; timezone?: string; member_role: string | null; capabilities: { read: boolean; manage: boolean; page_feedback?: boolean; page_explanations?: boolean; exit_tickets?: boolean; practice?: boolean; idea_cards?: boolean } }
 export interface LearningSession { id: string; offering_id: string; sequence_no: number; title: string; description: string; starts_at: string | null; revision: number;
   /** Documents of the session this person can open. */ material_count?: number;
-  /** Of those, the ones the lecture assistant answers on. */ assisted_count?: number }
+  /** Of those, the ones the lecture assistant answers on. */ assisted_count?: number;
+  /** The name of the first of them. */ first_material?: string | null }
 export type LearningSessionContext = Pick<LearningSession, "id" | "offering_id" | "sequence_no" | "title">;
 export interface LearningVersion { id: string; version_id?: string; rendition_id?: string | null; source_media_type?: string; error_detail?: string; version_no: number; processing_state: string; publication_state: string; page_count: number; hidden_slides?: number; has_text_layer: boolean; revision: number; schedule_error?: string; capabilities?: { version_changes?: boolean; study_assistant?: StudyCapability } }
 export type LearningUploadAttempt = {intentKey:string;contentKey:string;completeKey:string;started?:boolean;intentId?:string;materialId?:string;file?:File};

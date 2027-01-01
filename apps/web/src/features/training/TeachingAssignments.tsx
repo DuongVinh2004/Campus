@@ -49,10 +49,10 @@ export function TeachingAssignments({ termId }: { termId?: string }) {
   if (gate === "deny" || data.forbidden) return <Forbidden who="trưởng bộ môn và Phòng Đào tạo" />;
   return (
     <div className="tr-office">
-      <SimulatedNote />
       <TermPicker terms={terms.data ?? []} value={chosen || data.data?.term_id || ""} onChange={id => void leaveBy(() => setChosen(id))} />
       {noDefault ? <Empty>Chưa có học kỳ nào thuộc kế hoạch năm học đã duyệt.</Empty> : data.error ? <LoadError message={data.error} onRetry={data.reload} /> :
         !data.data ? <Loading label="Đang tải lớp cần phân công…" /> : <Board key={data.data.term_id} data={data.data} unit={terms.data?.find(t => t.id === data.data!.term_id)?.unit ?? "tiết"} onDone={data.reload} />}
+      <SimulatedNote />
     </div>
   );
 }
