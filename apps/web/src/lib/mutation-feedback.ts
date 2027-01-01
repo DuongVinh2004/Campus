@@ -29,6 +29,8 @@ const RULES: Rule[] = [
   // ---- classes, attendance, marks, accounts: the same two steps, the toast named by the action
   { test: /\/v1\/(classes|grades|admin\/accounts|advising|assignments|exam-lists|exam-lists\/requests)\/previews\/[^/]+:confirm$/, message: "Đã lưu thay đổi." },
   { test: /\/v1\/(classes|grades|advising|assignments|exam-lists)\/|\/v1\/admin\/accounts\/(previews|import-preview)$/, message: null },
+  // Only shows the code to scan: nothing is switched on until the person proves that their phone reads it.
+  { test: /\/v1\/account\/second-step:begin$/, message: null },
   { test: /\/v1\/account\/profile$/, message: "Đã lưu thông tin cá nhân." },
   { test: /\/v1\/account\/password$/, message: "Đã đổi mật khẩu. Các phiên đăng nhập khác đã kết thúc." },
   { test: /\/v1\/account\/sessions/, message: "Đã đăng xuất ở thiết bị kia." },

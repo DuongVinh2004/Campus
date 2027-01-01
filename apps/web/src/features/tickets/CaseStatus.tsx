@@ -34,15 +34,15 @@ export function CaseStatus({ status, desk = false, plain = false }: { status: Ti
 }
 
 /** Sent → in progress → outcome, so the student sees how far a case is without reading its history. */
-export function CaseProgress({ status }: { status: TicketStatus }) {
+export function CaseProgress({ status, taken = true }: { status: TicketStatus; /** False: withdrawn before anybody at the office took it up. */ taken?: boolean }) {
   const t = useT();
   const open = isOpenStatus(status);
-  const at = status === "SUBMITTED" ? 0 : open ? 1 : 2;
   const steps = [
     t("case.sent"),
-    status === "NEED_INFO" ? t("case.waitingYou") : t("ticket.status.IN_REVIEW"),
+    ...(taken ? [status === "NEED_INFO" ? t("case.waitingYou") : t("ticket.status.IN_REVIEW")] : []),
     open ? t("case.outcome") : t(STATUS[status].label),
   ];
+  const at = status === "SUBMITTED" ? 0 : open ? 1 : steps.length - 1;
   return (
     <ol className="case-progress" data-status={status} aria-label={t("case.progress")}>
       {steps.map((label, index) => (

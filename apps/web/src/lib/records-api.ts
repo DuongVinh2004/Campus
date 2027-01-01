@@ -206,7 +206,7 @@ export interface Transcript {
 export interface Appeal {
   ticket_code: string; created_at: string; student_code: string; display_name: string | null; written: string; section_id: string | null; section_code: string | null;
   course_name: string | null; lecturer_name: string | null; enrolment_id: string | null; score_x10: number | null; letter: string | null; step: "OPEN" | "ASSIGNED" | "CHANGE" | "KEEP";
-  answer: { id: string; reason: string; status: "PROPOSED" | "CONFIRMED" | "RETURNED"; note: string } | null; can_answer: boolean; can_confirm: boolean;
+  answer: { id: string; reason: string; status: "PROPOSED" | "CONFIRMED" | "RETURNED"; note: string } | null; can_answer: boolean; can_confirm: boolean; can_return: boolean;
   /** Who marks the paper again; null while nobody was named, and for whoever marked the class. `examines`: it is the person who asks. */
   examiner_name: string | null; examines: boolean; can_assign: boolean; candidates: { subject_id: string; display_name: string | null; department_code: string | null }[];
   /** The parts of the exam, for the examiner. */

@@ -132,7 +132,9 @@ class Appeals:
                     "can_answer": marks_again, "can_assign": assigns, "candidates": self.examiners_for(info, sheet, examiner) if assigns and info else [],
                     "exam": self._paper(r, result) if marks_again and result else [],
                     "change_id": change["id"] if change and change["status"] == st.PROPOSED and change["proposed_by"] == identity.subject_id else None,
-                    "can_confirm": office and waits and answer is not None and answer["proposed_by"] != identity.subject_id}
+                    # `can_return` goes with every answer that waits; only the appointed examiner's can be confirmed (see keep_decide).
+                    "can_confirm": office and waits and answer is not None and answer["proposed_by"] not in (None, identity.subject_id) and answer["proposed_by"] == examiner,
+                    "can_return": office and waits and answer is not None and answer["proposed_by"] != identity.subject_id}
             items.append(item)
         return {"items": items, "all": office, "label": SIMULATED_LABEL}
 
@@ -156,7 +158,7 @@ class Appeals:
         confirms. A case whose course nobody can tell is the one-stop desk's to ask about."""
         items = self.listed(identity)["items"]
         for kind, n in (("APPEALS_ASSIGN", sum(x["can_assign"] and x["step"] == "OPEN" for x in items)), ("APPEALS", sum(x["can_answer"] for x in items)),
-                        ("APPEALS_OFFICE", sum(x["can_confirm"] for x in items))):
+                        ("APPEALS_OFFICE", sum(x["can_return"] for x in items))):
             if n:
                 say(kind, count=n)
 

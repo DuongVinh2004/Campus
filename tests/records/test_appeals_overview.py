@@ -398,3 +398,13 @@ def test_what_was_taught_so_far_this_week(rw):
     rw.clock.set(2027, 8, 3, 12, 0)  # Tuesday: AI-01 was on Monday, ML-01 and WEB-01 are still to come
     total = rw.records.overview.week(rw["bgh"])["totals"]
     assert (total["planned"], total["held"], total["cancelled"]) == (3, 1, 0)
+
+
+def test_an_answer_whose_examiner_is_no_longer_appointed_can_only_be_sent_back(ap):
+    answer = ap.act("gv_khmt2", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
+    assert [listed(ap, "qldt")[0][k] for k in ("can_confirm", "can_return")] == [True, True]
+    with ap.store.tx() as c:
+        c.execute("UPDATE rec_appeal_examiners SET status = 'REPLACED' WHERE ticket_code = ?", (CODE,))
+    assert [listed(ap, "qldt")[0][k] for k in ("can_confirm", "can_return")] == [False, True], "the button offers only what the office may do"
+    assert refused(ap.ask, "qldt", "grades.appeal_confirm", id=answer, approve=True) == (409, "NOT_EXAMINER")
+    ap.act("qldt", "grades.appeal_confirm", id=answer, approve=False, note="Cần phân công người chấm")

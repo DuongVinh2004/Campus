@@ -14,7 +14,7 @@ import { whenIn } from "@/lib/vn-date";
 import { Code } from "@/components/shared/Code";
 import { KeepTyped, LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite } from "./shared";
 
-const acts = (x: Appeal) => x.can_confirm || x.can_answer || (!!x.can_assign && x.step === "OPEN");
+const acts = (x: Appeal) => x.can_return || x.can_answer || (!!x.can_assign && x.step === "OPEN");
 
 /** Nothing is drawn while there is none. `sectionId`: only those of one class; `mine`: only the papers this person marks again. */
 export function AppealsPanel({ sectionId, mine }: { sectionId?: string; mine?: boolean }) {
@@ -84,13 +84,14 @@ function Case({ item, inClass, mine, onDone }: { item: Appeal; inClass: boolean;
         <small>{t("lv.sent", { when: whenIn(item.created_at, t) })}</small>
       </div>
       <span className="campus-pill" data-tone={item.step === "OPEN" || item.can_answer ? "warning" : "info"}>{step}</span>
-      {!form && (item.can_assign || item.can_answer || item.can_confirm || item.change_id) && <span className="rec-actions">
+      {item.can_return && !item.can_confirm && <p className="campus-note">Đề nghị này không phải của người được phân công chấm phúc khảo nên không xác nhận được. Trả lại, rồi phân công người chấm.</p>}
+      {!form && (item.can_assign || item.can_answer || item.can_return || item.change_id) && <span className="rec-actions">
         {item.can_answer && <button type="button" className="fluent-btn-secondary" onClick={() => setForm("change")}>Đề nghị sửa điểm{named}</button>}
         {item.can_answer && <button type="button" className="campus-text-button" onClick={() => setForm("keep")}>Giữ nguyên điểm{named}</button>}
         {item.can_assign && item.candidates.length > 0 && <button type="button" className={again ? "campus-text-button" : "fluent-btn-secondary"} onClick={() => setForm("assign")}>{again ? "Đổi người chấm" : "Phân công người chấm"}<span className="sr-only"> cho bài của {item.display_name}</span></button>}
         {item.can_assign && !item.candidates.length && <small>Chưa có giảng viên nào khác người đã chấm để phân công.</small>}
         {item.can_confirm && <button type="button" className="fluent-btn-secondary" disabled={write.busy} onClick={() => void confirmKept()}>Xác nhận<span className="sr-only"> giữ điểm của {item.display_name}</span></button>}
-        {item.can_confirm && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => setForm("back")}>Trả lại<span className="sr-only"> hồ sơ của {item.display_name}</span></button>}
+        {item.can_return && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => setForm("back")}>Trả lại<span className="sr-only"> hồ sơ của {item.display_name}</span></button>}
         {item.change_id && <button type="button" className="campus-text-button" data-tone="danger" disabled={write.busy} onClick={() => void takeBack()}>Rút đề nghị{named}</button>}
       </span>}
       {form && <div className="campus-entry-form"><CheckedForm key={form} label={TITLE[form]} submit={form === "assign" ? "Phân công" : form === "back" ? "Trả lại" : "Gửi đề nghị"} busy={write.busy} onEdit={write.clear} onClose={() => setForm(null)} onSubmit={data => void send(data)}>

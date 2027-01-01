@@ -68,9 +68,9 @@ it("tells a student that an exam was put off for them instead of a room and a nu
 it("puts what the office can answer first and folds requests without a course", async () => {
   here.roles = ["TRAINING_OFFICER"];
   const item = (code: string, over: object) => ({ ticket_code: code, created_at: "2026-12-20T00:00:00+00:00", student_code: code, display_name: `Tên ${code}`, written: "môn gì đó", section_id: null, section_code: null, course_name: null, lecturer_name: null, enrolment_id: null, score_x10: null,
-    letter: null, step: "OPEN", answer: null, can_answer: false, can_confirm: false, ...over });
+    letter: null, step: "OPEN", answer: null, can_answer: false, can_confirm: false, can_return: false, ...over });
   const known = { section_id: "s", section_code: "A-01", course_name: "Giải tích", enrolment_id: "e", score_x10: 70, letter: "B" };
-  fakeApi({ "GET /v1/grades/appeals": () => ({ items: [item("L1", {}), item("K1", known), item("K2", { ...known, step: "KEEP", can_confirm: true, answer: { id: "a", reason: "Đã chấm lại", status: "PROPOSED", note: "" } })] }) });
+  fakeApi({ "GET /v1/grades/appeals": () => ({ items: [item("L1", {}), item("K1", known), item("K2", { ...known, step: "KEEP", can_confirm: true, can_return: true, answer: { id: "a", reason: "Đã chấm lại", status: "PROPOSED", note: "" } })] }) });
   show(<AppealsPanel />);
   expect(await screen.findByRole("heading", { name: "2 hồ sơ phúc khảo đang chờ" })).toBeTruthy();
   const order = screen.getAllByText(/^Tên [KL]\d · [KL]\d$/).map(node => node.textContent!.slice(-2));

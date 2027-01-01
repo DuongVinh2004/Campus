@@ -1392,6 +1392,8 @@ const shared = {
   "ses.sameMachine": "từ chính máy chủ",
   "ses.here": "Thiết bị này",
   "ses.close": "Đăng xuất",
+  "ses.closeAsk": "Đăng xuất khỏi {device}?",
+  "ses.closeNote": "Thiết bị này đăng nhập {when} và sẽ phải đăng nhập lại.",
   "ses.others": "Đăng xuất các thiết bị khác",
   "ses.othersAsk": "Đăng xuất khỏi các thiết bị khác?",
   "ses.othersNote": "Các thiết bị đó phải đăng nhập lại. Thiết bị này không bị ảnh hưởng.",

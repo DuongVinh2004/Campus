@@ -238,6 +238,10 @@ function Sessions() {
     setBusy(true); setError("");
     try { await work(); list.reload(); } catch (caught) { setError(trainingErrorMessage(caught, t("ses.failed"))); } finally { setBusy(false); }
   };
+  const closeOne = async (item: AccountSession) => {
+    const device = item.device ? deviceText(item.device) : t("ses.unknown");
+    if (await confirm({ title: t("ses.closeAsk", { device }), description: t("ses.closeNote", { when: whenIn(item.created_at, t) }), confirmLabel: t("ses.close"), cancelLabel: t("rec.back"), destructive: true })) await act(() => accountApi.close(item.id));
+  };
   const closeOthers = async () => { if (await confirm({ title: t("ses.othersAsk"), description: t("ses.othersNote"), confirmLabel: t("ses.others"), cancelLabel: t("rec.back"), destructive: true })) await act(accountApi.closeOthers); };
   // This device first, so that it is never among those folded away.
   const items: AccountSession[] = [...(list.data ?? [])].sort((a, b) => Number(b.current) - Number(a.current));
@@ -249,7 +253,7 @@ function Sessions() {
         <ul className="campus-entries">{(all ? items : items.slice(0, SESSIONS_SHOWN)).map(item => (
           <li key={item.id} className="campus-entry"><MonitorSmartphone size={24} aria-hidden="true" />
             <div className="campus-entry-what"><strong>{item.device ? deviceText(item.device) : t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${item.network === "loopback" ? t("ses.sameMachine") : t("ses.network", { network: item.network })}`}</span></div>
-            {item.current ? <span className="campus-pill" data-tone="success">{t("ses.here")}</span> : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void act(() => accountApi.close(item.id))}>{t("ses.close")}<span className="sr-only"> {item.device ? deviceText(item.device) : t("ses.unknown")}</span></button>}</li>
+            {item.current ? <span className="campus-pill" data-tone="success">{t("ses.here")}</span> : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void closeOne(item)}>{t("ses.close")}<span className="sr-only"> {item.device ? deviceText(item.device) : t("ses.unknown")}</span></button>}</li>
         ))}</ul>
       )}
       {!all && items.length > SESSIONS_SHOWN && <button type="button" className="campus-text-button rec-ask" onClick={() => setAll(true)}>{t("ses.more", { n: items.length - SESSIONS_SHOWN })}</button>}

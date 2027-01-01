@@ -8,6 +8,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { isOpenStatus } from "@/features/tickets/CaseStatus";
 import { adminApi, ApiClientError, auditActionLabel, problemMessage, TICKET_STATUS_LABEL, type AdminOverview, type TicketStatus } from "@/lib/campus-ops-api";
 import { useT } from "@/lib/i18n";
+import { shellAllows, useShellActor } from "@/lib/shell-actor";
 import { TICKET_TONE } from "@/lib/ticket-labels";
 import { usePolling } from "@/lib/use-polling";
 import { clock, whenText } from "@/lib/vn-date";
@@ -86,12 +87,12 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
       {error && <p role="alert" className="campus-alert" data-tone="warning"><AlertTriangle size={18} aria-hidden="true" /><span>{error} Số liệu dưới đây là của lần tải trước.</span></p>}
 
       <div className="campus-figures">
-        <Link plain href="/staff" data-testid="admin-stat-tickets" className="campus-figure adm-link">
+        <CasesFigure>
           <span>Hồ sơ đang mở</span><AreaIcon icon={FolderOpen} area="tickets" size={18} />
           <strong>{number(open)}</strong>
           <small>trong tổng số {number(data.tickets.total)} hồ sơ</small>
           {data.tickets.overdue > 0 ? <small data-tone="danger">{number(data.tickets.overdue)} hồ sơ quá hạn</small> : <small>Không có hồ sơ quá hạn</small>}
-        </Link>
+        </CasesFigure>
         <Link plain href="/rooms" data-testid="admin-stat-bookings" className="campus-figure adm-link">
           <span>Lượt đặt phòng sắp tới</span><AreaIcon icon={CalendarCheck} area="schedule" size={18} />
           <strong>{number(data.bookings.upcoming)}</strong>
@@ -151,3 +152,10 @@ export function AdminOverviewPanel({ onShowLog }: { onShowLog?: () => void }) {
 
 /** An internal record number says nothing to a reader; it stays in the details of the log. */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
+/** The figure of the cases leads to the queue only for those whom the queue lets in; for the others it is a figure. */
+function CasesFigure({ children }: { children: React.ReactNode }) {
+  const actor = useShellActor();
+  if (actor?.loaded && shellAllows(actor, ["SUPPORT_OFFICER", "SYSTEM_ADMIN"]) === false) return <div data-testid="admin-stat-tickets" className="campus-figure">{children}</div>;
+  return <Link plain href="/staff" data-testid="admin-stat-tickets" className="campus-figure adm-link">{children}</Link>;
+}

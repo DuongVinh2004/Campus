@@ -136,7 +136,7 @@ describe("training office and registration toasts", () => {
       "advising.assign", "advising.end", "advising.contact", "assignment.save", "assignment.cancel", "assignment.submit", "assignment.mark", "assignment.return", "exam_list.build", "exam_list.move", "exam_list.proctors",
       "exam_list.publish", "exam_list.presence", "exam_request.create", "exam_request.cancel", "exam_request.decide", "grades.appeal_keep", "grades.appeal_confirm", "teaching.request", "teaching.retract", "teaching.decide", "makeup.set", "makeup.cancel"];
     expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
-    for (const url of ["/v1/classes/previews", "/v1/grades/previews", "/v1/grades/sections/s1:import-preview?revision=1", "/v1/admin/accounts/previews", "/v1/admin/accounts/import-preview",
+    for (const url of ["/v1/account/second-step:begin", "/v1/classes/previews", "/v1/grades/previews", "/v1/grades/sections/s1:import-preview?revision=1", "/v1/admin/accounts/previews", "/v1/admin/accounts/import-preview",
       "/v1/assignments/previews", "/v1/assignments/a1/files", "/v1/assignments/sections/s1:marks-preview", "/v1/exam-lists/requests/previews", "/v1/advising/previews"]) expect(isSilent("POST", url), url).toBe(true);
     for (const url of ["/v1/classes/previews/p1:confirm", "/v1/grades/previews/p1:confirm", "/v1/admin/accounts/previews/p1:confirm", "/v1/account/password", "/v1/assignments/previews/p1:confirm", "/v1/exam-lists/previews/p1:confirm",
       "/v1/exam-lists/requests/previews/p1:confirm", "/v1/advising/previews/p1:confirm"]) expect(isSilent("POST", url), url).toBe(false);

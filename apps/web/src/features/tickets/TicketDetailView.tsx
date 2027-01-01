@@ -91,7 +91,8 @@ export function TicketDetailView({ detail, onChange, onReload, onBack }: { detai
 
       <div className="case-columns">
         <div className="case-main">
-          <CaseProgress status={detail.status} />
+          <CaseProgress status={detail.status}
+            taken={detail.status !== "CANCELLED" || !!detail.assignee_display || detail.events.some(event => event.kind === "CLAIMED" || event.kind === "STAFF_REPLY")} />
 
           {open && detail.due_at && (
             <div className="case-due" data-late={detail.overdue || undefined}>

@@ -2669,6 +2669,8 @@ export const en: Record<MessageKey, string> = {
   "ses.loading": "Loading the devices…",
   "ses.unknown": "Unknown device",
   "ses.since": "Signed in {when}",
+  "ses.closeAsk": "Sign out of {device}?",
+  "ses.closeNote": "It signed in {when} and will have to sign in again.",
   "ses.network": "network {network}",
   "ses.sameMachine": "on the server itself",
   "ses.here": "This device",

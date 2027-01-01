@@ -226,7 +226,7 @@ it("shows a student the number and room, and what is missing before the list is 
 });
 
 const appeal = (over: object = {}) => ({ ticket_code: "HS-1", created_at: "2026-12-20T03:00:00+00:00", student_code: "SIM-1", display_name: "Sinh viên 1", written: "", section_id: "s1", section_code: "PM-01", course_name: "Nhập môn phần mềm", lecturer_name: "Cô A", enrolment_id: "e1", score_x10: 76, letter: "B",
-  step: "OPEN", answer: null, can_answer: false, can_confirm: false, examiner_name: null, examines: false, can_assign: false, candidates: [], exam: [], change_id: null, ...over });
+  step: "OPEN", answer: null, can_answer: false, can_confirm: false, can_return: false, examiner_name: null, examines: false, can_assign: false, candidates: [], exam: [], change_id: null, ...over });
 const appeals = (...items: object[]) => fakeApi({ "GET /v1/grades/appeals": () => ({ items, all: false }), "POST /v1/grades/previews": () => recordPreview(), "POST /v1/grades/previews/pv-1:confirm": () => ({ message: "" }) });
 
 it("lets the head name an examiner, and asks why when another one takes over", async () => {
@@ -284,12 +284,20 @@ it("shows the examiner the exam mark to give again, and nothing to answer beside
 });
 
 it("offers the office the confirmation of a mark that stays", async () => {
-  const office = appeals(appeal({ step: "KEEP", can_confirm: true, answer: { id: "k1", reason: "Chấm lại không đổi", status: "PROPOSED", note: "" } }));
+  const office = appeals(appeal({ step: "KEEP", can_confirm: true, can_return: true, answer: { id: "k1", reason: "Chấm lại không đổi", status: "PROPOSED", note: "" } }));
   show(<AppealsPanel />);
   fireEvent.click(await screen.findByRole("button", { name: /^Xác nhận/ }));
   expect(screen.queryByRole("button", { name: /Đề nghị sửa điểm|Giữ nguyên điểm/ })).toBeNull();
   await confirm("Xác nhận");
   await waitFor(() => expect(last(office.calls, "/v1/grades/previews")).toEqual({ action: "grades.appeal_confirm", payload: { id: "k1", approve: true } }));
+});
+
+it("offers only the return of an answer that is not the appointed examiner's, and says why", async () => {
+  appeals(appeal({ step: "KEEP", can_confirm: false, can_return: true, answer: { id: "k1", reason: "Chấm lại không đổi", status: "PROPOSED", note: "" } }));
+  show(<AppealsPanel />);
+  expect(await screen.findByRole("button", { name: /^Trả lại/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Xác nhận/ })).toBeNull();
+  expect(screen.getByText(/không phải của người được phân công chấm phúc khảo/)).toBeTruthy();
 });
 
 const slot = (day: string) => ({ starts_at: `${day}T00:30:00+00:00`, ends_at: `${day}T03:10:00+00:00`, room_code: "H3-201" });
