@@ -884,6 +884,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         # Phase 7: prerequisites and prior courses are judged on the marks published here (docs/ACADEMIC_RECORDS_PLAN_20261224.md
         # section 6.7) while the mark sheets are in use, else on a transcript simulated from the finalized earlier terms.
         from campus247.infrastructure.training.recorded_grades import grades_source
+        from campus247.application.training.reads import changed_lessons
         # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
         roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
         service = build_training_service(
@@ -896,6 +897,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             app.include_router(router)
         register_training_errors(app)
         app.state.training = records_service.training = service
+        ops_service.changed_lessons = lambda classes, start, end: changed_lessons(ops_service.store, classes, start, end)
         if learning_service is not None:
             from campus247.application.training.learning_sync import (
                 TRAINING_SYNC_SUBJECT,
@@ -930,7 +932,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         app.include_router(create_grades_router(records, write_table, read_table))
         app.state.academic_records = records
         ops_service.exam_duties, ops_service.exams_put_off = records.exam_lists.watched, records.exam_requests.put_off
-        ops_service.check_case = records.appeals.check
+        ops_service.check_case, ops_service.case_caution = records.appeals.check, records.appeals.caution
 
     app.state.academic_records = None
     feature_service.wire_at_startup("classes.workspace", wire_classes)

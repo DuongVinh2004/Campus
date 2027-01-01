@@ -4,6 +4,7 @@
 // until `POST …/previews/{id}:confirm` with an Idempotency-Key.
 import { CAMPUS_API_BASE_URL } from "./api/base-url";
 import { plainStatusDetail } from "./api/client";
+import type { TicketStatus } from "./campus-ops-api";
 import { answerWithin, isTimeout, noConnection, unanswered } from "./api/timeout";
 import { TrainingApiError, trainingRequest } from "./training-api";
 
@@ -192,6 +193,8 @@ export interface GradeQueue {
 export interface OwnMarks {
   status: "PUBLISHED" | "SHARED" | "WAITING"; in_progress: boolean; scheme: Scheme | null; marks: Record<string, number | null>;
   result: { score_x10: number | null; letter: string; standing: Standing; standing_label: string; published_at: string; version: number } | null;
+  /** The request for a new marking this student already sent about this class. */
+  appeal_case?: { id: string; code: string; status: TicketStatus; open: boolean } | null;
   appeal: { open: boolean; code: "OPEN" | "CLOSED" | "NO_EXAM" | "NOT_REMARKED"; until: string | null; why: string } | null; versions: { version: number; published_at: string }[];
 }
 export interface TranscriptRow {
@@ -208,7 +211,7 @@ export interface Appeal {
   course_name: string | null; lecturer_name: string | null; enrolment_id: string | null; score_x10: number | null; letter: string | null; step: "OPEN" | "ASSIGNED" | "CHANGE" | "KEEP";
   answer: { id: string; reason: string; status: "PROPOSED" | "CONFIRMED" | "RETURNED"; note: string } | null; can_answer: boolean; can_confirm: boolean; can_return: boolean;
   /** Who marks the paper again; null while nobody was named, and for whoever marked the class. `examines`: it is the person who asks. */
-  examiner_name: string | null; examines: boolean; can_assign: boolean; candidates: { subject_id: string; display_name: string | null; department_code: string | null }[];
+  examiner_name: string | null; examines: boolean; can_assign: boolean; candidates: { subject_id: string; display_name: string | null; department_code: string | null; department_name?: string | null }[];
   /** The parts of the exam, for the examiner. */
   exam: { key: string; label: string; score_x10: number | null }[]; /** The examiner's own proposal nobody answered yet. */ change_id: string | null;
 }

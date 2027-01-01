@@ -131,7 +131,7 @@ def two_main_terms(year: Year, terms: Iterable[Term]) -> list[Finding]:
 
 def summer_term_decision(terms: Iterable[Term], decided_term_ids: Collection[str]) -> list[Finding]:
     """Điều 6.2: the summer term exists only by the Rector's decision."""
-    return [finding("SUMMER_TERM_NEEDS_DECISION", f"Học kỳ phụ {t.code} chưa có quyết định tổ chức của Hiệu trưởng.", t.id)
+    return [finding("SUMMER_TERM_NEEDS_DECISION", f"{t.name or 'Học kỳ phụ'} chưa có quyết định tổ chức của Hiệu trưởng.", t.id)
             for t in terms if t.kind == "SUMMER" and t.id not in decided_term_ids]
 
 

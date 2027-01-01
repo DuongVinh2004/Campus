@@ -34,7 +34,7 @@ export interface AdvisedClass {
   class_code: string; students: number; program_code: string | null; program_name?: string | null; cohort: string | null;
   advisor: { subject_id: string; display_name: string | null; active: boolean; contact: string; since: string; mine: boolean } | null;
 }
-export interface Lecturer { subject_id: string; display_name: string | null; department_code: string | null; classes?: string[] }
+export interface Lecturer { subject_id: string; display_name: string | null; department_code: string | null; department_name?: string | null; classes?: string[] }
 export interface AdvisedStudent {
   student_code: string; display_name: string | null; class_code: string | null; average_x100: number | null; earned_credits: number; total_credits: number | null; failed: number; behind: number;
   absent_over: number; warning: WarningStatus | null; conditions: Condition[]; attention: 0 | 1 | 2 | 3;

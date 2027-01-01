@@ -146,6 +146,21 @@ it("leaves a course with marks to the training office, which gives a reason", as
   expect(screen.getByLabelText(/Lý do mở lại cơ cấu/)).toBeTruthy();
 });
 
+it("tells of a request for a new marking that was sent instead of offering another, and offers one again after the answer", async () => {
+  const result = { score_x10: 73, letter: "B", standing: "NORMAL" as const, standing_label: "", published_at: "2026-12-26T00:00:00Z", version: 1 };
+  const sent = { id: "t-9", code: "HS-2027-000009", status: "SUBMITTED" as const, open: true };
+  let now = own({ status: "PUBLISHED", marks: { qt: 80, thi: 73 }, result, appeal: { open: true, code: "OPEN", until: "2027-01-06", why: "" }, appeal_case: sent });
+  fakeApi({ "GET /v1/grades/sections/s1/me": () => now });
+  render(<MyMarks sectionId="s1" courseName="Toán & Lý" />);
+  expect((await screen.findByRole("link", { name: "Xem hồ sơ phúc khảo" })).getAttribute("href")).toBe("/tickets?id=t-9");
+  expect(screen.queryByRole("link", { name: "Xin phúc khảo" })).toBeNull();
+  cleanup();
+  now = { ...now, appeal_case: { ...sent, status: "REJECTED", open: false } };
+  render(<MyMarks sectionId="s1" courseName="Toán & Lý" />);
+  expect(await screen.findByRole("link", { name: "Xin phúc khảo" })).toBeTruthy();
+  expect(screen.getByText(/đã có kết quả/)).toBeTruthy();
+});
+
 it("asks to correct only the marks that were changed, with the case number for an appeal", async () => {
   const api = fakeApi(WRITE);
   const sheet = markSheet({ status: "PUBLISHED" });

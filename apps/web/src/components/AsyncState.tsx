@@ -4,6 +4,7 @@ import React, { type ReactNode, useEffect, useRef } from "react";
 import { isSessionExpired } from "@/lib/api/session-message";
 import { focusLost } from "@/components/shared/focus";
 import { useT } from "@/lib/i18n";
+import { useErrorWords } from "@/lib/shell-actor";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { AlertTriangle, Inbox, LockKeyhole, SearchX, WifiOff } from "lucide-react";
 
@@ -30,6 +31,7 @@ export function AsyncState({
   children,
 }: AsyncStateProps) {
   const t = useT();
+  const said = useErrorWords(errorMessage);
   const retryRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -110,7 +112,7 @@ export function AsyncState({
         <div role="alert" aria-live="assertive" className="campus-empty-state" data-tone="danger">
           <AlertTriangle aria-hidden="true" />
           {!isSessionExpired(errorMessage) && <h2>{t("asx.errorTitle")}</h2>}
-          <p>{errorMessage ?? t("asx.error")}</p>
+          <p>{said ?? t("asx.error")}</p>
           {/* Asking again without an account gets the same answer. */}
           {isSessionExpired(errorMessage) ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a> : retry(t("asx.retry"))}
         </div>

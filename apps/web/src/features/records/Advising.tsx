@@ -113,7 +113,7 @@ function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: Advis
           <CheckedForm key={form} label={form === "assign" ? "Phân công cố vấn" : "Thôi phân công"} submit={form === "assign" ? "Phân công" : "Thôi phân công"} danger={form === "end"} busy={write.busy}
             onEdit={write.clear} onClose={() => { setForm(null); write.clear(); }} onSubmit={data => void (form === "assign" ? assign(data) : end(data))}>
             {form === "assign" && <Field wide label="Giảng viên"><select name="who" required defaultValue="" data-need="giảng viên"><option value="" disabled>Chọn giảng viên</option>
-              {lecturers.filter(x => x.subject_id !== advisor?.subject_id).map(x => <option key={x.subject_id} value={x.subject_id}>{x.display_name}{x.department_code ? ` (${x.department_code})` : ""}{x.classes?.length ? `, đang phụ trách ${x.classes.join(", ")}` : ""}</option>)}</select></Field>}
+              {lecturers.filter(x => x.subject_id !== advisor?.subject_id).map(x => <option key={x.subject_id} value={x.subject_id}>{x.display_name}{x.department_name ?? x.department_code ? ` (${x.department_name ?? x.department_code})` : ""}{x.classes?.length ? `, đang phụ trách ${x.classes.join(", ")}` : ""}</option>)}</select></Field>}
             {(form === "end" || advisor) && <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`}><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field>}
           <KeepTyped /></CheckedForm>
         </div>

@@ -134,6 +134,14 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(screen.queryByRole("button", { name: "Công bố thời khóa biểu" })).toBeNull();
   });
 
+  it("says that a term without classes has nothing to publish, and leads to opening them", async () => {
+    fakeApi(base({ "GET /v1/training/years": () => [year({ status: "APPROVED" })], "GET /v1/training/terms/t1/sections": () => [] }));
+    show("publish");
+    expect(await screen.findByText(/chưa mở lớp học phần nào/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Công bố thời khóa biểu" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mở lớp học phần" })).toBeInTheDocument();
+  });
+
   it("stops before the confirm card when the preview has a BLOCK finding and shows it with its clause", async () => {
     const api = fakeApi(base({
       "GET /v1/training/years": () => [year({ status: "APPROVED" })],

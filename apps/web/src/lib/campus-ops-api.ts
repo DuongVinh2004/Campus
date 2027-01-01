@@ -79,8 +79,12 @@ export type ScheduleKind = "CLASS" | "EXAM" | "PERSONAL";
 export interface ScheduleItem {
   id: string; kind: ScheduleKind; course_code: string; course_name: string; starts_at: string; ends_at: string;
   location_label: string; instructor_display_name: string; note: string; source_system: string; editable: boolean;
+  /** Held at another time than the timetable of the term said: when it was planned for. */
+  planned_at?: string; /** Called off and made up, not only moved. */ made_up?: boolean;
+  /** The place of a session that is not held when it was planned: where it is held instead, null when nowhere yet. Only in `not_held`. */
+  not_held?: true; held?: { starts_at: string; ends_at: string; location_label: string } | null;
 }
-export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
+export interface ScheduleResponse { not_held?: ScheduleItem[]; items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
 
 /** The reader's timetable as a calendar file (the feature `schedule.ics`). */
@@ -143,6 +147,8 @@ export type TicketAction = "claim" | "takeover" | "reply" | "status" | "note" | 
 export interface TicketDetail extends Ticket {
   events: TicketEvent[]; allowed_actions: TicketAction[];
   attachments?: TicketAttachment[]; rating?: TicketRating | null; units?: Record<string, string> | null;
+  /** To the desk: why closing this case by hand leaves something undone. */
+  caution?: string;
 }
 export interface SubmitTicketInput { service_kind: ServiceKind; title?: string; summary: string; fields?: Record<string, string> }
 /** `own_units`: the offices whose cases this officer sees; null for all of them. */

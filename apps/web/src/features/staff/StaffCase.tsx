@@ -250,7 +250,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
       title: outcome === "REJECTED" ? "Từ chối hồ sơ này?" : closing ? "Đóng hồ sơ?" : "Gửi trả lời cho sinh viên?",
       description: closing
         ? outcome === "REJECTED" ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên không mở lại được hồ sơ này, chỉ gửi được hồ sơ mới."
-          : "Hồ sơ sẽ đóng và sinh viên được thông báo. Nếu chưa hài lòng, sinh viên mở lại được trong 14 ngày."
+          : `${detail.caution ? `${detail.caution} ` : ""}Hồ sơ sẽ đóng và sinh viên được thông báo. Nếu chưa hài lòng, sinh viên mở lại được trong 14 ngày.`
         : "Sinh viên sẽ nhận được nội dung này trong hồ sơ và thông báo.",
       details: [
         { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },
@@ -297,6 +297,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
           ))}
         </div>
       </fieldset>
+      {outcome === "RESOLVED" && detail.caution && <p role="status" className="campus-alert" data-tone="warning">{detail.caution}</p>}
       {error && <p role="alert" className="campus-field-error">{error}</p>}
       <button type="submit" data-testid="staff-reply-submit" className={outcome === "REJECTED" ? "btn-danger" : "fluent-btn-primary"} disabled={busy}>{busy ? "Đang gửi…" : option.send}</button>
     </form>

@@ -182,6 +182,11 @@ class Records(TwoStep):
     def snapshot(self, r: Any) -> Snapshot:
         return self.timetable.load(r, None)
 
+    @staticmethod
+    def department_names(r: Any) -> dict[str, str]:
+        """code -> name: a code says nothing to whoever picks a person from a list."""
+        return {d["code"]: d["name"] for d in r.query("SELECT code, name FROM trn_departments WHERE deleted_at IS NULL")}
+
     def lessons(self, r: Any, info: Mapping[str, Any]) -> list[Lesson]:
         return self.lessons_of(self.snapshot(r), [info])[info["id"]]
 

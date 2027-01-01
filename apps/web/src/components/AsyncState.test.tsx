@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { AsyncState } from "./AsyncState";
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/session-message";
+import { ShellActorContext } from "@/lib/shell-actor";
 
 describe("AsyncState Component (TASK-WEB-STATE-001)", () => {
   afterEach(() => cleanup());
@@ -14,6 +16,15 @@ describe("AsyncState Component (TASK-WEB-STATE-001)", () => {
     // Expect skeleton to have pulse animation
     const container = liveRegion.closest("div");
     expect(container?.innerHTML).toMatch(/pulse/);
+  });
+
+  it("asks a visitor to sign in and tells only an ended session that it has ended", () => {
+    const show = (visitor: boolean) => render(<ShellActorContext.Provider value={{ loaded: true, roles: [], visitor }}><AsyncState status="error" errorMessage={SESSION_EXPIRED_MESSAGE} /></ShellActorContext.Provider>);
+    show(true);
+    expect(screen.getByRole("alert").textContent).toBe("Đăng nhập để xem trang nàyĐăng nhập");
+    cleanup();
+    show(false);
+    expect(screen.getByRole("alert").textContent).toContain("đã hết hạn");
   });
 
   it("renders empty state with appropriate message", () => {

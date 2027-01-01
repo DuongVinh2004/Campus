@@ -56,3 +56,13 @@ it("asks by itself when the network is back", async () => {
   expect(asked()).toBe(4);
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("says once that the account is locked, whatever page is open, and neither asks again nor calls it a visitor", async () => {
+  const asked = account(() => Promise.resolve(new Response("{}", { status: 403 })));
+  render(<AppShell activeNav="schedule"><p>page</p></AppShell>);
+  await wait(3000);
+  expect(asked()).toBe(1);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("heading", { name: "Tài khoản đã bị khóa" })).toBeTruthy();
+  expect(screen.queryByText("page")).toBeNull();
+});

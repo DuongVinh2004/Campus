@@ -92,7 +92,8 @@ class Advising:
                           "advisor": {"subject_id": row["advisor_subject_id"], "display_name": who.get("display_name") if who else None,
                                       "active": who is not None and k.is_active(row["advisor_subject_id"]), "contact": row["contact"],
                                       "since": row["starts_at"], "mine": row["advisor_subject_id"] == identity.subject_id} if row else None})
-        lecturers = [{"subject_id": s, "display_name": x.get("display_name"), "department_code": x.get("department_code"),
+        departments = k.department_names(r)
+        lecturers = [{"subject_id": s, "display_name": x.get("display_name"), "department_code": x.get("department_code"), "department_name": departments.get(x.get("department_code") or ""),
                       "classes": sorted(c for c, row in held.items() if row["advisor_subject_id"] == s)}
                      for s, x in people.items() if "LECTURER" in set(map(str, x.get("roles") or ())) and k.is_active(s)] if k.allows(identity, ASSIGN) else []
         return {"items": items, "can_assign": k.allows(identity, ASSIGN), "all_classes": office, "label": SIMULATED_LABEL,

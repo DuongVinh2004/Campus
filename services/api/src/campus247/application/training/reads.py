@@ -25,7 +25,7 @@ from campus247.domain.training.model import (
     Year,
 )
 from campus247.domain.training.periods import period_map
-from campus247.domain.training.timetable import room_codes
+from campus247.domain.training.timetable import room_codes, sessions
 from campus247.ports.campus_ops import CampusOpsStorePort
 
 
@@ -49,6 +49,47 @@ def makeups(store: Any) -> dict[str, dict[int, dict[str, Any]]]:
     for m in store.query("SELECT * FROM trn_makeups WHERE deleted_at IS NULL"):
         found.setdefault(m["meeting_id"], {})[m["week"]] = m
     return found
+
+
+def timetable_link(day: date | None) -> str:
+    """The timetable opened at the week of this day: the change told of may be months away."""
+    return f"/schedule?date={day.isoformat()}" if day else "/schedule"
+
+
+def changed_lessons(store: CampusOpsStorePort, section_ids: Sequence[str], start: datetime, end: datetime) -> tuple[list[dict[str, Any]], dict[tuple[str, datetime], tuple[datetime, bool]]]:
+    """What a timetable says about the sessions of these classes that are not held when the term's timetable said.
+
+    (the sessions planned between `start` and `end` and not held then, each with where it is held instead or None; (class, start of the
+    session held instead) -> the start it was planned for, and whether it makes up for a session called off). The reason of a change is not here: it may be the lecturer's own affair."""
+    marks = ",".join("?" * len(section_ids))
+    if not section_ids or not store.query(f"""SELECT id FROM trn_meetings WHERE deleted_at IS NULL AND section_id IN ({marks})
+                                              AND changes IS NOT NULL AND changes NOT IN ('', '{{}}') LIMIT 1""", tuple(section_ids)):
+        return [], {}
+    snapshot, wanted = load_snapshot(store, student_code=None), set(section_ids)
+    terms, sections = {t.id: t for t in snapshot.terms}, {s.id: s for s in snapshot.sections if s.id in wanted and s.status != "CANCELLED"}
+    off: list[dict[str, Any]] = []
+    moved: dict[tuple[str, datetime], tuple[datetime, bool]] = {}
+    for meeting in snapshot.meetings:
+        section = sections.get(meeting.section_id)
+        if section is None or not meeting.changes:
+            continue
+        term = terms[section.term_id]
+        periods = snapshot.period_sets[term.period_set]
+        held = {s.meeting_key: s for s in sessions(term, meeting, periods)}
+        for first in sessions(term, replace(meeting, changes=()), periods):
+            now = held.get(first.meeting_key)
+            if now is not None and now.starts_at == first.starts_at:
+                continue
+            change = meeting.change(first.week)
+            made_up = change is not None and change.to_week is not None
+            if now is not None:
+                moved[(section.id, now.starts_at)] = (first.starts_at, made_up)
+            if first.starts_at < end and first.ends_at > start:
+                course = snapshot.courses.get(section.course_code)
+                off.append({"key": first.meeting_key, "course_code": section.course_code, "course_name": course.name if course else section.course_code,
+                            "starts_at": first.starts_at, "ends_at": first.ends_at, "room": first.room_code, "made_up": made_up, "lecturer": section.lecturer_name or "",
+                            "held": (now.starts_at, now.ends_at, now.room_code) if now else None})
+    return sorted(off, key=lambda x: (x["starts_at"], x["key"])), moved
 
 
 def normal_cohort(value: Any) -> str:

@@ -166,7 +166,7 @@ function Proctors({ data, onClose, onDone }: { data: ExamList; onClose: () => vo
         {rooms.flatMap(room => Object.entries(data.duties).map(([duty, label]) => {
           const key = `${room.room_code}|${duty}`;
           return <Field key={key} label={`Phòng ${room.room_code}, ${label.toLowerCase()}`}><select value={chosen[key] ?? ""} onChange={event => setChosen(now => ({ ...now, [key]: event.target.value }))}>
-            <option value="">Chưa phân công</option>{data.lecturers.map(p => <option key={p.subject_id} value={p.subject_id} disabled={Object.entries(chosen).some(([k, who]) => k !== key && who === p.subject_id)}>{p.display_name}{p.department_code ? ` (${p.department_code})` : ""}</option>)}</select></Field>;
+            <option value="">Chưa phân công</option>{data.lecturers.map(p => <option key={p.subject_id} value={p.subject_id} disabled={Object.entries(chosen).some(([k, who]) => k !== key && who === p.subject_id)}>{p.display_name}{p.department_name ?? p.department_code ? ` (${p.department_name ?? p.department_code})` : ""}</option>)}</select></Field>;
         }))}
       </CheckedForm>
       <RecordOutcome write={write} />

@@ -297,3 +297,22 @@ def test_when_there_is_nothing_to_ask_about(tw):
         c.execute("UPDATE trn_terms SET status='FINALIZED' WHERE id=?", (tw.hk1,))
         c.execute("UPDATE trn_sections SET status='CANCELLED' WHERE id=?", (tw.ai,))
     assert refused(make) == (409, "SECTION_CANCELLED")
+
+
+def test_the_timetable_says_which_sessions_are_not_held_and_which_stand_for_them(tw):
+    from datetime import datetime, timedelta, timezone
+
+    from campus247.application.training.reads import changed_lessons
+    begin = datetime(2027, 8, 15, 17, tzinfo=timezone.utc)
+    week = lambda *ids: changed_lessons(tw.store, list(ids), begin, begin + timedelta(days=7))  # noqa: E731
+    assert week(tw.ai, tw.ml) == ([], {}) == week()
+    tw.do("qldt", "teaching.decide", id=ask(tw), approve=True)
+    off, moved = week(tw.ai)
+    assert [(x["course_code"], x["starts_at"].day, x["held"]) for x in off] == [("608825", 16, None)] and moved == {}
+    assert WHY not in str(off), "why the lecturer is away is not told by the timetable"
+    assert week(tw.ml) == ([], {}), "another class says nothing of it"
+    tw.do("qldt", "makeup.set", meeting_id=tw.meeting, week=3, reason="Xếp buổi bù cho lớp", makeup=FRIDAY | {"room_code": "H3-202"})
+    off, moved = week(tw.ai)
+    assert off[0]["held"][0].day == 20 and off[0]["held"][2] == "H3-202" and off[0]["made_up"]
+    assert {(key[0], key[1].day): (first.day, made_up) for key, (first, made_up) in moved.items()} == {(tw.ai, 20): (16, True)}
+    assert {"/schedule?date=2027-08-16", "/schedule?date=2027-08-20"} <= {n["link"] for n in tw.notices("sv001")}, "each opens the week it tells of"

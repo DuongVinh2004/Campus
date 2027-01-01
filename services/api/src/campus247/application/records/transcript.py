@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Any
 
 from campus247.application.records.gradebook import Gradebook
@@ -19,6 +19,7 @@ from campus247.ports.identity import IdentityContext
 class Transcript:
     def __init__(self, k: Records, book: Gradebook, publishing: Publishing):
         self.k, self.book, self.publishing = k, book, publishing
+        self.appeal_sent: Callable[[Any, IdentityContext, Mapping[str, Any]], Row | None] | None = None  # Appeals.sent_about
 
     @staticmethod
     def rows(r: Any, codes: Iterable[str]) -> list[Row]:
@@ -100,5 +101,6 @@ class Transcript:
             "marks": {c.key: marks.get(c.key) for c in components},
             "result": {"score_x10": result["score_x10"], "letter": result["letter"], "standing": result["standing"], "standing_label": g.STANDINGS[result["standing"]],
                        "published_at": result["published_at"], "version": result["version"]} if result else None,
-            "appeal": self.publishing.appeal(r, list(components), result) if result else None, "versions": history if len(history) > 1 else [],
+            "appeal": self.publishing.appeal(r, list(components), result) if result else None,
+            "appeal_case": self.appeal_sent(r, identity, info) if result and self.appeal_sent else None, "versions": history if len(history) > 1 else [],
             "label": SIMULATED_LABEL}

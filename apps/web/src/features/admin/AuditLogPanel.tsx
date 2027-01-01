@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Download, Lock, X } from "lucide-react";
+import { Code } from "@/components/shared/Code";
 import { DateInput } from "@/components/shared/DateInput";
 import { DetailList } from "@/components/shared/DetailList";
 import { adminApi, auditActionLabel, problemMessage, type AuditEntry, type AuditFilters } from "@/lib/campus-ops-api";
@@ -105,7 +106,8 @@ export function AuditLogPanel({ person: startWith = null }: { person?: { id: str
                       <span>{item.actor}</span>
                     </summary>
                     <div>
-                      <DetailList data={{ ...auditDetail(item.detail), ma_doi_tuong: item.resource_id, ma_nguoi_thuc_hien: item.actor_id }} />
+                      <DetailList data={auditDetail(item.detail)} />
+                      <p className="campus-note">Mã để đối chiếu: đối tượng <Code>{item.resource_id || "không có"}</Code>, người thực hiện <Code>{item.actor_id}</Code></p>
                       {person?.id !== item.actor_id && <button type="button" className="campus-text-button" onClick={() => setPerson({ id: item.actor_id, name: item.actor })}>Chỉ xem thao tác của {item.actor}</button>}
                     </div>
                   </details>

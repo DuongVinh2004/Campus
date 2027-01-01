@@ -14,6 +14,7 @@ import Link from "@/components/shared/PageLink";
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { AppShell } from "../../components/AppShell";
+import { useShellActor } from "@/lib/shell-actor";
 import { type ChatMessage } from "../../features/chat/ChatPanel";
 import { type FeedbackRating } from "../../features/chat/AnswerFeedback";
 import { RouteDraftChatPanel, type DraftSendLifecycle } from "../../features/chat/route-drafts";
@@ -535,9 +536,7 @@ function ExistingChatPage() {
           <button type="button" className="fluent-btn-secondary m-4" onClick={() => setCertificateOpen(false)}>{t("cpage2.7")}</button>
           <CertificateWorkspace embedded />
         </AccessibleDialog>}
-        {status === "unauthorized" && <div className="campus-chat-strip" data-tone="warning">
-          <p role="alert">{errorMessage}</p><a className="fluent-btn-secondary" href={sessionLoginHref()}>{t("cpage2.8")}</a>
-        </div>}
+        {status === "unauthorized" && <SignInStrip ended={errorMessage} question={[...messages].reverse().find(message => message.role === "user")?.content} />}
 
         <div className="flex-1 min-h-0 w-full">
           <RouteDraftChatPanel
@@ -593,4 +592,13 @@ function ExistingChatPage() {
       </div>
     </AppShell>
   );
+}
+
+/** Asks a visitor to sign in, and tells whoever was signed in that the session has ended. */
+function SignInStrip({ ended, question }: { ended: string; question?: string }) {
+  const t = useT();
+  const visitor = useShellActor()?.visitor;
+  return <div className="campus-chat-strip" data-tone={visitor ? undefined : "warning"}>
+    <p role="alert">{visitor ? t("chatx.signInToAsk") : ended}</p><a className="fluent-btn-secondary" href={sessionLoginHref(question && question.length <= 1000 ? `/chat?q=${encodeURIComponent(question)}` : undefined)}>{t("cpage2.8")}</a>
+  </div>;
 }

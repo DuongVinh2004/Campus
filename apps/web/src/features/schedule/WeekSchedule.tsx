@@ -5,6 +5,7 @@ import { useT, type MessageKey } from "@/lib/i18n";
 import { Forbidden } from "@/components/Forbidden";
 import { IconButton } from "@/components/shared/IconButton";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ApiClientError } from "@/lib/api/client";
 import { isSessionExpired } from "@/lib/api/session-message";
 import { sessionLoginHref } from "@/features/chat/local-session";
@@ -21,7 +22,7 @@ import { DateInput } from "@/components/shared/DateInput";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
 import { keepFocus, placeInUse } from "@/components/shared/focus";
-import { roleGate, useShellActor, useShellRole } from "@/lib/shell-actor";
+import { roleGate, useErrorWords, useShellActor, useShellRole } from "@/lib/shell-actor";
 import { useFeatureSwitch } from "@/lib/features";
 import { useShortcuts } from "@/lib/shortcuts";
 import { MiniMonth } from "./MiniMonth";
@@ -86,9 +87,16 @@ const minutesOfDay = (iso: string) => {
 const overlaps = (a: ScheduleItem, b: ScheduleItem) =>
   new Date(a.starts_at).getTime() < new Date(b.ends_at).getTime() && new Date(b.starts_at).getTime() < new Date(a.ends_at).getTime();
 
+/** Noon in Vietnam on the day "2027-02-18", so the week is the one that contains that date; null for anything else. */
+const noonOf = (value: string): Date | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const day = match && new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 5));
+  return day && !Number.isNaN(day.getTime()) ? day : null;
+};
+
 /** Whole lines of the name that fit a block of the week grid (62 px an hour, styles/screens.css) once the time, the kind, the room and a clash have theirs. */
 const nameLines = (hours: number, item: ScheduleItem, clash: boolean, beside: boolean) =>
-  Math.max(1, Math.floor((hours * 62 - 35 - (hours >= 2 && item.kind !== "CLASS" ? 18 : 0) - (item.location_label && !beside ? 20 : 0) - (clash ? 20 : 0)) / 19));
+  Math.max(1, Math.floor((hours * 62 - 35 - (hours >= 2 && item.kind !== "CLASS" ? 18 : 0) - ((item.location_label && !item.not_held) && !beside ? 20 : 0) - (item.not_held || item.planned_at ? 20 : 0) - (clash ? 20 : 0)) / 19));
 
 /** "Thi cuối kỳ — ": an exam is named after its kind first. In a narrow column its colour says that already, so the subject gets the room. */
 const leadOf = (item: ScheduleItem) => item.kind === "EXAM" ? item.course_name.match(/^[^—]{1,30}— (?=\S)/)?.[0] ?? "" : "";
@@ -131,8 +139,11 @@ export function WeekSchedule() {
   const gate = roleGate(useShellActor(), SCHEDULE_ROLES);
   const role = useShellRole();
   const canDownload = useFeatureSwitch()("schedule.ics");
-  const [refDate, setRefDate] = useState<Date>(() => new Date());
+  const asked = useSearchParams()?.get("date") ?? "";
+  const [refDate, setRefDate] = useState<Date>(() => noonOf(asked) ?? new Date());
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
+  /** Sessions of these classes that are not held when the timetable said; shown in their place, never counted as something to go to. */
+  const [notHeld, setNotHeld] = useState<ScheduleItem[]>([]);
   const [holidays, setHolidays] = useState<{ date: string; name: string; approved: boolean }[]>([]);
   const [upcomingItems, setUpcomingItems] = useState<ScheduleItem[]>([]);
   const [sources, setSources] = useState<string[]>([]);
@@ -148,9 +159,10 @@ export function WeekSchedule() {
   const [answered, setAnswered] = useState(false);
   // Exam season: the page opened on a week with no lesson and moved once to the week of the nearest exam. Holds the
   // Monday of the real week it left, for the note; "Hôm nay" or any week button clears it and never moves again.
+  const said = useErrorWords(errorMessage);
   const [examJumpFrom, setExamJumpFrom] = useState<number | null>(null);
   const [skippedPersonal, setSkippedPersonal] = useState(0);
-  const autoJumpRef = useRef(true);
+  const autoJumpRef = useRef(!noonOf(asked));
   // Only the latest request may fill the grid: an answer for a week already left (a jump, quick clicks) is dropped.
   const requestSeq = useRef(0);
 
@@ -190,7 +202,7 @@ export function WeekSchedule() {
     const vn = new Date(dayEpoch + VN_OFFSET_MS);
     const key = `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}`;
     const dateFormatted = `${pad(vn.getUTCDate())}/${pad(vn.getUTCMonth() + 1)}`;
-    const events = scheduleItems
+    const events = [...scheduleItems, ...notHeld]
       .filter((item) => getVnDateKey(item.starts_at) === key)
       .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
     return {
@@ -252,6 +264,7 @@ export function WeekSchedule() {
       }
 
       setScheduleItems(weekRes.items || []);
+      setNotHeld(weekRes.not_held || []);
       setSources(weekRes.sources || []);
       setTeaching(weekRes.view === "TEACHING");
       setHolidays(weekRes.holidays || []);
@@ -289,12 +302,14 @@ export function WeekSchedule() {
     setRefDate((prev) => new Date(prev.getTime() + 7 * 86400000));
   };
   const handleJumpToDate = (value: string) => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (!match) return;
+    const day = noonOf(value);
+    if (!day) return;
     leaveExamJump();
-    // Noon in Vietnam on the chosen day, so the week is the one that contains that date.
-    setRefDate(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 5)));
+    setRefDate(day);
   };
+  // A notice opened while the timetable is already on screen only changes its address.
+  const followed = useRef(asked);
+  useEffect(() => { if (asked !== followed.current) { followed.current = asked; handleJumpToDate(asked); } });
   const handleToday = () => {
     leaveExamJump();
     setRefDate(new Date());
@@ -448,14 +463,21 @@ export function WeekSchedule() {
   const simulated = sources.includes("LOCAL_SYNTHETIC");
 
   // Hours the grid covers: the teaching day, stretched when an entry starts earlier or ends later.
-  const firstHour = Math.min(7, ...scheduleItems.map((item) => Math.floor(minutesOfDay(item.starts_at) / 60)));
-  const lastHour = Math.min(24, Math.max(17, ...scheduleItems.map((item) => Math.ceil(minutesOfDay(item.ends_at) / 60))));
+  const firstHour = Math.min(7, ...[...scheduleItems, ...notHeld].map((item) => Math.floor(minutesOfDay(item.starts_at) / 60)));
+  const lastHour = Math.min(24, Math.max(17, ...[...scheduleItems, ...notHeld].map((item) => Math.ceil(minutesOfDay(item.ends_at) / 60))));
   const hours = Array.from({ length: lastHour - firstHour }, (_, index) => firstHour + index);
   const nowHour = nowParts.hours + nowParts.minutes / 60;
 
   const kindLabel = (kind: ScheduleItem["kind"]) => t(kind === "EXAM" ? (teaching ? "week.duty" : "week.17") : kind === "PERSONAL" ? "week.18" : teaching ? "week.teachingSession" : "week.16");
   const courseCode = (item: ScheduleItem) => (item.kind !== "PERSONAL" && item.course_code !== "CÁ NHÂN" ? item.course_code : "");
-  const clashesOf = (item: ScheduleItem, among: ScheduleItem[]) => among.filter((other) => other.id !== item.id && overlaps(item, other));
+  const clashesOf = (item: ScheduleItem, among: ScheduleItem[]) => item.not_held ? [] : among.filter((other) => other.id !== item.id && !other.not_held && overlaps(item, other));
+  /** What became of a session: off, made up or moved, with the other day when there is one. */
+  const changeOf = (item: ScheduleItem) => {
+    const other = item.not_held ? item.held?.starts_at : item.planned_at;
+    const words = other && { date: formatVnDate(other), time: formatVnTime(other) };
+    if (item.not_held) return words ? t(item.made_up ? "week.offTo" : "week.movedTo", words) : t("week.off");
+    return words ? t(item.made_up ? "week.insteadOf" : "week.movedFrom", words) : "";
+  };
   const openWeekOf = (item: ScheduleItem) => { leaveExamJump(); setRefDate(new Date(item.starts_at)); };
   const showPicker = (event: React.MouseEvent<HTMLInputElement>) => {
     // Browsers without showPicker still open their own picker from the field.
@@ -547,7 +569,7 @@ export function WeekSchedule() {
             {!isLoading && errorMessage && (
               <div role="alert" className="week-message">
                 <AlertCircle size={28} aria-hidden="true" />
-                <p>{errorMessage}</p>
+                <p>{said}</p>
                 {isSessionExpired(errorMessage)
                   ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a>
                   : <button type="button" className="fluent-btn-secondary" onClick={() => void loadData()}>{t("week.14")}</button>}
@@ -559,16 +581,16 @@ export function WeekSchedule() {
                 <nav className="week-strip" aria-label={t("week.days")}>
                   {weekDays.map((day) => (
                     <button key={day.key} type="button" aria-current={day.isToday ? "date" : undefined}
-                      aria-label={t("week.dayCount", { day: day.dayName, date: day.dateFormatted, n: day.events.length })}
+                      aria-label={t("week.dayCount", { day: day.dayName, date: day.dateFormatted, n: day.events.filter((item) => !item.not_held).length })}
                       onClick={() => document.getElementById(`week-day-${day.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}>
                       <small>{day.dayShort}</small>
                       <strong>{Number(day.key.slice(8))}</strong>
-                      <span className="week-dots">{day.events.slice(0, 3).map((item) => <i key={item.id} data-kind={item.kind} />)}</span>
+                      <span className="week-dots">{day.events.filter((item) => !item.not_held).slice(0, 3).map((item) => <i key={item.id} data-kind={item.kind} />)}</span>
                     </button>
                   ))}
                 </nav>
 
-                {scheduleItems.length === 0 && (
+                {scheduleItems.length + notHeld.length === 0 && (
                   <div className="week-empty" role="status">
                     <CalendarRange size={28} aria-hidden="true" />
                     <p>{t("week.15")}</p>
@@ -576,7 +598,7 @@ export function WeekSchedule() {
                   </div>
                 )}
 
-                <div className="week-grid" data-empty={scheduleItems.length === 0 || undefined} data-holiday={weekDays.some((day) => day.holiday) || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
+                <div className="week-grid" data-empty={scheduleItems.length + notHeld.length === 0 || undefined} data-holiday={weekDays.some((day) => day.holiday) || undefined} style={{ "--hours": hours.length } as React.CSSProperties}>
                   <div className="week-hours" aria-hidden="true">{hours.map((hour) => <span key={hour}>{pad(hour)}:00</span>)}</div>
                   {weekDays.map((day) => {
                     const lanes = lanesOf(day.events);
@@ -604,13 +626,14 @@ export function WeekSchedule() {
                             const length = Math.max(0.5, (new Date(item.ends_at).getTime() - new Date(item.starts_at).getTime()) / 3600000);
                             const { lane, lanes: count } = lanes.get(item.id) ?? { lane: 0, lanes: 1 };
                             return (
-                              <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} data-beside={count > 1 || undefined} className="week-event"
+                              <div key={item.id} data-testid={`schedule-event-${item.id}`} data-kind={item.kind} data-not-held={item.not_held} data-clash={clashes.length > 0 || undefined} data-short={length < 2 || undefined} data-beside={count > 1 || undefined} className="week-event"
                                 style={{ "--from": from, "--length": Math.min(length, hours.length - from), "--lane": lane, "--lanes": count, "--lines": nameLines(length, item, clashes.length > 0, count > 1) } as React.CSSProperties}>
                                 <p className="week-event-time"><b>{formatVnTime(item.starts_at)}</b><i> – </i><span>{formatVnTime(item.ends_at)}</span></p>
                                 <div className="week-event-body">
                                   <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
                                   <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{lead && <span className="week-event-lead">{lead}</span>}{item.course_name.slice(lead.length)}</span></button></h3>
-                                  {item.location_label && <p className="week-event-place"><MapPin size={14} aria-hidden="true" /><Code>{item.location_label}</Code></p>}
+                                  {changeOf(item) && <p className="week-event-change">{changeOf(item)}</p>}
+                                  {item.location_label && !item.not_held && <p className="week-event-place"><MapPin size={14} aria-hidden="true" /><Code>{item.location_label}</Code></p>}
                                   {clashes.length > 0 && (
                                     <p data-testid={`schedule-conflict-${item.id}`} className="week-event-clash" title={t("week.55", { names: clashes.map((c) => c.course_name).join(", ") })}>
                                       {t("week.54")}: {clashes.map((c) => c.course_name).join(", ")}
@@ -666,7 +689,8 @@ export function WeekSchedule() {
               <IconButton label={t("week.45")} icon={<X size={20} />} onClick={() => setOpenItem(null)} />
             </div>
             <dl className="campus-facts">
-              <div><dt>{t("week.when")}</dt><dd>{t(DAY_KEYS[(getVnParts(new Date(openItem.starts_at)).day + 6) % 7])}, {formatVnDate(openItem.starts_at)}, {formatVnTime(openItem.starts_at)} – {formatVnTime(openItem.ends_at)}</dd></div>
+              {changeOf(openItem) && <div><dt>{t("week.change")}</dt><dd>{changeOf(openItem)}{openItem.held && <> · {formatVnTime(openItem.held.starts_at)} – {formatVnTime(openItem.held.ends_at)}, <Code>{openItem.held.location_label}</Code> <button type="button" className="campus-text-button" onClick={() => { const day = getVnDateKey(openItem.held!.starts_at); setOpenItem(null); handleJumpToDate(day); }}>{t("week.seeHeld")}</button></>}</dd></div>}
+              <div><dt>{t(openItem.not_held ? "week.planned" : "week.when")}</dt><dd>{t(DAY_KEYS[(getVnParts(new Date(openItem.starts_at)).day + 6) % 7])}, {formatVnDate(openItem.starts_at)}, {formatVnTime(openItem.starts_at)} – {formatVnTime(openItem.ends_at)}</dd></div>
               {openItem.location_label && <div><dt>{t("week.26")}</dt><dd><Code>{openItem.location_label}</Code></dd></div>}
               {courseCode(openItem) && <div><dt>{t("week.code")}</dt><dd>{courseCode(openItem)}</dd></div>}
               {openItem.kind !== "PERSONAL" && openItem.instructor_display_name && <div><dt>{t("week.lecturer")}</dt><dd>{openItem.instructor_display_name}</dd></div>}

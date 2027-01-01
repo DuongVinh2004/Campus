@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import { isSessionExpired } from "@/lib/api/session-message";
+import { useT } from "@/lib/i18n";
 
 /**
  * The signed-in person as the app shell knows it, for sections that only some roles may use.
@@ -16,12 +18,21 @@ export interface ShellActor {
   mustChangePassword?: boolean;
   /** The account has to set up the second step of its sign-in first: until then the API opens nothing else. */
   mustSetUpSecondStep?: boolean;
+  /** Nobody was signed in on this page yet: there is no session that could have ended. */
+  visitor?: boolean;
 }
 
 export const ShellActorContext = createContext<ShellActor | null>(null);
 
 export function useShellActor(): ShellActor | null {
   return useContext(ShellActorContext);
+}
+
+/** An error as it is told to this person: the server answers 401 to a visitor and to an ended session alike, but only the latter had one. */
+export function useErrorWords(error: string | null | undefined): string | null | undefined {
+  const t = useT();
+  const visitor = useShellActor()?.visitor;
+  return visitor && isSessionExpired(error) ? t("shell.signInFirst") : error;
 }
 
 /** True or false once the shell knows the roles; undefined while unknown (no shell, or still loading). */

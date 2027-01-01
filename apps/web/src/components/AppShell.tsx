@@ -267,6 +267,7 @@ export function AppShell({
   // "visitor": the server knows no account here; "ended": it knew one a moment ago, in this same visit.
   const [signedOut, setSignedOut] = useState<"visitor" | "ended" | null>(null);
   const [actorLoaded, setActorLoaded] = useState(false);
+  const [blocked, setBlocked] = useState(false); // the account is locked: the session still stands, and opens nothing
   const [notKnown, setNotKnown] = useState(false); // asked three times, no answer
   const asking = process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" && !actorLoaded;
   const currentActor = localActor ?? runtime?.actor;
@@ -322,13 +323,14 @@ export function AppShell({
     if (!operational) return;
     const stop = new AbortController();
     void askWhoAmI({ signal: stop.signal, first: takeFirst("me") }).then(async response => {
-      if (!response.ok && response.status !== 401) throw new Error(`account: ${response.status}`);
+      if (!response.ok && response.status !== 401 && response.status !== 403) throw new Error(`account: ${response.status}`);
       const actor: ShellActor | null = response.ok ? await response.json() : null;
       const before = lastActor;
       lastActor = actor;
       if (stop.signal.aborted) return;
-      setSignedOut(actor ? null : before ? "ended" : "visitor");
-      setLocalActor(previous => checkSessionOnResume && previous ? previous : actor);
+      setBlocked(response.status === 403);
+      setSignedOut(actor || response.status === 403 ? null : before ? "ended" : "visitor");
+      setLocalActor(previous => checkSessionOnResume && previous && response.status !== 403 ? previous : actor);
       setActorLoaded(true); setNotKnown(false);
     }).catch(() => { if (!stop.signal.aborted) setNotKnown(true); }); // no answer is not "nobody": the menu stays, the page says so
     return () => stop.abort();
@@ -491,7 +493,7 @@ export function AppShell({
     <PreservedActivity mode={session.state === "ready" ? "visible" : "hidden"}>
     <ChatDraftActor value={chatDraftActorScope(localActor)}>
     <ShellRoleContext.Provider value={pending ? null : userRole}>
-    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, id: signedInId, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name, mustChangePassword, mustSetUpSecondStep } : null}>
+    <ShellActorContext.Provider value={operational ? { loaded: actorLoaded, id: signedInId, roles: currentActor?.roles ?? [], displayName: shownActor?.display_name, mustChangePassword, mustSetUpSecondStep, visitor: signedOut === "visitor" } : null}>
     <ChatMenuContext.Provider value={{ target: mobileOpen ? mobileActions : desktopActions, close: closeMenu }}>
     {/* React moves it to the head. Next's own metadata carries no title: it would come back over this one after every load. */}
     <title>{`${pageTitle} · Campus 24/7`}</title>
@@ -549,7 +551,17 @@ export function AppShell({
         {notKnown && !chat && accountFailed}
         <main id="main-content" role="main" className={chat ? "campus-chat-content" : "campus-content"}>
           <PageMarkContext.Provider value={mark}>
-          {locked ? (
+          {blocked ? (
+            <div className="campus-page campus-narrow">
+              <header className="campus-page-heading"><div><h1><PageMark />{pageTitle}</h1></div></header>
+              <div role="alert" className="campus-empty-state" data-tone="danger">
+                <LockKeyhole aria-hidden="true" />
+                <h2>{t("shell.blocked")}</h2>
+                <p>{t("shell.blockedNote")}</p>
+                <a href="/login" className="fluent-btn-secondary">{t("shell.otherAccount")}</a>
+              </div>
+            </div>
+          ) : locked ? (
             <div className="campus-page campus-narrow">
               <header className="campus-page-heading"><div><h1><PageMark />{pageTitle}</h1></div></header>
               <div role="alert" className="campus-empty-state" data-tone={signedOut === "ended" ? "warning" : undefined}>

@@ -99,6 +99,25 @@ class Appeals:
         if not window["open"]:
             raise OpsError(409, f"APPEAL_{window['code']}", f"{info['course_name']}: {window['why'][0].lower()}{window['why'][1:]} Bạn vẫn hỏi được Phòng Đào tạo bằng một yêu cầu hỗ trợ.")
 
+    def sent_about(self, r: Any, identity: IdentityContext, info: Mapping[str, Any]) -> Row | None:
+        """The student's own latest request about this class that was not withdrawn. The page of marks tells of it instead of offering to send one
+        as if none had been sent."""
+        if not self.k.enabled("grades.appeals"):
+            return None
+        for case in r.query("""SELECT id, code, fields, status FROM ops_tickets_live WHERE service_kind = 'GRADE_APPEAL' AND owner_subject_id = ?
+                               AND status <> 'CANCELLED' ORDER BY created_at DESC""", (identity.subject_id,)):
+            fields = json.loads(case["fields"] or "{}")
+            if any((about := self._named(r, code, fields)[0]) and about["id"] == info["id"] for code in self.k.codes_of(identity)):
+                return {"id": case["id"], "code": case["code"], "status": case["status"], "open": case["status"] in TICKET_OPEN}
+        return None
+
+    def caution(self, case: Mapping[str, Any]) -> str:
+        """Said to the desk before it closes such a case by hand. A new marking answers and closes its own case, so one that is still open has none."""
+        if case["service_kind"] != "GRADE_APPEAL" or case["status"] not in TICKET_OPEN or not self.k.enabled("grades.appeals"):
+            return ""
+        return ("Bài thi của hồ sơ này chưa được chấm lại. Bộ môn hoặc Phòng Đào tạo phân công người chấm ở trang Duyệt điểm; "
+                "có kết quả thì hệ thống tự trả lời sinh viên và đóng hồ sơ.")
+
     def listed(self, identity: IdentityContext) -> Row:
         k, r, book = self.k, self.k.store, self.publishing.book
         k.require(identity, "grades.enter", "grades.approve", "grades.publish")
@@ -148,7 +167,9 @@ class Appeals:
         """Who can mark the exam again: the active lecturers of the department who had no part in the marks of the class, or those of the
         other departments when it has none. `now`: the examiner who is being replaced."""
         parties = {*self.publishing.book.involved(info, sheet), now}
-        found = [{"subject_id": str(p["subject_id"]), "display_name": p.get("display_name"), "department_code": p.get("department_code")} for p in self.k.people()
+        names = self.k.department_names(self.k.store)
+        found = [{"subject_id": str(p["subject_id"]), "display_name": p.get("display_name"), "department_code": p.get("department_code"),
+                  "department_name": names.get(p.get("department_code") or "")} for p in self.k.people()
                  if "LECTURER" in map(str, p.get("roles") or ()) and p["subject_id"] not in parties and self.k.is_active(str(p["subject_id"]))]
         near = [p for p in found if p["department_code"] == info["department_code"]]
         return sorted(near or found, key=lambda p: str(p["display_name"]))

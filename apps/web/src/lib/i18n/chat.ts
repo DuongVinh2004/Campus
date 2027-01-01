@@ -135,6 +135,7 @@ export const chatVi = {
   "sess.2": "Đăng nhập lại",
   "cite.6": "đến",
   "cite.8": "Trang {n}",
+  "chatx.signInToAsk": "Đăng nhập để hỏi trợ lý.",
   "cpage.1": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
   "cpage.2": "Chưa mở được hội thoại này. Bạn thử lại hoặc bắt đầu hội thoại mới.",
   "cpage.3": "Chưa chuẩn bị được hồ sơ. Hãy đăng nhập lại hoặc mở mục Dịch vụ học vụ.",
