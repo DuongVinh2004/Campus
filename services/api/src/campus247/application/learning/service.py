@@ -237,9 +237,10 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
         return actor.is_synthetic and bool(self.ai_source_hashes) and self.ai_gateway is not None and self.ai_verifier is not None and (digest is None or digest in self.ai_source_hashes)
 
     def material_counts(self, s, actor, offering_id):
-        """Per session: how many documents this person can open, and on how many they can ask the lecture assistant."""
+        """Per session: how many documents this person can open, on how many they can ask the lecture assistant, and the name of the first."""
         counts: Counter = Counter()
         assisted: Counter = Counter()
+        leads: dict[str, tuple[int, str]] = {}
         for link in s["links"].values():
             if link["offering_id"] != offering_id or not link.get("active", True):
                 continue
@@ -248,10 +249,13 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
             except LearningError:
                 continue
             published = s["versions"].get(material["current_published_version_id"]) or {}
-            counts[link["session_id"]] += member["role"] == "INSTRUCTOR" or published.get("publication_state") == "PUBLISHED"
+            opens = member["role"] == "INSTRUCTOR" or published.get("publication_state") == "PUBLISHED"
+            counts[link["session_id"]] += opens
+            if opens:
+                leads[link["session_id"]] = min(leads.get(link["session_id"], (link["sort_order"], material["title"])), (link["sort_order"], material["title"]))
             if published and self.study_allowed(actor, published, material):
                 assisted[link["session_id"]] += 1
-        return counts, assisted
+        return counts, assisted, {session_id: title for session_id, (_, title) in leads.items()}
 
     def dto_material(self, s, actor, material):
         material, _, member = self.material(s, actor, material["id"])
@@ -368,8 +372,8 @@ class LearningService(LearningScanLifecycle, LearningExtensions, LearningExplana
                 if self.schedule_sync(actor):
                     return rows
                 self.access(s, actor, target)
-                counts, assisted = self.material_counts(s, actor, target)
-                return [row | {"material_count": counts[row["id"]], "assisted_count": assisted[row["id"]]} for row in rows]
+                counts, assisted, leads = self.material_counts(s, actor, target)
+                return [row | {"material_count": counts[row["id"]], "assisted_count": assisted[row["id"]], "first_material": leads.get(row["id"])} for row in rows]
             if kind == "materials":
                 session = s["sessions"].get(target)
                 require(session is not None)
