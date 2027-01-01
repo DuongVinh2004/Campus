@@ -8,6 +8,7 @@ import logging
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Container, Sequence
@@ -129,20 +130,29 @@ class ProcedureDraftProvider:
                              f"/services/procedures?run={r['id']}")
 
 
+# The collections the two learning providers read; a schema without one of them simply has nothing to remind about.
+LEARNING_SIGNALS = ("members", "exit_tickets", "exit_submissions", "practice_sets", "practice_items", "practice_reviews")
+
+
 def sqlite_learning_snapshot(database: Path, tenant_id: str) -> Callable[[], dict | None]:
-    """Read-only view of the local learning store (SQLite), for the providers below; None when it cannot be read."""
+    """Read-only view of the local learning store (SQLite), for the providers below; None when it cannot be read. The whole store is
+    one payload of several megabytes, so it is parsed once per revision and not once per provider of every page that opens."""
+    lock, kept = threading.Lock(), {"revision": None, "state": None}
+
     def read():
         try:
-            with sqlite3.connect(f"file:{Path(database).as_posix()}?mode=ro", uri=True, timeout=2) as db:
-                row = db.execute("SELECT payload FROM learning_state WHERE tenant_id=?", (tenant_id,)).fetchone()
-            return json.loads(row[0]) if row else None
+            with lock, closing(sqlite3.connect(f"file:{Path(database).as_posix()}?mode=ro", uri=True, timeout=2)) as db:
+                row = db.execute("SELECT revision FROM learning_state WHERE tenant_id=?", (tenant_id,)).fetchone()
+                if row is None:
+                    return None
+                if row[0] != kept["revision"]:
+                    revision, payload = db.execute("SELECT revision,payload FROM learning_state WHERE tenant_id=?", (tenant_id,)).fetchone()
+                    state = json.loads(payload)
+                    kept.update(revision=revision, state={name: state[name] for name in LEARNING_SIGNALS if name in state})
+                return kept["state"]
         except (sqlite3.Error, ValueError, OSError):
             return None
     return read
-
-
-# The collections the two learning providers read; a schema without one of them simply has nothing to remind about.
-LEARNING_SIGNALS = ("members", "exit_tickets", "exit_submissions", "practice_sets", "practice_items", "practice_reviews")
 
 
 def postgres_learning_snapshot(repository, loop, *, ttl_s: float = 30.0, timeout_s: float = 10.0,
