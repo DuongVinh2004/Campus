@@ -348,7 +348,7 @@ export function SessionPracticeSets({ sessionId, materials, canManage, actorId, 
   if (active) return <section aria-label={t("psx.36")}><h3>{active.title}</h3><StudentSession set={active} onDone={() => setActive(null)} onAsk={assisted(active.version_id) ? onAsk : undefined} /></section>;
   return (<>
     <section aria-labelledby={`practice-${sessionId}`} className={styles.stack} data-testid="practice-sets">
-      <h3 id={`practice-${sessionId}`}>{t("psx.37")}</h3>
+      <h2 id={`practice-${sessionId}`}>{t("psx.37")}</h2>
       {error && <p role="alert">{error}</p>}
       {!sets ? <p role="status">{t("psx.38")}</p> : sets.length === 0 ? <p className={styles.muted}>{t("psx.39")}</p> : canManage ? (
         <ul className={styles.list}>{sets.map((row) => <StaffSet key={row.id} summary={row} onChanged={() => void load()} draftPages={assisted(row.version_id)?.page_count} />)}</ul>

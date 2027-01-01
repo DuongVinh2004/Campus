@@ -114,9 +114,9 @@ _PAGE_HTML = (
     '<!doctype html><html lang="%(lang)s"><head><meta charset="utf-8">%(head)s<meta name="viewport" content="width=device-width,initial-scale=1">'
     "<title>%(title)s · Campus 24/7</title><link rel=\"icon\" href=\"/icons/favicon.svg\" type=\"image/svg+xml\">"
     # The web's own tokens (apps/web/src/styles/tokens.css), so a missing page still looks like Campus 24/7.
-    "<style>:root{color-scheme:light dark;--bg:#F4F6FB;--card:#FFFFFF;--text:#0E1A33;--muted:#44506A;--line:#E4E9F2;--brand:#2250D3;--brand-text:#2250D3}"
-    "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}}"
-    ":root[data-theme=dark]{--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF}"
+    "<style>:root{color-scheme:light dark;--bg:#F4F6FB;--card:#FFFFFF;--text:#0E1A33;--muted:#44506A;--line:#E4E9F2;--brand-text:#2250D3;--btn:#2250D3;--btn-text:#FFFFFF}"
+    "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF;--btn:#8FB0FF;--btn-text:#0B1220}}"
+    ":root[data-theme=dark]{--bg:#0A1121;--card:#111B2F;--text:#E8EDF7;--muted:#A3B0C9;--line:#24324F;--brand-text:#8FB0FF;--btn:#8FB0FF;--btn-text:#0B1220}"
     "@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-display:swap;src:url(/fonts/BeVietnamPro-400-latin.woff2) format('woff2')}"
     "@font-face{font-family:'Be Vietnam Pro';font-weight:400;font-display:swap;src:url(/fonts/BeVietnamPro-400-vietnamese.woff2) format('woff2');"
     "unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}"
@@ -125,12 +125,12 @@ _PAGE_HTML = (
     "unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}"
     "body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);"
     "font:16px/1.6 'Be Vietnam Pro',system-ui,'Segoe UI',sans-serif}"
-    "main{max-width:26rem;margin:1rem;padding:2.5rem 2rem;text-align:center;background:var(--card);border:1px solid var(--line);"
+    "main{max-width:28rem;margin:1rem;padding:2.5rem 2rem;text-align:center;background:var(--card);border:1px solid var(--line);"
     "border-radius:1.25rem;box-shadow:0 12px 32px rgba(15,23,42,.08)}"
     ".mark{display:block;margin:-.75rem auto 0}.ground{fill:var(--line)}"
     ".code{margin:1rem 0 0;color:var(--brand-text);font-weight:600;font-size:.9rem}"
     "h1{font-size:1.5rem;font-weight:700;margin:.25rem 0 .5rem}p{margin:0;color:var(--muted)}"
-    "a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.4rem;border-radius:.75rem;background:#2250D3;color:#fff;font-weight:600;text-decoration:none}"
+    "a{display:inline-flex;align-items:center;min-height:3rem;margin-top:1.5rem;padding:0 1.4rem;border-radius:.75rem;background:var(--btn);color:var(--btn-text);font-weight:600;text-decoration:none}"
     "a:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}</style>"
     # The theme chosen in the account menu (apps/web/src/lib/theme.tsx) wins over the system's, as on every other page.
     "<script>try{var t=localStorage.getItem('campus247_theme_v2');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head>"

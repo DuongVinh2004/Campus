@@ -38,7 +38,7 @@ it("tells how far a student is, which conditions are met with whose figures, and
   const row = (name: string) => screen.getByRole("rowheader", { name }).closest("tr")!.textContent;
   expect(row("Tín chỉ không đạt trong học kỳ")).toContain("64,7%");
   expect(row("Trung bình học kỳ")).toMatch(/0,75.*dưới 0,80.*Chạm/);
-  expect(row("Tín chỉ nợ đọng")).toMatch(/11 tín chỉ.*trên 24 tín chỉ.*Không chạm/);
+  expect(row("Tín chỉ nợ đọng")).toMatch(/11 tín chỉ.*trên 24 tín chỉ.*Chưa tới mức/);
   expect(row("Trung bình tích lũy")).toContain("Chưa biết");
   expect(screen.getByText(/quyết định cảnh báo học tập là của trường/)).toBeTruthy();
   expect(screen.queryByText(/bị cảnh báo học tập/i)).toBeNull();

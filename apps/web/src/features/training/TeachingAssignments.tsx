@@ -123,7 +123,7 @@ function Board({ data, unit, onDone }: { data: Assignments; unit: string; onDone
             <details key={l.subject_id}>
               <summary><span><strong>{l.display_name}</strong><small>{load(l)}</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
               {l.busy?.length ? <ul className="campus-lines">{l.busy.map(b => <li key={`${b.meeting_id}-${b.section_id}`}><strong>{slot(b, unit)}</strong><span>{sectionName(b)}{b.department_code ? `, bộ môn ${department(b.department_code)}` : ""}</span></li>)}</ul>
-                : <p className="campus-note">Chưa có lịch dạy trong kỳ.</p>}
+                : <Empty>Chưa có lịch dạy trong kỳ.</Empty>}
             </details>
           ))}</div>
         )}

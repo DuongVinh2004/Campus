@@ -225,6 +225,9 @@ function Password({ me, onDone }: { me: AccountProfile; onDone: () => void }) {
   );
 }
 
+/** Devices shown before "Xem thêm": an account used for months has hundreds of sign-ins. */
+const SESSIONS_SHOWN = 5;
+
 function Sessions() {
   const t = useT();
   const confirm = useConfirm();
@@ -236,17 +239,20 @@ function Sessions() {
     try { await work(); list.reload(); } catch (caught) { setError(trainingErrorMessage(caught, t("ses.failed"))); } finally { setBusy(false); }
   };
   const closeOthers = async () => { if (await confirm({ title: t("ses.othersAsk"), description: t("ses.othersNote"), confirmLabel: t("ses.others"), cancelLabel: t("rec.back"), destructive: true })) await act(accountApi.closeOthers); };
-  const items: AccountSession[] = list.data ?? [];
+  // This device first, so that it is never among those folded away.
+  const items: AccountSession[] = [...(list.data ?? [])].sort((a, b) => Number(b.current) - Number(a.current));
+  const [all, setAll] = useState(false);
   return (
     <section className="campus-panel rec-panel" aria-label={t("ses.title")}>
       <div className="campus-panel-head"><h2>{t("ses.title")}</h2>{items.some(item => !item.current) && <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void closeOthers()}>{t("ses.others")}</button>}</div>
       {list.error || list.forbidden ? <LoadError message={list.error} denied={t("me.noAccess")} onRetry={list.reload} /> : !list.data ? <Loading label={t("ses.loading")} /> : (
-        <ul className="campus-entries">{items.map(item => (
+        <ul className="campus-entries">{(all ? items : items.slice(0, SESSIONS_SHOWN)).map(item => (
           <li key={item.id} className="campus-entry"><MonitorSmartphone size={24} aria-hidden="true" />
             <div className="campus-entry-what"><strong>{item.device ? deviceText(item.device) : t("ses.unknown")}</strong><span>{t("ses.since", { when: whenIn(item.created_at, t) })}{item.network && ` · ${item.network === "loopback" ? t("ses.sameMachine") : t("ses.network", { network: item.network })}`}</span></div>
             {item.current ? <span className="campus-pill" data-tone="success">{t("ses.here")}</span> : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => void act(() => accountApi.close(item.id))}>{t("ses.close")}<span className="sr-only"> {item.device ? deviceText(item.device) : t("ses.unknown")}</span></button>}</li>
         ))}</ul>
       )}
+      {!all && items.length > SESSIONS_SHOWN && <button type="button" className="campus-text-button rec-ask" onClick={() => setAll(true)}>{t("ses.more", { n: items.length - SESSIONS_SHOWN })}</button>}
       {list.data && items.length === 0 && <p className="campus-note">{t("ses.none")}</p>}
       <p className="campus-note">{t("ses.hint")}</p>
       {error && <p role="alert" className="campus-field-error">{error}</p>}

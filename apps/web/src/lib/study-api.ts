@@ -31,7 +31,7 @@ export interface Programme {
 
 // --------------------------------------------------------------------------------------------------------- advising
 export interface AdvisedClass {
-  class_code: string; students: number; program_code: string | null; cohort: string | null;
+  class_code: string; students: number; program_code: string | null; program_name?: string | null; cohort: string | null;
   advisor: { subject_id: string; display_name: string | null; active: boolean; contact: string; since: string; mine: boolean } | null;
 }
 export interface Lecturer { subject_id: string; display_name: string | null; department_code: string | null; classes?: string[] }

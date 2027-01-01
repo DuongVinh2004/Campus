@@ -65,7 +65,7 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
               <span>{x.students} sinh viên, {x.seats} chỗ{x.proctors_lacking! > 0 && ` · thiếu ${x.proctors_lacking} giám thị`}{past && x.recorded && ` · ${x.absent} vắng thi`}</span>
               {x.stale!.map(line => <small key={line} className="campus-warn">{line}</small>)}
             </div>
-            <span className="campus-pill" data-tone={x.stale!.length ? "warning" : x.status === "PUBLISHED" ? "success" : x.status === "DRAFT" ? "info" : undefined}>{x.stale!.length ? "Cần lập lại" : x.status_label}</span>
+            <span className="campus-pill" data-tone={x.stale!.length ? "warning" : x.status === "DRAFT" ? "info" : undefined}>{x.stale!.length ? "Cần lập lại" : x.status_label}</span>
           </li>
         ))}</ul>
       )}

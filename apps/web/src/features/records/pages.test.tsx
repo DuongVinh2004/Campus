@@ -36,7 +36,7 @@ it("finds a student from three characters on, and opens the record under its own
   const api = fakeApi({ "GET /v1/student-records\\?q=0212": () => ({ items: [{ student_code: "0212367", display_name: "Sinh viên thử", class_code: "66PM1" }], more: true, limit: 20, all_students: true }) });
   here.query = "q=0212";
   rerender(<StudentRecords />);
-  expect((await screen.findByRole("link", { name: /0212367 Sinh viên thử/ })).getAttribute("href")).toBe("/student-records?code=0212367&q=0212");
+  expect((await screen.findByRole("link", { name: /Sinh viên thử\s*0212367/ })).getAttribute("href")).toBe("/student-records?code=0212367&q=0212");
   expect(screen.getByText(/Chỉ hiện 20 người đầu tiên/)).toBeTruthy();
   expect(api.calls).toHaveLength(1);
 });

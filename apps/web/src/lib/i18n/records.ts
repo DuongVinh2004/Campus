@@ -249,7 +249,7 @@ export const recordsVi = {
   "prg.theirs": "Của sinh viên",
   "prg.when": "Bị xét khi",
   "prg.yes": "Chạm",
-  "prg.no": "Không chạm",
+  "prg.no": "Chưa tới mức",
   "prg.notYet": "Chưa biết",
   "prg.cRatio": "Tín chỉ không đạt trong học kỳ",
   "prg.cDebt": "Tín chỉ nợ đọng",

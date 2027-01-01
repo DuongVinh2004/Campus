@@ -290,7 +290,8 @@ export function KnowledgeDocuments() {
         <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ bạn duyệt</span>}
           <IconButton label="Tải lại" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         <WorkerNotice worker={listing?.worker} />
-        {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query} />}
+        {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query}
+          others={waiting > 0 ? current.filter(item => item.state === "AWAITING_REVIEW").length - waiting : 0} />}
         {listing && (!!search || !!listing.items.length) && <SearchField label="Tìm trong danh sách" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} onChange={setSearch} />}
         {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item) || (undated(item) ? "Chưa có ngày hiệu lực, cần duyệt riêng để ghi ngày" : ""), facts: facts(item) }))} />}
         {!listing ? <AsyncState status={loadError ? "error" : "loading"} errorMessage={loadError} loadingMessage="Đang tải…" onRetry={() => void load()} />
@@ -306,10 +307,11 @@ export function KnowledgeDocuments() {
 }
 
 /** How many documents there are, also when the list below holds only a part of them: a crawl can bring several hundred. */
-function Totals({ totals, shown, searching, stopped }: { totals: Record<string, number>; shown: number; searching: boolean; stopped: boolean }) {
+/** `others`: waiting for approval, but not from this person: what somebody sent in, somebody else approves. */
+function Totals({ totals, shown, searching, stopped, others }: { totals: Record<string, number>; shown: number; searching: boolean; stopped: boolean; others: number }) {
   const all = Object.values(totals).reduce((sum, count) => sum + count, 0), count = (state: string) => totals[state] ?? 0;
   if (!all) return null;
-  const parts = [[count("ACTIVE"), "trợ lý đang dùng"], [count("AWAITING_REVIEW"), "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
+  const parts = [[count("ACTIVE"), "trợ lý đang dùng"], [count("AWAITING_REVIEW"), others > 0 ? `chờ duyệt (${others} tài liệu do bạn gửi, người khác duyệt)` : "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
     [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), stopped ? "đang chờ bộ xử lý" : "đang chạy"]] as const;
   return <p className="campus-note">{all} tài liệu: {parts.filter(([number]) => number).map(([number, label]) => `${number} ${label}`).join(", ") || "không có tài liệu nào đang dùng"}.
     {all > shown && (searching ? ` Danh sách hiện ${shown} tài liệu khớp ô tìm kiếm.` : ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước. Dùng ô tìm kiếm để thấy các tài liệu khác.`)}</p>;

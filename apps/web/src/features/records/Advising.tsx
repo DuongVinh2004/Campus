@@ -21,6 +21,12 @@ const WHO = "cố vấn học tập và Phòng Đào tạo";
 const classHref = (code: string) => `/advising?class=${encodeURIComponent(code)}`;
 const studentHref = (code: string, from?: string | null) => `/advising?student=${encodeURIComponent(code)}${from ? `&class=${encodeURIComponent(from)}` : ""}`;
 
+/** " · Kỹ thuật xây dựng": the programme without its cohort and the word "Chương trình", which the line has already; its code when it has no name. */
+const programmeText = (name: string | null | undefined, code: string | null) => {
+  const words = name?.replace(/\s*\(.*\)\s*$/u, "").replace(/^chương trình( đào tạo)?\s+/iu, "").replace(/[\s,]+(khóa\s*)?K?\d+$/iu, "").trim();
+  return words ? ` · ${words}` : code ? ` · ngành ${code}` : "";
+};
+
 export function AdvisingHome() {
   const params = useSearchParams();
   const actor = useShellActor();
@@ -92,7 +98,7 @@ function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: Advis
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
         <strong><Link href={classHref(class_code)}>Lớp <Code>{class_code}</Code></Link></strong>
-        <span>{item.students} sinh viên{item.cohort && ` · khóa ${item.cohort}`}{item.program_code && ` · ngành ${item.program_code}`}</span>
+        <span>{item.students} sinh viên{item.cohort && ` · khóa ${item.cohort}`}{programmeText(item.program_name, item.program_code)}</span>
         {canAssign && <span>{advisor ? `Cố vấn: ${advisor.display_name ?? "không rõ tên"}` : "Chưa có cố vấn"}</span>}
       </div>
       {advisor && !advisor.active && <span className="campus-pill" data-tone="warning">Tài khoản đang khóa, cần phân công lại</span>}

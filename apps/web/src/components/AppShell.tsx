@@ -345,6 +345,10 @@ export function AppShell({
   const onlyAccount = mustChangePassword || mustSetUpSecondStep;
   useEffect(() => { if (onlyAccount && activeNav !== "account") window.location.replace("/account"); }, [onlyAccount, activeNav]);
   const signedInId = localActor?.user_id || localActor?.subject_id;
+  // The list of the phone menu is longer than its window: it opens at the page the person is on.
+  useEffect(() => {
+    if (mobileOpen) requestAnimationFrame(() => document.querySelector("#campus-mobile-navigation .campus-navigation [aria-current=page]")?.scrollIntoView?.({ block: "center" }));
+  }, [mobileOpen]);
   const sessionEnding = useSessionKept(operational ? signedInId : undefined, localActor?.session_seconds_left);
   useEffect(() => { if (operational && signedInId) { void releaseForeignPush(); forgetOthers(signedInId); } }, [operational, signedInId]);
   useEffect(() => { if (operational && actorLoaded) actAs(signedInId ?? null); }, [operational, actorLoaded, signedInId]);

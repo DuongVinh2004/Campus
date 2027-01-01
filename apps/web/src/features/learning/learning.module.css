@@ -29,7 +29,7 @@
 
 /* ---- Sessions of the class */
 .columns { display:grid; grid-template-columns:minmax(240px,296px) minmax(0,1fr); gap:var(--card-gap); align-items:start; }
-.columns > :global(.campus-skeleton) { height:260px; border-radius:var(--radius-card); }
+.columns > :global(.campus-skeleton) { height:260px; opacity:.55; border-radius:var(--radius-card); }
 .panel.outline { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:20px calc(var(--card-pad) - 12px); }
 .outline > :is(h2,p) { padding-inline:12px; }
 .sessions { display:grid; gap:2px; }

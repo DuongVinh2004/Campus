@@ -118,8 +118,8 @@ export function FeatureFlagsPanel() {
               {option.label}<small>{data.items.filter(option.has).length}</small>
             </button>
           ))}
-          <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>Lịch sử thay đổi</button>
         </div>
+        <button type="button" className="campus-text-button" aria-pressed={view === "history"} onClick={() => setView(view === "history" ? "flags" : "history")}>{view === "history" ? "Về danh sách tính năng" : "Lịch sử thay đổi"}</button>
         {view === "flags" && <span className="desk-search"><Search size={18} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Tìm tính năng" placeholder="Tìm tính năng" /></span>}
       </div>
 

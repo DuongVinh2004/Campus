@@ -154,7 +154,7 @@ function OpenCases() {
     : [];
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-cases-title">
-      <header><h2 id="today-cases-title">{t("today.cases")}</h2><Link href="/tickets" className="today-link">{t("today.casesAll")}<ArrowRight size={16} aria-hidden="true" /></Link></header>
+      <header><h2 id="today-cases-title">{t("today.cases")}</h2><Link href="/tickets" className="today-link" aria-label={t("today.casesAll")}>{t("today.all")}<ArrowRight size={16} aria-hidden="true" /></Link></header>
       {cases.state === "loading" && <Rows n={2} />}
       {cases.state === "error" && <LoadProblem text={t("today.casesError")} onRetry={retry} />}
       {cases.state === "ready" && open.length === 0 && (

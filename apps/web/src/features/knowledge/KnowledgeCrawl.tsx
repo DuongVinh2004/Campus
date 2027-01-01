@@ -183,7 +183,7 @@ function RunReport({ runs, error, name }: { runs: Run[] | null; error?: string; 
   const t = useT();
   if (!runs) return <AsyncState status={error ? "error" : "loading"} errorMessage={error} loadingMessage="Đang tải báo cáo…" />;
   const latest = runs[0];
-  if (!latest) return <p className="campus-note">Chưa có lượt chạy nào.</p>;
+  if (!latest) return <AsyncState status="empty" emptyMessage="Chưa có lần lấy tài liệu nào." />;
   const found = latest.decisions ?? [];
   const quiet = found.filter(item => ["UNCHANGED", "EXISTS", "SKIPPED", "DUPLICATE"].includes(item.decision)), main = found.filter(item => !quiet.includes(item));
   const table = (items: Decision[]) => (

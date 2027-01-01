@@ -63,6 +63,8 @@ CHECK_LABELS = {
     "injection": "Không có chỉ thị lạ trong nội dung", "personal_data": "Không chứa dữ liệu cá nhân",
     "reading": "Đọc được đầy đủ nội dung tệp",
 }
+# The name of a check says what is fine; when it is not, the same words would deny what was found.
+FAILED_LABELS = {"injection": "Nghi có câu lệnh cài trong nội dung"}
 # A check that passed but found something a person has to look at; "✓ Không chứa dữ liệu cá nhân" next to three findings is untrue.
 LOOK_LABELS = {"personal_data": "Có phần giống dữ liệu cá nhân, người duyệt cần xem", "reading": "Có phần đọc chưa chắc, người duyệt cần đối chiếu"}
 
@@ -661,7 +663,7 @@ class AutoPublicationService:
                          and (uri.startswith("https://") or (not operational and uri.startswith("urn:"))),
                          "detail": "thiếu tiêu đề/đơn vị ban hành hoặc URI nguồn không hợp lệ" if not uri.startswith(("https://", "urn:")) else ""},
             "duplicate": {"ok": duplicate is None, "detail": f"trùng nội dung với «{duplicate['title']}»" if duplicate else ""},
-            "injection": {"ok": flagged == 0, "detail": f"{flagged} đoạn có dấu hiệu chỉ thị lạ" if flagged else ""},
+            "injection": {"ok": flagged == 0, "detail": f"{flagged} đoạn có vẻ là câu lệnh viết cho trợ lý. Mở tệp và đọc các đoạn đó trước khi duyệt." if flagged else ""},
             "personal_data": {"ok": not personal_blocks, "detail": ("; ".join(f"{f.note} ({f.count})" for f in personal)
                               + (" — cảnh báo cho người duyệt" if personal and not personal_blocks else "")) if personal else ""},
         }
@@ -965,6 +967,6 @@ def _checks_view(value):
         value = json.loads(value)
     if not isinstance(value, dict):
         return []
-    return [{"name": name, "label": LOOK_LABELS[name] if look else CHECK_LABELS.get(name, name), "ok": bool(check.get("ok")),
+    return [{"name": name, "label": LOOK_LABELS[name] if look else CHECK_LABELS.get(name, name) if check.get("ok") else FAILED_LABELS.get(name) or CHECK_LABELS.get(name, name), "ok": bool(check.get("ok")),
              "look": look, "detail": check.get("detail", "")}
             for name, check in value.items() for look in [bool(check.get("ok") and check.get("detail") and name in LOOK_LABELS)]]

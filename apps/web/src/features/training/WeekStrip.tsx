@@ -3,7 +3,7 @@
 // The year plan as a strip of numbered weeks (like the year plan table in the student handbook): teaching weeks and exam
 // weeks of each term, and the days off inside each week. Week 1 is the week of the year's first Monday.
 import React, { useEffect, useState } from "react";
-import { shortTerm } from "./shared";
+import { Empty, shortTerm } from "./shared";
 import { trainingApi, type TermDaysOff, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 
 export interface DayOff { date: string; note: string }
@@ -87,7 +87,7 @@ export function WeekStrip({ year, terms, label = "Các tuần của năm học",
   year: Pick<TrainingYear, "week1_monday">; terms: TrainingTerm[]; label?: string; daysOff?: DayOff[]; undeclared?: number[];
 }) {
   const weeks = yearWeeks(year, terms, daysOff);
-  if (!weeks.length) return <p className="campus-note">Chưa có học kỳ nào nên chưa có lịch tuần.</p>;
+  if (!weeks.length) return <Empty>Chưa có học kỳ nào nên chưa có lịch tuần.</Empty>;
   const groups: { term?: string; weeks: StripWeek[] }[] = [];
   for (const week of weeks) {
     const last = groups[groups.length - 1];

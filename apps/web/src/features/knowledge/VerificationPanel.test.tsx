@@ -29,7 +29,7 @@ describe("VerificationPanel", () => {
   it("says so when nothing was dropped and reports a failure", async () => {
     api.verification.mockResolvedValueOnce({ ...report, rejected: {}, rejected_total: 0, rejected_share: 0 });
     render(<VerificationPanel />);
-    expect(await screen.findByText(/Chưa có ý nào bị bỏ/)).toBeTruthy();
+    expect(await screen.findByText(/Không có ý nào bị bỏ/)).toBeTruthy();
     cleanup();
     api.verification.mockImplementation(() => Promise.reject(new Error("Chỉ quản trị tri thức mới xem được.")));
     render(<VerificationPanel />);

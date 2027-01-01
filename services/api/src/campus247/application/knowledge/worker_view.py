@@ -3,9 +3,9 @@ from __future__ import annotations
 
 SILENT_AFTER_SECONDS = 60
 LABELS = {
-    "RESOURCE_WAIT": "Bộ xử lý nền đang chờ máy chủ có đủ bộ nhớ trống; tài liệu sẽ tự chạy tiếp.",
-    "MODEL_WAIT": "Bộ xử lý nền đang chờ dịch vụ tìm kiếm theo nghĩa khởi động; tài liệu sẽ tự chạy tiếp.",
-    "DEPENDENCY_WAIT": "Bộ xử lý nền đang chờ kết nối lại cơ sở dữ liệu; tài liệu sẽ tự chạy tiếp.",
+    "RESOURCE_WAIT": "Hệ thống đang chờ máy chủ có đủ bộ nhớ trống; tài liệu sẽ tự chạy tiếp.",
+    "MODEL_WAIT": "Hệ thống đang chờ phần tìm kiếm theo nghĩa khởi động; tài liệu sẽ tự chạy tiếp.",
+    "DEPENDENCY_WAIT": "Hệ thống đang kết nối lại kho dữ liệu; tài liệu sẽ tự chạy tiếp.",
 }
 STAGES = {"QUEUED": "Đang chờ đến lượt", "OCR": "Đang nhận dạng chữ trên ảnh quét", "EXTRACT": "Đang đọc tệp",
           "CHUNK_EMBED": "Đang chia đoạn và lập chỉ mục nghĩa", "REVIEW": "Đang kiểm tra tự động"}
@@ -18,7 +18,7 @@ def worker_view(status: dict | None) -> dict:
     seen = status["heartbeat_at"].isoformat()
     if status["state"] == "STOPPED" or status["age_seconds"] > SILENT_AFTER_SECONDS:
         return {"running": False, "state": "STOPPED", "seen_at": seen,
-                "label": "Bộ xử lý nền không chạy: tài liệu mới và lượt cào sẽ đứng yên cho tới khi quản trị hệ thống bật lại."}
+                "label": "Hệ thống tạm ngừng đọc tài liệu mới và lấy tài liệu từ trang nguồn. Quản trị hệ thống cần bật lại bộ xử lý nền."}
     return {"running": True, "state": status["state"], "label": LABELS.get(status["state"], ""), "seen_at": seen}
 
 

@@ -34,10 +34,9 @@ export function AssignmentsPanel({ section, open }: { section: ClassDetail; open
   const { items } = list.data;
   return (
     <>
-      {staff && (adding ? <section className="campus-panel rec-panel" aria-label="Giao bài tập"><AssignmentForm sectionId={section.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></section>
-        : <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setAdding(true)}><Plus size={18} aria-hidden="true" />Giao bài tập</button>)}
+      {staff && adding && <section className="campus-panel rec-panel" aria-label="Giao bài tập"><AssignmentForm sectionId={section.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></section>}
       <section className="campus-panel rec-panel" aria-label={t("asg.title")}>
-        <h2>{t("asg.title")}</h2>
+        <div className="campus-panel-head"><h2>{t("asg.title")}</h2>{staff && !adding && <button type="button" className="fluent-btn-primary" onClick={() => setAdding(true)}><Plus size={18} aria-hidden="true" />Giao bài tập</button>}</div>
         {items.length === 0 ? <Empty>{t(staff ? "asg.noneStaff" : "asg.none")}</Empty> : <ul className="rec-sessions">{items.map(item => <Line key={item.id} item={item} staff={staff} />)}</ul>}
       </section>
     </>

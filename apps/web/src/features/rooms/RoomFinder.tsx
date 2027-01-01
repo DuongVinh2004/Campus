@@ -217,7 +217,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
         </div>
       </header>
 
-      <div className="campus-segments" role="group" aria-label={t("rooms.1")}>
+      <div className="campus-segments tr-tabs" role="group" aria-label={t("rooms.1")}>
         {mayApprove && <button type="button" aria-pressed={tab === "approve"} onClick={() => setPicked("approve")}>{t("rooms4.11")} {Boolean(approvals?.count) && <small>{approvals?.count}</small>}</button>}
         <button type="button" aria-pressed={tab === "find"} onClick={() => setPicked("find")}>{t("rooms5.find")}</button>
         <button type="button" aria-pressed={tab === "mine"} onClick={() => setPicked("mine")}>{t("rooms.20")} {activeBookings.length > 0 && <small>{activeBookings.length}</small>}</button>

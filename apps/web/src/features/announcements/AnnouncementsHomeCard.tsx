@@ -29,7 +29,7 @@ export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
     <section aria-labelledby="home-announcements-title" className="campus-panel today-panel">
       <header>
         <h2 id="home-announcements-title">{t("newsCard.title")}</h2>
-        <Link href="/announcements" className="today-link">{t("newsCard.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
+        <Link href="/announcements" className="today-link" aria-label={t("newsCard.all")}>{t("today.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
       </header>
       {error ? <LoadProblem text={error} onRetry={() => setTurn(value => value + 1)} /> : !items ? <p role="status" className="today-empty">{t("newsCard.loading")}</p> : items.length === 0 ? (
         <p className="today-empty" data-quiet><MailOpen size={20} aria-hidden="true" />{t("newsCard.empty")}</p>

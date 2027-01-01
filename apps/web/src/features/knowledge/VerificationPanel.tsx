@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { CircleCheck } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { Field } from "@/components/shared/fields";
 import { fullDate } from "@/lib/vn-date";
@@ -75,7 +76,7 @@ export function VerificationPanel() {
             <div className="campus-figure"><span>Ý phải đối chiếu nghĩa</span><strong>{report.semantic.toLocaleString("vi-VN")}</strong><small>Diễn đạt khác với nguồn</small></div>
           </div>
           {spike && <p role="status" className="campus-alert" data-tone="warning"><span><strong>Số ý bị bỏ tăng bất thường.</strong> Ngày {fullDate(spike.day)} có {spike.count.toLocaleString("vi-VN")} ý bị bỏ, hơn gấp đôi mức trung bình 7 ngày trước ({spike.average.toLocaleString("vi-VN")} ý mỗi ngày). Hãy rà nguồn mới phát hành hoặc thay đổi gần đây.</span></p>}
-          {reasons.length === 0 ? <p className="campus-note">Chưa có ý nào bị bỏ trong khoảng này.</p> : (
+          {reasons.length === 0 ? <div className="campus-empty-state"><CircleCheck aria-hidden="true" /><p>Không có ý nào bị bỏ trong khoảng này.</p></div> : (
             <div><h3 className="kb-subhead">Vì sao bị bỏ</h3>
               <ul className="kb-bars">{reasons.map(([reason, n]) => <li key={reason}><strong>{REASON_LABEL[reason] ?? "Lý do khác"}</strong><span>{n} ý</span><i aria-hidden="true"><b style={{ width: `${Math.round(n / most * 100)}%` }} /></i></li>)}</ul></div>
           )}
