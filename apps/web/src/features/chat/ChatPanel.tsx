@@ -15,13 +15,15 @@ import { VoiceInput } from "../input/VoiceInput";
 import type { CitationSourceBinding } from "./CitationSource";
 import type { FeedbackRating } from "./AnswerFeedback";
 import type { CaseKind } from "./case-intent";
-import type { AssistantBlock } from "./ChatMarkdown";
+import type { AssistantBlock } from "./answer-marks";
+import { loadAnswer } from "./AssistantContent";
 import { STARTER_GROUPS } from "./starters";
 import { ChatSuggestionCards } from "./ChatSuggestionCards";
 import { AssistantTurn, UserTurn, WaitingTurn } from "./ChatTurn";
 import type { AgentProgress } from "./sse";
 
-export { AssistantContent, type AssistantBlock } from "./ChatMarkdown";
+export { AssistantContent } from "./AssistantContent";
+export type { AssistantBlock } from "./answer-marks";
 export { splitGuidance } from "./chat-text";
 
 export interface ChatCitation {
@@ -176,6 +178,7 @@ export function ChatPanel({
   const composerTouched = useRef(false);
   const appliedDraft = useRef(initialDraft);
   useEffect(() => { setComposerReady(true); }, []);
+  useEffect(() => { const timer = setTimeout(() => void loadAnswer().catch(() => {}), 1200); return () => clearTimeout(timer); }, []); // in hand before the first answer comes
   useEffect(() => {
     if (appliedDraft.current === initialDraft) return;
     appliedDraft.current = initialDraft;
@@ -302,7 +305,8 @@ export function ChatPanel({
         {chatContext && <div className="campus-context-anchor">{chatContext}</div>}
         {!hideHeader && <div className="campus-chat-header">
           <div>
-            {!isSidebarOpen && <>
+            {/* On a phone the list lies over the page, and the button under it is where the focus goes back to. */}
+            {(isMobile || !isSidebarOpen) && <>
               <button type="button" className="campus-icon-btn" onClick={onOpenHistory || (() => setIsSidebarOpen(true))}
                 title={onOpenHistory ? t("chat.25") : t("chat.40")} aria-label={onOpenHistory ? t("chat.25") : t("chat.40")}><PanelLeft size={20} aria-hidden="true" /></button>
               {onClearMessages && <button type="button" className="campus-icon-btn" onClick={onClearMessages} title={t("chat.5")} aria-label={t("chat.5")}><SquarePen size={19} aria-hidden="true" /></button>}
@@ -335,6 +339,7 @@ export function ChatPanel({
           ref={scrollAreaRef}
           onScroll={handleScroll}
           role="log"
+          aria-busy={isStreaming || undefined} /* read once it is written, not word by word */
           aria-label={t("chat.26")}
           className="campus-chat-log flex-1 overflow-y-auto w-full px-4 flex flex-col"
         >
