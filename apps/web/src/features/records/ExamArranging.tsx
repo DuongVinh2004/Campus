@@ -5,8 +5,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Field, SearchField } from "@/components/shared/fields";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { examsApi, type ExamLine } from "@/lib/study-api";
 import { slotText } from "@/lib/vn-date";
+import { Code } from "@/components/shared/Code";
 import { Empty, Forbidden, Loading, LoadError, matches, RecordOutcome, TermSelect, useLoad, useRecordWrite } from "./shared";
 
 const TOGETHER = 40; // the API takes this many in one go
@@ -50,21 +52,20 @@ function Lists({ data, onTerm, onDone }: { data: Awaited<ReturnType<typeof exams
     <section className="campus-panel rec-panel" aria-label="Danh sách dự thi">
       <h2>{coming.filter(x => x.status === "PUBLISHED").length}/{coming.length} kỳ thi sắp tới đã công bố danh sách</h2>
       <div className="tr-filters"><TermSelect terms={data.terms} value={data.term_id ?? ""} onChange={onTerm} />{data.items.length >= 8 && <SearchField label="Tìm lớp" value={words} placeholder="Mã lớp hoặc học phần" onChange={setWords} />}</div>
-      <div className="campus-quick" role="group" aria-label="Thời gian thi"><button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Sắp thi <small>{coming.length}</small></button><button type="button" aria-pressed={past} onClick={() => { setPast(true); setFilter("all"); }}>Đã thi <small>{data.items.length - coming.length}</small></button></div>
-      {!past && <div className="campus-quick" role="group" aria-label="Lọc theo tình trạng">{chip("all", "Tất cả")}{chip("none", "Chưa lập")}{chip("draft", "Bản nháp")}{chip("stale", "Cần lập lại")}{chip("lacking", "Thiếu giám thị")}</div>}
+      <div className="campus-quick" role="group" aria-label="Lọc kỳ thi"><button type="button" aria-pressed={!past && filter === "all"} onClick={() => { setPast(false); setFilter("all"); }}>Sắp thi <small>{coming.length}</small></button>{!past && <>{chip("none", "Chưa lập")}{chip("draft", "Chưa công bố")}{chip("stale", "Cần lập lại")}{chip("lacking", "Thiếu giám thị")}</>}<button type="button" aria-pressed={past} onClick={() => { setPast(true); setFilter("all"); }}>Đã thi <small>{data.items.length - coming.length}</small></button></div>
       {shown.length === 0 && <Empty>Không có kỳ thi nào.</Empty>}
       <div className="contents" data-one-save>
       {shown.length > 0 && (
         <ul className="campus-entries">{shown.slice(0, 80).map(x => (
           <li key={x.exam_id} className="campus-entry rec-exam-line">
-            {!past && <input type="checkbox" aria-label={`Chọn ${x.course_name}, lớp ${x.section_code}`} checked={picked.has(x.exam_id)} disabled={x.status === "PUBLISHED" || (!picked.has(x.exam_id) && picked.size >= TOGETHER)} onChange={() => flip(x.exam_id)} />}
+            {!past && <label className="rec-tick"><input type="checkbox" aria-label={`Chọn ${x.course_name}, lớp ${x.section_code}`} checked={picked.has(x.exam_id)} disabled={x.status === "PUBLISHED" || (!picked.has(x.exam_id) && picked.size >= TOGETHER)} onChange={() => flip(x.exam_id)} /></label>}
             <div className="campus-entry-what">
-              <strong><Link href={`/exams?id=${encodeURIComponent(x.exam_id)}`}>{x.course_name}, lớp {x.section_code}</Link></strong>
+              <strong><Link href={`/exams?id=${encodeURIComponent(x.exam_id)}`}>{x.course_name}, lớp <Code>{x.section_code}</Code></Link></strong>
               <span>{x.kind_label} · {slotText(x.starts_at, x.ends_at, t)} · {x.rooms!.join(", ") || "chưa có phòng"}</span>
               <span>{x.students} sinh viên, {x.seats} chỗ{x.proctors_lacking! > 0 && ` · thiếu ${x.proctors_lacking} giám thị`}{past && x.recorded && ` · ${x.absent} vắng thi`}</span>
               {x.stale!.map(line => <small key={line} className="campus-warn">{line}</small>)}
             </div>
-            <span className="campus-pill" data-tone={x.stale!.length ? "warning" : x.status === "PUBLISHED" ? "success" : x.status === "DRAFT" ? "info" : undefined}>{x.stale!.length ? "Cần lập lại" : x.status_label}</span>
+            <span className="campus-pill" data-tone={x.stale!.length ? "warning" : x.status === "DRAFT" ? "info" : undefined}>{x.stale!.length ? "Cần lập lại" : x.status_label}</span>
           </li>
         ))}</ul>
       )}

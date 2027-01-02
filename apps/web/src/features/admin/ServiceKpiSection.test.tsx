@@ -24,7 +24,7 @@ describe("ServiceKpiSection", () => {
   it("shows each figure with what it is computed from", () => {
     render(<ServiceKpiSection kpis={base} />);
     expect(screen.getByTestId("kpi-sla").textContent).toContain("75%");
-    expect(screen.getByTestId("kpi-sla").textContent).toContain("3/4 hồ sơ");
+    expect(screen.getByTestId("kpi-sla").textContent).toContain("3 trong 4 hồ sơ đã đóng");
     expect(screen.getByTestId("kpi-csat").textContent).toContain("4,5 / 5");
     expect(screen.getByTestId("kpi-csat").textContent).toContain("2 lượt");
     expect(screen.getByTestId("kpi-first-response").textContent).toContain("2,5 giờ");
@@ -34,7 +34,8 @@ describe("ServiceKpiSection", () => {
 
   it("says how many open cases are already late next to the figure about closed ones", () => {
     render(<ServiceKpiSection kpis={{ ...base, open_past_due: 7 }} />);
-    expect(screen.getByTestId("kpi-sla").textContent).toContain("3/4 hồ sơ đã đóng đúng hạn; 7 hồ sơ chưa đóng đã quá hạn");
+    expect(screen.getByTestId("kpi-past-due").textContent).toContain("Đang quá hạn7");
+    expect(screen.getByTestId("kpi-past-due").dataset.tone).toBe("danger");
   });
 
   it("says when there is nothing to measure yet", () => {

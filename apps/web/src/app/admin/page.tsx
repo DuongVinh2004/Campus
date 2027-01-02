@@ -39,6 +39,7 @@ export default function AdminDashboardPage() {
       <header className="campus-page-heading">
         <div>
           <h1><PageMark />Tổng quan vận hành</h1>
+          {OPS_ENABLED && <p>Số liệu dùng hằng ngày, tài khoản, nhật ký thao tác và tình trạng máy chủ.</p>}
           {!OPS_ENABLED && <p role="status">Bản dựng này chưa bật dịch vụ vận hành (hồ sơ, phòng, lịch), nên chưa có số liệu để hiển thị.</p>}
         </div>
       </header>

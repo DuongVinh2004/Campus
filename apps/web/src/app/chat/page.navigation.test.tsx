@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import ChatPage from "./page";
 import { ChatDraftActor, ChatDraftSessionProvider, chatDraftActorScope } from "../../features/chat/route-drafts";
 import { FAILED_GUIDANCE } from "../../features/chat/sse";
+import "../../features/chat/ChatMarkdown"; // fetched on demand by the page: brought in here so that the first test does not pay for it
 
 vi.mock("../../components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) =>
   <ChatDraftActor value={chatDraftActorScope({ user_id: "student-a", roles: ["STUDENT"] })}><main>{children}</main></ChatDraftActor> }));

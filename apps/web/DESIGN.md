@@ -13,7 +13,10 @@ Values live in `src/styles/tokens.css`; components use the tokens, never a colou
 - Dark: the same tokens with dark values, for every screen.
 - Typography: Be Vietnam Pro, self-hosted, weights 400 to 700. Running text is at least 15px, nothing is smaller than 13px, inputs on a phone are 16px.
 - No uppercase labels above headings. Headings wrap naturally (`text-wrap: pretty`), Vietnamese compound words are not split to balance a line.
-- Spacing: 4px base; 8/12/16/24/32/40/48. Cards 18px radius, inputs/buttons 12px.
+- Nine text sizes and no others, written in rem so that they follow the letter size set in the browser: 13 label, 14 secondary, 15 running text, 16 row titles and leads, 18 and 20 panel headings, 24 figures and the heading of an empty page, 30 page title, 36 greeting (`--font-size-xs` to `--font-size-display`). On a phone the last four are 18, 20, 24 and 28.
+- Spacing: 4px base; 4/8/12/16/20/24/32/40/48. Three values hold every page together: `--gutter` (edge of the page: 32, 24 on a tablet, 16 on a phone), `--card-pad` (inside a card: 24, 16 on a phone), `--card-gap` (between cards: 20, 16 on a phone). What is not text (a row that lights up, a quiet button) may stand out of the text edge by its own padding; the text itself always starts on the edge.
+- Corners: 6 marks, 8 small controls, 12 buttons and fields, 18 cards, 24 the first field and dialogs, or fully round (`--radius-*`).
+- Icons: 14, 16, 18, 20, 24 or 28px, one line weight (1.7px) at every size. Empty-state pictures are the exception.
 - Elevation: borders and restrained shadows. No acrylic panels, neon gradients, glowing blobs or animated status claims.
 
 ## Layout and navigation
@@ -22,6 +25,9 @@ Values live in `src/styles/tokens.css`; components use the tokens, never a colou
 - `/` is the page after sign-in: what is on today and what waits for this account. Every role has its own figures and tasks there.
 - Navigation keeps role filtering and existing environment-specific destinations. Each page sets its own browser tab title.
 - No duplicated global navigation inside content. Page header gives title, purpose, and one main action.
+- The first screen after sign-in opens on one deep blue field (`--gradient-deep`) that holds the greeting, the question box and one white card with what comes next. The sign-in page has the same field. Nothing else in the product uses it.
+- Every page fills the content width. Help and privacy put their parts side by side where there is room; running text stays under 96 characters a line.
+- One place for "this data is simulated": the foot of the page. A page with no other sentence says it under its title.
 - A page that needs an account shows one sign-in card to visitors, not a list of failed parts. A page for another role shows one card that says who it is for.
 - Empty states explain what is missing and offer a relevant next step. Never manufacture academic records; simulated data is labelled as simulated.
 
@@ -36,14 +42,25 @@ All of it lives in `src/styles/desktop.css`, in `min-width` queries, so the phon
 
 ## Components
 Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus-facts`, `.campus-field`, `.campus-note`, `.campus-alert[data-tone]`, `.campus-empty-state[data-tone]`, `.campus-pill[data-tone]`, `.campus-sheet`, `.campus-skeleton`, `.fluent-btn-primary`, `.fluent-btn-secondary`, `.btn-danger`. `src/components/shared/fields.tsx`, `DateInput.tsx`, `DetailList.tsx` and `AccessibleDialog.tsx` wrap the common parts.
+- Three kinds of switching, each with one look everywhere: the parts of a page are underlined tabs (`.tr-tabs`); two to four views of one list are a segmented control (`.campus-segments`); filters and quick picks are bordered chips (`.campus-quick`, `.campus-filter-chips`), the chosen one tinted with a blue border.
+- Underlined tabs that change the page in place are real tabs (`role=tab`, `tabKeys`, a panel they name); those that change the address are links. A filter is a pressed button, never a tab.
+- The heading of a panel, of an opened record and of a dialog is 20px, as heavy as the base rule says.
+- What changes without a move of the focus is said aloud: `ResultCount` after a search or a filter, `aria-busy` while an answer is written. When a press takes its own button away, `keepFocus` puts the focus on the part around it.
+- Key figures of one panel stand in one strip divided by hairlines, not in separate grey boxes (`.campus-panel .campus-figures`).
+- In a long list only what is late or waits for this person may be a coloured label. The rest is plain text with an icon (`.campus-pill[data-plain]`, `CaseStatus plain`).
+- A title that opens its row is black like other titles, and the whole text of the row can be pressed. Blue text is for links inside sentences and for quiet actions.
 - One main button at a time: brand blue, white text. Secondary: surface with border. Destructive actions keep explicit labels and confirmation, and focus starts on the safe button.
 - A button says what happens ("Gửi hồ sơ"), not "OK". Avoid buttons that are disabled without saying why. A review tick that guards sending stays required.
 - Forms open next to the row they belong to: visible label, helpful description, error tied to its field, preserved draft, clear preview before commit.
 - Lists/tables: readable row spacing, aligned columns, selected row state; on a phone a table becomes rows or scrolls inside itself, never the page.
 - Dialogs are centred on a desktop and sheets from the bottom on a phone. They trap/restore focus and close with Escape.
 - Chat: quiet canvas, prominent composer, useful prompt cards, accessible history drawer, source references near answers.
-- Loading: stable skeleton or concise status, no jump when the data comes.
-- Failure: the panel says what failed and offers "Thử lại". A list that could not be read is never called empty, and a sign-in is offered only when the server says the session has ended.
+- How many there are stands beside a title as one grey pill (`.campus-count`); in a card that folds inside another, as "(n)" at the end of its line.
+- Two columns end near each other. What makes them uneven is moved, not left as a hole: the cards keep the order of a phone in the page and a wide screen places them by grid (`.today-grid`, `.acc-columns`).
+- Two things fold, each with one look: a card whose own line is its title (20px, grey arrow at the right edge: `.drafts`, `.rooms-group`, `.campus-folds` alone in its card) and a part inside a card (`.campus-more`, blue 15px).
+- Loading: the outline of the rows that are coming (`.campus-skeleton` in a list, `.card-skeleton` for a card), white with grey bones, never a grey slab; one sentence with `role=status` beside it; no jump when the data comes.
+- A list that is empty has a title that says what is missing and, where there is one, the next step (`Empty title action`).
+- Failure: the panel says what failed and offers "Thử lại". A list that could not be read is never called empty. `useErrorWords` chooses the sentence: a visitor is asked to sign in, only a session that really ended is called ended, and a locked account is told once for the whole page. A page of another role says whose it is (`LoadError`, `Forbidden`), without "Thử lại".
 - One outcome is told once: on the page, or as a toast, not both.
 - A toast says "saved" only when something was saved. Asking, checking and previewing are silent.
 - Internal codes and history are folded away; people see names, dates and states in Vietnamese.
@@ -90,9 +107,11 @@ One thing has one name on every page. New text follows these; `src/lib/i18n/{vi,
 - Errors: "Chưa … được. Hãy thử lại.", or the server's own sentence. No codes, no English, no blame. A refusal names the rule in words.
 - Examples in a field start with "Ví dụ:"; a field that may stay empty says "(không bắt buộc)". Quotes are curly.
 - In a student's own mouth the person is "tôi" ("Tôi đang vướng ở trang này"); the page calls them "bạn".
-- Names of people, courses and offices instead of codes and ids, in lists, notifications and the audit log.
+- Names of people, courses and offices instead of codes and ids, in lists, notifications and the audit log. A code that is needed stands in `Code` and is never broken over two lines.
+- Hours are written "07:00 – 09:00" (`clockRange`), dates "Thứ Hai 04/01" or "04/01/2027". A field of date or time has our own icon in the accent of the theme.
+- A session that is off stays in its place in the timetable, struck through, and says where it is made up; the one that stands for it names the planned day. The reason is for the lecturer and the office.
 - English: case, Academic assistant, Training Office, One-stop office, university.
 - The student pages, the assistant, sign-in, privacy and the shared parts exist in Vietnamese and English. The staff, training, knowledge and administration pages, the lecturer's tools, course registration and the eligibility check are in Vietnamese only: their rules and their data come from the server in Vietnamese.
 
 ## Validation
-Check main routes at 1920, 1440, 1180, 768 and 390px; every role and a signed-out visitor; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.
+Check main routes at 1920, 1440, 1180, 768, 390 and 320px, with the letter spacing of WCAG 1.4.12; every role and a signed-out visitor; keyboard navigation; menu dismissal and focus restoration; light/dark themes; long Vietnamese text; errors and empty states. Browser screenshots support visual review, not an assertion of usability or complete accessibility compliance.

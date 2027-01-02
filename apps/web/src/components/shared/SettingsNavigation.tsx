@@ -11,5 +11,5 @@ export function SettingsNavigation({ active }: { active: "privacy" | "memory" | 
     { key: "privacy", href: "/privacy", label: t("settings.privacy"), icon: ShieldCheck },
     { key: "memory", href: "/memory", label: t("settings.memory"), icon: Brain },
     { key: "notifications", href: "/notifications", label: t("settings.notifications"), icon: Bell },
-  ].map(item => <Link key={item.key} href={item.href} aria-current={active === item.key ? "page" : undefined}><item.icon size={17} />{item.label}</Link>)}</nav>;
+  ].map(item => <Link key={item.key} href={item.href} aria-current={active === item.key ? "page" : undefined}><item.icon size={18} />{item.label}</Link>)}</nav>;
 }

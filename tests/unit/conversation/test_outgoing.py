@@ -1,5 +1,6 @@
 """A model outside never reads the contact details, codes and identity numbers a person typed, in this question or an earlier one."""
 import dataclasses
+import unicodedata
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,8 @@ AN = SimpleNamespace(subject_id="a", display_name="Nguyễn Văn An", student_co
     ("MSV0309867 của em", "[mã sinh viên] của em"),
     ("nguyễn  văn an, 0309867, học lại môn này được không", "[họ tên], [mã sinh viên], học lại môn này được không"),
     ("mã hồ sơ 2026122800123 xử lý đến đâu", "mã hồ sơ [dãy số] xử lý đến đâu"),
+    ("em la Nguyen Van An, hoc lai mon nay duoc khong", "em la [họ tên], hoc lai mon nay duoc khong"),
+    (unicodedata.normalize("NFD", "em là Nguyễn Văn An"), "em là [họ tên]"),
 ])
 def test_what_a_student_typed(typed, sent):
     assert typed_for_model(typed, AN) == sent
@@ -33,6 +36,13 @@ def test_what_a_student_typed(typed, sent):
 ])
 def test_an_ordinary_question_leaves_as_it_was_typed(question):
     assert mask_typed(question) == question == typed_for_model(question, AN)
+
+
+def test_a_code_is_found_without_its_dash_and_a_name_of_one_syllable_stays_a_word():
+    someone = SimpleNamespace(subject_id="b", display_name="An", student_code="SIM-0000001")
+    assert typed_for_model("SIM0000001 hỏi về an toàn lao động, mã sim 0000001", someone) == "[mã sinh viên] hỏi về an toàn lao động, mã [mã sinh viên]"
+    minh = SimpleNamespace(subject_id="c", display_name="Đỗ Ánh", student_code="SIM-0000002")
+    assert typed_for_model("do anh em ở xa nên đỗ anh văn muộn, em là Do Anh", minh).endswith("em là [họ tên]")
 
 
 def test_the_name_of_an_office_account_is_not_a_personal_name():
@@ -54,3 +64,16 @@ def test_earlier_messages_of_the_person_are_masked_and_the_answers_are_not():
     assert sent.query == "gọi lại cho em số [số điện thoại] nhé"
     assert [t.content for t in sent.history.turns] == ["em là [họ tên], số [số điện thoại]", "Bạn gọi Trạm Y tế: 0243.869.1834"]
     assert turn.query.endswith("0912-345-678 nhé") and for_model(sent, AN) == sent
+
+
+def test_the_lecture_assistant_sends_neither_the_name_nor_the_code_of_the_student_who_asks():
+    """It keeps the other figures of a question, which are figures of the lecture, as signs it can turn back."""
+    from campus247.application.learning.study_assistant import LearningStudyAssistant
+    from campus247.application.learning.study_text import Veil
+    typed = f"Em là {AN.display_name}, {AN.student_code}: vì sao 192.168.1.10 là địa chỉ riêng?"
+    p = {"question": typed, "quote": "", "student_answer": typed, "history": [{"role": "student", "text": typed}]}
+    veil = Veil()
+    seen = LearningStudyAssistant._study_masked(p, veil, AN)
+    for text in (seen["question"], seen["student_answer"], seen["history"][0]["text"]):
+        assert text.startswith("Em là [họ tên], [mã sinh viên]: vì sao [ĐỊA_CHỈ_")
+        assert AN.display_name not in text and AN.student_code not in text and "192.168.1.10" in veil.restore(text)

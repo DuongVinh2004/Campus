@@ -12,9 +12,9 @@ import { StudentRecords } from "./StudentRecords";
 import { TranscriptView } from "./TranscriptView";
 import { away, classDetail, markSheet, recordPreview } from "./test-data";
 
-const here = vi.hoisted(() => ({ query: "", went: [] as string[], roles: ["TRAINING_OFFICER"] }));
+const here = vi.hoisted(() => ({ query: "", went: [] as string[], roles: ["TRAINING_OFFICER"], id: "u-1" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (to: string) => here.went.push(to) }), usePathname: () => "/student-records", useSearchParams: () => new URLSearchParams(here.query) }));
-vi.mock("@/lib/shell-actor", async original => ({ ...(await original<object>()), useShellActor: () => ({ roles: here.roles, loaded: true }) }));
+vi.mock("@/lib/shell-actor", async original => ({ ...(await original<object>()), useShellActor: () => ({ id: here.id, roles: here.roles, loaded: true }) }));
 vi.mock("@/lib/features", async original => ({ ...(await original<object>()), useNavEnabled: () => () => true }));
 beforeEach(() => { Object.assign(here, { query: "", went: [], roles: ["TRAINING_OFFICER"] }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -36,7 +36,7 @@ it("finds a student from three characters on, and opens the record under its own
   const api = fakeApi({ "GET /v1/student-records\\?q=0212": () => ({ items: [{ student_code: "0212367", display_name: "Sinh viên thử", class_code: "66PM1" }], more: true, limit: 20, all_students: true }) });
   here.query = "q=0212";
   rerender(<StudentRecords />);
-  expect((await screen.findByRole("link", { name: /0212367 Sinh viên thử/ })).getAttribute("href")).toBe("/student-records?code=0212367&q=0212");
+  expect((await screen.findByRole("link", { name: /Sinh viên thử\s*0212367/ })).getAttribute("href")).toBe("/student-records?code=0212367&q=0212");
   expect(screen.getByText(/Chỉ hiện 20 người đầu tiên/)).toBeTruthy();
   expect(api.calls).toHaveLength(1);
 });
@@ -66,6 +66,18 @@ it("offers the lectures only to the people of the class, never to a head who wou
   };
   expect(await open(["HEADS"])).toBe(false);
   expect(await open(["TEACHES", "HEADS"])).toBe(true);
+});
+
+it("says that a class is not there without offering to load it again, which is for a failure", async () => {
+  fakeApi({ "GET /v1/classes/s1": () => ({ status: 404, body: { status: 404, code: "NOT_FOUND", detail: "Không tìm thấy lớp học phần." } }) });
+  render(<ConfirmProvider><ClassDetail id="s1" tab="students" session={null} /></ConfirmProvider>);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không tìm thấy lớp học phần.");
+  expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Tất cả các lớp" })).toBeVisible();
+  cleanup();
+  fakeApi({ "GET /v1/classes/s1": () => ({ status: 503, body: { status: 503, code: "DOWN", detail: "Hệ thống đang bận." } }) });
+  render(<ConfirmProvider><ClassDetail id="s1" tab="students" session={null} /></ConfirmProvider>);
+  expect(await screen.findByRole("button", { name: /Thử lại/ })).toBeVisible();
 });
 
 it("asks nothing for a person who may not open records", () => {
@@ -146,6 +158,21 @@ it("leaves a course with marks to the training office, which gives a reason", as
   expect(screen.getByLabelText(/Lý do mở lại cơ cấu/)).toBeTruthy();
 });
 
+it("tells of a request for a new marking that was sent instead of offering another, and offers one again after the answer", async () => {
+  const result = { score_x10: 73, letter: "B", standing: "NORMAL" as const, standing_label: "", published_at: "2026-12-26T00:00:00Z", version: 1 };
+  const sent = { id: "t-9", code: "HS-2027-000009", status: "SUBMITTED" as const, open: true };
+  let now = own({ status: "PUBLISHED", marks: { qt: 80, thi: 73 }, result, appeal: { open: true, code: "OPEN", until: "2027-01-06", why: "" }, appeal_case: sent });
+  fakeApi({ "GET /v1/grades/sections/s1/me": () => now });
+  render(<MyMarks sectionId="s1" courseName="Toán & Lý" />);
+  expect((await screen.findByRole("link", { name: "Xem hồ sơ phúc khảo" })).getAttribute("href")).toBe("/tickets?id=t-9");
+  expect(screen.queryByRole("link", { name: "Xin phúc khảo" })).toBeNull();
+  cleanup();
+  now = { ...now, appeal_case: { ...sent, status: "REJECTED", open: false } };
+  render(<MyMarks sectionId="s1" courseName="Toán & Lý" />);
+  expect(await screen.findByRole("link", { name: "Xin phúc khảo" })).toBeTruthy();
+  expect(screen.getByText(/đã có kết quả/)).toBeTruthy();
+});
+
 it("asks to correct only the marks that were changed, with the case number for an appeal", async () => {
   const api = fakeApi(WRITE);
   const sheet = markSheet({ status: "PUBLISHED" });
@@ -177,4 +204,23 @@ it("keeps the course whose scheme is being written while another one is searched
   fireEvent.change(screen.getByRole("searchbox", { name: "Tìm học phần" }), { target: { value: "PM1007" } });
   expect((within(screen.getByRole("form")).getAllByLabelText("Trọng số (%)")[0] as HTMLInputElement).value).toBe("35");
   expect(screen.getAllByText(/^Học phần số/).map(name => name.textContent)).toEqual(["Học phần số 2", "Học phần số 7"]);
+});
+
+it("offers the records this person opened since the page was loaded, and none of anybody else", async () => {
+  const person = (code: string, name: string) => ({ person: { student_code: code, display_name: name, class_code: "66PM1", program_code: null, cohort: null }, contact: {}, classes: [], transcript: null });
+  fakeApi({ "GET /v1/student-records/0212367": () => person("0212367", "Nguyễn An"), "GET /v1/student-records/0212368": () => person("0212368", "Trần Bình") });
+  for (const [code, name] of [["0212367", "Nguyễn An"], ["0212368", "Trần Bình"], ["0212367", "Nguyễn An"]]) {
+    here.query = `code=${code}`;
+    render(<StudentRecords />);
+    await screen.findByRole("heading", { name });
+    cleanup();
+  }
+  here.query = "";
+  render(<StudentRecords />);
+  expect(screen.getAllByRole("link", { name: /Mở hồ sơ/ }).map(link => link.getAttribute("href"))).toEqual(["/student-records?code=0212367", "/student-records?code=0212368"]);
+  cleanup();
+  here.id = "u-2";
+  render(<StudentRecords />);
+  expect(screen.queryByText("Bạn vừa mở")).toBeNull();
+  here.id = "u-1";
 });

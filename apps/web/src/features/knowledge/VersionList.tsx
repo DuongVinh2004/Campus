@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AlertCircle, FileText } from "lucide-react";
-import { SearchField } from "@/components/shared/fields";
+import { Field, SearchField } from "@/components/shared/fields";
 import { LIBRARY_GROUPS, jobText, isWorking, hasFailed, searchKey, versionStatus, versionText, type LibraryGroup, type PlatformState } from "./platform-model";
 
 const PAGE = 30;
@@ -30,14 +30,14 @@ export function VersionList({ state, selected, busy, onChoose, onAdd }: {
         <button type="button" className="fluent-btn-primary" onClick={onAdd}>Tiếp nhận tài liệu</button></div>
     </section>
   );
-  return (
-    <section className="campus-panel kb-list" aria-label="Danh sách tài liệu">
+  return <>
+    <div className="kb-find">
       <SearchField label="Tìm tài liệu" value={query} placeholder="Tên, tệp hoặc trạng thái" onChange={value => { setQuery(value); setLimit(PAGE); }} />
-      <div className="campus-quick" role="group" aria-label="Lọc theo trạng thái">
-        {LIBRARY_GROUPS.filter(g => g.key === "all" || g.key === group || count(g.key) > 0).map(g => (
-          <button key={g.key} type="button" aria-pressed={group === g.key} onClick={() => { setGroup(g.key); setLimit(PAGE); }}>{g.label} <small>{count(g.key)}</small></button>
-        ))}
-      </div>
+      <Field label="Trạng thái"><select value={group} onChange={event => { setGroup(event.target.value as LibraryGroup); setLimit(PAGE); }}>
+        {LIBRARY_GROUPS.filter(g => g.key === "all" || g.key === group || count(g.key) > 0).map(g => <option key={g.key} value={g.key}>{g.label} ({count(g.key)})</option>)}
+      </select></Field>
+    </div>
+    <section className="campus-panel kb-list" aria-label="Danh sách tài liệu">
       {found.length === 0 && <p role="status" className="campus-note">Không có tài liệu nào khớp. <button type="button" className="campus-text-button" onClick={() => { setQuery(""); setGroup("all"); }}>Bỏ lọc</button></p>}
       <ul>{found.slice(0, limit).map(({ version: v, job, source, status }) => (
         <li key={v.version_id}>
@@ -45,12 +45,12 @@ export function VersionList({ state, selected, busy, onChoose, onAdd }: {
             <strong>{source?.title || v.filename}</strong>
             <span>{v.filename}</span>
             <em className="campus-pill" data-tone={status.tone}>{status.text}</em>
-            {job && (isWorking(job) || hasFailed(job)) && jobText(job) && <small>{jobText(job)}</small>}
-            {!v.effective_from && !v.is_historical && !v.revoked_at && <small className="campus-warn"><AlertCircle size={15} aria-hidden="true" />Chưa có ngày hiệu lực nên chưa phát hành được</small>}
+            {job && (isWorking(job) || hasFailed(job)) && jobText(job, true) && <small>{jobText(job, true)}</small>}
+            {!v.effective_from && !v.is_historical && !v.revoked_at && <small className="campus-warn"><AlertCircle size={16} aria-hidden="true" />Chưa có ngày hiệu lực nên chưa phát hành được</small>}
           </button>
         </li>
       ))}</ul>
       {found.length > limit && <button type="button" className="fluent-btn-secondary" onClick={() => setLimit(n => n + PAGE)}>Xem thêm {Math.min(PAGE, found.length - limit)} tài liệu</button>}
     </section>
-  );
+  </>;
 }

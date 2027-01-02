@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
-import { LearningWorkspace, currentSession } from "./LearningWorkspace";
+import { LearningWorkspace, currentSession, sessionNames, sessionRows } from "./LearningWorkspace";
 import { ChangeDetails } from "./VersionChanges";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { TypedTextGuard } from "@/components/shared/unsaved";
@@ -67,6 +67,11 @@ describe("learning workspace authorization and publication",()=>{
     expect(currentSession([w9], now)?.id).toBe("w9");
     expect(currentSession([row("a", null), row("b", null)], now)?.id).toBe("a");
     expect(currentSession([], now)).toBeUndefined();
+  });
+  it("names sessions that share a title by their first document, and leaves a title of its own alone", () => {
+    const row = (id: string, title: string, first_material?: string | null) => ({ id, offering_id: offeringId, sequence_no: 1, title, description: "", starts_at: null, revision: 1, first_material });
+    const names = sessionNames([row("a", "Tuần 1: Học trên lớp", "Bài 1: Mô hình quan hệ"), row("b", "Tuần 2: Học trên lớp", null), row("c", "Tuần 3: Khóa chính", "Bài 3")]);
+    expect([...names.values()]).toEqual(["Bài 1: Mô hình quan hệ", "Học trên lớp", "Khóa chính"]);
   });
   it("opens the session a reminder points to, and says so when the class is no longer yours", async () => {
     const later = "019a0000-0000-7000-8000-000000000009";
@@ -167,7 +172,7 @@ describe("learning workspace authorization and publication",()=>{
     });
     api.write.mockResolvedValue({});
     render(<LearningWorkspace />);
-    fireEvent.click(await screen.findByText(/Cập nhật học liệu · 1 chưa xem/));
+    fireEvent.click(await screen.findByText("1 chưa xem"));
     fireEvent.click(await screen.findByRole("button", { name: "Mở phiếu ra lớp" }));
     expect(await screen.findByText("Giải thích kết quả.")).toBeTruthy();
     // The class switcher steps aside while the ticket is open, but it already points at the ticket's class.
@@ -274,5 +279,20 @@ describe("learning workspace authorization and publication",()=>{
       `/me/reader-state/${versionId}`, expect.objectContaining({page_no:3,revision:failure === "offline" ? 0 : 7}), "PUT", undefined, {"X-Campus-Reader-Actor": readerActor},
     ));
     expect(api.write).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("sessions without documents", () => {
+  const row = (id: string, material_count?: number) => ({ id, offering_id: "o", sequence_no: Number(id), title: `Tuần ${id}: Học trên lớp`, description: "", starts_at: null, revision: 1, material_count }) as unknown as Parameters<typeof sessionRows>[0][number];
+  const shape = (rows: ReturnType<typeof sessionRows>) => rows.map(r => "run" in r ? r.run.map(x => x.id).join("+") : r.item.id);
+  const term = [row("1", 2), row("2", 0), row("3", 0), row("4", 0), row("5", 1), row("6", 0), row("7", 0), row("8", 0), row("9", 0)];
+  it("stand as one line, except the one in use, two of them, and for somebody who adds documents", () => {
+    expect(shape(sessionRows(term, "1", new Set()))).toEqual(["1", "2+3+4", "5", "6+7+8+9"]);
+    expect(shape(sessionRows(term, "7", new Set()))).toEqual(["1", "2+3+4", "5", "6", "7", "8", "9"]);
+    expect(shape(sessionRows(term, "1", new Set(["2"])))).toEqual(["1", "2", "3", "4", "5", "6+7+8+9"]);
+    const unfolded = new Set(["6", "7", "8", "9"]); // what pressing the line keeps in mind
+    expect(shape(sessionRows(term, "6", unfolded))).toEqual(["1", "2+3+4", "5", "6", "7", "8", "9"]); // one of them in use: the rest stay
+    expect(shape(sessionRows(term, "1", null))).toEqual(term.map(x => x.id));
+    expect(shape(sessionRows([row("1"), row("2"), row("3"), row("4")], "1", new Set()))).toEqual(["1", "2", "3", "4"]); // not known how many documents
   });
 });

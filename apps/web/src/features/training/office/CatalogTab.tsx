@@ -24,7 +24,7 @@ export function CatalogTab() {
   const [part, setPart] = useState<Part>("curricula");
   return (
     <>
-      <div className="campus-quick" role="group" aria-label="Danh mục">
+      <div className="campus-segments tr-catalog" role="group" aria-label="Danh mục">
         {PARTS.map(([key, label]) => <button key={key} type="button" aria-pressed={part === key} onClick={() => setPart(key)}>{label}</button>)}
       </div>
       {part === "courses" && <Courses />}

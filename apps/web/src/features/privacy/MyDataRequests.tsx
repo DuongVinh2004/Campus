@@ -70,16 +70,10 @@ export function MyDataRequests() {
   };
 
   return (
-    <>
-      <section className="campus-panel" aria-labelledby="privacy-copy">
-        <h2 id="privacy-copy">{t("privx.copyTitle")}</h2>
-        <p>{t("privx.copyBody")}</p>
-        <p><a className="fluent-btn-secondary" href={privacyApi.exportHref} download><Download size={17} aria-hidden="true" />{t("privx.copyButton")}</a></p>
-      </section>
       <section className="campus-panel" id="requests" aria-labelledby="privacy-requests">
         <h2 id="privacy-requests">{t("privx.reqTitle")}</h2>
         <p>{t("privx.reqBody")}</p>
-        <form onSubmit={(event) => void send(event)} noValidate>
+        <form className="campus-form" onSubmit={(event) => void send(event)} noValidate>
           <div className="campus-field">
             <label htmlFor="privacy-kind">{t("privx.reqKind")}</label>
             <select id="privacy-kind" value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setError(""); }}>
@@ -92,7 +86,7 @@ export function MyDataRequests() {
             <textarea id="privacy-text" rows={3} maxLength={1000} value={text} onChange={(event) => { setText(event.target.value); setError(""); }} />
             <small>{kind === "CORRECTION" ? t("privx.reqWhatHint") : t("privx.reqWhyHint")}</small>
           </div>
-          <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? t("privx.reqSending") : t("privx.reqSend")}</button>
+          <div className="campus-form-foot"><button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? t("privx.reqSending") : t("privx.reqSend")}</button></div>
         </form>
         {notice && <p role="status" className="case-ok"><CheckCircle2 size={18} aria-hidden="true" />{notice}</p>}
         {error && <div role="alert" className="campus-alert" data-tone="danger"><AlertTriangle size={18} aria-hidden="true" /><p>{error}{" "}
@@ -116,6 +110,17 @@ export function MyDataRequests() {
           </ul>
         )}
       </section>
-    </>
+  );
+}
+
+/** One file with what the application keeps about the person who is signed in. */
+export function DataCopy() {
+  const t = useT();
+  return (
+    <section className="campus-panel" aria-labelledby="privacy-copy">
+      <h2 id="privacy-copy">{t("privx.copyTitle")}</h2>
+      <p>{t("privx.copyBody")}</p>
+      <p><a className="fluent-btn-secondary" href={privacyApi.exportHref} download><Download size={18} aria-hidden="true" />{t("privx.copyButton")}</a></p>
+    </section>
   );
 }

@@ -4,7 +4,9 @@ import React, { useCallback, useContext, useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { ChatPanel, type ChatPanelProps } from "./ChatPanel";
 import { ActorContext, DraftContext } from "./draft-store";
+import { sessionLoginHref } from "./local-session";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { useShellActor } from "@/lib/shell-actor";
 
 export { ChatDraftActor, ChatDraftSessionProvider, chatDraftActorScope, useActorRouteState, useTabDraftOwner } from "./draft-store";
@@ -35,11 +37,15 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
     ? store.values.get(pendingKey) as readonly PendingQuestion[] : EMPTY_PENDING, [store, pendingKey]);
   const pending = useSyncExternalStore(subscribe, pendingSnapshot, () => EMPTY_PENDING);
   if (!store) return <ChatPanel {...props} />;
-  // While the app shell is still reading the account, the area stays empty: a sign-in card drawn first was turned into the
-  // chat a moment later, which moved the whole panel (audit N7: CLS 0.18 on /chat). Each state has its own key so the next
-  // one is drawn fresh instead of reusing, and moving, the element before it.
+  const asked = !key && typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("q")?.trim(); // typed on "Hôm nay": it comes back after the sign-in
+  // While the app shell is still reading the account, only the outline of the chat is drawn, and only after a moment: a sign-in
+  // card drawn first was turned into the chat later, which moved the whole panel (audit N7: CLS 0.18 on /chat). Each state has
+  // its own key so the next one is drawn fresh instead of reusing, and moving, the element before it.
   if (!key && shell && !shell.loaded) return (
-    <div key="checking" className="h-full" role="status"><span className="sr-only">{t("chx.opening")}</span></div>
+    <div key="checking" className="chat-checking">
+      <div><Mascot pose="hello" size={112} /><p role="status">{t("chx.opening")}</p></div>
+      <i className="campus-skeleton" aria-hidden="true" />
+    </div>
   );
   if (!key) return (
     <div key="signed-out" className="chat-signed-out">
@@ -48,8 +54,8 @@ export function RouteDraftChatPanel({ draftId, retainUntilAcknowledged = false, 
         <h1>{t("chx.title")}</h1>
         {/* Shown both while the account is checked and when nobody is signed in; "checking the account" beside a sign-in
             button read as two answers at once to a signed-out visitor, so one sentence now fits both. */}
-        <p role="status">{t("chx.needSignIn")}</p>
-        <a href="/login?redirect=%2Fchat" className="fluent-btn-primary">{t("chx.signIn")}</a>
+        <p role="status">{t(asked ? "chx.needSignInAsked" : "chx.needSignIn")}</p>
+        <a href={sessionLoginHref(asked ? undefined : "/chat")} className="fluent-btn-primary">{t("chx.signIn")}</a>
       </section>
     </div>
   );

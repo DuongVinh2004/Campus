@@ -25,6 +25,7 @@ from typing import Any
 
 from campus247.application.training import outbox, report
 from campus247.application.training.reads import (
+    timetable_link,
     curriculum_of,
     ConnectionStore,
     load_external_occupancy,
@@ -2196,7 +2197,8 @@ class TrainingService:
         title = f"Điều chỉnh lịch {self._course_name(r, section['course_code'])}, lớp {section['section_code']}"
         body = "; ".join(lines)
         why = self._still_on_leave(r, section, (meeting.key(w) for w in weeks if w in after), reason)
-        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{body}. {why(who)}", "link": "/schedule"} for who in recipients]
+        items = [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{body}. {why(who)}", "link": timetable_link(min(s.day for w in weeks if (s := after.get(w) or before.get(w) or planned_sessions.get(w))))}
+                 for who in recipients]
         effects = [*lines, f"Lý do: {reason.strip()}",
                    f"Cập nhật lịch học, lịch dạy, phòng và buổi học liệu của các buổi này; báo cho {len(recipients)} người."]
         stored = {str(c.week): c.as_dict() for c in changed.changes}

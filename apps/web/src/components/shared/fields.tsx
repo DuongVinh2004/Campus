@@ -1,9 +1,10 @@
 "use client";
 
 // A labelled control, a search field and a form that names what is missing, for the working screens (training office, knowledge).
-import React, { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import React, { cloneElement, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { FileUp, Search } from "lucide-react";
 import { fileSize } from "@/lib/file-size";
+import { InDialog } from "./AccessibleDialog";
 import { focusBack, focusLost, placeOf } from "./focus";
 
 /** A labelled control: the label above it, an optional hint below. */
@@ -120,6 +121,8 @@ export function CheckedForm({ label, title, note, submit, busy, danger, classNam
     setMessage(sentence(list));
     if (list.length) { list[0].control.closest("details")?.setAttribute("open", ""); list[0].control.focus(); } else onSubmit(new FormData(event.currentTarget), event.currentTarget);
   };
+  const inDialog = useContext(InDialog);
+  const leave = onClose && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={close}>{closeLabel}</button>;
   return (
     <form ref={form} className={`campus-checked-form ${className}`} aria-label={label} noValidate onSubmit={send}
       onChange={event => { onEdit?.(); if (message) setMessage(sentence(unanswered(event.currentTarget, messageId))); }}>
@@ -127,9 +130,10 @@ export function CheckedForm({ label, title, note, submit, busy, danger, classNam
       {note && <p className="campus-note">{note}</p>}
       <div className="campus-fields">{children}</div>
       {message && <p id={messageId} role="alert" className="campus-field-error">{message}</p>}
-      <div className="campus-form-foot">
+      <div className={inDialog ? "campus-sheet-foot" : "campus-form-foot"}>
+        {inDialog && leave}
         <button type="submit" className={danger ? "btn-danger" : "fluent-btn-primary"} disabled={busy}>{submit}</button>
-        {onClose && <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={close}>{closeLabel}</button>}
+        {!inDialog && leave}
       </div>
     </form>
   );

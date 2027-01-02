@@ -196,7 +196,9 @@ class ExamLists:
                 "items": [{"candidate_no": s["candidate_no"], "student_code": s["student_code"], "display_name": (people.get(s["student_code"]) or {}).get("display_name"),
                            "class_code": (people.get(s["student_code"]) or {}).get("class_code"), "over_limit": s["student_code"] in over, "deferred": s["student_code"] in later, "presence": s["presence"],
                            "note": s["note"]} for s in seats]})
-        lecturers = [{"subject_id": str(p["subject_id"]), "display_name": p.get("display_name"), "department_code": p.get("department_code")} for p in k.people()
+        names = k.department_names(r)
+        lecturers = [{"subject_id": str(p["subject_id"]), "display_name": p.get("display_name"), "department_code": p.get("department_code"),
+                      "department_name": names.get(p.get("department_code") or "")} for p in k.people()
                      if "LECTURER" in set(map(str, p.get("roles") or ())) and k.is_active(str(p["subject_id"]))] if office else []
         return {**self._head(exam, info, held), "sort": held["sort"] if held else x.NAME, "prefix": held["prefix"] if held else "", "rooms": view,
                 "stale": self._stale(r, exam, held, all_seats) if office else

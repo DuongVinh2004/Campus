@@ -3,6 +3,7 @@ import { CircleHelp, RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useLanguage, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useEffect, useId, useRef, useState } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { LearningApiError, LearningGateway, type LearningSessionContext } from "../../lib/data/api/learning-gateway";
@@ -244,7 +245,7 @@ export function SessionPageFeedback({ actorId, sessionId, startsAt, timeZone, ca
   // The class report is for the lecturer; a student has something to read here only once it is out.
   if(!canOpen&&!error&&(!summary||summary.state==="NOT_OPENED"))return null;
   return <section aria-label={t("pfx.30")}>
-    <div className={styles.row}><h3>{t("pfx.30")}</h3>{summary?.state !== "NOT_OPENED" && <IconButton label={t("pfx.35")} onClick={() => setReload(reload + 1)} icon={<RefreshCw size={17} />} />}</div>
+    <div className={styles.row}><h3>{t("pfx.30")}</h3>{summary?.state !== "NOT_OPENED" && <IconButton label={t("pfx.35")} onClick={() => setReload(reload + 1)} icon={<RefreshCw size={18} />} />}</div>
     {summary?.state === "NOT_OPENED" && canOpen && <p className={styles.muted}>{t("pfx.36")}</p>}
     {summary?.state === "NOT_OPENED" && canOpen && <form className={styles.form} onSubmit={event => {
       event.preventDefault();

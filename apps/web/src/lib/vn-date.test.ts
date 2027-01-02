@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addDays, agoText, clock, dayName, fullDate, minutesOf, slotText, vnDate, vnToday, whenIn, whenText, type Translate } from "./vn-date";
+import { addDays, agoText, clock, dayName, fullDate, minutesOf, momentText, slotText, vnDate, vnToday, whenIn, whenText, type Translate } from "./vn-date";
 import { vi as messages } from "./i18n/vi";
 
 const t: Translate = (key, vars) => String(messages[key]).replace(/\{(\w+)\}/g, (_, name) => String(vars?.[name]));
@@ -23,7 +23,8 @@ it("writes dates and slots the Vietnamese way", () => {
   expect(dayName("2026-11-14 03:25:33.519006+00:00", t)).toBe("Thứ Bảy 14/11"); // as the database writes it
   expect(fullDate("2026-12-22")).toBe("22/12/2026");
   expect(fullDate("không rõ")).toBe("không rõ");
-  expect(slotText("2026-12-22T07:00:00Z", "2026-12-22T09:00:00Z", t)).toBe("Thứ Ba 22/12, 14:00 – 16:00");
+  expect(slotText("2026-12-22T07:00:00Z", "2026-12-22T09:00:00Z", t)).toBe("Thứ Ba 22/12, 14:00\u00a0–\u2060\u00a016:00");
+  expect(momentText("2026-12-22T07:00:00Z", t)).toBe("Thứ Ba 22/12, 14:00");
 });
 
 it("says today and yesterday, and the year only when it is another one", () => {

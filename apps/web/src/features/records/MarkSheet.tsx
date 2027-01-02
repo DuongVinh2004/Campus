@@ -14,6 +14,7 @@ import { AppealsPanel } from "./Appeals";
 import { ChangeForm } from "./ChangeForm";
 import { SheetChanges } from "./GradeChange";
 import { SheetPill } from "./SheetPill";
+import { Code } from "@/components/shared/Code";
 import { AbsencePill, Empty, Loading, LoadError, markText, matches, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 const MARK = /^(10([.,]0+)?|\d([.,]\d{1,20})?)$/; // an average copied from a spreadsheet has many digits: the API rounds it and says so
@@ -27,7 +28,7 @@ export function MarkSheet({ sectionId, onChanged }: { sectionId: string; onChang
   const kept = useRef<Sheet | null>(null);
   if (sheet.data) kept.current = sheet.data;
   const data = sheet.data ?? (kept.current?.section.id === sectionId ? kept.current : null);
-  if (sheet.forbidden || (sheet.error && !data)) return <LoadError message={sheet.error ?? "Bạn không có quyền xem bảng điểm của lớp này."} onRetry={sheet.reload} />;
+  if (sheet.forbidden || (sheet.error && !data)) return <LoadError message={sheet.error} denied={"Bạn không có quyền xem bảng điểm của lớp này."} onRetry={sheet.reload} />;
   if (!data) return <Loading label="Đang tải bảng điểm…" />;
   const done = () => { sheet.reload(); onChanged?.(); };
   return (
@@ -254,7 +255,7 @@ function Marks({ sheet, onDone, onReload }: { sheet: Sheet; onDone: () => void; 
               return (
                 <tr key={row.enrolment_id} data-problem={problems.length > 0 || undefined}>
                   <td className="rec-no">{row.no}</td><td className="rec-code">{row.student_code}</td>
-                  <th scope="row">{row.display_name ?? "Chưa có tên"}{row.class_code && <small>{row.class_code}</small>}
+                  <th scope="row">{row.display_name ?? "Chưa có tên"}{row.class_code && <small><Code>{row.class_code}</Code></small>}
                     {problems.map((p, index) => <small key={index} className="campus-field-error">{p.message}</small>)}</th>
                   {components.map(c => {
                     const key = cell(row.enrolment_id, c.key), value = drafts[key] ?? typed(row.marks?.[c.key]);

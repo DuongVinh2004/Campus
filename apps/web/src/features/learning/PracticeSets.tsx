@@ -2,6 +2,7 @@
 
 import { DoneMark } from "@/components/brand/DoneMark";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useFeatureSwitch } from "@/lib/features";
 import { useSaveOver } from "@/lib/one-key";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -187,9 +188,9 @@ function ItemForm({ set, item, onSaved, onClose }: { set: SetRow; item?: StaffIt
               onChange={(event) => setChoices((current) => current.map((row, at) => at === i ? { ...row, right: event.target.checked } : kind === "single_choice" ? { ...row, right: false } : row))} />
             <input aria-label={t("psx.49", { n: i + 1 })} placeholder={t("psx.49", { n: i + 1 })} value={choice.text}
               onChange={(event) => setChoices((current) => current.map((row, at) => at === i ? { ...row, text: event.target.value } : row))} />
-            {choices.length > 2 && <IconButton label={t("psx.50", { n: i + 1 })} icon={<X size={17} />} onClick={() => setChoices((current) => current.filter((_, at) => at !== i))} />}
+            {choices.length > 2 && <IconButton label={t("psx.50", { n: i + 1 })} icon={<X size={18} />} onClick={() => setChoices((current) => current.filter((_, at) => at !== i))} />}
           </div>)}
-          {choices.length < 6 && <button type="button" className="campus-text-button" style={{ justifySelf: "start" }} onClick={() => setChoices((current) => [...current, { text: "", right: false }])}><Plus size={17} aria-hidden="true" /> {t("psx.51")}</button>}
+          {choices.length < 6 && <button type="button" className="campus-text-button" style={{ justifySelf: "start" }} onClick={() => setChoices((current) => [...current, { text: "", right: false }])}><Plus size={18} aria-hidden="true" /> {t("psx.51")}</button>}
         </fieldset>}
       <label>{t("psx.31")}<input value={explanation} maxLength={1000} onChange={(event) => setExplanation(event.target.value)} /></label>
       <label>{t("psx.33")}<textarea value={quote} onChange={(event) => setQuote(event.target.value)} minLength={12} required /></label>
@@ -347,7 +348,7 @@ export function SessionPracticeSets({ sessionId, materials, canManage, actorId, 
   if (active) return <section aria-label={t("psx.36")}><h3>{active.title}</h3><StudentSession set={active} onDone={() => setActive(null)} onAsk={assisted(active.version_id) ? onAsk : undefined} /></section>;
   return (<>
     <section aria-labelledby={`practice-${sessionId}`} className={styles.stack} data-testid="practice-sets">
-      <h3 id={`practice-${sessionId}`}>{t("psx.37")}</h3>
+      <h2 id={`practice-${sessionId}`}>{t("psx.37")}</h2>
       {error && <p role="alert">{error}</p>}
       {!sets ? <p role="status">{t("psx.38")}</p> : sets.length === 0 ? <p className={styles.muted}>{t("psx.39")}</p> : canManage ? (
         <ul className={styles.list}>{sets.map((row) => <StaffSet key={row.id} summary={row} onChanged={() => void load()} draftPages={assisted(row.version_id)?.page_count} />)}</ul>

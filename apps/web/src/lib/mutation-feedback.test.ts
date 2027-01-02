@@ -14,6 +14,7 @@ describe("successMessage", () => {
     ["POST", "/v1/learning/replies/r1/endorse", "Đã xác nhận câu trả lời."],
     ["POST", "/v1/learning/versions/v1/publish", "Đã công bố học liệu."],
     ["DELETE", "/v1/students/me/schedule/events/e1", "Đã cập nhật lịch cá nhân."],
+    ["POST", "/v1/students/me/schedule/events", "Đã cập nhật lịch cá nhân."], // ends like the stream of an answer, which stays silent
     ["DELETE", "/v1/learning/me/something/1", "Đã xóa."],
     ["POST", "/v1/answer-gap-reports", "Đã gửi báo thiếu thông tin."],
     ["POST", "/v1/knowledge/platform/documents/v1/approve", "Đã duyệt tài liệu."],
@@ -135,7 +136,7 @@ describe("training office and registration toasts", () => {
       "advising.assign", "advising.end", "advising.contact", "assignment.save", "assignment.cancel", "assignment.submit", "assignment.mark", "assignment.return", "exam_list.build", "exam_list.move", "exam_list.proctors",
       "exam_list.publish", "exam_list.presence", "exam_request.create", "exam_request.cancel", "exam_request.decide", "grades.appeal_keep", "grades.appeal_confirm", "teaching.request", "teaching.retract", "teaching.decide", "makeup.set", "makeup.cancel"];
     expect(actions.filter(a => !TRAINING_ACTION_MESSAGES[a])).toEqual([]);
-    for (const url of ["/v1/classes/previews", "/v1/grades/previews", "/v1/grades/sections/s1:import-preview?revision=1", "/v1/admin/accounts/previews", "/v1/admin/accounts/import-preview",
+    for (const url of ["/v1/account/second-step:begin", "/v1/classes/previews", "/v1/grades/previews", "/v1/grades/sections/s1:import-preview?revision=1", "/v1/admin/accounts/previews", "/v1/admin/accounts/import-preview",
       "/v1/assignments/previews", "/v1/assignments/a1/files", "/v1/assignments/sections/s1:marks-preview", "/v1/exam-lists/requests/previews", "/v1/advising/previews"]) expect(isSilent("POST", url), url).toBe(true);
     for (const url of ["/v1/classes/previews/p1:confirm", "/v1/grades/previews/p1:confirm", "/v1/admin/accounts/previews/p1:confirm", "/v1/account/password", "/v1/assignments/previews/p1:confirm", "/v1/exam-lists/previews/p1:confirm",
       "/v1/exam-lists/requests/previews/p1:confirm", "/v1/advising/previews/p1:confirm"]) expect(isSilent("POST", url), url).toBe(false);
@@ -154,6 +155,19 @@ describe("training office and registration toasts", () => {
       await action.confirm((await action.preview()).preview_id, "k");
       await waitForOutcome(outcomes);
       expect(outcomes).toEqual([{ kind: "success", message: "Đã trình kế hoạch năm học lên Ban Giám hiệu." }]);
+    } finally { stop(); window.fetch = original; }
+  });
+
+  it("tells a piece of work that was given out from a draft that was saved", async () => {
+    const original = window.fetch, outcomes: MutationOutcome[] = [];
+    const said = ["Đã lưu bài tập", "Đã giao bài tập"];
+    window.fetch = vi.fn(async () => Response.json({ action: "assignment.save", message: said.shift() })) as typeof fetch;
+    const stop = installMutationObserver(outcome => outcomes.push(outcome));
+    try {
+      await window.fetch("/v1/assignments/previews/pv-1:confirm", { method: "POST" });
+      await window.fetch("/v1/assignments/previews/pv-2:confirm", { method: "POST" });
+      await vi.waitFor(() => expect(outcomes).toHaveLength(2));
+      expect(outcomes.map(one => one.message)).toEqual(["Đã lưu bài tập.", "Đã giao bài tập cho lớp."]);
     } finally { stop(); window.fetch = original; }
   });
 

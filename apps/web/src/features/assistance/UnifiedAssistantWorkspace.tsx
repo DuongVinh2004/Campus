@@ -114,7 +114,7 @@ export function UnifiedAssistantWorkspace({ compact = false }: { compact?: boole
     </div>}
   </section>;
   const toolbar = <>
-    <button type="button" aria-label="Cài đặt" title="Cài đặt" className="campus-nav-item" onClick={() => { menu.close(); setSettingsOpen(true); }}><Settings2 size={19} aria-hidden="true" /><span>Cài đặt</span></button>
+    <button type="button" aria-label="Cài đặt" title="Cài đặt" className="campus-nav-item" onClick={() => { menu.close(); setSettingsOpen(true); }}><Settings2 size={20} aria-hidden="true" /><span>Cài đặt</span></button>
   </>;
   const settingsNavigation = <div className="space-y-3">
     <ThemeToggle showLabel />

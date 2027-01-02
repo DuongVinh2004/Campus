@@ -72,36 +72,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ toasts, addToast, removeToast, dropErrors }}>
       {children}
 
-      {/* Toast Container */}
-      {toasts.length > 0 && (
-        <div
-          className="toast-container"
-          role="region"
-          aria-label="Thông báo hệ thống"
-          aria-live="polite"
-        >
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`toast-item toast-${toast.type}`}
-              role={toast.type === "error" ? "alert" : "status"}
+      {/* Always on the page: a live region that arrives together with its words is often not read. */}
+      <div
+        className="toast-container"
+        role={toasts.length > 0 ? "region" : undefined}
+        aria-label={toasts.length > 0 ? "Thông báo hệ thống" : undefined}
+        aria-live="polite"
+      >
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`toast-item toast-${toast.type}`}
+            role={toast.type === "error" ? "alert" : "status"}
+          >
+            <span className="inline-flex shrink-0 items-center">
+              {TOAST_ICONS[toast.type]}
+            </span>
+            <p className="line-clamp-4 min-w-0 flex-1 whitespace-pre-wrap break-words" title={toast.message}>{toast.message}</p>
+            <button
+              type="button"
+              onClick={() => removeToast(toast.id)}
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100"
+              aria-label="Đóng thông báo"
             >
-              <span className="inline-flex shrink-0 items-center">
-                {TOAST_ICONS[toast.type]}
-              </span>
-              <p className="line-clamp-4 min-w-0 flex-1 whitespace-pre-wrap break-words" title={toast.message}>{toast.message}</p>
-              <button
-                type="button"
-                onClick={() => removeToast(toast.id)}
-                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100"
-                aria-label="Đóng thông báo"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ))}
+      </div>
     </ToastContext.Provider>
   );
 }

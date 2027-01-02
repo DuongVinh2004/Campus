@@ -1,5 +1,5 @@
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AuditLogPanel } from "./AuditLogPanel";
 import { auditDetail } from "./audit-details";
@@ -14,7 +14,9 @@ const row = (id: number, action: string) => ({ id, at: "2026-12-15T02:00:00+00:0
   action, resource: "HS-2026-000001", resource_id: "t1", detail: { status: "IN_REVIEW" } });
 
 describe("AuditLogPanel", () => {
-  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+  // A day is written without its year only in that year, so the clock stands in December 2026.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-20T03:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); cleanup(); vi.clearAllMocks(); });
 
   it("lists entries with readable actions, filters by action and loads older pages", async () => {
     const actions = ["ticket.transfer", "ticket.submit"];
@@ -49,6 +51,8 @@ describe("AuditLogPanel", () => {
 it("words the training office's actions instead of showing their codes", () => {
   expect(auditActionLabel("training.round.open")).toBe("Mở đợt đăng ký");
   expect(auditActionLabel("training.term.publish")).toBe("Công bố thời khóa biểu");
+  expect(auditActionLabel("advising.export")).toBe("Tải danh sách chạm điều kiện cảnh báo");
+  expect(auditActionLabel("advising.something_new")).toBe("Cố vấn học tập: something new");
 });
 
 it("reads what the server noted beside a write in words, and leaves its own numbers out", () => {

@@ -55,6 +55,7 @@ class AcademicRecords:
         self.exam_lists = ExamLists(k, self.attendance)
         self.exam_requests = ExamRequests(k, self.exam_lists)
         self.appeals = Appeals(k, self.publishing, close_case)
+        self.transcript.appeal_sent = self.appeals.sent_about
         self.overview = Overview(k, self.publishing, self.programme, self.exam_lists)
         self.waiting = Waiting(k, self.classes, self.attendance, self.publishing, self.assignments, self.exam_lists, self.exam_requests, self.appeals)
         self.student_records = StudentRecords(k, self.attendance, self.transcript, contact)

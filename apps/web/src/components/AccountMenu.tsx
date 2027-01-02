@@ -2,16 +2,11 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, ShieldCheck, Sun, UserRoundCog, CircleHelp, CircleUserRound } from "lucide-react";
+import { ChevronsUpDown, Keyboard, Languages, LogIn, LogOut, Moon, LockKeyhole, Sun, UserRoundCog, CircleHelp, CircleUserRound } from "lucide-react";
 import { useLanguage, type MessageKey } from "@/lib/i18n";
+import { initials } from "@/lib/person-name";
 import { useTheme } from "@/lib/theme";
 
-/** Up to two letters for the avatar: first and last word of the name, the way Vietnamese names are shortened. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  return (words.length === 1 ? words[0].slice(0, 1) : words[0][0] + words[words.length - 1][0]).toLocaleUpperCase("vi");
-}
 
 export interface AccountMenuProps {
   name: string | null;
@@ -75,7 +70,7 @@ export function AccountMenu({ name, detail, code, ownPage = false, waiting = fal
     <>
       {signedIn && ownPage && <Link href="/account" className="campus-account-action" onClick={leave}><CircleUserRound size={18} aria-hidden="true" />{label("nav.account")}</Link>}
       <Link href="/help" className="campus-account-action" onClick={leave}><CircleHelp size={18} aria-hidden="true" />{label("nav.help")}</Link>
-      <Link href="/privacy" className="campus-account-action" onClick={leave}><ShieldCheck size={18} aria-hidden="true" />{label("nav.privacy")}</Link>
+      <Link href="/privacy" className="campus-account-action" onClick={leave}><LockKeyhole size={18} aria-hidden="true" />{label("nav.privacy")}</Link>
       {switchable && <button type="button" className="campus-account-action" onClick={() => setLanguage(language === "vi" ? "en" : "vi")}
         aria-label={language === "vi" ? t("lang.switchToEnglish") : t("lang.switchToVietnamese")}>
         <Languages size={18} aria-hidden="true" />{label("account.language")}<span className="campus-account-value" aria-hidden="true">{language === "vi" ? "Tiếng Việt" : "English"}</span>

@@ -5,6 +5,7 @@ import { Award, BookCheck } from "lucide-react";
 import { AreaIcon } from "@/components/brand/page-mark";
 import Link from "@/components/shared/PageLink";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { say } from "@/lib/api/page-language";
 import { accountApi } from "@/lib/account-api";
 import { useFeature } from "@/lib/features";

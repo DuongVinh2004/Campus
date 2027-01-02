@@ -21,6 +21,7 @@ import { NeedTerm } from "./NeedTerm";
 import { changedOnly, FindingList, Loading, LoadError, NOTE_MIN, OutboxNote, sectionName, useLoad, useTrainingWrite, weekRanges, WriteOutcome } from "../shared";
 import { WeekGrid, periodUnit, type GridEntry } from "../WeekGrid";
 import { Field, CheckedForm } from "@/components/shared/fields";
+import { Code } from "@/components/shared/Code";
 import { leaveBy } from "@/components/shared/unsaved";
 
 export interface PlacedItem extends GridItem { from: number; to: number; meetingId?: string; found: TrainingFinding[] }
@@ -92,7 +93,7 @@ function RoomList({ rooms, room, name, empty, onPick }: { rooms: FreeRoom[]; roo
     <ul aria-label="Phòng gợi ý" className="tr-rooms">{[...rooms].sort((a, b) => Number(b.free) - Number(a.free)).map(r => (
       <li key={r.room_code}><label>
         <input type="radio" name={name} checked={room === r.room_code} onChange={() => onPick(r.room_code)} />
-        <strong>{r.room_code}</strong><span>{r.capacity} chỗ, {(ROOM_KIND_LABEL[r.kind] ?? r.kind).toLowerCase()}</span>
+        <strong><Code>{r.room_code}</Code></strong><span>{r.capacity} chỗ, {(ROOM_KIND_LABEL[r.kind] ?? r.kind).toLowerCase()}</span>
         <em data-free={r.free || undefined}>{r.free ? "Trống mọi tuần đã chọn" : `Bận tuần ${weekRanges(r.busy_weeks)}`}</em>
       </label></li>
     ))}</ul>
@@ -171,7 +172,7 @@ export function TimetableTab({ term, year, onOpenTab }: OfficeContext) {
             {term.period_set === "HUCE_15" && <p className="campus-note">Tiết 3 và tiết 9 dài 40 phút, tiết 11 dài 45 phút (Sổ tay sinh viên 2026–2027, tr. 30).</p>}
           </div>
           <aside ref={panel} className="tr-cellpanel" aria-label="Chi tiết ô đã chọn">
-            {!picked ? <p className="tr-cellhint"><MousePointerClick size={22} aria-hidden="true" />{term.status === "FINALIZED" ? "Chọn một buổi trên lưới để xem chi tiết hoặc điều chỉnh." : "Chọn một ô trên lưới để xem buổi học hoặc thêm buổi mới."}</p> : (
+            {!picked ? <p className="tr-cellhint"><MousePointerClick size={24} aria-hidden="true" />{term.status === "FINALIZED" ? "Chọn một buổi trên lưới để xem chi tiết hoặc điều chỉnh." : "Chọn một ô trên lưới để xem buổi học hoặc thêm buổi mới."}</p> : (
               <>
                 <div className="campus-panel-head">
                   <h3 ref={heading} tabIndex={-1}>{WEEKDAY_LABEL[picked.weekday]}{data.days[picked.weekday] ? ` ${shortDate(data.days[picked.weekday])}` : ""}, {unit} {picked.period}</h3>
@@ -218,7 +219,7 @@ function MeetingDetail({ item, term, shownWeek, periods, sections, teachingWeeks
       <dl className="campus-facts">
         <div><dt>Lớp</dt><dd>{sectionName(item)}</dd></div>
         <div><dt>Giờ</dt><dd>{hhmm(item.starts_at)} – {hhmm(item.ends_at)} ({unit} {span(item.from, item.to)})</dd></div>
-        <div><dt>Phòng</dt><dd>{item.room_code}</dd></div>
+        <div><dt>Phòng</dt><dd><Code>{item.room_code}</Code></dd></div>
         <div><dt>Giảng viên</dt><dd>{item.lecturer_name || "Chưa phân công"}</dd></div>
         {item.kind !== "LT" && <div><dt>Loại buổi</dt><dd>{MEETING_KIND_LABEL[item.kind]}</dd></div>}
         {item.cancelled && <div><dt>Tuần {shownWeek}</dt><dd>Nghỉ, buổi đã hủy{item.cancel_reason ? `. Lý do: ${item.cancel_reason}` : ""}</dd></div>}
@@ -316,7 +317,7 @@ function MeetingForm({ term, sections, sectionsLoading, editing, weekday: cellDa
           }}>{periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.starts ? ` (${p.starts.slice(0, 5)})` : ""}</option>)}</select></Field>
         </>}
         <Field label={`Đến ${unit}`}><select value={form.period_to} onChange={e => setForm({ ...form, period_to: Number(e.target.value) })}>
-          {periods.filter(p => p.no >= period).map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
+          {periods.filter(p => p.no >= period).map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? `, hết ${p.ends.slice(0, 5)}` : ""}</option>)}</select></Field>
         <Field label="Loại buổi"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as MeetingKind })}>
           {(Object.keys(MEETING_KIND_LABEL) as MeetingKind[]).map(k => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}</select></Field>
         <fieldset className="campus-field" data-wide>
@@ -416,7 +417,7 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
               {WEEKDAY_LABEL.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>
             <Field label={`Từ ${unit}`}><select value={from} onChange={e => setFrom(Number(e.target.value))}>{periodOptions}</select></Field>
             <Field label={`Đến ${unit}`}><select value={to} onChange={e => setTo(Number(e.target.value))}>
-              {periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
+              {periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? `, hết ${p.ends.slice(0, 5)}` : ""}</option>)}</select></Field>
             <Field label="Phòng" wide><input value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
             <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
             {rooms && <div data-wide><RoomList rooms={rooms} room={room} name={`room-${item.meetingId}`} empty="Không có phòng trống." onPick={setRoom} /></div>}

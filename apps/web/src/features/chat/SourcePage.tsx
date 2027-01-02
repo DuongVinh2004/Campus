@@ -4,6 +4,7 @@ import { Expand, FileText, X } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import type { CitationSourceBinding } from "./CitationSource";
 import { sessionLoginHref } from "./local-session";
 
@@ -71,7 +72,7 @@ function Leaf({ leaf }: { leaf: SourceLeaf }) {
     </div>
     <figcaption>
       <span><strong>{caption}</strong>{leaf.title}</span>
-      <button type="button" className="campus-text-button" disabled={picture.state !== "ready"} onClick={() => setLarge(true)}><Expand size={17} aria-hidden="true" />{t("leaf.larger")}</button>
+      <button type="button" className="campus-text-button" disabled={picture.state !== "ready"} onClick={() => setLarge(true)}><Expand size={18} aria-hidden="true" />{t("leaf.larger")}</button>
     </figcaption>
     <AccessibleDialog open={large && picture.state === "ready"} onClose={() => setLarge(false)} labelledBy={heading} className="source-leaf-dialog">
       <header className="campus-sheet-head">

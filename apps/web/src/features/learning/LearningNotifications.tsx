@@ -4,6 +4,7 @@ import { IconButton } from "@/components/shared/IconButton";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { whenText } from "@/lib/vn-date";
 import styles from "./learning.module.css";
 type EventType = "MATERIAL_PUBLISHED" | "QUESTION_CREATED" | "QUESTION_REPLIED" | "QUESTION_SCOPE_CHANGED" | "REPLY_ENDORSED" | "PAGE_EXPLANATION_PUBLISHED" | "EXIT_TICKET_UPDATED" | "MATERIAL_QUARANTINED" | "QUESTION_REMOVED" | "REPLY_REMOVED";
@@ -13,7 +14,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
   const t=useT();
   const api=useMemo(()=>new LearningGateway(undefined,actorId),[actorId]);
   const [items,setItems]=useState<LearningUpdate[]>([]),[error,setError]=useState("");
-  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[all,setAll]=useState(false);
+  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[all,setAll]=useState(false),[read,setRead]=useState(false);
   const latest=useRef(onOpen);latest.current=onOpen; // what is open may have changed while the notice was being marked as read
   const mounted=useRef(false),opening=useRef(false),request=useRef<AbortController|null>(null);
   async function reload(){
@@ -26,7 +27,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
     }catch(e){
       if(mounted.current&&request.current===controller&&!controller.signal.aborted)setError(e instanceof Error?e.message:t("lnx.reloadError"));
     }finally{
-      if(mounted.current&&request.current===controller)setLoading(false);
+      if(mounted.current&&request.current===controller){setLoading(false);setRead(true);}
     }
   }
   useEffect(()=>{
@@ -49,11 +50,13 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
     }
   }
   const unread=items.filter(item=>!item.read_at).length;
+  // The first answer decides whether there is a row at all; its place is held until then.
+  if(!items.length&&!error&&!read)return <i className={`campus-skeleton ${styles.updatesWait}`} aria-hidden="true" />;
   // Nothing new and nothing wrong: no empty row on the page.
   if(!items.length&&!error)return null;
-  return <details className={styles.panel} aria-busy={loading||busy}><summary>{t("lnx.title")}{unread>0&&` · ${t("lnx.unread",{n:unread})}`}</summary>
+  return <details className={styles.panel} aria-busy={loading||busy}><summary><span>{t("lnx.title")}{unread>0&&<> <small className="campus-count">{t("lnx.unread",{n:unread})}</small></>}</span></summary>
     <div className={styles.stack}>
-      {error&&<div className={styles.row}><p role="alert">{error}</p><IconButton label={t("lnx.reload")} variant="outline" disabled={busy} onClick={()=>void reload()} icon={<RefreshCw size={17} />} /></div>}
+      {error&&<div className={styles.row}><p role="alert">{error}</p><IconButton label={t("lnx.reload")} variant="outline" disabled={busy} onClick={()=>void reload()} icon={<RefreshCw size={18} />} /></div>}
       <ul className="campus-entries">{(all?items:items.slice(0,FIRST)).map(item=><li key={item.id} className="campus-entry" data-muted={item.read_at?true:undefined}>
         <span className="campus-entry-what"><strong>{item.title}</strong>
           <span>{t(`lnx.${item.event_type||"MATERIAL_PUBLISHED"}`)}{item.page_no && item.event_type !== "PAGE_EXPLANATION_PUBLISHED" && item.event_type !== "EXIT_TICKET_UPDATED" && ` · ${t("lnx.page",{p:item.page_no})}`}{item.reason && ` · ${t("lnx.reason",{r:item.reason})}`}</span>

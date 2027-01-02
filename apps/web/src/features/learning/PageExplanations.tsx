@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LearningGateway, type LearningMaterial, type LearningPageExplanation } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";
@@ -112,7 +113,7 @@ export function PageExplanations({ actorId, sessionId, materials, canManage, rea
   // A student sees this card only when the lecturer has explained something.
   if(!canManage&&!error&&!notice&&!visibleRows?.length)return null;
   return <section aria-label={t("pex.8")}>
-    <div className={styles.row}><h3>{t("pex.8")}</h3><IconButton label={t("pex.26")} disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }} icon={<RefreshCw size={17} />} /></div>
+    <div className={styles.row}><h3>{t("pex.8")}</h3><IconButton label={t("pex.26")} disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }} icon={<RefreshCw size={18} />} /></div>
     {!visibleRows&&!error&&<p role="status">{t("pex.9")}</p>}
     {visibleRows?.length === 0 && <p className={styles.muted}>{t("pex.10")}</p>}
     {!!visibleRows?.length && <ul className={styles.list}>{visibleRows.map(row => <li key={row.id} className={styles.material}>

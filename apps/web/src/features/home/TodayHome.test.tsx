@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import "@testing-library/jest-dom/vitest";
 import { ShellActorContext, ShellRoleContext } from "@/lib/shell-actor";
 import { scheduleApi, staffApi, ticketsApi, type ScheduleItem, type Ticket } from "@/lib/campus-ops-api";
+import { classesApi, gradesApi } from "@/lib/records-api";
+import { examsApi, overviewApi, teachingApi } from "@/lib/study-api";
 import { trainingApi } from "@/lib/training-api";
 import { answerQualityApi } from "@/lib/answer-quality-api";
 import { TodayHome } from "./TodayHome";
@@ -23,6 +25,8 @@ vi.mock("../announcements/AnnouncementsHomeCard", () => ({ AnnouncementsHomeCard
 vi.mock("@/lib/training-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/training-api")>()), trainingApi: { approvals: vi.fn(), years: vi.fn(), withdrawals: vi.fn() },
 }));
+vi.mock("@/lib/records-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/records-api")>()), classesApi: { waiting: vi.fn() } }));
+vi.mock("@/lib/study-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/study-api")>()), overviewApi: { week: vi.fn() } }));
 vi.mock("@/lib/answer-quality-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/answer-quality-api")>()), answerQualityApi: { report: vi.fn(), studentReports: vi.fn() },
 }));
@@ -47,6 +51,7 @@ beforeEach(() => {
   window.sessionStorage.clear(); flags.loaded = true;
   shell.role = "student"; shell.actor = { loaded: true, roles: ["STUDENT"], displayName: "Trịnh Quang Thắng" };
   schedule(EXAM, LESSON);
+  vi.mocked(classesApi.waiting).mockResolvedValue([]); vi.mocked(overviewApi.week).mockRejectedValue(new Error("off"));
   vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [ticket("a", "RESOLVED", "Đã xong"), ticket("b", "SUBMITTED", "Xin bảng điểm"), ticket("c", "NEED_INFO", "Hoãn thi")] } as never);
 });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
@@ -58,7 +63,7 @@ it("greets a student by given name and says when and where the first lesson of t
   const next = screen.getByRole("region", { name: "Sắp tới" });
   expect(within(next).getAllByRole("listitem").map(row => row.querySelector(".today-what strong")!.textContent)).toEqual(["Mạng máy tính", "Thi cuối kỳ Cơ sở dữ liệu"]);
   expect(screen.getByTestId("today-next-exam")).toHaveTextContent("Còn 15 ngày");
-  expect(next).toHaveTextContent("dữ liệu mô phỏng");
+  expect(next).toHaveTextContent("Lịch này là mô phỏng");
 });
 
 it("puts the next exam in the first sentence, above today's tasks, once lessons are over", async () => {
@@ -129,8 +134,91 @@ it("tells the board how many year plans wait for them, and the training office w
   board.unmount(); vi.mocked(trainingApi.approvals).mockClear();
   shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
   render(<TodayHome />);
-  expect(await screen.findByText("Không có yêu cầu rút bớt học phần nào đang chờ xử lý.")).toBeVisible();
+  expect(await screen.findByText("Không có việc nào đang chờ Phòng Đào tạo.")).toBeVisible();
   expect(trainingApi.approvals).not.toHaveBeenCalled();
+  expect(screen.queryByRole("heading", { name: "Yêu cầu rút bớt học phần" })).toBeNull(); // the blue card says it
+});
+
+it("counts what waits for the training office on the blue card, each number where it is answered, and nothing that is zero", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 2 }, { kind: "APPEALS_OFFICE", count: 2 }, { kind: "DEFERRALS", count: 1 }]);
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  expect(await screen.findByText("Có 5 việc đang chờ Phòng Đào tạo.")).toBeVisible();
+  const side = screen.getByRole("complementary", { name: "Việc của Phòng Đào tạo" });
+  expect(within(side).getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["2Bảng điểm chờ duyệt, công bố", "/grades/approvals"], ["2Hồ sơ phúc khảo", "/grades/approvals"], ["1Đơn xin hoãn thi", "/exams?tab=requests"]]);
+  expect(screen.queryByRole("heading", { name: "Việc ở lớp học" })).toBeNull(); // not the same things a second time
+});
+
+it("names what waits for the training office, each row opening the thing itself, and asks only for the kinds that wait", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([{ id: "w1", course_code: "IT3090", student_code: "SV01", reason: "Trùng lịch làm", created_at: "2026-12-20T02:00:00Z" }] as never);
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 4 }, { kind: "APPEALS_OFFICE", count: 1 }, { kind: "DEFERRALS", count: 1 }]);
+  const sheet = (n: number) => ({ id: `s${n}`, section_code: `EN2010-0${n}`, course_name: `Tiếng Anh ${n}`, overdue: n === 1, due_on: "2027-01-05" });
+  const queue = vi.spyOn(gradesApi, "queue").mockResolvedValue({ to_approve: [], to_publish: [1, 2, 3, 4].map(sheet), changes: [], can_publish: true } as never);
+  const appeals = vi.spyOn(gradesApi, "appeals").mockResolvedValue({ items: [{ ticket_code: "HS-1", section_id: "k1", student_code: "SV02", display_name: "Lý Hữu Sơn", course_name: "Kinh tế xây dựng", step: "KEEP", can_return: true, created_at: "2026-12-26T02:00:00Z" },
+    { ticket_code: "HS-2", section_id: "k1", student_code: "SV03", display_name: "Chờ bộ môn", course_name: "Kinh tế xây dựng", step: "OPEN", can_assign: false, created_at: "2026-12-26T02:00:00Z" }] } as never);
+  const later = vi.spyOn(examsApi, "requests").mockRejectedValue(new Error("off")), teaching = vi.spyOn(teachingApi, "all");
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  const list = (await screen.findByRole("heading", { name: "Việc chờ xử lý" })).closest("section")!;
+  const rows = within(within(list).getByRole("list")).getAllByRole("link");
+  expect(rows.map(row => row.getAttribute("href"))).toEqual(["/classes?id=s1&tab=grades", "/classes?id=s2&tab=grades", "/classes?id=s3&tab=grades", "/grades/approvals", "/training?tab=queues"]); // three of a kind at most
+  expect(rows[0]).toHaveTextContent(/Tiếng Anh 1.*Bảng điểm chờ công bố · EN2010-01.*Quá hạn/);
+  expect(rows[3]).toHaveTextContent(/Lý Hữu Sơn.*Phúc khảo · Kinh tế xây dựng/); // the one that waits for the department is not work for the office
+  expect(screen.getByText("Có 7 việc đang chờ Phòng Đào tạo.")).toBeVisible(); // a list that could not be read takes nothing from the number
+  expect(queue).toHaveBeenCalledTimes(1); expect(teaching).not.toHaveBeenCalled();
+  for (const spy of [queue, appeals, later, teaching]) spy.mockRestore();
+});
+
+it("does not say a second time, as work of the classes, which exams a lecturer watches", async () => {
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "EXAM_WATCH", exam_id: "e1", section_id: "s1", section_code: "MI-1", course_name: "Hình học họa hình", room_code: "H6-201", starts_at: "2027-01-05T06:30:00Z" }]);
+  shell.role = "lecturer"; shell.actor = { loaded: true, roles: ["LECTURER"], displayName: "ThS. Đỗ Anh Tuấn" };
+  const { container } = render(<TodayHome />);
+  await waitFor(() => expect(container.querySelector("[data-tile=cases] [data-hold]")).toBeNull());
+  expect(screen.queryByRole("heading", { name: "Việc ở lớp học" })).toBeNull();
+});
+
+it("counts every kind of work of the training office, also when more than four wait", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 1 }, { kind: "TO_CORRECT", count: 1 }, { kind: "APPEALS_OFFICE", count: 1 }, { kind: "DEFERRALS", count: 1 }, { kind: "TEACHING_REQUESTS", count: 3 }]);
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  expect(await screen.findByText("Có 7 việc đang chờ Phòng Đào tạo.")).toBeVisible();
+  expect(within(screen.getByRole("complementary", { name: "Việc của Phòng Đào tạo" })).getAllByRole("link")).toHaveLength(5);
+});
+
+it("does not tell the training office that nothing waits when that could not be read", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
+  vi.mocked(classesApi.waiting).mockRejectedValue(new Error("off"));
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  expect(await screen.findByRole("button", { name: /Thử lại/ })).toBeVisible();
+  expect(screen.queryByText("Không có việc nào đang chờ Phòng Đào tạo.")).toBeNull();
+});
+
+it("shows the board what is late this week beside the plans, and only the plans when the week is not switched on", async () => {
+  vi.mocked(trainingApi.approvals).mockResolvedValue([] as never);
+  vi.mocked(overviewApi.week).mockResolvedValue({ cases: { open: 90, overdue: 61, new_in_7_days: 3 }, grades: true, totals: { overdue: 4 }, to_make_up: 2 } as never);
+  shell.role = "board"; shell.actor = { loaded: true, roles: ["ACADEMIC_BOARD"], displayName: "PGS.TS. Hà Quang Hưng" };
+  const first = render(<TodayHome />);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Chào Hà Quang Hưng$/);
+  const late = await screen.findByRole("link", { name: /61\s*Hồ sơ thủ tục quá hạn/ });
+  expect(late).toHaveAttribute("href", "/overview"); expect(late).toHaveAttribute("data-late");
+  expect(screen.getByText("Không có kế hoạch nào chờ duyệt. Có 61 hồ sơ thủ tục đã quá hạn.")).toBeVisible();
+  first.unmount(); vi.mocked(overviewApi.week).mockRejectedValue(new Error("off"));
+  render(<TodayHome />);
+  const side = await screen.findByRole("complementary", { name: "Kế hoạch năm học" });
+  await waitFor(() => expect(within(side).getAllByRole("link").map(link => link.textContent)).toEqual(["0Kế hoạch chờ bạn duyệt"]));
+});
+
+it("calls a case overdue on the first page as the page of the cases does, after what the student has to do", async () => {
+  vi.mocked(ticketsApi.mine).mockResolvedValue({ items: [ticket("b", "IN_REVIEW", "Xin bảng điểm"), { ...ticket("d", "SUBMITTED", "Giấy xác nhận"), overdue: true }, { ...ticket("c", "NEED_INFO", "Hoãn thi"), overdue: true }] } as never);
+  render(<TodayHome />);
+  const cases = await screen.findByRole("region", { name: "Hồ sơ đang xử lý" });
+  const rows = await within(cases).findAllByRole("listitem");
+  expect(rows.map(row => [row.querySelector("strong")!.textContent, row.querySelector(".campus-pill")!.textContent])).toEqual([
+    ["Hoãn thi", "Cần bổ sung thông tin"], ["Giấy xác nhận", "Quá hạn"], ["Xin bảng điểm", "Đang xử lý"]]);
 });
 
 it("names the next entry and this week on the blue card, lessons already over included", async () => {
@@ -138,7 +226,7 @@ it("names the next entry and this week on the blue card, lessons already over in
   render(<TodayHome />);
   const side = await screen.findByRole("complementary", { name: "Tiếp theo" });
   await within(side).findByText("Mạng máy tính");
-  expect(side).toHaveTextContent("Còn 3 giờ"); expect(side).toHaveTextContent("Thứ Hai 21/12, 13:30 – 15:55");
+  expect(side).toHaveTextContent("Còn 3 giờ"); expect(side).toHaveTextContent("Thứ Hai 21/12, 13:30 –\u2060 15:55");
   const week = within(side).getByRole("list", { name: "Tuần này" });
   expect(within(week).getAllByRole("listitem")).toHaveLength(7);
   expect(within(week).getByRole("listitem", { name: "Thứ Hai 21/12, 2 lịch" })).toHaveAttribute("data-today");
@@ -197,6 +285,6 @@ it("holds the place of a card until it is known whether it is switched on, so th
   expect(screen.queryByRole("heading", { name: "Việc cần làm" })).toBeNull();
   flags.loaded = true;
   rerender(<TodayHome />);
-  expect(container.querySelector(".today-held")).toBeNull();
+  expect(container.querySelector("[data-tile=tasks] .today-held:not([data-hold])")).toBeNull(); // [data-hold] is the work of the classes, still loading
   expect(screen.getByRole("heading", { name: "Việc cần làm" })).toBeVisible();
 });

@@ -2,23 +2,26 @@
 
 // The part "Bài tập" of a class. `&assignment=` in the address opens one; what a person may do with it comes from the API.
 import React, { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { fileSize } from "@/lib/file-size";
 import { tellDone } from "@/lib/mutation-feedback";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { saveFile, type ClassDetail } from "@/lib/records-api";
 import { assignmentsApi, type Assignment, type AssignmentItem, type Attempt, type HandedFile } from "@/lib/study-api";
 import { trainingErrorMessage } from "@/lib/training-api";
-import { slotText, whenIn, whenText } from "@/lib/vn-date";
+import { momentText, whenIn, whenText } from "@/lib/vn-date";
 import { AssignmentForm } from "./AssignmentForm";
-import { MarkAssignment } from "./MarkAssignment";
+
 import { Empty, Loading, LoadError, RecordOutcome, useLoad, useNumbers, useRecordWrite, useUnsaved } from "./shared";
 
+// Only who marks the class opens this.
+const MarkAssignment = dynamic(() => import("./MarkAssignment").then(module => module.MarkAssignment), { loading: () => <Loading /> });
+
 export const assignmentHref = (sectionId: string, id?: string) => `/classes?id=${encodeURIComponent(sectionId)}&tab=assignments${id ? `&assignment=${encodeURIComponent(id)}` : ""}`;
-/** "Thứ Ba 22/12, 23:00": the day and hour a piece of work is due. */
-export const dueText = (iso: string, t: Parameters<typeof slotText>[2]) => slotText(iso, iso, t).replace(/ – .*$/, "");
 
 export function AssignmentsPanel({ section, open }: { section: ClassDetail; open: string | null }) {
   const t = useT();
@@ -26,15 +29,14 @@ export function AssignmentsPanel({ section, open }: { section: ClassDetail; open
   const [adding, setAdding] = useState(false);
   const list = useLoad(open ? null : `assignments:${section.id}`, () => assignmentsApi.list(section.id));
   if (open) return staff ? <MarkAssignment key={open} id={open} section={section} /> : <Work key={open} id={open} sectionId={section.id} />;
-  if (list.error || list.forbidden) return <LoadError message={list.error ?? t("cls.notYours")} onRetry={list.reload} />;
+  if (list.error || list.forbidden) return <LoadError message={list.error} denied={t("cls.notYours")} onRetry={list.reload} />;
   if (!list.data) return <Loading label={t("asg.loading")} />;
   const { items } = list.data;
   return (
     <>
-      {staff && (adding ? <section className="campus-panel rec-panel" aria-label="Giao bài tập"><AssignmentForm sectionId={section.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></section>
-        : <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setAdding(true)}><Plus size={18} aria-hidden="true" />Giao bài tập</button>)}
+      {staff && adding && <section className="campus-panel rec-panel" aria-label="Giao bài tập"><AssignmentForm sectionId={section.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /></section>}
       <section className="campus-panel rec-panel" aria-label={t("asg.title")}>
-        <h2>{t("asg.title")}</h2>
+        <div className="campus-panel-head"><h2>{t("asg.title")}</h2>{staff && !adding && <button type="button" className="fluent-btn-primary" onClick={() => setAdding(true)}><Plus size={18} aria-hidden="true" />Giao bài tập</button>}</div>
         {items.length === 0 ? <Empty>{t(staff ? "asg.noneStaff" : "asg.none")}</Empty> : <ul className="rec-sessions">{items.map(item => <Line key={item.id} item={item} staff={staff} />)}</ul>}
       </section>
     </>
@@ -51,7 +53,7 @@ function Line({ item, staff }: { item: AssignmentItem; staff: boolean }) {
       : item.phase === "OVER" ? { text: t("asg.missed"), tone: "danger" } : { text: t(item.phase === "LATE" ? "asg.late" : "asg.todo"), tone: "warning" };
   return (
     <li><Link className="rec-session" href={assignmentHref(item.section_id, item.id)} data-muted={item.status === "CANCELLED" || undefined}>
-      <span><strong>{item.title}</strong><span>{t("asg.due", { when: dueText(item.due_at, t) })}{staff && item.component_key && ` · tính vào điểm quá trình, hệ số ${item.weight}`}</span></span>
+      <span><strong>{item.title}</strong><span>{t("asg.due", { when: momentText(item.due_at, t) })}{staff && item.component_key && ` · tính vào điểm quá trình, hệ số ${item.weight}`}</span></span>
       <span className="campus-pill" data-tone={state.tone}>{state.text}</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
   );
 }
@@ -66,7 +68,7 @@ export function Task({ data }: { data: Assignment }) {
   const t = useT();
   return (
     <>
-      <p>{t("asg.due", { when: dueText(data.due_at, t) })}. {data.late_until ? t("asg.lateRule", { when: dueText(data.late_until, t), n: data.late_penalty_pct }) : t("asg.noLate")} {t("asg.attempts", { n: data.max_attempts })}</p>
+      <p>{t("asg.due", { when: momentText(data.due_at, t) })}. {data.late_until ? t("asg.lateRule", { when: momentText(data.late_until, t), n: data.late_penalty_pct }) : t("asg.noLate")} {t("asg.attempts", { n: data.max_attempts })}</p>
       {data.instructions ? <div className="rec-task">{data.instructions}</div> : <p className="campus-note">{t("asg.noText")}</p>}
       {data.status === "CANCELLED" && <p className="campus-alert" data-tone="warning">{t("asg.cancelled")}{data.note && `: ${data.note}`}</p>}
     </>
@@ -102,7 +104,7 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
   const found = useLoad(`assignment:${id}`, () => assignmentsApi.one(id));
   const [said, setSaid] = useState("");
   const top = <BackToAssignments sectionId={sectionId} />;
-  if (found.error || found.forbidden) return <>{top}<LoadError message={found.error ?? t("cls.notYours")} onRetry={found.reload} /></>;
+  if (found.error || found.forbidden) return <>{top}<LoadError missing={found.missing} message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label={t("asg.loadingOne")} /></>;
   const data = found.data;
   const back = data.mark;
@@ -118,8 +120,8 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
         </section>
       )}
       {said && <p role="status" className="campus-alert" data-tone="success">{said}</p>}
-      {data.can.submit ? <HandIn key={data.submissions!.length} data={data} onDone={text => { setSaid(text); found.reload(); }} /> : !back && data.why_not && data.status === "OPEN" && <p className="campus-note">{data.why_not}</p>}
       {data.submissions!.length > 0 && <section className="campus-panel rec-panel" aria-label={t("asg.sent")}><h2>{t("asg.sent")}</h2>{data.submissions!.map(attempt => <HandedIn key={attempt.attempt} attempt={attempt} />)}</section>}
+      {data.can.submit ? <HandIn key={data.submissions!.length} data={data} onDone={text => { setSaid(text); found.reload(); }} /> : !back && data.why_not && data.status === "OPEN" && <p className="campus-note">{data.why_not}</p>}
     </>
   );
 }
@@ -162,10 +164,10 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: (said: string) => 
     const missing = files.filter(file => !now.waiting_files!.some(one => one.id === file.id));
     if (missing.length) { setFiles(left => left.filter(file => !missing.includes(file))); setProblem(t("asg.filesGone", { names: missing.map(file => file.filename).join(", ") })); }
   };
-  const again: MessageKey = data.submissions!.length ? "asg.sendAgain" : "asg.handIn";
-  return (
-    <section className="campus-panel rec-panel" aria-label={t(again)}>
-      <CheckedForm label={t(again)} title={t(again)} submit={t("asg.send")} busy={write.busy || !!sending} onEdit={write.clear} onSubmit={() => void send()}>
+  const again = data.submissions!.length > 0, title = t(again ? "asg.sendAgain" : "asg.handIn");
+  const form = (
+    <>
+      <CheckedForm label={title} title={again ? undefined : title} submit={t("asg.send")} busy={write.busy || !!sending} onEdit={write.clear} onSubmit={() => void send()}>
         {data.accepts_text && <Field wide label={t("asg.text")}><textarea rows={8} maxLength={data.limits.text} value={text} onChange={event => { setText(event.target.value); setProblem(""); }} /></Field>}
         {data.accepts_files && (
           <div className="campus-field" data-wide>
@@ -183,6 +185,15 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: (said: string) => 
       </CheckedForm>
       {problem && <p role="alert" className="campus-field-error">{problem}</p>}
       <RecordOutcome write={write} />
+    </>
+  );
+  // Handed in already: what was sent comes first, and sending once more is there for who wants it.
+  return (
+    <section className="campus-panel rec-panel" aria-label={title}>
+      {again ? <div className="campus-folds"><details open={!!data.waiting_files?.length}>
+        <summary><span><strong>{title}</strong><small>{t("asg.used", { n: data.submissions!.length, max: data.max_attempts })}</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
+        <div>{form}</div>
+      </details></div> : form}
     </section>
   );
 }

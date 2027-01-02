@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Download } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/api/client";
 import { useT } from "@/lib/i18n";
 import { whenIn } from "@/lib/vn-date";
@@ -14,8 +14,8 @@ export type WorkerState = { running: boolean | null; state: string; label: strin
 export function WorkerNotice({ worker }: { worker?: WorkerState }) {
   const t = useT();
   if (!worker?.label) return null;
-  return <p role="status" className="campus-alert" data-tone="warning">{worker.label}
-    {!worker.running && worker.seen_at && <> Lần cuối hoạt động: {whenIn(worker.seen_at, t)}.</>}</p>;
+  return <div role="status" className="campus-alert" data-tone="warning"><TriangleAlert size={18} aria-hidden="true" /><p>{worker.label}
+    {!worker.running && worker.seen_at && <> Lần cuối hoạt động: {whenIn(worker.seen_at, t)}.</>}</p></div>;
 }
 
 type Page = { page: number | null; text: string; read_by?: string; ocr_confidence?: number | null; unclear?: boolean };
@@ -48,7 +48,7 @@ export function DocumentReading({ versionId, filename }: { versionId: string; fi
 
   return <>
     <button type="button" className="campus-text-button" disabled={busy} aria-expanded={pages !== null} onClick={() => pages ? setPages(null) : void show()}>{pages ? "Đóng bản đọc được" : "Xem chữ hệ thống đọc được"}</button>
-    <button type="button" className="campus-text-button" disabled={busy} onClick={() => void download()}><Download size={15} aria-hidden="true" />Tải tệp gốc</button>
+    <button type="button" className="campus-text-button" disabled={busy} onClick={() => void download()}><Download size={16} aria-hidden="true" />Tải tệp gốc</button>
     {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
     {pages && <div className="kb-reading"><div tabIndex={0} role="region" aria-label={`Chữ đọc được từ ${filename}`}>
       {!pages.some(page => page.text.trim()) ? <p>Không có chữ nào.</p> : pages.map((page, index) => <section key={index}>

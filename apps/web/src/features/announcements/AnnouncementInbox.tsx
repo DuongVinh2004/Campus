@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, Megaphone } from "
 import { isSessionExpired } from "@/lib/api/session-message";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { useT } from "@/lib/i18n";
+import { useErrorWords } from "@/lib/shell-actor";
 import { useWide } from "@/lib/use-wide";
 import { whenIn, whenText } from "@/lib/vn-date";
 import { announcementsApi, type AnnouncementDetail, type AnnouncementSummary } from "../../lib/announcements-api";
@@ -37,9 +38,10 @@ export function AnnouncementDetailView({ id, onBack, beside = false, onSeen }: {
     announcementsApi.get(id).then(value => { setItem(value); onSeen?.(value); }).catch(e => setError(message(e, t("annc.loadError"))));
   }, [id]);  // eslint-disable-line react-hooks/exhaustive-deps -- t only words the error
 
+  const said = useErrorWords(error);
   const Title = beside ? "h2" : "h1";
   const back = !beside && <button type="button" className="case-back" data-always onClick={onBack}><ArrowLeft size={18} aria-hidden="true" />{t("annc.back")}</button>;
-  if (error && !item) return <div className="news-detail">{back}<div role="alert" className="campus-panel campus-empty-state"><Megaphone aria-hidden="true" /><p>{error}</p>{isSessionExpired(error) && <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("account.signIn")}</a>}</div></div>;
+  if (error && !item) return <div className="news-detail">{back}<div role="alert" className="campus-panel campus-empty-state"><Megaphone aria-hidden="true" /><p>{said}</p>{isSessionExpired(error) && <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("account.signIn")}</a>}</div></div>;
   if (!item) return <div className="news-detail">{back}<div role="status" className="campus-panel case-placeholder"><span className="sr-only">{t("stx.5")}</span><span className="campus-skeleton case-skeleton" aria-hidden="true" /><span className="campus-skeleton case-skeleton" data-tall aria-hidden="true" /></div></div>;
   const confirm = async () => {
     setAcking(true);
@@ -120,9 +122,9 @@ export function AnnouncementInbox({ initialId = null, publicOnly = false, headin
     <div className="news-columns" data-beside={(wide && (openId !== null || !nothing)) || undefined}>
     <section className="news" aria-label={t("annc.title")}>
       {!publicOnly && (
-        <div role="tablist" aria-label={t("annc.filter")} className="campus-segments">
+        <div role="group" aria-label={t("annc.filter")} className="campus-segments">
           {([["active", t("annc.active")], ["unread", t("annc.unread")], ["all", t("annc.all")]] as [Filter, string][]).map(([value, label]) => (
-            <button key={value} type="button" role="tab" aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>
+            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
           ))}
         </div>
       )}

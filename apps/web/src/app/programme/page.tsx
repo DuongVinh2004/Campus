@@ -1,4 +1,4 @@
-import { ProgrammePageBody } from "../../features/records/RecordPages";
+import { ProgrammePageBody } from "@/features/records/pages/ProgrammePage";
 
 export default function ProgrammePage() {
   return <ProgrammePageBody />;

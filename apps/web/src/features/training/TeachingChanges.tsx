@@ -11,6 +11,7 @@ import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { dayName, slotText, whenIn } from "@/lib/vn-date";
 import { periodUnit } from "./WeekGrid";
 import { KeepTyped } from "@/features/records/shared";
+import { Code } from "@/components/shared/Code";
 import { Empty, Forbidden, Loading, LoadError, NOTE_MIN, SimulatedNote, useLoad, useTrainingWrite, WriteOutcome } from "./shared";
 
 /** UAM teaching.request, training.schedule, training.assign. The system administrator schedules too. */
@@ -82,7 +83,7 @@ function Ask({ data, onDone }: { data: Data; onDone: () => void }) {
   const [chosen, setChosen] = useState("");
   const [makeup, setMakeup] = useState(true);
   const [place, setPlace] = useState<MakeupPlace | null>(null);
-  if (!open) return data.mine.length ? <button type="button" className="fluent-btn-primary rec-ask" onClick={() => setOpen(true)}>Xin nghỉ dạy một buổi</button> : <p className="campus-note">{data.items.some(x => x.mine && x.status === "PENDING") ? "Mọi buổi dạy của bạn trong 8 tuần tới đều đã có đơn chờ trả lời." : "Bạn không có buổi dạy nào trong 8 tuần tới."}</p>;
+  if (!open) return data.mine.length ? <button type="button" className="fluent-btn-primary rec-ask rec-headed" onClick={() => setOpen(true)}>Xin nghỉ dạy một buổi</button> : <p className="campus-note">{data.items.some(x => x.mine && x.status === "PENDING") ? "Mọi buổi dạy của bạn trong 8 tuần tới đều đã có đơn chờ trả lời." : "Bạn không có buổi dạy nào trong 8 tuần tới."}</p>;
   const item = data.mine.find(x => `${x.meeting_id}|${x.week}` === chosen);
   const term = item && termOf(data, item.term_id);
   const pick = (key: string) => { setChosen(key); write.clear(); const next = data.mine.find(x => `${x.meeting_id}|${x.week}` === key); const its = next && termOf(data, next.term_id); setPlace(next && its ? sameLength(next, its) : null); };
@@ -121,8 +122,8 @@ function Request({ item, data, onDone }: { item: TeachingRequest; data: Data; on
   return (
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
-        <strong>{item.course_name}, lớp {item.section_code}</strong>
-        <span>Nghỉ: {slotText(item.planned.starts_at, item.planned.ends_at, t)}, {item.planned.room_code}</span>
+        <strong>{item.course_name}, lớp <Code>{item.section_code}</Code></strong>
+        <span>Nghỉ: {slotText(item.planned.starts_at, item.planned.ends_at, t)}, <Code>{item.planned.room_code}</Code></span>
         <span>{item.proposed ? `Đề xuất bù: ${placeText(item.proposed, term, t)}` : "Chưa đề xuất buổi bù"}</span>
         <span>{!item.mine && `${item.asked_by ?? item.lecturer_name}: `}{item.ask_reason}</span>{item.status === "PENDING" && item.lecturer_changed && <span className="campus-warn">Lớp đã đổi giảng viên sau khi gửi đơn nên đơn này không duyệt được.</span>}{item.note && <span>Trả lời: {item.note}</span>}<small>Gửi {whenIn(item.created_at, t)}</small>
       </div>
@@ -160,13 +161,14 @@ function CalledOff({ item, data, onDone }: { item: TaughtSession; data: Data; on
   return (
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
-        <strong>{item.course_name}, lớp {item.section_code}</strong>
+        <strong>{item.course_name}, lớp <Code>{item.section_code}</Code></strong>
         <span>Nghỉ: {slotText(item.planned.starts_at, item.planned.ends_at, t)}</span>
-        {item.held && <span>Bù: {slotText(item.held.starts_at, item.held.ends_at, t)}, {item.held.room_code}</span>}
+        {item.held && <span>Bù: {slotText(item.held.starts_at, item.held.ends_at, t)}, <Code>{item.held.room_code}</Code></span>}
         <small>{item.lecturer_name}{item.reason && `. ${item.reason}`}</small>
       </div>
       {data.can_decide && !form && !past && <span className="rec-actions"><button type="button" className="fluent-btn-secondary" onClick={() => setForm("set")}>{item.made_up ? "Đổi buổi bù" : "Xếp buổi bù"}<span className="sr-only"> lớp {item.section_code}</span></button>
         {item.made_up && <button type="button" className="campus-text-button" data-tone="danger" onClick={() => setForm("cancel")}>Hủy buổi bù<span className="sr-only"> lớp {item.section_code}</span></button>}</span>}
+      {!data.can_decide && !item.held && <span className="rec-share">Phòng Đào tạo sẽ xếp buổi bù</span>}
       {past && <span className="campus-pill" data-tone="success">Đã dạy bù</span>}
       {form && <div className="campus-entry-form"><CheckedForm key={form} label={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} submit={form === "set" ? "Xếp buổi bù" : "Hủy buổi bù"} danger={form === "cancel"} busy={write.busy} onEdit={write.clear} onClose={() => { setForm(null); write.clear(); }} onSubmit={form_ => void save(String(form_.get("reason")).trim())}>
         {form === "set" && term && place && <PlaceFields term={term} place={place} onPlace={setPlace} rooms original={item.planned.room_code} seats={item.capacity} />}

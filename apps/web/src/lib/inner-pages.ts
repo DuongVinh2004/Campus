@@ -36,7 +36,8 @@ export const KNOWLEDGE_PAGES = [
   { key: "quality", label: "Chất lượng câu trả lời", features: ["knowledge.answer_quality"] },
   { key: "policy-impact", label: "Quy chế thay đổi", features: ["policy.impact", "policy.conflicts"] },
   { key: "policy-rules", label: "Luật từ quy chế", features: ["policy.rules"] },
-  { key: "policy-graph", label: "Đồ thị quy chế", features: ["knowledge.policy_graph"] },
+  // The graph is built on the older knowledge store: the operational runtime does not serve it, so there is no way in to an empty page there.
+  ...(process.env.NEXT_PUBLIC_KNOWLEDGE_PLATFORM === "true" ? [] : [{ key: "policy-graph", label: "Đồ thị quy chế", features: ["knowledge.policy_graph"] } as const]),
 ] as const satisfies readonly { key: string; label: string; features: readonly FeatureKey[] }[];
 
 export interface InnerPage { label: string; href: string; also?: string; features?: readonly FeatureKey[] }

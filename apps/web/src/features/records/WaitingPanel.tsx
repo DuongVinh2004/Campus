@@ -4,10 +4,12 @@ import React, { useCallback, useEffect } from "react";
 import Link from "@/components/shared/PageLink";
 import { ArrowRight, Award, CalendarClock, CalendarX2, ClipboardCheck, DoorOpen, FileCheck2, MessageSquareWarning, NotebookPen, TriangleAlert, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { classesApi, type WaitingItem, type WaitingKind } from "@/lib/records-api";
 import { vnClock, vnDayMonth } from "@/lib/schedule-time";
 import type { Translate } from "@/lib/vn-date";
 import { LoadProblem, useLoaded } from "../home/loaded";
+import { Code } from "@/components/shared/Code";
 import { useNumbers } from "./shared";
 
 const SHOWN = 5;
@@ -41,15 +43,19 @@ const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string
   return (item.days_left ?? 0) < 0 ? { text: t("wait.late"), tone: "danger" } : { text: t("wait.until", { day: vnDayMonth(`${item.due_on}T00:00:00+07:00`) }) };
 };
 
-/** On "Hôm nay": what waits in one's classes. Nothing is drawn while it loads or when nothing waits; `onFound` hears of anything that does. */
-export function WaitingPanel({ onFound }: { onFound: () => void }) {
+/** On "Hôm nay": what waits in one's classes. Nothing is drawn when nothing waits; while it loads its place is held, so the cards
+ *  around it do not move twice. `onFound` hears of anything that waits. `own`: one's own classes and rooms only; the blue card
+ *  already counts what waits for the office. `scheduled`: the timetable stands beside it and already has the rooms one watches, so only
+ *  a change of them is said here. */
+export function WaitingPanel({ onFound, own = false, scheduled = false }: { onFound: () => void; own?: boolean; scheduled?: boolean }) {
   const t = useT();
   const { share } = useNumbers();
   const [load, retry] = useLoaded(useCallback(() => classesApi.waiting(), []), true);
-  const items = load.state === "ready" ? load.value.filter(item => item.kind in ROWS) : []; // a page left open while the server learns a new kind of thing passes over it
+  const items = load.state === "ready" ? load.value.filter(item => item.kind in ROWS && (!own || item.section_id || item.exam_id) && !(scheduled && item.kind === "EXAM_WATCH")) : []; // a page left open while the server learns a new kind of thing passes over it
   const some = items.length > 0;
   useEffect(() => { if (some) onFound(); }, [some, onFound]);
-  if (load.state === "loading" || (load.state === "ready" && !some)) return null;
+  if (load.state === "loading") return <span className="campus-skeleton today-held" data-hold aria-hidden="true" />;
+  if ((load.state === "ready" && !some) || (load.state === "error" && own)) return null;
   const mine = !items.length || items.some(item => item.section_id);
   return (
     <section className="campus-panel today-panel" aria-labelledby="today-classes-title">
@@ -67,8 +73,8 @@ export function WaitingPanel({ onFound }: { onFound: () => void }) {
             return (
               <li key={`${item.kind}${item.assignment_id ?? item.exam_id ?? item.section_id ?? ""}`}>
                 <Link plain href={href}>
-                  <row.icon size={19} aria-hidden="true" />
-                  <span><strong>{item.course_name ?? what}</strong>{item.course_name && <small>{what} · {item.section_code}</small>}</span>
+                  <row.icon size={20} aria-hidden="true" />
+                  <span><strong>{item.course_name ?? what}</strong>{item.course_name && <small>{what} · <Code>{item.section_code}</Code></small>}</span>
                   {tag && <span className="campus-pill" data-tone={tag.tone}>{tag.text}</span>}
                 </Link>
               </li>

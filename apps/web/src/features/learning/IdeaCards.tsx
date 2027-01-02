@@ -4,6 +4,7 @@ import { Field } from "@/components/shared/fields";
 import { IconButton } from "@/components/shared/IconButton";
 
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useSaveOver } from "@/lib/one-key";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -269,7 +270,7 @@ export function IdeaCards({ actorId, canCreate, offered = true, sourceRequest, o
   if (!offered && !error && !editorForm && !direct && !cards?.length && !topics.length && !inbox.length) return null;
   return <section id="learning-idea-cards" aria-label={t("icx.21")} className={`campus-panel ${styles.ideas}`}>
     <div className="campus-panel-head"><h2>{t("icx.21")}</h2>
-      <IconButton label={t("icx.62")} disabled={busy} onClick={() => { setError(""); setReload(value => value + 1); }} icon={<RefreshCw size={17} />} /></div>
+      <IconButton label={t("icx.62")} disabled={busy} onClick={() => { setError(""); setReload(value => value + 1); }} icon={<RefreshCw size={18} />} /></div>
     {error && <p role="alert" className="campus-alert" data-tone="danger">{badQuote ? t("icx.22") : error}</p>}
     {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
     {!cards?.some(card => card.id === editing?.id) && editorForm}

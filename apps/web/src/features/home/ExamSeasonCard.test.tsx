@@ -47,7 +47,7 @@ describe("ExamSeasonCard", () => {
     expect(Array.from(items, (li) => li.querySelector("strong")!.textContent)).toEqual([
       "Thi cuối kỳ — Cơ sở dữ liệu", "Thi cuối kỳ — Xác suất thống kê", "Thi cuối kỳ — Mạng máy tính",
     ]);
-    expect(screen.getByTestId("exam-season-item-exam-0105")).toHaveTextContent("05/01 · 07:30 – 09:00");
+    expect(screen.getByTestId("exam-season-item-exam-0105")).toHaveTextContent("05/01 · 07:30 –\u2060 09:00");
     expect(screen.getByTestId("exam-season-item-exam-0105")).toHaveTextContent("Còn 15 ngày");
     expect(screen.getByTestId("exam-season-item-exam-0109")).toHaveTextContent("H3-301");
     expect(screen.getByRole("link", { name: "Xem lịch thi" }).getAttribute("href")).toBe("/schedule");

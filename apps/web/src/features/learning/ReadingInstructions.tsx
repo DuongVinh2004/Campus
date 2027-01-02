@@ -1,5 +1,6 @@
 "use client";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { LearningGateway,type LearningExitTicket,type LearningMaterial } from "../../lib/data/api/learning-gateway";
 import styles from "./learning.module.css";

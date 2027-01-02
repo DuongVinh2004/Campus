@@ -1,5 +1,5 @@
 import React from "react";
-import { initials } from "@/components/AccountMenu";
+import { initials } from "@/lib/person-name";
 
 /** The initials of a person beside the name, as in the account menu. One quiet colour for everyone: it helps the eye along a list and says nothing about the person. */
 export function PersonMark({ name, large = false }: { name: string; large?: boolean }) {

@@ -3,21 +3,22 @@
 // Pieces every training office screen uses: the rule findings, the preview -> confirm write flow, the simulated-data
 // note and the plain loading / empty / error / forbidden states.
 import React, { useCallback, useState, type ReactNode } from "react";
-import { AlertTriangle, Ban, Inbox, Info } from "lucide-react";
+import { AlertTriangle, Ban, Inbox, Info, LockKeyhole, SearchX } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
-import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
+import { beyondTitle, useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import { keepFocus, placeOf } from "@/components/shared/focus";
 import { confirmOnce } from "@/lib/one-key";
 import {
   TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, trainingErrorMessage,
   type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
+import { ApiClientError } from "@/lib/api/client";
 
 export function SimulatedNote() {
   return (
     <p className="campus-data-note" data-testid="simulated-note">
       <Info size={16} aria-hidden="true" />
-      Dữ liệu mô phỏng để chạy thử, không phải dữ liệu thật của HUCE.
+      Dữ liệu trên trang này là mô phỏng, chưa nối với hệ thống của HUCE.
     </p>
   );
 }
@@ -125,7 +126,7 @@ export function useTrainingWrite() {
         return null;
       }
       const warnings = found.filter(f => f.level === "WARN");
-      const effects = Array.isArray(preview.effects) ? preview.effects : [];
+      const effects = beyondTitle(card.title, Array.isArray(preview.effects) ? preview.effects : []);
       const ok = await confirm({
         ...card,
         description: <>
@@ -179,20 +180,24 @@ export function Loading({ label = "Đang tải…" }: { label?: string }) {
   return <AsyncState status="loading" loadingMessage={label} />;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="campus-empty-state" data-testid="empty"><Inbox aria-hidden="true" /><p>{children}</p></div>;
+/** Nothing there. Where that is the whole page, `title` says so and `action` is what the person can do next. */
+export function Empty({ title, action, children }: { title?: string; action?: ReactNode; children?: ReactNode }) {
+  return <div className="campus-empty-state" data-testid="empty"><Inbox aria-hidden="true" />{title && <h2>{title}</h2>}{children && <p>{children}</p>}{action}</div>;
 }
 
-export function LoadError({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <AsyncState status="error" errorMessage={message} onRetry={onRetry} autoFocusRetry={false} />;
+/** What could not be read, and a way to ask again; `denied` is what to say when nothing failed but the person may not see it. */
+export function LoadError({ message, denied, missing, onRetry }: { message: string | null | undefined; denied?: string; missing?: boolean; onRetry?: () => void }) {
+  if (!message && denied) return <div role="alert" className="campus-empty-state" data-tone="warning"><LockKeyhole aria-hidden="true" /><p>{denied}</p></div>;
+  if (missing) return <div role="alert" className="campus-empty-state"><SearchX aria-hidden="true" /><p>{message}</p></div>; // asking again finds it no more than before
+  return <AsyncState status="error" errorMessage={message ?? undefined} onRetry={onRetry} />;
 }
 
 export { Forbidden } from "@/components/Forbidden";
 
-/** Loads once per change of `key` (null = wait); `reload()` asks again. 401/403 set `forbidden` instead of an error. */
+/** Loads once per change of `key` (null = wait); `reload()` asks again. 401/403 set `forbidden` instead of an error, 404 sets `missing` beside it. */
 export function useLoad<R>(key: string | null, load: () => Promise<R>) {
-  const [state, setState] = useState<{ data: R | null; error: string | null; forbidden: boolean; loading: boolean }>(
-    { data: null, error: null, forbidden: false, loading: key !== null });
+  const [state, setState] = useState<{ data: R | null; error: string | null; forbidden: boolean; missing: boolean; loading: boolean }>(
+    { data: null, error: null, forbidden: false, missing: false, loading: key !== null });
   const [tick, setTick] = useState(0);
   const loader = React.useRef(load);
   loader.current = load;
@@ -203,13 +208,13 @@ export function useLoad<R>(key: string | null, load: () => Promise<R>) {
     // Rows of the term or year shown before must not stand under the new heading; asking again for the same one keeps them.
     const same = loaded.current === key;
     loaded.current = key;
-    setState(previous => ({ ...previous, data: same ? previous.data : null, loading: true, error: null }));
+    setState(previous => ({ ...previous, data: same ? previous.data : null, loading: true, error: null, missing: false }));
     loader.current()
-      .then(data => { if (active) setState({ data, error: null, forbidden: false, loading: false }); })
+      .then(data => { if (active) setState({ data, error: null, forbidden: false, missing: false, loading: false }); })
       .catch(caught => {
         if (!active) return;
         const forbidden = isForbidden(caught);
-        setState({ data: null, error: forbidden ? null : trainingErrorMessage(caught, "Không tải được dữ liệu."), forbidden, loading: false });
+        setState({ data: null, error: forbidden ? null : trainingErrorMessage(caught, "Không tải được dữ liệu."), forbidden, missing: caught instanceof ApiClientError && caught.status === 404, loading: false });
       });
     return () => { active = false; };
   }, [key, tick]);

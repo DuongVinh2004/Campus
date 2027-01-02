@@ -102,7 +102,7 @@ try {
   await student.page.getByRole("link", { name: "Mở trình kiểm tra" }).first().click();
   await student.page.waitForURL(/policy\/simulator/, { timeout: 15000 });
   await student.page.waitForTimeout(1500);
-  check((await student.page.locator("h1").count()) > 0 && /Kiểm tra điều kiện theo quy chế/.test(await student.page.locator("h1").innerText()), "simulator page opens from the card");
+  check((await student.page.locator("h1").count()) > 0 && /Kiểm tra điều kiện/.test(await student.page.locator("h1").innerText()), "simulator page opens from the card");
 
   await ask(student.page, "Em muốn xin giấy xác nhận sinh viên để vay vốn ngân hàng");
   check((await student.page.getByRole("button", { name: "Bắt đầu cùng trợ lý" }).count()) > 0, "chat: the procedure card appears");

@@ -25,7 +25,7 @@ function Sessions({ section }: { section: ClassDetail }) {
   const t = useT();
   const [show, setShow] = useState<Show | null>(null);
   const list = useLoad(`attendance-sessions:${section.id}`, () => classesApi.sessions(section.id));
-  if (list.error || list.forbidden) return <LoadError message={list.error ?? "Bạn không có quyền xem điểm danh của lớp này."} onRetry={list.reload} />;
+  if (list.error || list.forbidden) return <LoadError message={list.error} denied={"Bạn không có quyền xem điểm danh của lớp này."} onRetry={list.reload} />;
   if (!list.data) return <Loading label="Đang tải các buổi học…" />;
   const items = list.data.items;
   const done = items.filter(item => item.taken);
@@ -79,7 +79,7 @@ function TermTable({ sectionId, file }: { sectionId: string; file: boolean }) {
       <div className="campus-folds">
         <details onToggle={event => setOpen(event.currentTarget.open)}>
           <summary><span><strong>Bảng điểm danh cả học kỳ</strong><small>Từng sinh viên qua các buổi đã điểm danh</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
-          {grid.error || grid.forbidden ? <LoadError message={grid.error ?? "Bạn không có quyền xem bảng này."} onRetry={grid.reload} /> : !grid.data ? <Loading label="Đang tải bảng điểm danh…" /> : (
+          {grid.error || grid.forbidden ? <LoadError message={grid.error} denied={"Bạn không có quyền xem bảng này."} onRetry={grid.reload} /> : !grid.data ? <Loading label="Đang tải bảng điểm danh…" /> : (
             <div>
               <p className="campus-note">✓ có mặt, M đi muộn, P vắng có phép, K vắng không phép. Tỉ lệ vắng chỉ tính vắng không phép và số phút đi muộn đã ghi, trên {grid.data.by_timetable ? "tổng thời lượng theo thời khóa biểu" : "số giờ thiết kế của học phần"}; quá {grid.data.limit_pct}% là vi phạm ({grid.data.basis}).</p>
               {file && <p className="rec-file"><SaveFileButton path={classesApi.gridPath(sectionId)} plain>Tải bảng điểm danh (Excel)</SaveFileButton></p>}

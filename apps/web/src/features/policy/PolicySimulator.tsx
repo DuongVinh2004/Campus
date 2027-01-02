@@ -5,6 +5,7 @@ import Link from "@/components/shared/PageLink";
 import { ArrowLeft, Check, ChevronRight, CircleCheck, CircleHelp, CircleMinus, HelpCircle, ListChecks, X } from "lucide-react";
 import { ApiClientError } from "@/lib/api/client";
 import { AsyncState } from "../../components/AsyncState";
+import { Forbidden } from "../../components/Forbidden";
 import { DateInput } from "../../components/shared/DateInput";
 import { useOpened } from "../../lib/use-opened";
 import { useShellRole } from "../../lib/shell-actor";
@@ -57,7 +58,7 @@ function Proof({ node }: { node: ProofNode }) {
   return (
     <li data-value={node.value} data-group={group || undefined}>
       <div className="rule-line">
-        <span className="rule-mark"><Mark size={15} strokeWidth={2.6} aria-hidden="true" /><span className="sr-only">{word}: </span></span>
+        <span className="rule-mark"><Mark size={16} strokeWidth={2.6} aria-hidden="true" /><span className="sr-only">{word}: </span></span>
         <div>
           <p>{given}</p>
           {need && <p>{sentence(need)}</p>}
@@ -231,7 +232,8 @@ export function PolicySimulator() {
   };
 
   if (!topic) {
-    if (topicsError) return <AsyncState status="error" errorMessage={topicsError} onRetry={topicsDenied ? undefined : loadTopics} />;
+    if (topicsDenied) return <Forbidden title="Bạn chưa được dùng trang này" />;
+    if (topicsError) return <AsyncState status="error" errorMessage={topicsError} onRetry={loadTopics} />;
     if (!topics) return <AsyncState status="loading" loadingMessage="Đang tải các điều kiện…" />;
     if (!topics.length) return (
       <div className="campus-empty-state">
@@ -294,11 +296,11 @@ export function PolicySimulator() {
             <button type="submit" className="fluent-btn-primary" disabled={busy}>{busy ? "Đang kiểm tra…" : result ? "Kiểm tra lại" : "Kiểm tra"}</button>
           </form>
           {!result ? (
-            <div className="rule-wait" aria-hidden="true"><ListChecks size={26} /><p>Kết quả và điều khoản căn cứ sẽ hiện ở đây.</p></div>
+            <div className="rule-wait" aria-hidden="true"><ListChecks size={28} /><p>Kết quả và điều khoản căn cứ sẽ hiện ở đây.</p></div>
           ) : (
             <section ref={resultRef} className="campus-panel rule-result" aria-live="polite" aria-label="Kết quả kiểm tra">
               <div className="rule-verdict" data-outcome={result.outcome}>
-                <Icon size={26} aria-hidden="true" />
+                <Icon size={28} aria-hidden="true" />
                 <div>
                   <h2 data-testid="policy-outcome">{outcomeText(result.outcome, who, result.conclusion?.label ?? form.conclusion)}</h2>
                   {result.conclusion && <p>Điều được kiểm tra: “{result.conclusion.label}”</p>}

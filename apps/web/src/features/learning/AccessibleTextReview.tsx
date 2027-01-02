@@ -387,7 +387,7 @@ export function AccessibleTextReview({ actorId, versionId, pageCount, sourcePage
   const releaseNo = (item: LearningOcrReviewRelease) => [...(worklist?.releases ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1)).findIndex(row => row.id === item.id) + 1;
   return <section className={`${styles.panel} ${styles.stack}`} aria-label="Quản lý bản chữ hỗ trợ" lang="vi">
     <div className="campus-panel-head"><h3>Quản lý bản chữ hỗ trợ</h3>
-      <IconButton label="Tải lại quản lý bản chữ" disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); setRefreshPage(value => value + 1); }} icon={<RefreshCw size={17} />} /></div>
+      <IconButton label="Tải lại quản lý bản chữ" disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); setRefreshPage(value => value + 1); }} icon={<RefreshCw size={18} />} /></div>
     <p className="campus-note">Bản chữ giúp sinh viên đọc, tìm kiếm và nghe nội dung các trang chỉ có ảnh. Máy nhận dạng chữ trước, bạn đối chiếu từng trang rồi công bố.</p>
     {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
     {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { LoadProblem } from "@/features/home/loaded";
 import Link from "@/components/shared/PageLink";
 import { ArrowRight, MailOpen } from "lucide-react";
 import { useT, type MessageKey } from "../../lib/i18n";
@@ -14,22 +15,24 @@ export function AnnouncementsHomeCard({ quiet = false }: { quiet?: boolean }) {
   const t = useT();
   const [items, setItems] = useState<AnnouncementSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let alive = true;
+    setError(null);
     announcementsApi.mine("unread")
       .then(r => { if (alive) setItems(r.items); })
       .catch(e => { if (alive) setError(e instanceof Error ? e.message : "Không tải được thông báo."); });
     return () => { alive = false; };
-  }, []);
+  }, [turn]);
   if (quiet && (error || !items || items.length === 0)) return null;
   return (
     <section aria-labelledby="home-announcements-title" className="campus-panel today-panel">
       <header>
         <h2 id="home-announcements-title">{t("newsCard.title")}</h2>
-        <Link href="/announcements" className="today-link">{t("newsCard.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
+        <Link href="/announcements" className="today-link" aria-label={t("newsCard.all")}>{t("today.all")}<ArrowRight size={16} aria-hidden="true" /></Link>
       </header>
-      {error ? <p role="alert" className="campus-alert" data-tone="danger">{error}</p> : !items ? <p role="status" className="today-empty">{t("newsCard.loading")}</p> : items.length === 0 ? (
-        <p className="today-empty" data-quiet><MailOpen size={19} aria-hidden="true" />{t("newsCard.empty")}</p>
+      {error ? <LoadProblem text={error} onRetry={() => setTurn(value => value + 1)} /> : !items ? <p role="status" className="today-empty">{t("newsCard.loading")}</p> : items.length === 0 ? (
+        <p className="today-empty" data-quiet><MailOpen size={20} aria-hidden="true" />{t("newsCard.empty")}</p>
       ) : (
         <ul className="today-news">
           {items.slice(0, SHOWN).map(item => (

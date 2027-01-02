@@ -9,6 +9,7 @@ import { useT, type MessageKey } from "../../lib/i18n";
 import { weekdayName } from "../../lib/vn-date";
 import { vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
 import type { Desk, DeskLoad } from "./desks";
+import { Code } from "@/components/shared/Code";
 import type { Loaded } from "./loaded";
 
 const DAY_MS = 86_400_000;
@@ -32,12 +33,12 @@ export function HeroNext({ schedule, now }: { schedule: Loaded<ScheduleItem[]>; 
   const monday = vnMondayEpoch(now || 0);
   return (
     <aside className="today-side" data-kind="next" aria-label={t("today.sideNext")} aria-busy={schedule.state === "loading" || undefined}>
-      <div className="today-side-next">
-        <p><CalendarCheck2 size={17} aria-hidden="true" />{t("today.sideNext")}{next && now > 0 && <b>{distance(next, now, t)}</b>}</p>
+      <div className="today-side-next" data-entry={next?.kind}>
+        <p><CalendarCheck2 size={18} aria-hidden="true" />{t("today.sideNext")}{next && now > 0 && <b>{distance(next, now, t)}</b>}</p>
         {next ? <>
           <strong>{next.course_name}</strong>
           <span>{weekdayName(next.starts_at, t)} {vnDayMonth(next.starts_at)}, {vnTimeRange(next.starts_at, next.ends_at)}</span>
-          {next.location_label && <span><MapPin size={15} aria-hidden="true" />{next.location_label}</span>}
+          {next.location_label && <span><MapPin size={16} aria-hidden="true" /><Code>{next.location_label}</Code></span>}
         </> : <strong>{schedule.state === "loading" ? "\u00a0" : t("today.nextEmpty")}</strong>}
       </div>
       <ol className="today-week" aria-label={t("today.week")}>
@@ -65,14 +66,13 @@ export function HeroFigures({ desk, load }: { desk: Desk; load: Loaded<DeskLoad>
   if (load.state === "error") return null; // the panel below says so and offers another try
   return (
     <aside className="today-side" data-kind="figures" aria-label={t(desk.title)} aria-busy={load.state === "loading" || undefined}>
-      {desk.labels.map((label, index) => {
-        const figure = load.state === "ready" ? load.value.figures[index] : undefined;
-        return (
-          <Link plain key={label} href={desk.href} data-late={(figure?.late && figure.n > 0) || undefined}>
-            <strong>{figure ? figure.n : "…"}</strong><span>{t(label)}</span>
-          </Link>
-        );
-      })}
+      {/* Which figures have something to say is known with the numbers: until then only their places are held. */}
+      {load.state === "loading" && [0, 1, 2, 3].map(n => <i key={n} className="campus-skeleton" aria-hidden="true" />)}
+      {load.state === "ready" && load.value.figures.map(figure => (
+        <Link plain key={figure.label} href={figure.href ?? desk.href} data-late={(figure.late && !!figure.n) || undefined}>
+          <strong>{figure.n}</strong><span>{t(figure.label)}</span>
+        </Link>
+      ))}
     </aside>
   );
 }

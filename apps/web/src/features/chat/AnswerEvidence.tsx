@@ -4,6 +4,7 @@ import React, { useEffect, useId, useState } from "react";
 import { AlertTriangle, ShieldCheck, X } from "lucide-react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { useLanguage, type MessageKey } from "../../lib/i18n";
+import "@/lib/i18n/chat";
 import { answerReceiptsApi, type AnswerReceipt } from "../../lib/answer-receipts-api";
 
 function badge(checks: AnswerReceipt["statements"][number]["checks"]): { word: MessageKey; why: MessageKey } {

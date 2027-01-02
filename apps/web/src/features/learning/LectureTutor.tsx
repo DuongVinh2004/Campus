@@ -15,6 +15,7 @@ import {
   type StudyAnswer, type StudyCapability, type StudyMode, type StudyQuestion, type StudyTurn,
 } from "../../lib/data/api/learning-gateway";
 import { useT, type MessageKey } from "../../lib/i18n";
+import "@/lib/i18n/learning";
 import { useConfirm } from "../../components/shared/ConfirmProvider";
 import type { ReaderSelection } from "./reader/LearningPdfReader";
 import styles from "./learning.module.css";

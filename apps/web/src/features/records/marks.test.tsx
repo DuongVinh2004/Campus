@@ -97,7 +97,7 @@ it("tells the lecturer what became of each correction and takes back the one nob
     changes: [change({ can_withdraw: true }), change({ id: "x2", student_code: "SIM-1002", display_name: "Sinh viên 2", status: "REJECTED", status_label: "Không chấp nhận", note: "Bài chấm đúng thang điểm" })] });
   const api = await open(published);
   const panel = screen.getByRole("region", { name: "Đề nghị sửa điểm" });
-  expect(panel.textContent).toContain("7,6 (B) thành 8,5 (A)");
+  expect(panel).toHaveTextContent("7,6 (B) thành 8,5 (A)");
   expect(panel.textContent).toContain("Bài chấm đúng thang điểm");
   expect(within(panel).getAllByRole("button")).toHaveLength(1);
   fireEvent.click(within(panel).getByRole("button", { name: /^Rút đề nghị/ }));

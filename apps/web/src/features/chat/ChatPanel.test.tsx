@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ChatPanel, type ChatMessage } from "./ChatPanel";
 import { ShellActorContext } from "../../lib/shell-actor";
+import "./ChatMarkdown"; // in hand, as on a page that has been open for a second
 
 describe("ChatPanel Component (TASK-WEB-CHAT-003)", () => {
   afterEach(() => {

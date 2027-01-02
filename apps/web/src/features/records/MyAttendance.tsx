@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { classesApi, type ClassDetail } from "@/lib/records-api";
 import { AbsencePill, Empty, Loading, LoadError, sessionText, STATE_KEY, STATE_TONE, useLoad, useNumbers } from "./shared";
 
@@ -11,7 +12,7 @@ export function MyAttendance({ section }: { section: ClassDetail }) {
   const t = useT();
   const { share } = useNumbers();
   const own = useLoad(`my-attendance:${section.id}`, () => classesApi.own(section.id));
-  if (own.error || own.forbidden) return <LoadError message={own.error ?? t("cls.notYours")} onRetry={own.reload} />;
+  if (own.error || own.forbidden) return <LoadError message={own.error} denied={t("cls.notYours")} onRetry={own.reload} />;
   if (!own.data) return <Loading label={t("att.loading")} />;
   const { summary, limit_pct, basis, by_timetable } = own.data;
   const past = own.data.items.filter(item => item.state !== "UPCOMING").reverse();

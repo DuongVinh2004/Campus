@@ -12,6 +12,7 @@ import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { termName } from "@/lib/training-api";
 import { ProgrammeView, useConditionText } from "./ProgrammeView";
 import { TranscriptView } from "./TranscriptView";
+import { Code } from "@/components/shared/Code";
 import { AbsencePill, Empty, Facts, Forbidden, Loading, LoadError, matches, NOTE_MIN, REASON_MAX, RecordOutcome, RecordsNote, SaveFileButton, useLoad, useNumbers, useOpenPart, useRecordWrite, KeepTyped } from "./shared";
 
 /** UAM advising.view. */
@@ -19,6 +20,12 @@ const READERS = ["LECTURER", "TRAINING_OFFICER"];
 const WHO = "cố vấn học tập và Phòng Đào tạo";
 const classHref = (code: string) => `/advising?class=${encodeURIComponent(code)}`;
 const studentHref = (code: string, from?: string | null) => `/advising?student=${encodeURIComponent(code)}${from ? `&class=${encodeURIComponent(from)}` : ""}`;
+
+/** " · Kỹ thuật xây dựng": the programme without its cohort and the word "Chương trình", which the line has already; its code when it has no name. */
+const programmeText = (name: string | null | undefined, code: string | null) => {
+  const words = name?.replace(/\s*\(.*\)\s*$/u, "").replace(/^chương trình( đào tạo)?\s+/iu, "").replace(/[\s,]+(khóa\s*)?K?\d+$/iu, "").trim();
+  return words ? ` · ${words}` : code ? ` · ngành ${code}` : "";
+};
 
 export function AdvisingHome() {
   const params = useSearchParams();
@@ -58,7 +65,7 @@ function Classes({ tab }: { tab: string | null }) {
     <>
       {items.length > 0 && parts}
       <section className="campus-panel rec-panel" aria-label="Lớp hành chính">
-        <h2>{can_assign ? `${items.length} lớp hành chính` : `Bạn là cố vấn của ${items.length} lớp`}</h2>
+        <h2>{can_assign ? `${items.length} lớp hành chính` : items.length ? `Bạn là cố vấn của ${items.length} lớp` : "Lớp bạn cố vấn"}</h2>
         {can_assign && waiting.length > 0 && <div className="campus-quick" role="group" aria-label="Lọc lớp">
           <button type="button" aria-pressed={!bare} onClick={() => setBare(false)}>Tất cả <small>{items.length}</small></button>
           <button type="button" aria-pressed={bare} onClick={() => setBare(true)}>Cần phân công <small>{waiting.length}</small></button>
@@ -90,8 +97,8 @@ function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: Advis
   return (
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
-        <strong><Link href={classHref(class_code)}>Lớp {class_code}</Link></strong>
-        <span>{item.students} sinh viên{item.cohort && ` · khóa ${item.cohort}`}{item.program_code && ` · ngành ${item.program_code}`}</span>
+        <strong><Link href={classHref(class_code)}>Lớp <Code>{class_code}</Code></Link></strong>
+        <span>{item.students} sinh viên{item.cohort && ` · khóa ${item.cohort}`}{programmeText(item.program_name, item.program_code)}</span>
         {canAssign && <span>{advisor ? `Cố vấn: ${advisor.display_name ?? "không rõ tên"}` : "Chưa có cố vấn"}</span>}
       </div>
       {advisor && !advisor.active && <span className="campus-pill" data-tone="warning">Tài khoản đang khóa, cần phân công lại</span>}
@@ -106,7 +113,7 @@ function ClassLine({ item, lecturers, canAssign, onDone, onForm }: { item: Advis
           <CheckedForm key={form} label={form === "assign" ? "Phân công cố vấn" : "Thôi phân công"} submit={form === "assign" ? "Phân công" : "Thôi phân công"} danger={form === "end"} busy={write.busy}
             onEdit={write.clear} onClose={() => { setForm(null); write.clear(); }} onSubmit={data => void (form === "assign" ? assign(data) : end(data))}>
             {form === "assign" && <Field wide label="Giảng viên"><select name="who" required defaultValue="" data-need="giảng viên"><option value="" disabled>Chọn giảng viên</option>
-              {lecturers.filter(x => x.subject_id !== advisor?.subject_id).map(x => <option key={x.subject_id} value={x.subject_id}>{x.display_name}{x.department_code ? ` (${x.department_code})` : ""}{x.classes?.length ? `, đang phụ trách ${x.classes.join(", ")}` : ""}</option>)}</select></Field>}
+              {lecturers.filter(x => x.subject_id !== advisor?.subject_id).map(x => <option key={x.subject_id} value={x.subject_id}>{x.display_name}{x.department_name ?? x.department_code ? ` (${x.department_name ?? x.department_code})` : ""}{x.classes?.length ? `, đang phụ trách ${x.classes.join(", ")}` : ""}</option>)}</select></Field>}
             {(form === "end" || advisor) && <Field wide label={`Lý do (ít nhất ${NOTE_MIN} ký tự)`}><textarea name="reason" rows={2} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need="lý do" /></Field>}
           <KeepTyped /></CheckedForm>
         </div>
@@ -125,7 +132,7 @@ function OneClass({ code }: { code: string }) {
   const [words, setWords] = useState("");
   const top = back("/advising", "Tất cả lớp");
   if (found.forbidden) return <>{top}<Forbidden who={WHO} /></>;
-  if (found.error) return <>{top}<LoadError message={found.error} onRetry={found.reload} /></>;
+  if (found.error) return <>{top}<LoadError missing={found.missing} message={found.error} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label="Đang tải lớp…" /></>;
   const { items, advisor, can_edit_contact } = found.data;
   const noted = items.filter(item => item.attention > 0);
@@ -190,7 +197,7 @@ function Student({ code, from }: { code: string; from: string | null }) {
   const found = useLoad(`advised-student:${code}`, () => progressApi.student(code));
   const top = from ? back(classHref(from), `Lớp ${from}`) : back("/advising?tab=warnings", "Danh sách chạm điều kiện");
   if (found.forbidden) return <>{top}<Forbidden who={WHO} /></>;
-  if (found.error) return <>{top}<LoadError message={found.error} onRetry={found.reload} /></>;
+  if (found.error) return <>{top}<LoadError missing={found.missing} message={found.error} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label="Đang mở hồ sơ học tập…" /></>;
   const { person, contact, programme, transcript, classes } = found.data;
   return (
@@ -205,7 +212,7 @@ function Student({ code, from }: { code: string; from: string | null }) {
       {classes.length > 0 && (
         <section className="campus-panel rec-panel" aria-label="Lớp đang học">
           <h2>Lớp đang học</h2>
-          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span>{item.section_code} · {item.credits} tín chỉ · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
+          <ul className="campus-lines">{classes.map(item => <li key={item.id}><strong>{item.course_name}</strong><span><Code>{item.section_code}</Code> · {item.credits} tín chỉ · {item.lecturer_name ?? "Chưa có giảng viên"}</span><AbsencePill absence={item.absence} /></li>)}</ul>
         </section>
       )}
       <ProgrammeView data={programme} />
@@ -232,8 +239,8 @@ function Warnings() {
       {rows.length === 0 ? <Empty>{items.length ? "Không có sinh viên nào khớp." : "Chưa có sinh viên nào chạm điều kiện."}</Empty> : (
         <ul className="rec-sessions">{rows.slice(0, 200).map(row => (
           <li key={row.student_code}><Link className="rec-session" href={studentHref(row.student_code)}>
-            <span><strong>{row.student_code} {row.display_name}</strong><span>Lớp {row.class_code} · {termName({ name: row.term_name, year_code: row.year_code })}: {row.conditions.map(c => { const said = text(c); return `${said.name.toLowerCase()} ${said.value}`; }).join("; ")}{!row.complete && " (chưa đủ kết quả nhưng đã chắc chắn)"}</span></span>
-            <span className="rec-session-do">Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
+            <span><strong>{row.student_code} {row.display_name}</strong><span>Lớp <Code>{row.class_code}</Code> · {termName({ name: row.term_name, year_code: row.year_code })}: {row.conditions.map(c => { const said = text(c); return `${said.name.toLowerCase()} ${said.value}`; }).join("; ")}{!row.complete && " (chưa đủ kết quả nhưng đã chắc chắn)"}</span></span>
+            <span className="rec-session-do" data-quiet>Mở hồ sơ</span><ChevronRight size={20} aria-hidden="true" /></Link></li>
         ))}</ul>
       )}
       {rows.length > 200 && <p className="campus-note">Còn {rows.length - 200} sinh viên. Tìm để thu hẹp, hoặc tải Excel.</p>}

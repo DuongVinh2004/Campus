@@ -1,6 +1,6 @@
 // What the knowledge store returns, and the words the pages use for it.
 import { fullDate } from "@/lib/vn-date";
-import { jobStageLabel, knowledgeErrorLabel, knowledgeStateLabel } from "@/lib/knowledge-errors";
+import { jobStageLabel, knowledgeErrorLabel, knowledgeErrorWords, knowledgeStateLabel } from "@/lib/knowledge-errors";
 
 export type Version = { version_id: string; source_id: string; filename: string; created_by: string; revision: number;
   review_state: string; publication_state: string; original_sha256: string; rendition_sha256: string | null;
@@ -37,8 +37,9 @@ export function versionStatus(version: Version, job?: Job): { text: string; tone
   return { text: knowledgeStateLabel(version.review_state), tone: version.review_state === "REJECTED" ? "danger" : "neutral" };
 }
 
-export const jobText = (job: Job): string => [
-  jobStageLabel(job.stage), job.error_code ? knowledgeErrorLabel(job.error_code) : "",
+/** `words`: in a list the error without its code. */
+export const jobText = (job: Job, words = false): string => [
+  jobStageLabel(job.stage), job.error_code ? (words ? knowledgeErrorWords : knowledgeErrorLabel)(job.error_code) : "",
 ].filter(Boolean).join(". ");
 
 /** The groups a person looks for in the list. Old versions are only in their own group. */

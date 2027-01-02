@@ -8,14 +8,17 @@ import { useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { CourseMark } from "@/components/brand/CourseMark";
 import { SearchField } from "@/components/shared/fields";
+import { ResultCount } from "@/components/shared/ResultCount";
 import { useFeature } from "@/lib/features";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/records";
 import { classesApi, type ClassItem, type Relation } from "@/lib/records-api";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { AppealsPanel } from "./Appeals";
 import { ClassDetail } from "./ClassDetail";
 import { LeaveInbox } from "./LeavePanel";
 import { SheetPill } from "./SheetPill";
+import { Code } from "@/components/shared/Code";
 import { Empty, Forbidden, Loading, LoadError, matches, RecordsNote, sessionText, TermSelect, useLoad } from "./shared";
 
 /** UAM classes.view. */
@@ -51,7 +54,6 @@ function ClassIndex() {
   const shown = items.filter(item => (!chosen || item.relations.includes(chosen)) && matches(words, item.course_name, item.section_code, item.lecturer_name));
   return (
     <div className="tr-office rec">
-      <RecordsNote />
       {teaches && attendance && <LeaveInbox />}
       {teaches && <AppealsPanel mine />}
       {data && (data.terms.length > 1 || items.length >= SEARCH_FROM) && (
@@ -65,12 +67,14 @@ function ClassIndex() {
           {relations.map(key => <button key={key} type="button" aria-pressed={chosen === key} onClick={() => setRelation(key)}>{t(RELATION[key])} <small>{items.filter(item => item.relations.includes(key)).length}</small></button>)}
         </div>
       )}
-      {!data ? <Loading label={t("cls.loading")} /> : items.length === 0 ? <Empty>{t(teaches ? "cls.noneTeach" : "cls.none")}</Empty> : shown.length === 0 ? <Empty>{t("asx.noMatch")}</Empty> : (
+      <ResultCount count={data && (words || chosen) ? shown.length : null} />
+      {!data ? <Loading label={t("cls.loading")} /> : items.length === 0 ? <Empty title={t(teaches ? "cls.noneTeach" : "cls.none")} action={<Link href={teaches ? "/schedule" : "/programme"} className="fluent-btn-secondary">{t(teaches ? "cls.toSchedule" : "cls.toProgramme")}</Link>}>{t(teaches ? "cls.noneTeachHelp" : "cls.noneHelp")}</Empty> : shown.length === 0 ? <Empty>{t("asx.noMatch")}</Empty> : (
         <>
           <ul className="rec-classes" aria-busy={list.loading || undefined}>{shown.slice(0, SHOWN).map(item => <li key={item.id}><ClassCard item={item} /></li>)}</ul>
           {shown.length > SHOWN && <p className="campus-note">{t("cls.more", { n: shown.length - SHOWN })}</p>}
         </>
       )}
+      <RecordsNote />
     </div>
   );
 }
@@ -84,7 +88,7 @@ function ClassCard({ item }: { item: ClassItem }) {
       <CourseMark name={item.course_name} />
       <span className="rec-class-what">
         <strong>{item.course_name}</strong>
-        <span>{item.section_code} · {t("cls.credits", { n: item.credits })}</span>
+        <span><Code>{item.section_code}</Code> · {t("cls.credits", { n: item.credits })}</span>
         <span>{studying || item.relation === "HEADS" || item.relation === "OFFICE" ? item.lecturer_name ?? t("cls.noLecturer") : t("cls.students", { n: item.student_count })}</span>
       </span>
       <span className="rec-class-when">

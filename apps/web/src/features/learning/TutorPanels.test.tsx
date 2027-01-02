@@ -67,11 +67,14 @@ describe("the practice session with the tutor on", () => {
 });
 
 describe("mastery views", () => {
+  /** The name and the state of a concept stand in parts of their own; what is read is the whole line. */
+  const line = (name: string) => screen.getByText(name).parentElement?.textContent;
+
   it("shows a student's own concepts with words, and what to review first", async () => {
     calls.request.mockResolvedValue({ concepts: [{ concept_id: "c1", label: "Bê tông chịu nén", p_known: 0.12, attempts: 3, band: "NEEDS_REVIEW" }], review_first: { concept_id: "c1", label: "Bê tông chịu nén" } });
     render(<MyMastery offeringId="o1" />);
     expect(await screen.findByText("Nên ôn trước: Bê tông chịu nén")).toBeTruthy();
-    expect(screen.getByText(/Bê tông chịu nén: Cần ôn/)).toBeTruthy();
+    expect(line("Bê tông chịu nén")).toMatch(/^Bê tông chịu nén: Cần ôn/);
     expect(screen.getByText(/^Đây là ước lượng theo các câu đã làm, không phải điểm\. .*làm lại ngay sau khi xem đáp án thì không tính\.$/)).toBeTruthy();
   });
 
@@ -80,7 +83,8 @@ describe("mastery views", () => {
       { concept_id: "c1", label: "Dạng chuẩn", p_known: 0.2, attempts: 0, band: "NOT_ENOUGH_DATA" },
       { concept_id: "c2", label: "Phụ thuộc hàm", p_known: 0.7, attempts: 5, band: "PROGRESSING" }], review_first: null });
     render(<MyMastery offeringId="o1" />);
-    expect(await screen.findByText("Dạng chuẩn: Chưa đủ dữ liệu")).toBeTruthy();
+    await screen.findByText("Dạng chuẩn");
+    expect(line("Dạng chuẩn")).toBe("Dạng chuẩn: Chưa đủ dữ liệu");
     expect(screen.getAllByRole("meter").map((m) => m.getAttribute("aria-label"))).toEqual(["Phụ thuộc hàm: Đang tiến bộ"]);
   });
 
@@ -104,7 +108,7 @@ describe("mastery views", () => {
     expect(table.textContent).toContain("29%");
     expect(await screen.findByRole("button", { name: "Duyệt" })).toBeTruthy();
     calls.write.mockResolvedValueOnce({ tutor_enabled: true, reveal_after_attempts: 2, model_hints_enabled: false, revision: 1 });
-    fireEvent.click(screen.getByLabelText("Bật gia sư cho lớp"));
+    fireEvent.click(screen.getByLabelText("Bật gợi ý ôn tập cho lớp"));
     fireEvent.click(screen.getByRole("button", { name: "Lưu cài đặt" }));
     expect(await screen.findByText("Đã lưu.")).toBeTruthy();
     expect(calls.write).toHaveBeenCalledWith("/tutor/offerings/o1/settings", { tutor_enabled: true, reveal_after_attempts: 2, model_hints_enabled: false, revision: 0 }, "PUT");

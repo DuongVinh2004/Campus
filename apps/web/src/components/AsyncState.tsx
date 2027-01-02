@@ -2,7 +2,9 @@
 
 import React, { type ReactNode, useEffect, useRef } from "react";
 import { isSessionExpired } from "@/lib/api/session-message";
+import { focusLost } from "@/components/shared/focus";
 import { useT } from "@/lib/i18n";
+import { useErrorWords } from "@/lib/shell-actor";
 import { sessionLoginHref } from "@/features/chat/local-session";
 import { AlertTriangle, Inbox, LockKeyhole, SearchX, WifiOff } from "lucide-react";
 
@@ -14,9 +16,11 @@ export interface AsyncStateProps {
   emptyMessage?: string;
   errorMessage?: string;
   onRetry?: () => void;
-  autoFocusRetry?: boolean;
   children?: ReactNode;
 }
+
+let askedAgain = 0; // when, for all of them: the one that shows the next failure may be drawn anew
+const ANSWER_MS = 30_000; // no call waits longer, so a failure after that is another matter
 
 /** What a page shows instead of its content (loading, nothing there, failed) or above it (old data, slow service). */
 export function AsyncState({
@@ -25,20 +29,23 @@ export function AsyncState({
   emptyMessage,
   errorMessage,
   onRetry,
-  autoFocusRetry = true,
   children,
 }: AsyncStateProps) {
   const t = useT();
+  const said = useErrorWords(errorMessage);
   const retryRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (autoFocusRetry && (status === "error" || status === "offline" || status === "result-unknown") && onRetry) {
-      retryRef.current?.focus({ preventScroll: true }); // the page stays where the reader is
-    }
-  }, [status, autoFocusRetry, onRetry]);
+    if (status === "success" || status === "empty") askedAgain = 0; // that try worked
+    // Only after "Thử lại" that failed again, which took the pressed button away: a part that fails while the page opens must
+    // not pull a keyboard past the rest of it.
+    if (!retryRef.current || Date.now() - askedAgain > ANSWER_MS) return;
+    askedAgain = 0;
+    if (focusLost()) retryRef.current.focus({ preventScroll: true });
+  }, [status]);
 
   const retry = (text: string) => onRetry && (
-    <button ref={retryRef} type="button" className="fluent-btn-secondary" onClick={onRetry}>{text}</button>
+    <button ref={retryRef} type="button" className="fluent-btn-secondary" onClick={() => { askedAgain = Date.now(); onRetry(); }}>{text}</button>
   );
 
   switch (status) {
@@ -106,7 +113,8 @@ export function AsyncState({
       return (
         <div role="alert" aria-live="assertive" className="campus-empty-state" data-tone="danger">
           <AlertTriangle aria-hidden="true" />
-          <p>{errorMessage ?? t("asx.error")}</p>
+          {!isSessionExpired(errorMessage) && <h2>{t("asx.errorTitle")}</h2>}
+          <p>{said ?? t("asx.error")}</p>
           {/* Asking again without an account gets the same answer. */}
           {isSessionExpired(errorMessage) ? <a className="fluent-btn-primary" href={sessionLoginHref()}>{t("asx.signIn")}</a> : retry(t("asx.retry"))}
         </div>

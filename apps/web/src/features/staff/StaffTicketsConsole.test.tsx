@@ -179,7 +179,7 @@ describe("StaffTicketsConsole", () => {
     vi.mocked(staffApi.queue).mockClear();
     vi.mocked(staffApi.queue).mockRejectedValue(new ApiClientError({ type: "x", title: "Không có quyền", status: 403, detail: "Chỉ cán bộ hỗ trợ xem được hàng chờ.", code: "FORBIDDEN" }));
     render(<StaffTicketsConsole />);
-    expect((await screen.findByRole("alert")).textContent).toContain("Chỉ cán bộ hỗ trợ");
+    expect((await screen.findByRole("alert")).textContent).toContain("Trang này dành cho cán bộ xử lý hồ sơ");
     expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Làm mới" })).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 20));

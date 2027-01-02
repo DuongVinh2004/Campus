@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { keepFocus, placeInUse } from "@/components/shared/focus";
 import { IconButton } from "@/components/shared/IconButton";
 import { appLink } from "@/lib/app-link";
 import { usePageOpen } from "@/lib/features";
@@ -35,6 +36,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState<boolean>(false);
+  const [said, setSaid] = useState("");
 
   const latest = useRef(0); // the answer for the other filter, or an older poll, may arrive after the one on screen
   const loadNotifications = useCallback(
@@ -101,10 +103,14 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
 
   const handleMarkAllRead = async () => {
     if (unreadCount === 0 || markingAll) return;
+    const place = placeInUse();
     try {
       setMarkingAll(true);
       setError(null);
+      setSaid("");
       await notificationsApi.markAllRead();
+      setSaid(t("inbox.allRead"));
+      keepFocus(place); // the button goes with the last unread one
       setUnreadCount(0);
       if (filter === "unread") {
         setItems([]);
@@ -169,10 +175,12 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
       <div className="inbox-columns" data-aside={(settings && wide) || undefined}>
         <div>
           <div className="inbox-bar">
-            <div role="tablist" aria-label={t("inbox.filterLabel")} className="campus-segments">
-              <button type="button" role="tab" aria-selected={filter === "all"} data-testid="notifications-filter-all" onClick={() => setFilter("all")}>{t("inbox.all")}</button>
-              <button type="button" role="tab" aria-selected={filter === "unread"} data-testid="notifications-filter-unread" onClick={() => setFilter("unread")}>{unreadCount ? t("inbox.unread", { count: unreadCount }) : t("annc.unread")}</button>
+            <div role="group" aria-label={t("inbox.filterLabel")} className="campus-segments">
+              <button type="button" aria-pressed={filter === "all"} data-testid="notifications-filter-all" onClick={() => setFilter("all")}>{t("inbox.all")}</button>
+              <button type="button" aria-pressed={filter === "unread"} data-testid="notifications-filter-unread" onClick={() => setFilter("unread")}>{unreadCount ? t("inbox.unread", { count: unreadCount }) : t("annc.unread")}</button>
             </div>
+            <p aria-live="polite" className="sr-only">{said}</p>
+            {!unreadCount && loading && items.length === 0 && <span className="campus-text-button invisible" aria-hidden="true">{t("inbox.markAll")}</span>}
             {unreadCount > 0 && (
               <button type="button" data-testid="notifications-read-all" disabled={markingAll} onClick={handleMarkAllRead} className="campus-text-button">
                 <CheckCheck size={18} aria-hidden="true" />{t("inbox.markAll")}

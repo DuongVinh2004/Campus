@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { LearningGateway, type StudyCapability, type StudyInsights, type StudyMode } from "../../lib/data/api/learning-gateway";
 import { useT, type MessageKey } from "../../lib/i18n";
+import "@/lib/i18n/learning";
 import styles from "./learning.module.css";
 
 const LECTURER_MODES: StudyMode[] = ["ask", "explain", "example", "summary", "quiz", "hint"];

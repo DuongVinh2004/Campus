@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n";
 import { examsApi, type Candidate, type ExamList, type ExamRoom } from "@/lib/study-api";
 import { termName } from "@/lib/training-api";
 import { fullDate, slotText, whenIn } from "@/lib/vn-date";
+import { Code } from "@/components/shared/Code";
 import { Empty, KeepTyped, Loading, LoadError, NOTE_MIN, REASON_MAX, RecordOutcome, SaveFileButton, useLoad, useRecordWrite, useUnsaved } from "./shared";
 
 export function ExamRoomSheet({ id }: { id: string }) {
@@ -25,7 +26,7 @@ export function ExamRoomSheet({ id }: { id: string }) {
     window.print();
   };
   const top = <Link href="/exams" className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />Tất cả kỳ thi</Link>;
-  if (found.error || found.forbidden) return <>{top}<LoadError message={found.error ?? "Bạn không có quyền xem danh sách này."} onRetry={found.reload} /></>;
+  if (found.error || found.forbidden) return <>{top}<LoadError missing={found.missing} message={found.error} denied={"Bạn không có quyền xem danh sách này."} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label="Đang tải danh sách…" /></>;
   const data = found.data;
   const people = data.rooms.flatMap(room => room.items);
@@ -34,7 +35,7 @@ export function ExamRoomSheet({ id }: { id: string }) {
       {top}
       <div className="rec-print-head" data-copy={forProctors ? "proctors" : "door"}><p><strong>DANH SÁCH DỰ THI</strong>{forProctors && " (bản của giám thị, không dán ở nơi công cộng)"}</p></div>
       <section className="campus-panel rec-panel" aria-label="Kỳ thi">
-        <div className="campus-panel-head"><h2>{data.course_name}, lớp {data.section_code}</h2><span className="campus-pill" data-tone={data.status === "PUBLISHED" ? "success" : undefined}>{data.status_label}</span></div>
+        <div className="campus-panel-head"><h2>{data.course_name}, lớp <Code>{data.section_code}</Code></h2><span className="campus-pill" data-tone={data.status === "PUBLISHED" ? "success" : undefined}>{data.status_label}</span></div>
         <p>{data.kind_label} · {slotText(data.starts_at, data.ends_at, t).replace(",", `/${fullDate(data.starts_at).slice(-4)},`)} · {termName({ name: data.term_name, year_code: data.year_code })}{data.note && `. ${data.note}`}</p>
         {data.stale.length > 0 && <div className="campus-alert" data-tone="warning"><div><strong>{data.can.arrange ? "Danh sách cần lập lại" : "Lịch thi đã đổi"}</strong><ul>{data.stale.map(line => <li key={line}>{line}</li>)}</ul></div></div>}
         {people.some(p => p.over_limit) && <p className="campus-note rec-not-on-door">Người vắng quá {data.limit_pct}% giờ học được đánh dấu để biết. Việc có được dự thi hay không do trường quyết định.</p>}
@@ -102,7 +103,7 @@ function Room({ data, room, onDone }: { data: ExamList; room: ExamRoom; onDone: 
   const mayMove = data.can.arrange && Date.parse(data.starts_at) > Date.now() && others.length > 0;
   return (
     <section className="campus-panel rec-panel rec-exam-room" aria-label={`Phòng ${room.room_code}`}>
-      <div className="campus-panel-head"><h2>Phòng {room.room_code}</h2><span>{room.items.length} thí sinh{room.seats > 0 && `, ${room.seats} chỗ`}</span></div>
+      <div className="campus-panel-head"><h2>Phòng <Code>{room.room_code}</Code></h2><span>{room.items.length} thí sinh{room.seats > 0 && `, ${room.seats} chỗ`}</span></div>
       <p className="rec-not-on-door">{room.proctors.length ? room.proctors.map(p => `${p.duty_label}: ${p.display_name ?? "tài khoản không còn"}`).join("; ") : "Chưa có giám thị"}{room.recorded_at && `. Đã ghi vắng thi ${whenIn(room.recorded_at, t)}`}</p>
       <CheckedForm label={`Vắng thi phòng ${room.room_code}`} submit="Lưu vắng thi" busy={write.busy} className={writing ? "" : "rec-plain-form"} onEdit={write.clear} onSubmit={form => void save(form)}>
         <div className="campus-field" data-wide>
@@ -112,7 +113,7 @@ function Room({ data, room, onDone }: { data: ExamList; room: ExamRoom; onDone: 
               <tr key={p.student_code}>
                 <td className="rec-code">{p.candidate_no}</td><td className="rec-code rec-not-on-door" data-label="Mã sinh viên">{p.student_code}</td>
                 <th scope="row">{p.display_name ?? "Chưa có tên"}{p.deferred && <small className="campus-warn rec-not-on-door">Được hoãn thi</small>}{p.over_limit && <small className="campus-warn rec-not-on-door">Vắng quá {data.limit_pct}% giờ học</small>}</th>
-                <td data-label="Lớp" data-empty={!p.class_code || undefined}>{p.class_code}</td>
+                <td data-label="Lớp" data-empty={!p.class_code || undefined}><Code>{p.class_code}</Code></td>
                 <td className="rec-not-on-door" data-label={writing ? "Vắng thi" : "Dự thi"}>{writing ? (
                   <span className="rec-absent"><label><input type="checkbox" checked={p.student_code in absent} onChange={() => flip(p.student_code)} /> Vắng<span className="sr-only"> thi, {p.display_name}</span></label>
                     {p.student_code in absent && <input aria-label={`Ghi chú về ${p.display_name}`} placeholder="Ghi chú" maxLength={200} value={absent[p.student_code]} onChange={event => setAbsent(now => ({ ...now, [p.student_code]: event.target.value }))} />}</span>
@@ -165,7 +166,7 @@ function Proctors({ data, onClose, onDone }: { data: ExamList; onClose: () => vo
         {rooms.flatMap(room => Object.entries(data.duties).map(([duty, label]) => {
           const key = `${room.room_code}|${duty}`;
           return <Field key={key} label={`Phòng ${room.room_code}, ${label.toLowerCase()}`}><select value={chosen[key] ?? ""} onChange={event => setChosen(now => ({ ...now, [key]: event.target.value }))}>
-            <option value="">Chưa phân công</option>{data.lecturers.map(p => <option key={p.subject_id} value={p.subject_id} disabled={Object.entries(chosen).some(([k, who]) => k !== key && who === p.subject_id)}>{p.display_name}{p.department_code ? ` (${p.department_code})` : ""}</option>)}</select></Field>;
+            <option value="">Chưa phân công</option>{data.lecturers.map(p => <option key={p.subject_id} value={p.subject_id} disabled={Object.entries(chosen).some(([k, who]) => k !== key && who === p.subject_id)}>{p.display_name}{p.department_name ?? p.department_code ? ` (${p.department_name ?? p.department_code})` : ""}</option>)}</select></Field>;
         }))}
       </CheckedForm>
       <RecordOutcome write={write} />

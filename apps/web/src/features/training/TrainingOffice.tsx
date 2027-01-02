@@ -2,7 +2,7 @@
 
 // Phòng QLĐT workspace (plan section 7, "/training", items 1-9): one year and one term at a time, nine tabs. The open tab
 // is in the address (`?tab=`), so a reload or a shared link comes back to it.
-import React, { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { roleGate, useShellActor } from "@/lib/shell-actor";
 import { trainingApi, TERM_STATUS_LABEL, YEAR_STATUS_LABEL, yearText, type TrainingTerm, type TrainingYear } from "@/lib/training-api";
 import { Forbidden, Loading, LoadError, shortTerm, SimulatedNote, useLoad } from "./shared";
@@ -16,6 +16,7 @@ import { RoundsTab } from "./office/RoundsTab";
 import { QueuesTab } from "./office/QueuesTab";
 import { PublishTab } from "./office/PublishTab";
 import { Field } from "@/components/shared/fields";
+import { tabKeys } from "@/components/shared/tab-keys";
 import { leaveBy } from "@/components/shared/unsaved";
 import { OFFICE_TABS } from "@/lib/inner-pages";
 
@@ -79,15 +80,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
     window.history.replaceState(null, "", next === "overview" ? window.location.pathname : `?tab=${next}`);
   };
   const openTab = (next: OfficeTab) => next === tab ? show(next) : void leaveBy(() => show(next)); // the panel goes, and with it a reason half written
-  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = OFFICE_TABS.findIndex(item => item.key === tab);
-    const last = OFFICE_TABS.length - 1;
-    const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    openTab(OFFICE_TABS[next].key);
-    bar.current?.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
-  };
+  const onTabKey = tabKeys(OFFICE_TABS.map(item => item.key), tab, openTab);
   const reload = () => { years.reload(); terms.reload(); };
   const onYearCreated = (id: string) => { years.reload(); setYearId(id); setTermId(""); };
   const onYearDeleted = (id: string) => { askedYear.current = id; years.reload(); setTermId(""); };
@@ -95,7 +88,6 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
 
   return (
     <div className="tr-office">
-      <SimulatedNote />
       {(years.data || !years.error) && <div className="tr-context">
         <Field label="Năm học">
           <select value={yearId} onChange={event => {
@@ -107,6 +99,9 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
             <option value={NEW_YEAR}>{creating ? "Năm học mới, chưa lưu" : "Tạo năm học mới…"}</option>
           </select>
         </Field>
+        {!creating && !termList.length && (!years.data || (yearList.length > 0 && !terms.data && !terms.error)) && (
+          <Field label="Học kỳ"><select disabled><option>Đang tải…</option></select></Field>
+        )}
         {!creating && termList.length > 0 && (
           <Field label="Học kỳ">
             <select value={termId} onChange={event => { const id = event.target.value; if (tab === "year" || tab === "catalog") setTermId(id); else void leaveBy(() => setTermId(id)); }}>
@@ -137,6 +132,7 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
           </>
         )}
       </div>
+      <SimulatedNote />
     </div>
   );
 }

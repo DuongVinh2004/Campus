@@ -121,10 +121,12 @@ def test_admin_teacher_student_publication_and_range(entry, monkeypatch):
     assert client.get(f'/v1/learning/versions/{vid}/content', headers=student).status_code == 404
     documents = lambda who: [x['material_count'] for x in client.get(f'/v1/learning/offerings/{oid}/sessions', headers=who).json()['items']]
     assert (documents(teacher), documents(student)) == ([1], [0])    # not published yet: only the lecturer can open it
+    first = lambda who: [x['first_material'] for x in client.get(f'/v1/learning/offerings/{oid}/sessions', headers=who).json()['items']]
+    assert (first(teacher), first(student)) == (['Synthetic lecture'], [None])    # nor does a student read its name
     preview = post(client, f'/versions/{vid}/publication-preview', {'action': 'publish'}, teacher).json()
     published = post(client, f'/versions/{vid}/publish', {k: preview[k] for k in ('preview_id', 'confirmation_token')}, teacher)
     assert published.status_code == 200, published.text
-    assert documents(student) == [1]
+    assert documents(student) == [1] and first(student) == ['Synthetic lecture']
     later_session = post(client, f'/offerings/{oid}/sessions', {'title': 'Reuse in a later session'}, teacher).json()
     links_path = f'/v1/learning/sessions/{later_session["id"]}/material-links'
     assert client.put(links_path, json={'material_ids': [material['id']]}, headers=teacher).status_code == 200

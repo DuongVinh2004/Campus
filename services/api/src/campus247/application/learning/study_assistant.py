@@ -27,6 +27,7 @@ import time
 from collections import OrderedDict
 from datetime import UTC, datetime, timedelta, timezone
 
+from campus247.application.conversation.outgoing import without_self
 from campus247.application.learning.lecture_index import LectureIndex, clean, content_words
 from campus247.application.learning.study_class import LearningStudyClass
 from campus247.application.learning.study_text import (
@@ -369,7 +370,7 @@ class LearningStudyAssistant(LearningStudyClass):
             require(bool(index.passages), 409, "NO_TEXT_SOURCE",
                     "Tài liệu chưa có lớp chữ hoặc bản chữ đã duyệt, nên chưa thể hỏi đáp có nguồn.")
             veil = index.veil.child()
-            p = self._study_masked(p, veil)
+            p = self._study_masked(p, veil, actor)
             p["unreadable"] = self._study_unreadable(index, p, snapshot["page_count"])
             sources, related, covered = await self._study_context(index, p, {n: veil.mask(t) for n, t in snapshot["notes"].items()})
 
@@ -423,7 +424,7 @@ class LearningStudyAssistant(LearningStudyClass):
                 f"Bạn đã hỏi đủ {self.study_daily_limit} câu hôm nay. Hãy quay lại vào ngày mai.")
         require(tried < self.study_daily_limit * ATTEMPTS_PER_QUESTION, 429, "STUDY_DAILY_LIMIT",
                 "Hôm nay trợ giảng đã lỗi quá nhiều lần với bạn. Hãy quay lại vào ngày mai.")
-        usage[actor.subject_id] = {"student_id": actor.subject_id, "day": today, "count": used + 1, "attempts": tried + 1}
+        usage[actor.subject_id] = (usage.get(actor.subject_id) or {}) | {"student_id": actor.subject_id, "day": today, "count": used + 1, "attempts": tried + 1}
         return today, used
 
     def _study_open(self, s, actor, version_id, mode):
@@ -453,9 +454,10 @@ class LearningStudyAssistant(LearningStudyClass):
         return sorted({n for n in (asked or [p["page_no"]]) if n not in index.pages})
 
     @staticmethod
-    def _study_masked(p, veil):
-        return p | {"veil": veil} | {k: veil.mask(p[k]) for k in ("question", "quote", "student_answer")} | {
-            "history": [t | {"text": _clip(veil.mask(t["text"]), 900)} for t in p["history"]]}
+    def _study_masked(p, veil, actor):
+        """What is typed is read for the person's own name and code first: no pattern can find those."""
+        return p | {"veil": veil} | {k: veil.mask(without_self(p[k], actor)) for k in ("question", "quote", "student_answer")} | {
+            "history": [t | {"text": _clip(veil.mask(without_self(t["text"], actor)), 900)} for t in p["history"]]}
 
     @staticmethod
     def _study_shown(result, veil):

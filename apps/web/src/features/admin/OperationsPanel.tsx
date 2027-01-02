@@ -17,7 +17,7 @@ const LEVEL_WORD: Record<Level, string> = { ok: "Bình thường", warn: "Cần 
 const GROUPS: { title: string; levels: Level[] }[] = [
   { title: "Cần xem ngay", levels: ["crit", "warn"] },
   { title: "Bình thường", levels: ["ok"] },
-  { title: "Chưa đủ dữ liệu", levels: ["unknown"] },
+  { title: "Chưa có số liệu", levels: ["unknown"] },
 ];
 
 /** A small line drawn as one SVG path; no chart library. `null` points leave a gap. */

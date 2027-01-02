@@ -24,7 +24,7 @@ describe("requests about personal data", () => {
   it("shows who asked for what, and an answer is required to close one", async () => {
     render(<PrivacyDeskPanel />);
     expect(await screen.findByText("Sửa dữ liệu · Nguyễn Văn An (SV001)")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Đã thực hiện/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Ghi nhận đã làm/ }));
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("button", { name: "Gửi trả lời" }));
     expect(dialog.getByRole("alert")).toHaveTextContent("ít nhất 8 ký tự");
@@ -42,7 +42,7 @@ describe("requests about personal data", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Nhận thay/ }));
     await waitFor(() => expect(privacyApi.handle).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }), "TAKE"));
     expect(screen.getByText("Đây là yêu cầu của bạn; một quản trị hệ thống khác sẽ xử lý.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Không thực hiện/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Từ chối/ })).toHaveLength(1);
   });
 
   it("is offered to the system administrator only", () => {

@@ -12,6 +12,7 @@ from campus247.application.records.attendance import Attendance
 from campus247.application.records.kernel import SIMULATED_LABEL, Records
 from campus247.application.records.programme import Programme
 from campus247.application.records.transcript import Transcript
+from campus247.application.training.reads import curriculum_of
 from campus247.application.two_step import Plan, Row, Step, conflict, invalid, missing, only, reason_of, text_of
 from campus247.domain.records import programme as p
 from campus247.domain.records.attendance import OVER_LIMIT
@@ -77,17 +78,22 @@ class Advising:
         office, mine = k.reaches_all(identity, VIEW), self._mine(r, identity)
         held = {x["class_code"]: x for x in r.query("SELECT * FROM rec_advisors WHERE ended_at IS NULL")}
         people = {str(x["subject_id"]): x for x in k.people()}
+        named: dict[tuple[Any, Any], str | None] = {}  # the programme of a class in words; its code says nothing to an adviser
         items = []
         for code, students in self._classes().items():
             if not office and code not in mine:
                 continue
             row = held.get(code)
             who = people.get(row["advisor_subject_id"]) if row else None
-            items.append({"class_code": code, "students": len(students), "program_code": students[0].get("program_code"), "cohort": students[0].get("cohort"),
+            key = (students[0].get("program_code"), students[0].get("cohort"))
+            if key not in named:
+                named[key] = (curriculum_of(r, students[0]) or {}).get("name")
+            items.append({"class_code": code, "students": len(students), "program_code": students[0].get("program_code"), "program_name": named[key], "cohort": students[0].get("cohort"),
                           "advisor": {"subject_id": row["advisor_subject_id"], "display_name": who.get("display_name") if who else None,
                                       "active": who is not None and k.is_active(row["advisor_subject_id"]), "contact": row["contact"],
                                       "since": row["starts_at"], "mine": row["advisor_subject_id"] == identity.subject_id} if row else None})
-        lecturers = [{"subject_id": s, "display_name": x.get("display_name"), "department_code": x.get("department_code"),
+        departments = k.department_names(r)
+        lecturers = [{"subject_id": s, "display_name": x.get("display_name"), "department_code": x.get("department_code"), "department_name": departments.get(x.get("department_code") or ""),
                       "classes": sorted(c for c, row in held.items() if row["advisor_subject_id"] == s)}
                      for s, x in people.items() if "LECTURER" in set(map(str, x.get("roles") or ())) and k.is_active(s)] if k.allows(identity, ASSIGN) else []
         return {"items": items, "can_assign": k.allows(identity, ASSIGN), "all_classes": office, "label": SIMULATED_LABEL,

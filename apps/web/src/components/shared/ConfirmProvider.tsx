@@ -5,6 +5,12 @@ import { AlertTriangle, ShieldQuestion } from "lucide-react";
 import { AccessibleDialog } from "./AccessibleDialog";
 import "@/lib/history-guard"; // read with the root layout, before the router listens
 
+/** What will happen, without the sentence that only says the title once more ("Hủy đăng ký Toán rời rạc?" and "Hủy đăng ký Toán rời rạc."). */
+export function beyondTitle(title: string, effects: string[]): string[] {
+  const plain = (words: string) => words.trim().replace(/[?.!]+$/, "").toLowerCase();
+  return effects.filter(line => plain(line) !== plain(title));
+}
+
 export interface ConfirmOptions {
   title: string;
   /** What will happen, in one or two sentences. */
@@ -54,7 +60,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <AccessibleDialog open onClose={() => answer(false)} labelledBy={titleId} describedBy={options.description ? descriptionId : undefined}
           className="campus-sheet confirm-card">
           <span className="confirm-mark" data-tone={options.destructive ? "danger" : undefined}>
-            {options.destructive ? <AlertTriangle size={22} aria-hidden="true" /> : <ShieldQuestion size={22} aria-hidden="true" />}
+            {options.destructive ? <AlertTriangle size={24} aria-hidden="true" /> : <ShieldQuestion size={24} aria-hidden="true" />}
           </span>
           <h2 id={titleId}>{options.title}</h2>
           {options.description && <div id={descriptionId} className="confirm-text">{options.description}</div>}

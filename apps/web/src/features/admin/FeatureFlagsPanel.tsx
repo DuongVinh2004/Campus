@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Search } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
+import { ResultCount } from "@/components/shared/ResultCount";
 import { useT } from "@/lib/i18n";
 import { whenText } from "@/lib/vn-date";
 import { featuresApi, type FeatureAdminList, type FeatureAudience, type FeatureAuditRow, type FeatureItem, type FeaturePreview } from "../../lib/features-api";
@@ -26,14 +27,15 @@ function errorText(error: unknown): string {
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  default: "Mặc định", profile: "Theo cấu hình máy chủ", env: "Theo biến môi trường", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Phần lõi, luôn bật",
+  default: "Mặc định", profile: "Theo cấu hình máy chủ", env: "Đặt ở máy chủ", override: "Quản trị đặt", emergency_off: "Tắt khẩn cấp", locked: "Phần lõi, luôn bật",
 };
-// The registry's areas (campus247/features/registry.py AREAS) as section titles.
-const AREA_LABEL: Record<string, string> = {
+// The registry's areas (campus247/features/registry.py AREAS) as section titles; a test holds the two together.
+export const AREA_LABEL: Record<string, string> = {
   core: "Lõi hệ thống", chat: "Trò chuyện", assistant: "Trợ lý cá nhân", services: "Dịch vụ học vụ", campus: "Khuôn viên", learning: "Học liệu",
   knowledge: "Nguồn tài liệu", admin: "Quản trị", web: "Giao diện", ai: "Trí tuệ nhân tạo", announcements: "Thông báo", policy: "Quy chế",
   agent: "Trợ lý làm thủ tục", proactive: "Nhắc việc", input: "Nhập liệu", output: "Đầu ra", identity: "Danh tính", notifications: "Hộp thư",
   tickets: "Yêu cầu hỗ trợ", rooms: "Phòng học", schedule: "Lịch học", reminders: "Nhắc lịch", ops: "Vận hành",
+  training: "Phòng Đào tạo", classes: "Lớp học phần", grades: "Điểm", account: "Tài khoản", advising: "Cố vấn học tập", exams: "Thi",
 };
 const VARIANT_LABEL: Record<string, string> = { off: "Tắt", shadow: "Chạy ngầm để so sánh", on: "Bật" };
 
@@ -116,11 +118,12 @@ export function FeatureFlagsPanel() {
               {option.label}<small>{data.items.filter(option.has).length}</small>
             </button>
           ))}
-          <button type="button" aria-pressed={view === "history"} onClick={() => setView("history")}>Lịch sử thay đổi</button>
         </div>
+        <button type="button" className="campus-text-button" aria-pressed={view === "history"} onClick={() => setView(view === "history" ? "flags" : "history")}>{view === "history" ? "Về danh sách tính năng" : "Lịch sử thay đổi"}</button>
         {view === "flags" && <span className="desk-search"><Search size={18} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Tìm tính năng" placeholder="Tìm tính năng" /></span>}
       </div>
 
+      <ResultCount count={view === "flags" && (needle || filter !== "all") ? shown.length + locked.length : null} />
       {view === "history" ? (
         <div className="campus-panel">
           {!audit ? <p role="status" className="case-none">Đang tải…</p> : audit.length === 0 ? <p className="case-none">Chưa có thay đổi nào.</p> : (

@@ -432,7 +432,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
         <strong>{submitResult.message}</strong>
         {submitResult.ok && submitResult.dueAt && <p data-testid="draft-submit-due">{t("oswx.7")}: <strong>{whenIn(submitResult.dueAt, t)}</strong>.{submitResult.provisional ? ` ${t("stx.45")}` : ""}</p>}
         {submitResult.ok && <p>{t("oswx.28")}</p>}
-        {submitResult.ok && submitResult.ticketId && !history && <Link className="fluent-btn-primary" href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}<ArrowRight size={17} aria-hidden="true" /></Link>}
+        {submitResult.ok && submitResult.ticketId && !history && <Link className="fluent-btn-primary" href={`/tickets?id=${encodeURIComponent(submitResult.ticketId)}`}>{t("oswx.8")}<ArrowRight size={18} aria-hidden="true" /></Link>}
         {!submitResult.ok && editing && selected && !isSent(selected) && <button type="button" className="fluent-btn-secondary" data-testid={`draft-submit-${selected.id}`} disabled={busy || !!submittingId}
           onClick={() => void submitDraft(selected).then(done => { if (done && mounted.current) formSent(); })}>{submittingId ? t("osw.28") : t("oswx.22")}</button>}
       </div>
@@ -482,7 +482,7 @@ function ServiceContent({ history, ownerScope }: { history: boolean; ownerScope:
             </dl>
             <p className="draft-note">{t(OPS_ENABLED ? "osw.40" : "osw.23")}</p>
             <label className="campus-check"><input type="checkbox" checked={reviewed} disabled={busy || uncertain} onChange={e => setReviewed(e.target.checked)} /><span>{t("osw.24")}</span></label>
-            {!reviewed && !busy && <p className="sr-only" data-testid="preview-needs-review">{t("oswx.17", { label: t("osw.24") })}</p>}
+            {!reviewed && !busy && <p className="draft-note" data-testid="preview-needs-review">{t("oswx.17", { label: t("osw.24") })}</p>}
             <div className="draft-foot">{uncertain
               ? <button type="button" className="fluent-btn-primary" disabled={busy || !reviewed} onClick={() => void save(sendIntent.current)}>{t("osw.31")}</button>
               : <>

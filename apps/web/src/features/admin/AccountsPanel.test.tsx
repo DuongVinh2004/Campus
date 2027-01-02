@@ -34,9 +34,17 @@ describe("AccountsPanel", () => {
   });
 
   it("says the server has no account directory instead of leaving the tab empty", async () => {
-    vi.mocked(adminApi.accounts).mockRejectedValue(Object.assign(new Error("x"), { status: 503 }));
+    vi.mocked(adminApi.accounts).mockRejectedValue(Object.assign(new Error("x"), { status: 503, code: "ACCOUNTS_UNAVAILABLE" }));
     render(<AccountsPanel />);
     expect(await screen.findByText("Máy chủ này chưa nối với danh bạ tài khoản.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("does not call a directory that fails to answer missing: it offers to ask again", async () => {
+    vi.mocked(adminApi.accounts).mockRejectedValue(Object.assign(new Error("x"), { status: 503 }));
+    render(<AccountsPanel />);
+    expect(await screen.findByRole("heading", { name: "Chưa tải được tài khoản" })).toBeTruthy();
+    expect(screen.queryByText(/chưa nối với danh bạ/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
   });
 });

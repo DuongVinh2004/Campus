@@ -1,6 +1,7 @@
 import React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RoleGate } from "@/components/Forbidden";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { ShellActorContext } from "@/lib/shell-actor";
 import { WeekSchedule } from "../schedule/WeekSchedule";
@@ -24,6 +25,12 @@ describe("/training is the training office's own workspace", () => {
   });
 });
 
+it("leaves the answer to the API when the roles could not be read", () => {
+  render(as(<RoleGate roles={["STUDENT"]} who="sinh viên"><p>Trang</p></RoleGate>, []));
+  expect(screen.getByText("Trang")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 describe("a training office officer opens pages that are not theirs", () => {
   it("/training/approvals says so without asking for the queue", async () => {
     const api = fakeApi({});
@@ -37,7 +44,7 @@ describe("a training office officer opens pages that are not theirs", () => {
   it("/schedule says so without asking for a timetable", async () => {
     const api = fakeApi({});
     render(as(<WeekSchedule />, ["TRAINING_OFFICER"]));
-    expect((await screen.findByRole("alert")).textContent).toContain("Lịch dành cho tài khoản sinh viên và giảng viên.");
+    expect((await screen.findByRole("alert")).textContent).toContain("Lịch dành cho tài khoản sinh viên và giảng viên");
     expect(api.calls).toEqual([]);
   });
 

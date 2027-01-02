@@ -1,6 +1,7 @@
 "use client";
 import React, { useId, useState } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { ApiClient, ApiClientError } from "../../lib/api/client";
 import { underOneKey } from "../../lib/one-key";

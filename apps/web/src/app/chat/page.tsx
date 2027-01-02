@@ -1,5 +1,6 @@
 "use client";
 import { useT } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import { usePageOpen } from "@/lib/features";
 import { CAMPUS_API_BASE_URL } from "@/lib/api/base-url";
 import { limitMessage } from "@/lib/api/client";
@@ -13,6 +14,7 @@ import Link from "@/components/shared/PageLink";
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import { AccessibleDialog } from "../../components/shared/AccessibleDialog";
 import { AppShell } from "../../components/AppShell";
+import { useShellActor } from "@/lib/shell-actor";
 import { type ChatMessage } from "../../features/chat/ChatPanel";
 import { type FeedbackRating } from "../../features/chat/AnswerFeedback";
 import { RouteDraftChatPanel, type DraftSendLifecycle } from "../../features/chat/route-drafts";
@@ -22,7 +24,7 @@ import { FileText } from "lucide-react";
 import { ChatStream, ChatStreamError, SseParser, FAILED_GUIDANCE,
   type StreamCitation, type StreamSnapshot } from "../../features/chat/sse";
 import { decodeHistoryPage } from "../../features/chat/history";
-import { takeAsk } from "@/lib/ask-handoff";
+import { keepUnsent, takeAsk, takeUnsent } from "@/lib/ask-handoff";
 import { clearLegacyLocalToken, sessionLoginHref } from "../../features/chat/local-session";
 import { ConversationHistory } from "../../features/chat/ConversationHistory";
 import { assistantClientId } from "../../lib/assistant-state-service";
@@ -69,6 +71,7 @@ function UnifiedChatPage() {
 function ExistingChatPage() {
   const t = useT();
   const [initialDraft, setInitialDraft] = useState("");
+  const [unsent, setUnsent] = useState(""); // what could not be sent when the session ended, back after the sign-in
   const [askNow, setAskNow] = useState("");
   const [certificateIntent, setCertificateIntent] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
@@ -123,7 +126,7 @@ function ExistingChatPage() {
     setActiveConversationId(id); setHistoryTarget(id); setRestoreRevision(value => value + 1);
     setInitialDraft(""); setStatus(id === null ? "success" : "loading"); setErrorMessage("");
     if (unlistedConversationRef.current) { unlistedConversationRef.current = false; setHistoryRevision(value => value + 1); }
-    if (navigate) rememberConversation(id, "push");
+    if (navigate) { setUnsent(""); rememberConversation(id, "push"); }
   }, []);
 
   useEffect(() => {
@@ -137,8 +140,9 @@ function ExistingChatPage() {
       if (takeAsk(question)) setAskNow(question); // typed and sent on another page of this tab
       else setInitialDraft(question);
     };
-    restoreLocation(); window.addEventListener("popstate", restoreLocation);
-    return () => window.removeEventListener("popstate", restoreLocation);
+    const moved = () => { setUnsent(""); restoreLocation(); };
+    restoreLocation(); window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
   }, [switchConversation]);
 
   useEffect(() => {
@@ -524,6 +528,7 @@ function ExistingChatPage() {
   return (
     <AppShell activeNav="chat" publicKnowledge>
       <div className="campus-chat-page">
+        <AfterSignIn onFound={setUnsent} />
         {waitingClarification && <p role="status" className="campus-chat-strip">{t("cpage2.2")}</p>}
         {SERVICE_DEMO && serviceIntent && <div className="campus-chat-strip"><p>{t("cpage2.3")}</p>
           <Link className="fluent-btn-primary" href={`/services?kind=${serviceIntent}`}>{serviceIntent === "GRADE_APPEAL" ? t("cpm.3") : t("cpm.4")}</Link></div>}
@@ -534,9 +539,7 @@ function ExistingChatPage() {
           <button type="button" className="fluent-btn-secondary m-4" onClick={() => setCertificateOpen(false)}>{t("cpage2.7")}</button>
           <CertificateWorkspace embedded />
         </AccessibleDialog>}
-        {status === "unauthorized" && <div className="campus-chat-strip" data-tone="warning">
-          <p role="alert">{errorMessage}</p><a className="fluent-btn-secondary" href={sessionLoginHref()}>{t("cpage2.8")}</a>
-        </div>}
+        {status === "unauthorized" && <SignInStrip ended={errorMessage} question={[...messages].reverse().find(message => message.role === "user")?.content} />}
 
         <div className="flex-1 min-h-0 w-full">
           <RouteDraftChatPanel
@@ -550,7 +553,7 @@ function ExistingChatPage() {
                 </div>
               </div> : undefined}
             draftId={activeConversationId || "new"}
-            initialDraft={activeConversationId ? "" : initialDraft}
+            initialDraft={unsent || (activeConversationId ? "" : initialDraft)}
             retainUntilAcknowledged
             disabled={historyBlockedRef.current || status === "unauthorized"}
             historyContent={<ConversationHistory activeId={activeConversationId} revision={historyRevision} onSelect={id => switchConversation(id)} />}
@@ -592,4 +595,20 @@ function ExistingChatPage() {
       </div>
     </AppShell>
   );
+}
+
+/** Gives back what the person could not send before the sign-in. A part of its own: only inside the shell is it known who is signed in. */
+function AfterSignIn({ onFound }: { onFound: (question: string) => void }) {
+  const reader = useShellActor()?.id;
+  useEffect(() => { const question = reader && takeUnsent(reader); if (question) onFound(question); }, [reader, onFound]);
+  return null;
+}
+
+/** Asks a visitor to sign in, and tells whoever was signed in that the session has ended. */
+function SignInStrip({ ended, question }: { ended: string; question?: string }) {
+  const t = useT();
+  const actor = useShellActor(), visitor = actor?.visitor;
+  return <div className="campus-chat-strip" data-tone={visitor ? undefined : "warning"}>
+    <p role="alert">{visitor ? t("chatx.signInToAsk") : ended}</p><a className="fluent-btn-secondary" href={sessionLoginHref()} onClick={() => { if (question) keepUnsent(question, actor?.id); }}>{t("cpage2.8")}</a>
+  </div>;
 }

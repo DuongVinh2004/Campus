@@ -156,7 +156,7 @@ class Publishing:
         plan.data = {"info": info, "sheet": sheet, "results": results, "alone": alone}
         plan.notices = [n for e in enrolled for n in self._tell(
             self.k.account_of(e, people), f"Đã có điểm học phần {info['course_name']}",
-            f"Điểm lớp {info['section_code']} đã được công bố. Mở Kết quả học tập để xem.", self.k.class_link(info, "grades"))]
+            f"Điểm lớp {info['section_code']} đã được công bố. Mở bảng điểm của lớp để xem.", self.k.class_link(info, "grades"))]
         return plan
 
     def _new_result(self, c: Any, sheet_id: str, info: Mapping[str, Any], e: Mapping[str, Any], version: int, marks: Mapping[str, int],

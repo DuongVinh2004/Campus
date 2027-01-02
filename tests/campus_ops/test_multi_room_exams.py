@@ -79,6 +79,7 @@ def test_a_pending_request_cannot_be_approved_over_a_later_exam(svc):
 def test_the_timetable_sees_every_room_of_an_exam_it_did_not_publish(svc):
     ensure_training_schema(svc.store)
     add_exam(svc, "Z9-201, Z9-202")
-    held = load_external_occupancy(svc.store, utc(8), utc(12))
+    # The sample data of the store has exams on fixed days: on some days one of them is held at this hour too.
+    held = [h for h in load_external_occupancy(svc.store, utc(8), utc(12)) if h["room_code"].startswith("Z9-")]
     assert sorted(h["room_code"] for h in held) == ["Z9-201", "Z9-202"]
     assert len({h["ref"] for h in held}) == 2

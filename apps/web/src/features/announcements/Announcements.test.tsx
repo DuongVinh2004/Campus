@@ -30,7 +30,7 @@ describe("announcements", () => {
     expect(await screen.findByText(/Đóng cổng ký túc xá/)).toBeTruthy();
     expect(screen.getByText("Khẩn")).toBeTruthy();
     api.mine.mockResolvedValueOnce({ items: [], next_offset: null });
-    fireEvent.click(screen.getByRole("tab", { name: "Chưa đọc" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chưa đọc" }));
     expect(await screen.findByText("Bạn đã đọc hết thông báo")).toBeTruthy();
     expect(api.mine).toHaveBeenLastCalledWith("unread");
   });

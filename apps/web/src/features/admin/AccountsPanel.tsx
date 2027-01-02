@@ -39,8 +39,8 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
       setItems(page.items); setRoles(page.roles); setTotal(page.total); setNote(page.note); setFailure(null);
     } catch (error) {
       if (request !== latest.current) return;
-      const status = (error as { status?: number })?.status;
-      if (status === 403 || status === 503 || status === 404) setFailure({ kind: "none", text: status === 403 ? "Tài khoản của bạn không xem được danh sách này." : "Máy chủ này chưa nối với danh bạ tài khoản." });
+      const { status, code } = (error ?? {}) as { status?: number; code?: string };
+      if (status === 403 || status === 404 || code === "ACCOUNTS_UNAVAILABLE") setFailure({ kind: "none", text: status === 403 ? "Tài khoản của bạn không xem được danh sách này." : "Máy chủ này chưa nối với danh bạ tài khoản." });
       else setFailure({ kind: "error", text: problemMessage(error, "Không tải được danh sách tài khoản.") });
     }
   }, [query, role]);
@@ -62,7 +62,6 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
   return (
     <section aria-label="Tài khoản" className="adm" data-testid="accounts-panel">
       {note && <p className="campus-data-note">{note}</p>}
-      {manages && anyone && <AddAccounts onWork={setWork} />}
       <div className="adm-filters">
         <div className="campus-field">
           <label htmlFor="account-q">Tìm tài khoản</label>
@@ -75,13 +74,14 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
             {roles.map((key) => <option key={key} value={key}>{ROLE_LABEL[key] ?? key}</option>)}
           </select>
         </div>
+        {manages && anyone && <AddAccounts onWork={setWork} />}
       </div>
       {notice && <p role="status" className="case-ok"><CheckCircle2 size={18} aria-hidden="true" />{notice}</p>}
       {failure && <p role="alert" className="campus-field-error">{failure.text}</p>}
       <div className="campus-panel adm-accounts">
         {!items ? (
           <div role="status"><span className="sr-only">Đang tải tài khoản…</span>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="campus-skeleton adm-row-skeleton" aria-hidden="true" />)}</div>
-        ) : items.length === 0 ? <p className="case-none">Không có tài khoản nào khớp.</p> : (
+        ) : items.length === 0 ? <p className="case-none">{query || role ? "Không có tài khoản nào khớp." : "Chưa có tài khoản nào."}</p> : (
           <>
             <table className="campus-table adm-table">
               <caption>{items.length < total ? `${items.length} tài khoản đầu trong ${total}. Tìm theo tên để thấy tài khoản khác.` : `${total} tài khoản`}</caption>
@@ -95,7 +95,7 @@ export function AccountsPanel({ onShowLog }: { onShowLog?: (subjectId: string, n
                     <td>{account.username}</td>
                     <td>
                       <div>
-                        {manages && <button type="button" className="campus-text-button" onClick={() => { setWork({ kind: "open", subjectId: account.subject_id, name: account.display_name }); setNotice(""); }}>Mở<span className="sr-only"> tài khoản {account.display_name}</span></button>}
+                        {manages && <button type="button" className="campus-text-button" onClick={() => { setWork({ kind: "open", subjectId: account.subject_id, name: account.display_name }); setNotice(""); }}>Sửa<span className="sr-only"> tài khoản {account.display_name}</span></button>}
                         {onShowLog && <button type="button" className="campus-text-button" onClick={() => onShowLog(account.subject_id, account.display_name)}>Nhật ký<span className="sr-only"> của {account.display_name}</span></button>}
                         {account.lockable && <button type="button" className="campus-text-button" data-tone={account.locked ? undefined : "danger"} onClick={() => { setPending(account); setNotice(""); }}>{account.locked ? "Mở khóa" : "Khóa"}<span className="sr-only"> {account.display_name}</span></button>}
                       </div>

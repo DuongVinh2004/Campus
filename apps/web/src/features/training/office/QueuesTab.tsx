@@ -45,7 +45,7 @@ function Withdrawals({ termId }: { termId: string }) {
   const rows = list.data ?? [];
   return (
     <section className="campus-panel" aria-label="Yêu cầu rút bớt học phần">
-      <h2>Yêu cầu rút bớt học phần{rows.length > 0 && <span className="tr-count">{rows.length}</span>}</h2>
+      <h2>Yêu cầu rút bớt học phần{rows.length > 0 && <> <small className="campus-count">{rows.length}</small></>}</h2>
       {list.loading && !list.data ? <Loading label="Đang tải yêu cầu…" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> :
         rows.length === 0 ? <Empty>Không có yêu cầu nào đang chờ.</Empty> : (
           <ul className="campus-entries">{rows.map(w => {

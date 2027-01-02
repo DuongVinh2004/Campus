@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { ChatPanel, type ChatMessage } from "./ChatPanel";
+import "./ChatMarkdown"; // in hand, as on a page that has been open for a second
 
 // Exactly what the API's answer layout (application/conversation/answer_layout.py) sends for a two-part question.
 const LAID_OUT = [

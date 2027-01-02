@@ -136,7 +136,7 @@ export function KnowledgeDocuments() {
     try {
       const metadata = { title: draft.title, owner_unit: draft.owner_unit, canonical_uri: draft.canonical_uri,
         programs: ["PUBLIC"], audiences: ["STUDENT", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"],
-        effective_from: draft.effective_from ? new Date(draft.effective_from).toISOString() : null,
+        effective_from: draft.effective_from ? new Date(`${draft.effective_from}T00:00:00+07:00`).toISOString() : null,
         ...(publishDirectly ? { publish_directly: true, attested: true } : {}) };
       key.current ||= crypto.randomUUID();
       const post = async (extra: object = {}) => {
@@ -219,7 +219,7 @@ export function KnowledgeDocuments() {
         )}
         {problem && <p role="alert" className="campus-alert" data-tone="danger">{whatNow(knowledgeErrorText(item.error_detail, item.error_code), item.can_retry)}</p>}
         <div className="campus-entry-actions">
-          {item.can_approve && <button type="button" className="fluent-btn-primary" disabled={busy} aria-expanded={undated(item) ? open === "approve" : undefined} onClick={() => undated(item) ? ask("approve") : void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
+          {item.can_approve && <button type="button" className="fluent-btn-secondary" disabled={busy} aria-expanded={undated(item) ? open === "approve" : undefined} onClick={() => undated(item) ? ask("approve") : void act(item, "approve", open === "approve" ? note : "")}>Duyệt</button>}
           {item.can_retry && <button type="button" className={item.can_approve ? "fluent-btn-secondary" : "fluent-btn-primary"} disabled={busy} onClick={() => void act(item, "retry")}>Thử lại</button>}
           {item.can_reject && <button type="button" className="fluent-btn-secondary" aria-expanded={open === "reject"} onClick={() => ask("reject")}>Từ chối</button>}
           {item.can_approve && !undated(item) && <button type="button" className="campus-text-button" aria-expanded={open === "approve"} onClick={() => ask("approve")}>Duyệt kèm ghi chú</button>}
@@ -239,7 +239,7 @@ export function KnowledgeDocuments() {
           </div>
         )}
         <div className="kb-extra">
-          {/^https?:/.test(item.canonical_uri) && <a href={item.canonical_uri} target="_blank" rel="noreferrer" className="campus-text-button">Mở trang gốc<ExternalLink size={15} aria-hidden="true" /><span className="sr-only"> (mở thẻ mới)</span></a>}
+          {/^https?:/.test(item.canonical_uri) && <a href={item.canonical_uri} target="_blank" rel="noreferrer" className="campus-text-button">Mở trang gốc<ExternalLink size={16} aria-hidden="true" /><span className="sr-only"> (mở thẻ mới)</span></a>}
           {!!item.checks.length && <details className="campus-more"><summary>Kết quả kiểm tra tự động{item.checks.some(check => !check.ok) ? ` (${item.checks.filter(check => !check.ok).length} chưa đạt)` : ""}</summary>
             <ul className="kb-checks">{item.checks.map(check => <li key={check.name} data-ok={check.ok}><span>{check.label}</span><strong>{!check.ok ? "Chưa đạt" : check.look ? "Cần xem" : "Đạt"}</strong>{check.detail && <small>{check.detail}</small>}</li>)}</ul></details>}
           {item.can_read_text && <DocumentReading versionId={item.version_id} filename={item.filename} />}
@@ -263,7 +263,7 @@ export function KnowledgeDocuments() {
           <Field label="Tên tài liệu"><input name="title" value={draft.title} onChange={set("title")} required data-min={3} data-need="Tên tài liệu (ít nhất 3 ký tự)" maxLength={300} /></Field>
           <Field label="Đơn vị ban hành"><input name="owner_unit" value={draft.owner_unit} onChange={set("owner_unit")} required data-min={2} maxLength={160} /></Field>
           <Field label="Địa chỉ trang gốc"><input name="canonical_uri" type="url" value={draft.canonical_uri} onChange={set("canonical_uri")} required pattern="https://.*" data-need="Địa chỉ trang gốc (bắt đầu bằng https://)" placeholder="https://…huce.edu.vn/…" /></Field>
-          <Field label="Bắt đầu hiệu lực" hint={publishDirectly ? "Theo điều khoản thi hành của văn bản." : "Chưa rõ thì để trống, người duyệt sẽ ghi ngày theo văn bản."}><DateInput type="datetime-local" name="effective_from" required={publishDirectly} data-need="ngày bắt đầu hiệu lực" value={draft.effective_from} onChange={set("effective_from")} /></Field>
+          <Field label="Bắt đầu hiệu lực" hint={publishDirectly ? "Theo điều khoản thi hành của văn bản." : "Chưa rõ thì để trống, người duyệt sẽ ghi ngày theo văn bản."}><DateInput type="date" name="effective_from" required={publishDirectly} data-need="ngày bắt đầu hiệu lực" value={draft.effective_from} onChange={set("effective_from")} /></Field>
           <FilePick label="Tệp PDF, Word (.docx) hoặc TXT" name="file" accept=".pdf,.docx,.txt" hint="Tối đa 50 MB. Tệp chữ dùng bảng mã UTF-8." required file={file} onFile={setFile} />
           {canDirect && (
             <div className="campus-field" data-wide role="group" aria-label="Cách đưa tài liệu vào hệ thống">
@@ -287,10 +287,11 @@ export function KnowledgeDocuments() {
         {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       </div>
       <section className="campus-panel" aria-label="Tiến độ tài liệu">
-        <div className="campus-panel-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ duyệt</span>}
-          <IconButton label="Tải lại" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
+        <div className="campus-panel-head kb-progress-head"><h2>Tiến độ tài liệu</h2>{waiting > 0 && <span className="campus-pill" data-tone="warning">{waiting} chờ bạn duyệt</span>}
+          <IconButton label="Tải lại" variant="outline" onClick={() => void load()} icon={<RefreshCw size={18} />} /></div>
         <WorkerNotice worker={listing?.worker} />
-        {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query} />}
+        {listing?.totals && <Totals stopped={listing.worker?.running === false} totals={listing.totals} shown={listing.items.length} searching={!!query}
+          others={waiting > 0 ? current.filter(item => item.state === "AWAITING_REVIEW").length - waiting : 0} />}
         {listing && (!!search || !!listing.items.length) && <SearchField label="Tìm trong danh sách" placeholder="Tên tài liệu, tên tệp hoặc địa chỉ" value={search} onChange={setSearch} />}
         {listing && <BulkApproval busy={busy} approve={approveOne} onDone={load} items={listing.items.map(item => ({ ...item, note: toLookAt(item) || (undated(item) ? "Chưa có ngày hiệu lực, cần duyệt riêng để ghi ngày" : ""), facts: facts(item) }))} />}
         {!listing ? <AsyncState status={loadError ? "error" : "loading"} errorMessage={loadError} loadingMessage="Đang tải…" onRetry={() => void load()} />
@@ -306,10 +307,11 @@ export function KnowledgeDocuments() {
 }
 
 /** How many documents there are, also when the list below holds only a part of them: a crawl can bring several hundred. */
-function Totals({ totals, shown, searching, stopped }: { totals: Record<string, number>; shown: number; searching: boolean; stopped: boolean }) {
+/** `others`: waiting for approval, but not from this person: what somebody sent in, somebody else approves. */
+function Totals({ totals, shown, searching, stopped, others }: { totals: Record<string, number>; shown: number; searching: boolean; stopped: boolean; others: number }) {
   const all = Object.values(totals).reduce((sum, count) => sum + count, 0), count = (state: string) => totals[state] ?? 0;
   if (!all) return null;
-  const parts = [[count("ACTIVE"), "trợ lý đang dùng"], [count("AWAITING_REVIEW"), "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
+  const parts = [[count("ACTIVE"), "trợ lý đang dùng"], [count("AWAITING_REVIEW"), others > 0 ? `chờ duyệt (${others} tài liệu do bạn gửi, người khác duyệt)` : "chờ duyệt"], [count("NEEDS_ATTENTION"), "cần xử lý"],
     [["PROCESSING", "READY_TO_PUBLISH", "WAITING_EFFECTIVE", "INDEXING"].reduce((sum, state) => sum + count(state), 0), stopped ? "đang chờ bộ xử lý" : "đang chạy"]] as const;
   return <p className="campus-note">{all} tài liệu: {parts.filter(([number]) => number).map(([number, label]) => `${number} ${label}`).join(", ") || "không có tài liệu nào đang dùng"}.
     {all > shown && (searching ? ` Danh sách hiện ${shown} tài liệu khớp ô tìm kiếm.` : ` Danh sách hiện ${shown} tài liệu, tài liệu còn dở được xếp trước. Dùng ô tìm kiếm để thấy các tài liệu khác.`)}</p>;

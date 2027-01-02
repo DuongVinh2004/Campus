@@ -1,6 +1,7 @@
 "use client";
 
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useEffect, useState } from "react";
 import { LearningGateway, type LearningChangeItem, type LearningChangeMode, type LearningMaterial, type LearningVersion, type LearningVersionChangeSet } from "../../lib/data/api/learning-gateway";
 import { Field } from "@/components/shared/fields";

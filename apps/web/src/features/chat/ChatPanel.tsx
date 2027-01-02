@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 import {
   ArrowDown, ArrowUp, Square, ArrowRight, GraduationCap, FileText, Calendar, Building2, AlertTriangle, PanelLeft, SquarePen, Headset,
   ChevronDown, PanelsTopLeft, MessageSquare, X,
@@ -15,13 +16,15 @@ import { VoiceInput } from "../input/VoiceInput";
 import type { CitationSourceBinding } from "./CitationSource";
 import type { FeedbackRating } from "./AnswerFeedback";
 import type { CaseKind } from "./case-intent";
-import type { AssistantBlock } from "./ChatMarkdown";
+import type { AssistantBlock } from "./answer-marks";
+import { loadAnswer } from "./AssistantContent";
 import { STARTER_GROUPS } from "./starters";
 import { ChatSuggestionCards } from "./ChatSuggestionCards";
 import { AssistantTurn, UserTurn, WaitingTurn } from "./ChatTurn";
 import type { AgentProgress } from "./sse";
 
-export { AssistantContent, type AssistantBlock } from "./ChatMarkdown";
+export { AssistantContent } from "./AssistantContent";
+export type { AssistantBlock } from "./answer-marks";
 export { splitGuidance } from "./chat-text";
 
 export interface ChatCitation {
@@ -176,6 +179,7 @@ export function ChatPanel({
   const composerTouched = useRef(false);
   const appliedDraft = useRef(initialDraft);
   useEffect(() => { setComposerReady(true); }, []);
+  useEffect(() => { const timer = setTimeout(() => void loadAnswer().catch(() => {}), 1200); return () => clearTimeout(timer); }, []); // in hand before the first answer comes
   useEffect(() => {
     if (appliedDraft.current === initialDraft) return;
     appliedDraft.current = initialDraft;
@@ -277,7 +281,7 @@ export function ChatPanel({
       <header>
         <h2 id="chat-history-title">{t("chat.side")}</h2>
         <button type="button" className="campus-icon-btn" onClick={() => setIsSidebarOpen(false)} title={t("chat.39")} aria-label={t("chat.39")}>
-          {isMobile ? <X size={20} aria-hidden="true" /> : <PanelLeft size={19} aria-hidden="true" />}
+          {isMobile ? <X size={20} aria-hidden="true" /> : <PanelLeft size={20} aria-hidden="true" />}
         </button>
       </header>
       <button type="button" onClick={startNew} className="fluent-btn-secondary"><SquarePen size={18} aria-hidden="true" />{t("chat.5")}</button>
@@ -286,7 +290,7 @@ export function ChatPanel({
         {!operational && <section>
           <h3>{t("chat.31")}</h3>
           {QUICK_TOPICS.map(title => <button key={title} type="button" className="campus-chat-topic" onClick={() => handlePromptClick(title)}>
-            <MessageSquare size={17} aria-hidden="true" /><span>{title}</span>
+            <MessageSquare size={18} aria-hidden="true" /><span>{title}</span>
           </button>)}
         </section>}
       </div>
@@ -302,10 +306,11 @@ export function ChatPanel({
         {chatContext && <div className="campus-context-anchor">{chatContext}</div>}
         {!hideHeader && <div className="campus-chat-header">
           <div>
-            {!isSidebarOpen && <>
+            {/* On a phone the list lies over the page, and the button under it is where the focus goes back to. */}
+            {(isMobile || !isSidebarOpen) && <>
               <button type="button" className="campus-icon-btn" onClick={onOpenHistory || (() => setIsSidebarOpen(true))}
                 title={onOpenHistory ? t("chat.25") : t("chat.40")} aria-label={onOpenHistory ? t("chat.25") : t("chat.40")}><PanelLeft size={20} aria-hidden="true" /></button>
-              {onClearMessages && <button type="button" className="campus-icon-btn" onClick={onClearMessages} title={t("chat.5")} aria-label={t("chat.5")}><SquarePen size={19} aria-hidden="true" /></button>}
+              {onClearMessages && <button type="button" className="campus-icon-btn" onClick={onClearMessages} title={t("chat.5")} aria-label={t("chat.5")}><SquarePen size={20} aria-hidden="true" /></button>}
             </>}
             {/* The welcome text brings its own h1; a conversation is titled by this one. */}
             {messages.length || notice ? <h1 className="campus-chat-title">{t("chat.30")}</h1> : <p className="campus-chat-title">{t("chat.30")}</p>}
@@ -335,6 +340,7 @@ export function ChatPanel({
           ref={scrollAreaRef}
           onScroll={handleScroll}
           role="log"
+
           aria-label={t("chat.26")}
           className="campus-chat-log flex-1 overflow-y-auto w-full px-4 flex flex-col"
         >
@@ -362,7 +368,7 @@ export function ChatPanel({
                               className="campus-prompt-chip"
                             >
                               <span>{t(promptCard.titleKey)}</span>
-                              <ArrowRight size={17} aria-hidden="true" />
+                              <ArrowRight size={18} aria-hidden="true" />
                             </button>
                           ))}
                         </div>
@@ -418,7 +424,7 @@ export function ChatPanel({
               onSubmit={handleSubmit}
               className="campus-composer-bar"
             >
-              {onComposerTools && <button type="button" className="campus-composer-add" aria-label={t("chat.44")} title={t("chat.44")} onClick={onComposerTools}><PanelsTopLeft size={19} aria-hidden="true" /></button>}
+              {onComposerTools && <button type="button" className="campus-composer-add" aria-label={t("chat.44")} title={t("chat.44")} onClick={onComposerTools}><PanelsTopLeft size={20} aria-hidden="true" /></button>}
               <label htmlFor="chat-input" className="sr-only">
                 {t("chat.27")}
               </label>

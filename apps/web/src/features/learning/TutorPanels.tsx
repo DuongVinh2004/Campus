@@ -1,6 +1,7 @@
 "use client";
 
 import { useT, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/learning";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { LearningGateway } from "../../lib/data/api/learning-gateway";
 import { useFeatureSwitch } from "@/lib/features";
@@ -103,12 +104,12 @@ export function MyMastery({ offeringId }: { offeringId: string }) {
   if (view === "off" || view === null || view.concepts.length === 0) return null;
   return (
     <section aria-labelledby={`mastery-${offeringId}`} className={styles.stack} data-testid="my-mastery">
-      <h3 id={`mastery-${offeringId}`}>{t("tut.14")}</h3>
+      <h2 id={`mastery-${offeringId}`}>{t("tut.14")}</h2>
           {view.review_first && <p><strong>{t("tut.19", { c: view.review_first.label })}</strong></p>}
           <ul className={styles.mastery}>
             {view.concepts.map((row) => (
               <li key={row.concept_id}>
-                <span>{row.label}: {t(BANDS[row.band])}</span>
+                <span><strong>{row.label}</strong><span className="sr-only">: </span><small>{t(BANDS[row.band])}</small></span>
                 {/* Before there are answers to go by, the number is only a starting guess: no bar. */}
                 {row.band !== "NOT_ENOUGH_DATA" && <>
                   <meter className="sr-only" min={0} max={1} value={row.p_known} aria-label={`${row.label}: ${t(BANDS[row.band])}`} />

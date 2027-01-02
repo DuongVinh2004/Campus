@@ -129,7 +129,7 @@ export function WeekGrid({ label, periods, entries, daysOff = {}, dates, days = 
           {periods.map((period, row) => (
             <tr role="row" key={period.no}>
               <th role="rowheader" scope="row">
-                <strong>{unit} {period.no}</strong>{period.starts && " "}{period.starts && <span>{hm(period.starts)}–{hm(period.ends)}</span>}
+                <strong>{unit} {period.no}</strong>{period.starts && " "}{period.starts && <span>{hm(period.starts)} – {hm(period.ends)}</span>}
               </th>
               {Array.from({ length: days }, (_, col) => {
                 const here = at(col, period.no);

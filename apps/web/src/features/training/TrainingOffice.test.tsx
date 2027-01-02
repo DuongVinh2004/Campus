@@ -35,10 +35,10 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const progress = screen.getByRole("region", { name: "Tiến độ học kỳ" });
     // the steps to do, in order, then the ones this term does not need, folded away: 14 in all
     expect(within(progress).getAllByRole("listitem")).toHaveLength(14);
-    expect(within(progress).getByText(/bước không cần làm lúc này/)).toBeInTheDocument();
+    expect(within(progress).getByText(/bước khác, học kỳ này chưa cần đến/)).toBeInTheDocument();
     expect(within(progress).getByText("Trình và duyệt kế hoạch năm học")).toBeInTheDocument();
     expect(within(progress).getByText(/Ít nhất 6 tuần trước năm học\. Căn cứ: Điều 6\.5\./)).toBeInTheDocument();
-    expect(screen.getByTestId("simulated-note")).toHaveTextContent("Dữ liệu mô phỏng");
+    expect(screen.getByTestId("simulated-note")).toHaveTextContent("là mô phỏng, chưa nối với hệ thống của HUCE");
     expect(screen.getAllByRole("tab")).toHaveLength(9);
     expect(await screen.findByText("Sinh viên và giảng viên có lịch cá nhân sau khi chốt danh sách lớp.")).toBeInTheDocument();
   });
@@ -134,6 +134,14 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(screen.queryByRole("button", { name: "Công bố thời khóa biểu" })).toBeNull();
   });
 
+  it("says that a term without classes has nothing to publish, and leads to opening them", async () => {
+    fakeApi(base({ "GET /v1/training/years": () => [year({ status: "APPROVED" })], "GET /v1/training/terms/t1/sections": () => [] }));
+    show("publish");
+    expect(await screen.findByText(/chưa mở lớp học phần nào/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Công bố thời khóa biểu" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mở lớp học phần" })).toBeInTheDocument();
+  });
+
   it("stops before the confirm card when the preview has a BLOCK finding and shows it with its clause", async () => {
     const api = fakeApi(base({
       "GET /v1/training/years": () => [year({ status: "APPROVED" })],
@@ -180,7 +188,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     show("timetable");
     const grid = await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24 theo phòng H3-204/ });
     expect(within(grid).getAllByRole("rowheader")).toHaveLength(15);
-    expect(within(grid).getByText("08:30–09:10")).toBeInTheDocument();
+    expect(within(grid).getByText("08:30 – 09:10")).toBeInTheDocument();
     // the term's day off of this week (from the days-off API) is written in the column header
     expect(await within(grid).findByText("Nghỉ: Ngày nghỉ thử")).toBeInTheDocument();
     const cell = screen.getByTestId("cell-0-1");
@@ -323,7 +331,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(within(panel).getByRole("radio", { name: "Khôi phục buổi đã hủy" })).toBeChecked();
     // Changing the time instead: the last period is offered by when it ends.
     fireEvent.click(within(panel).getByRole("radio", { name: "Đổi phòng hoặc giờ" }));
-    expect(within(within(panel).getByRole("combobox", { name: /^Đến/ })).getAllByRole("option")[0]).toHaveTextContent("hết lúc");
+    expect(within(within(panel).getByRole("combobox", { name: /^Đến/ })).getAllByRole("option")[0]).toHaveTextContent(/, hết \d\d:\d\d/);
   });
 
   it("cancels one session of a finalized term with cancel=true and no room or time", async () => {

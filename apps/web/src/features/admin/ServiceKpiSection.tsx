@@ -8,9 +8,9 @@ const decimal = (value: number, digits: number) => value.toLocaleString("vi-VN",
 const viDate = (date: string) => date.split("-").reverse().join("/");
 
 // Every figure shows its numerator and denominator (SLA_CATALOG §7); an empty series says so instead of showing 0 %.
-function Figure({ title, value, detail, testId }: { title: string; value: string | null; detail: string; testId: string }) {
+function Figure({ title, value, detail, testId, late = false }: { title: string; value: string | null; detail: string; testId: string; late?: boolean }) {
   return (
-    <div data-testid={testId} className="campus-figure" data-empty={value === null || undefined}>
+    <div data-testid={testId} className="campus-figure" data-empty={value === null || undefined} data-tone={late ? "danger" : undefined}>
       <span>{title}</span>
       <strong>{value ?? "Chưa có"}</strong>
       <small>{detail}</small>
@@ -35,16 +35,17 @@ export function ServiceKpiSection({ kpis }: { kpis: ServiceKpis }) {
       <p>{kpis.note}</p>
       <div className="campus-figures">
         <Figure testId="kpi-sla" title="Đúng hạn" value={sla.rate === null ? null : `${decimal(sla.rate * 100, 1)}%`}
-          detail={(sla.denominator ? `${sla.numerator}/${sla.denominator} hồ sơ đã đóng đúng hạn` : "Chưa có hồ sơ đã đóng")
-            + (kpis.open_past_due ? `; ${kpis.open_past_due} hồ sơ chưa đóng đã quá hạn` : "")} />
+          detail={sla.denominator ? `${sla.numerator} trong ${sla.denominator} hồ sơ đã đóng` : "Chưa có hồ sơ đã đóng"} />
+        {/* Beside it, never in its small print: cases that are late but still open are not in that share. */}
+        <Figure testId="kpi-past-due" title="Đang quá hạn" value={String(kpis.open_past_due ?? 0)} late={!!kpis.open_past_due} detail="hồ sơ chưa đóng mà đã qua hạn xử lý" />
         <Figure testId="kpi-first-response" title="Chờ trả lời lần đầu" value={first.value === null ? null : `${decimal(first.value, 1)} giờ`}
           detail={first.cases ? `một nửa trong ${first.cases} hồ sơ được trả lời nhanh hơn mức này` : "Chưa có hồ sơ được phản hồi"} />
         <Figure testId="kpi-csat" title="Mức hài lòng" value={csat.average === null ? null : `${decimal(csat.average, 2)} / 5`}
-          detail={csat.count ? `từ ${csat.count} lượt đánh giá: ${["5", "4", "3", "2", "1"].map((score) => `${csat.distribution[score] ?? 0} lượt ${score} sao`).join(", ")}` : "Chưa có lượt đánh giá nào"} />
+          detail={csat.count ? `từ ${csat.count} lượt đánh giá: ${["5", "4", "3", "2", "1"].filter((score) => csat.distribution[score]).map((score) => `${csat.distribution[score]} lượt ${score} sao`).join(", ")}` : "Chưa có lượt đánh giá nào"} />
         <Figure testId="kpi-reopened" title="Hồ sơ phải mở lại" value={String(kpis.reopened_cases)} detail="vì sinh viên báo chưa giải quyết xong" />
       </div>
       <div className="campus-panel adm-calendar" data-testid="kpi-calendar">
-        <h3>Hạn xử lý được tính thế nào</h3>
+        <h2>Hạn xử lý được tính thế nào</h2>
         {calendar ? (
           <>
             <p>Mỗi hồ sơ có <strong>{calendar.resolution_working_days} ngày làm việc</strong>, tính {days}, {hours}.</p>

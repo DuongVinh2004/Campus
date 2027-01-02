@@ -286,6 +286,8 @@ def test_one_rating_per_closed_case_and_the_kpis_show_their_counts(svc, store, s
     with store.tx() as c:
         c.execute("UPDATE ops_tickets SET due_at=? WHERE id=?", ((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"), waiting["id"]))
     assert svc.service_kpis()["open_past_due"] == seeded["open_past_due"] + 1  # still open and late: said, though no closed case is late
+    svc.staff_set_status(officer, waiting["id"], "NEED_INFO", "Cho tôi xin thêm giấy tờ.")     # the clock stands while the student is asked
+    assert svc.service_kpis()["open_past_due"] == seeded["open_past_due"] == svc.admin_overview(admin)["tickets"]["overdue"]
     assert kpis["csat"]["count"] == 1 and kpis["csat"]["average"] == 4 and kpis["csat"]["distribution"]["4"] == 1
     assert kpis["first_response_hours_median"]["cases"] == answered_before + 2
 

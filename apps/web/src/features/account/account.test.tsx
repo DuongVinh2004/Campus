@@ -68,6 +68,17 @@ it("signs the other devices out after asking, never the one in hand", async () =
   await waitFor(() => expect(api.writes().map(c => c.path)).toEqual(["/v1/account/sessions:sign-out-others"]));
 });
 
+it("asks before it signs one other device out", async () => {
+  const api = open();
+  const row = (await screen.findAllByText("Safari trên iPhone"))[0].closest("li")!;
+  fireEvent.click(within(row).getByRole("button", { name: /^Đăng xuất/ }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("Đăng xuất khỏi Safari trên iPhone?");
+  expect(api.writes()).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Đăng xuất" }));
+  await waitFor(() => expect(api.writes()).toHaveLength(1));
+});
+
 it.each([true, false])("with a temporary password there is only the change of it (page switched on: %s)", async switchedOn => {
   on = switchedOn; actor = { loaded: true, roles: ["STUDENT"], mustChangePassword: true };
   const api = open();

@@ -18,6 +18,7 @@ def test_who_is_assigned_sees_the_class_and_nobody_else_does(advised):
     a = advised.records.advising
     assert [x["class_code"] for x in a.classes(advised["gv_cnpm"])["items"]] == [CLASS] and a.classes(advised["gv_khmt"])["items"] == []
     assert {x["class_code"] for x in a.classes(advised["qldt"])["items"]} == {CLASS, "71XD1"}
+    assert all("program_name" in x for x in a.classes(advised["qldt"])["items"])
     assert len(a.one(advised["gv_cnpm"], CLASS)["items"]) == 60 and a.student(advised["gv_cnpm"], "22710001")["person"]["student_code"] == "22710001"
     for call, what in ((a.one, CLASS), (a.student, "22710001")):
         assert refused(call, advised["gv_khmt"], what) == refused(call, advised["gv_khmt"], "missing") == (404, "NOT_FOUND")

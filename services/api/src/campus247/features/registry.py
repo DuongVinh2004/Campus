@@ -179,7 +179,7 @@ FEATURES: tuple[FeatureDefinition, ...] = (
     _f("agent.procedures", "Trợ lý làm thủ tục cùng sinh viên", "agent", kind="ai", default=False, depends_on=("policy.rules", "services.preparations", "tickets.student"), api_prefixes=("/v1/procedures",), pages=("services/procedures",), tools=("procedure_check", "procedure_draft"), cost="model_calls", jobs=("procedure_expiry",), limitation="Trợ lý chưa có công cụ thủ tục riêng; thẻ gợi ý trong chat và trang thủ tục vẫn chạy."),
     _f("proactive.nudges", "Nhắc việc chủ động", "proactive", default=False, depends_on=("notifications.inbox",), api_prefixes=("/v1/nudges",), jobs=("proactive_nudges",)),
     _f("proactive.digest", "Bản tin mỗi sáng", "proactive", default=False, depends_on=("proactive.nudges",), jobs=("proactive_digest",)),
-    _f("learning.tutor", "Gia sư hỏi gợi mở", "learning", kind="ai", default=False, depends_on=("learning.practice",), api_patterns=(rf"^{_LRN}/tutor/.*$",), cost="model_calls"),
+    _f("learning.tutor", "Gợi ý ôn tập từng bước", "learning", kind="ai", default=False, depends_on=("learning.practice",), api_patterns=(rf"^{_LRN}/tutor/.*$",), cost="model_calls"),
     _f("learning.mastery_map", "Mức nắm vững của lớp", "learning", default=False, depends_on=("learning.practice",), api_patterns=(rf"^{_LRN}/mastery/.*$",)),
     _f("input.image", "Hỏi bằng ảnh", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/image",), cost="ram"),
     _f("input.voice", "Hỏi bằng giọng nói", "input", kind="ai", default=False, depends_on=("chat.assistant",), api_prefixes=("/v1/input/voice",), cost="ram"),

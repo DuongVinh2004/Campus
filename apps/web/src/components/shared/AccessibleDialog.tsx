@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { createContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { focusBackSoon, placeInUse, placeOf, type Place } from "./focus";
+import { focusBackSoon, focusGone, freeAgain, placeInUse, placeOf, type Place } from "./focus";
+
+/** Whether a form stands in a dialog, where the button that goes on is the last one, at the right. */
+export const InDialog = createContext(false);
 
 interface AccessibleDialogProps {
   open: boolean;
@@ -149,6 +152,19 @@ export function AccessibleDialog({
     };
   }, [open]);
 
+  // A dialog that goes on to its next step takes the pressed button away: the new step is then read from its heading.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog || openDialogs[openDialogs.length - 1] !== dialog) return;
+    // The pressed button was disabled while the answer was awaited and lost the focus: after a refusal it is the place to go on from.
+    const pressed = freeAgain();
+    if (pressed && dialog.contains(pressed)) { pressed.focus(); return; }
+    if (!focusGone()) return;
+    const next = dialog.querySelector<HTMLElement>("[data-autofocus]") ?? dialog.querySelector<HTMLElement>("h2, h3") ?? dialog;
+    if (!next.matches(FOCUSABLE_SELECTOR) && !next.hasAttribute("tabindex")) next.tabIndex = -1;
+    next.focus();
+  });
+
   if (!open || typeof document === "undefined") return null;
 
   return createPortal((
@@ -170,7 +186,7 @@ export function AccessibleDialog({
         data-testid={testId}
         className={`campus-dialog w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${className}`}
       >
-        {children}
+        <InDialog.Provider value={true}>{children}</InDialog.Provider>
       </div>
     </div>
   ), document.body);

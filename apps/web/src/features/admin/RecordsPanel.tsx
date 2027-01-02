@@ -114,8 +114,8 @@ export function RecordsPanel() {
                 </div>
                 <div className="campus-entry-actions">
                   {r.deleted_at
-                    ? <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void restore(r)}><RotateCcw size={17} aria-hidden="true" />Khôi phục<span className="sr-only"> {nameOf(r)}</span></button>
-                    : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => { setPending(r); setMessage(""); setNotice(""); }}><Trash2 size={17} aria-hidden="true" />Xóa<span className="sr-only"> {nameOf(r)}</span></button>}
+                    ? <button type="button" className="fluent-btn-secondary" disabled={busy} onClick={() => void restore(r)}><RotateCcw size={18} aria-hidden="true" />Khôi phục<span className="sr-only"> {nameOf(r)}</span></button>
+                    : <button type="button" className="campus-text-button" data-tone="danger" disabled={busy} onClick={() => { setPending(r); setMessage(""); setNotice(""); }}><Trash2 size={18} aria-hidden="true" />Xóa<span className="sr-only"> {nameOf(r)}</span></button>}
                 </div>
               </li>
             ))}

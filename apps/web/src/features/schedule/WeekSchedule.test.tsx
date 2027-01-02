@@ -97,7 +97,7 @@ describe("WeekSchedule", () => {
     });
 
     expect(
-      screen.getByText("Lịch đang là dữ liệu mô phỏng, chưa lấy từ Cổng đào tạo HUCE.")
+      screen.getByText("Dữ liệu trên trang này là mô phỏng, chưa nối với hệ thống của HUCE.")
     ).toBeInTheDocument();
 
     expect(screen.getByTestId("week-prev")).toBeInTheDocument();
@@ -184,7 +184,7 @@ describe("WeekSchedule", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Lịch dành cho tài khoản sinh viên và giảng viên.");
     expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
     expect(screen.queryByTestId("add-event-button")).toBeNull();
-    for (const id of ["week-prev", "week-today", "week-next"]) expect(screen.getByTestId(id)).toBeDisabled();
+    for (const id of ["week-prev", "week-today", "week-next"]) expect(screen.queryByTestId(id)).toBeNull(); // no empty week beside the reason
   });
 
   it("jumps to the week that contains the chosen date", async () => {

@@ -79,8 +79,12 @@ export type ScheduleKind = "CLASS" | "EXAM" | "PERSONAL";
 export interface ScheduleItem {
   id: string; kind: ScheduleKind; course_code: string; course_name: string; starts_at: string; ends_at: string;
   location_label: string; instructor_display_name: string; note: string; source_system: string; editable: boolean;
+  /** Held at another time than the timetable of the term said: when it was planned for. */
+  planned_at?: string; /** Called off and made up, not only moved. */ made_up?: boolean;
+  /** The place of a session that is not held when it was planned: where it is held instead, null when nowhere yet. Only in `not_held`. */
+  not_held?: true; held?: { starts_at: string; ends_at: string; location_label: string } | null;
 }
-export interface ScheduleResponse { items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
+export interface ScheduleResponse { not_held?: ScheduleItem[]; items: ScheduleItem[]; page: { next_cursor: string | null; has_more: boolean; limit: number }; sources: string[]; holidays?: { date: string; name: string; approved: boolean }[]; view?: "STUDY" | "TEACHING" }
 export interface PersonalEventInput { title: string; starts_at: string; ends_at: string; location?: string; note?: string }
 
 /** The reader's timetable as a calendar file (the feature `schedule.ics`). */
@@ -117,8 +121,9 @@ export const notificationsApi = {
 // -------------------------------------------------------------- tickets
 export type TicketStatus = "SUBMITTED" | "IN_REVIEW" | "NEED_INFO" | "RESOLVED" | "REJECTED" | "CANCELLED";
 export type ServiceKind = "STUDENT_CERTIFICATE" | "GRADE_APPEAL" | "GENERAL_SUPPORT";
+/** The office's own words; what a student reads is ticket.status.* in the dictionaries. */
 export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
-  SUBMITTED: "Đã gửi, chờ tiếp nhận", IN_REVIEW: "Đang xử lý", NEED_INFO: "Cần bổ sung thông tin",
+  SUBMITTED: "Chờ tiếp nhận", IN_REVIEW: "Đang xử lý", NEED_INFO: "Chờ sinh viên bổ sung",
   RESOLVED: "Đã giải quyết", REJECTED: "Từ chối", CANCELLED: "Đã hủy",
 };
 export const SERVICE_KIND_LABEL: Record<ServiceKind, string> = {
@@ -142,6 +147,8 @@ export type TicketAction = "claim" | "takeover" | "reply" | "status" | "note" | 
 export interface TicketDetail extends Ticket {
   events: TicketEvent[]; allowed_actions: TicketAction[];
   attachments?: TicketAttachment[]; rating?: TicketRating | null; units?: Record<string, string> | null;
+  /** To the desk: why closing this case by hand leaves something undone. */
+  caution?: string;
 }
 export interface SubmitTicketInput { service_kind: ServiceKind; title?: string; summary: string; fields?: Record<string, string> }
 /** `own_units`: the offices whose cases this officer sees; null for all of them. */
@@ -353,6 +360,8 @@ const AUDIT_LABELS: Record<string, string> = {
   "advising.class": "Mở lớp cố vấn",
   "advising.student": "Mở hồ sơ học tập của sinh viên",
   "advising.warnings": "Mở danh sách chạm điều kiện cảnh báo",
+  "advising.export": "Tải danh sách chạm điều kiện cảnh báo",
+  "assignment.file_refused": "Tệp bài nộp bị từ chối",
   "assignment.file": "Gửi tệp bài tập",
   "assignment.file_read": "Mở tệp bài nộp",
   "exam_list.export": "Tải danh sách dự thi",
@@ -396,7 +405,8 @@ export function auditActionLabel(action: string): string {
   // A new action the list does not know yet still reads as words.
   const area: Record<string, string> = { room: "Phòng học", ticket: "Hồ sơ", seed: "Nạp dữ liệu mô phỏng", template: "Mẫu trả lời", account: "Tài khoản",
     knowledge: "Nguồn tài liệu", learning: "Học liệu", push: "Thông báo trên máy", policy: "Quy chế",
-    training: "Đào tạo", privacy: "Dữ liệu cá nhân", classes: "Lớp học", attendance: "Điểm danh", leave: "Đơn xin nghỉ", grades: "Điểm" };
+    training: "Đào tạo", privacy: "Dữ liệu cá nhân", classes: "Lớp học", attendance: "Điểm danh", leave: "Đơn xin nghỉ", grades: "Điểm",
+    advising: "Cố vấn học tập", assignment: "Bài tập", exam_list: "Danh sách dự thi", exam_request: "Đơn hoãn thi" };
   const prefix = action.split(".")[0];
   return area[prefix] ? `${area[prefix]}: ${action.slice(prefix.length + 1).replace(/[._]/g, " ")}` : action;
 }

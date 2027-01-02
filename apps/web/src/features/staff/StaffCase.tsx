@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ArrowLeft, Lock, Reply } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { keepFocus, placeInUse } from "@/components/shared/focus";
 import { CaseAttachments, type FileMessage } from "@/features/tickets/CaseAttachments";
 import { CaseStatus, DESK_WAITING, isOpenStatus } from "@/features/tickets/CaseStatus";
 import { CaseThread } from "@/features/tickets/CaseThread";
@@ -13,6 +14,7 @@ import { whenIn } from "@/lib/vn-date";
 import { AgentBriefPanel } from "./AgentBriefPanel";
 import { ReplyTemplatePicker } from "./ReplyTemplates";
 import { TransferUnitForm } from "./TransferUnitForm";
+import { Code } from "@/components/shared/Code";
 import { dueText } from "./due-text";
 
 const MAX_TEXT = 2000;
@@ -75,9 +77,9 @@ export function StaffCase({ detail, news, draft, onDraft, onReload, onReplaced, 
           {detail.priority === "HIGH" && <span className="campus-pill" data-tone="warning">Ưu tiên cao</span>}
           {due?.late && <span className="campus-pill" data-tone="danger">{due.text}</span>}
         </div>
-        <h2 id="desk-case-title">{detail.title}</h2>
-        {can("reply") && <button type="button" className="fluent-btn-secondary desk-reply" aria-keyshortcuts="r" onClick={focusReply}><Reply size={17} aria-hidden="true" />Trả lời</button>}
-        <p className="case-meta"><span>{detail.code}</span>{detail.service_label !== detail.title && <span>{detail.service_label}</span>}<span>Gửi {whenIn(detail.created_at, t)}</span></p>
+        <h2 id="desk-case-title" tabIndex={-1}>{detail.title}</h2>
+        {can("reply") && <button type="button" className="fluent-btn-secondary desk-reply" aria-keyshortcuts="r" onClick={focusReply}><Reply size={18} aria-hidden="true" />Trả lời</button>}
+        <p className="case-meta"><span><Code>{detail.code}</Code></span>{detail.service_label !== detail.title && <span>{detail.service_label}</span>}<span>Gửi {whenIn(detail.created_at, t)}</span></p>
       </header>
 
       <div className="case-columns">
@@ -132,11 +134,13 @@ function ClaimCase({ detail, onReload }: FormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const claim = async () => {
+    const place = placeInUse();
     try {
       setBusy(true);
       setError(null);
       await staffApi.claim(detail.id);
       changed();
+      keepFocus(place); // the button goes with the answer
       await onReload();
     } catch (err) {
       const taken = err instanceof ApiClientError && err.status === 409;
@@ -213,7 +217,7 @@ function Composer({ detail, draft, onDraft, onReload, canReply, canNote }: FormP
       {canReply && canNote && (
         <div className="campus-segments" role="group" aria-label="Viết cho ai">
           <button type="button" id="desk-write-reply" aria-pressed={showing === "reply"} onClick={() => setMode("reply")}>Trả lời sinh viên</button>
-          <button type="button" aria-pressed={showing === "note"} onClick={() => setMode("note")}><Lock size={15} aria-hidden="true" />Ghi chú nội bộ</button>
+          <button type="button" aria-pressed={showing === "note"} onClick={() => setMode("note")}><Lock size={16} aria-hidden="true" />Ghi chú nội bộ</button>
         </div>
       )}
       {canReply && <div hidden={showing !== "reply"}><ReplyForm detail={detail} draft={draft} onDraft={onDraft} onReload={onReload} /></div>}
@@ -246,7 +250,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
       title: outcome === "REJECTED" ? "Từ chối hồ sơ này?" : closing ? "Đóng hồ sơ?" : "Gửi trả lời cho sinh viên?",
       description: closing
         ? outcome === "REJECTED" ? "Hồ sơ sẽ đóng và sinh viên được thông báo. Sinh viên không mở lại được hồ sơ này, chỉ gửi được hồ sơ mới."
-          : "Hồ sơ sẽ đóng và sinh viên được thông báo. Nếu chưa hài lòng, sinh viên mở lại được trong 14 ngày."
+          : `${detail.caution ? `${detail.caution} ` : ""}Hồ sơ sẽ đóng và sinh viên được thông báo. Nếu chưa hài lòng, sinh viên mở lại được trong 14 ngày.`
         : "Sinh viên sẽ nhận được nội dung này trong hồ sơ và thông báo.",
       details: [
         { label: "Hồ sơ", value: `${detail.code} · ${detail.title}` },
@@ -293,6 +297,7 @@ function ReplyForm({ detail, draft, onDraft, onReload }: FormProps & { draft: st
           ))}
         </div>
       </fieldset>
+      {outcome === "RESOLVED" && detail.caution && <p role="status" className="campus-alert" data-tone="warning">{detail.caution}</p>}
       {error && <p role="alert" className="campus-field-error">{error}</p>}
       <button type="submit" data-testid="staff-reply-submit" className={outcome === "REJECTED" ? "btn-danger" : "fluent-btn-primary"} disabled={busy}>{busy ? "Đang gửi…" : option.send}</button>
     </form>

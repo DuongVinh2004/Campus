@@ -20,13 +20,13 @@ export function CaseThread({ events, mine }: { events: TicketEvent[]; mine?: (ev
         const side = own ? t("stx.20") : event.actor_kind === "student" ? t("stx.21") : event.actor_kind === "system" ? t("stx.22") : t("stx.23");
         const name = !own && event.actor_display && event.actor_display !== side ? event.actor_display : null;
         if (!MESSAGES.has(event.kind)) {
-          return <li key={event.id} className="case-log"><span>{event.body}</span> <time dateTime={event.created_at}>{whenText(event.created_at, t)}</time></li>;
+          return <li key={event.id} className="case-log"><span>{own ? event.body.replace(/^Sinh viên /u, "Bạn ") : event.body}</span> <time dateTime={event.created_at}>{whenText(event.created_at, t)}</time></li>;
         }
         return (
           <li key={event.id} className="case-message" data-own={own || undefined} data-internal={event.visibility === "INTERNAL" || undefined}>
             <p className="case-who">
               <strong>{side}</strong>{name && <span>{name}</span>}
-              {event.visibility === "INTERNAL" && <em><Lock size={13} aria-hidden="true" />{t("case.internal")}</em>}
+              {event.visibility === "INTERNAL" && <em><Lock size={14} aria-hidden="true" />{t("case.internal")}</em>}
               <time dateTime={event.created_at}>{whenText(event.created_at, t)}</time>
             </p>
             <p className="case-text">{event.body}</p>

@@ -15,7 +15,7 @@ describe("WeekGrid", () => {
     render(<WeekGrid label="Lưới thử" periods={periods} entries={[]} onSelect={onSelect} />);
     const grid = screen.getByRole("grid", { name: "Lưới thử" });
     expect(within(grid).getAllByRole("rowheader")).toHaveLength(15);
-    expect(within(grid).getByText("08:30–09:10")).toBeInTheDocument();
+    expect(within(grid).getByText("08:30 – 09:10")).toBeInTheDocument();
     const first = screen.getByTestId("cell-0-1");
     expect(first).toHaveAttribute("tabindex", "0");
     first.focus();
@@ -102,7 +102,7 @@ describe("WeekStrip", () => {
     render(<WeekStrip year={{ week1_monday: "2026-08-03" }} terms={terms} />);
     expect(within(screen.getByTestId("week-strip")).getAllByRole("listitem")).toHaveLength(6);
     // the weeks stand under their term, the gap between the terms on its own
-    expect(within(screen.getByTestId("week-strip")).getAllByText(/^(Học kỳ I|Nghỉ giữa kỳ|Học kỳ II)$/).map(e => e.textContent)).toEqual(["Học kỳ I", "Nghỉ giữa kỳ", "Học kỳ II"]);
+    expect(within(screen.getByTestId("week-strip")).getAllByText(/^(Học kỳ I|Nghỉ giữa hai kỳ|Học kỳ II)$/).map(e => e.textContent)).toEqual(["Học kỳ I", "Nghỉ giữa hai kỳ", "Học kỳ II"]);
     expect(screen.getByText(", 1 ngày nghỉ")).toBeInTheDocument();
     expect(screen.queryByText(/Chưa có lịch nghỉ lễ/)).toBeNull();
     cleanup();

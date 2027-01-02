@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from campus247.application.training import outbox
-from campus247.application.training.reads import load_rooms, load_snapshot
+from campus247.application.training.reads import load_rooms, load_snapshot, timetable_link
 from campus247.application.training.seat_queue import SeatQueue
 from campus247.application.training.service import (
     Plan,
@@ -122,7 +122,7 @@ class TrainingOffice(SeatQueue):
         why = self._still_on_leave(r, section, (meeting.key(week),) if after else (), reason)
         return {"changes": {str(c.week): c.as_dict() for c in changed.changes}, "place": dict(place) if place else None, "week": week, "meeting_id": meeting.id,
                 "term_id": term_row["id"], "section_id": section["id"], "line": line,
-                "items": [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{line}. {why(who)}", "link": "/schedule"} for who in to]}
+                "items": [{"to": who, "kind": "TRAINING_SCHEDULE", "title": title, "body": f"{line}. {why(who)}", "link": timetable_link(held.day if (held := after or before) else None)} for who in to]}
 
     def _write_shift(self, c: Any, r: Any, w: Mapping[str, Any]) -> None:
         now = self._now()

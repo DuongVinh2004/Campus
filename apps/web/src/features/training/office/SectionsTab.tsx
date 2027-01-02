@@ -186,7 +186,7 @@ function DetailFields({ value, taken = 0, onChange }: { value: SectionDetails; t
       <Field label="Sĩ số tối đa" hint={taken ? `Đang có ${taken} sinh viên.` : undefined}><input type="number" required min={Math.max(1, taken)} max={500} value={value.capacity || ""} onChange={e => set({ capacity: Number(e.target.value) })} /></Field>
       <Field label="Hình thức"><select value={value.delivery} onChange={e => set({ delivery: e.target.value as SectionDetails["delivery"] })}>
         <option value="ONSITE">Trực tiếp</option><option value="ONLINE">Trực tuyến</option></select></Field>
-      <Field label={<>Lớp sinh viên <small>(không bắt buộc)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={value.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => set({ target_classes: e.target.value })} /></Field>
+      <Field wide label={<>Lớp sinh viên <small>(không bắt buộc)</small></>} hint="Nhiều lớp thì cách nhau bằng dấu phẩy."><input value={value.target_classes} placeholder="71KHMT1, 71KHMT2" onChange={e => set({ target_classes: e.target.value })} /></Field>
       <label className="campus-check" data-wide><input type="checkbox" checked={value.concentrated} onChange={e => set({ concentrated: e.target.checked })} />
         <span>Học tập trung<small>Tối đa 15 giờ mỗi tuần, 4 giờ mỗi ngày (Điều 6.4).</small></span></label>
     </>

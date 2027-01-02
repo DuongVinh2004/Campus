@@ -66,6 +66,7 @@ function ImpactReport() {
     } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
   const items = [...(report?.items ?? [])].sort((a, b) => RANK.indexOf(a.severity) - RANK.indexOf(b.severity));
+  const anyNumbers = items.some(c => numbersText(c.numeric));
   const analysed = report?.status === "ANALYZED";
   const rules = report?.dependencies.rules?.length ?? 0, cases = report?.dependencies.eval_cases?.length ?? 0;
   return (
@@ -83,9 +84,9 @@ function ImpactReport() {
           {rules > 0 && <p><strong>{rules} luật trích đoạn đã đổi, cần rà lại.</strong> <Link href="/knowledge/policy-rules">Mở luật từ quy chế</Link></p>}
           {cases > 0 && <p>{cases} câu kiểm thử dùng đoạn đã đổi.</p>}</div></div>}
         {canDraft && <p className="campus-note">Đánh dấu tối đa {MAX_DRAFT} thay đổi để soạn nháp thông báo cho sinh viên. Bản nháp trích nguyên văn nội dung mới và không tự gửi.</p>}
-        <table className="campus-rows kb-changes">
+        <table className="campus-table campus-rows kb-changes">
           <caption className="sr-only">Các đoạn thay đổi</caption>
-          <thead><tr><th scope="col">Vị trí</th><th scope="col">Thay đổi</th><th scope="col">Số liệu</th><th scope="col">Mức</th></tr></thead>
+          <thead><tr><th scope="col">Vị trí</th><th scope="col">Thay đổi</th>{anyNumbers && <th scope="col">Số liệu</th>}<th scope="col">Mức</th></tr></thead>
           <tbody>{items.slice(0, limit).map((c, i) => {
             const id = changeId(c), labels = c.labels.map(l => LABEL[l] ?? "nội dung khác").join(", "), numbers = numbersText(c.numeric);
             return (
@@ -93,8 +94,9 @@ function ImpactReport() {
                 <th scope="row">{canDraft && id && (chosen.includes(id) || chosen.length < MAX_DRAFT)
                   ? <label className="kb-pick"><input type="checkbox" aria-label={`Chọn thay đổi ${c.path}`} checked={chosen.includes(id)} onChange={e => toggle(id, e.target.checked)} /><span>{place(c.path)}</span></label> : place(c.path)}</th>
                 <td data-label="Thay đổi">{STATUS[c.status] ?? c.status}{labels ? `: ${labels}` : ""}{c.renumbered && <small>Đã đánh số lại</small>}</td>
-                <td data-label="Số liệu" data-empty={numbers ? undefined : ""}>{numbers}</td>
-                <td data-label="Mức"><span className="campus-pill" data-tone={SEVERITY[c.severity]?.tone}>{SEVERITY[c.severity]?.text ?? c.severity}</span></td>
+                {anyNumbers && <td data-label="Số liệu" data-empty={numbers ? undefined : ""}>{numbers}</td>}
+                {/* Red only where something a student may rely on is gone or has another number: on every row it would say nothing. */}
+                <td data-label="Mức"><span className="campus-pill" data-tone={SEVERITY[c.severity]?.tone === "danger" && !numbers && c.status !== "REMOVED" ? undefined : SEVERITY[c.severity]?.tone}>{SEVERITY[c.severity]?.text ?? c.severity}</span></td>
               </tr>);
           })}</tbody>
         </table>

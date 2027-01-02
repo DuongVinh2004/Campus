@@ -79,6 +79,12 @@ def test_the_learning_snapshot_reads_the_local_store_read_only(tmp_path):
         db.execute("INSERT INTO learning_state VALUES (?, 1, ?)", ("t", json.dumps(learning_state())))
     snapshot = sqlite_learning_snapshot(database, "t")
     assert snapshot()["practice_sets"]["p1"]["title"] == "Ôn chương 1"
+    assert snapshot() is snapshot()                 # the same revision is parsed once
+    changed = learning_state()
+    changed["practice_sets"]["p1"]["title"] = "Ôn chương 2"
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE learning_state SET payload=?, revision=revision+1", (json.dumps(changed),))
+    assert snapshot()["practice_sets"]["p1"]["title"] == "Ôn chương 2"
     assert sqlite_learning_snapshot(database, "other")() is None
     assert sqlite_learning_snapshot(tmp_path / "missing.sqlite3", "t")() is None
 

@@ -6,6 +6,9 @@ import { LanguageToggle } from "../../components/LanguageToggle";
 import { en } from "./en";
 import { LanguageProvider, interpolate, parseLanguage, translate, useT } from "./index";
 import { vi } from "./vi";
+import "./chat"; // the parts of the dictionary that come with their pages
+import "./learning";
+import "./records";
 
 function clearCookie() {
   document.cookie = "lang=; path=/; max-age=0";

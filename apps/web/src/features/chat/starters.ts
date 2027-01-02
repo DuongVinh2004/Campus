@@ -1,5 +1,6 @@
 import type { Topic } from "@/components/brand/topics";
 import type { MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/chat";
 
 // Starter questions grouped by what students actually come to ask; every one is answerable from the published sources.
 export const STARTER_GROUPS: { labelKey: MessageKey; topic: Topic; items: { titleKey: MessageKey; prompt: string }[] }[] = [

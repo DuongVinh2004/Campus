@@ -169,6 +169,6 @@ describe("TicketsPage Component - Fail Honestly (TASK-WEB-TICK-003)", () => {
     });
 
     // Authoritative ticket is rendered in list
-    expect(screen.getByText("TK-TICKET")).toBeDefined();
+    expect(await screen.findByText("TK-TICKET")).toBeDefined();
   });
 });

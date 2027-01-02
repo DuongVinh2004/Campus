@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConfirmProvider } from "@/components/shared/ConfirmProvider";
 import { privacyApi, type MyPrivacyRequest } from "@/lib/privacy-api";
-import { MyDataRequests } from "./MyDataRequests";
+import { DataCopy, MyDataRequests } from "./MyDataRequests";
 
 vi.mock("@/lib/privacy-api", async (load) => {
   const actual = await load<typeof import("@/lib/privacy-api")>();
@@ -23,7 +23,7 @@ afterEach(cleanup);
 
 describe("a person's own data", () => {
   it("offers the copy as a download", () => {
-    open();
+    render(<DataCopy />);
     const link = screen.getByRole("link", { name: "Tải dữ liệu của tôi" });
     expect(link).toHaveAttribute("href", expect.stringMatching(/\/v1\/privacy\/export$/));
   });

@@ -19,7 +19,7 @@ export function SlotPicker({ firstHour, hours, onPick }: { firstHour: number; ho
   };
   return (
     <div className="week-pick" aria-hidden="true" onMouseMove={event => setAt(minutesAt(event))} onMouseLeave={() => setAt(null)} onClick={event => onPick(minutesAt(event))}>
-      {at !== null && <span style={{ "--from": at / 60 - firstHour } as React.CSSProperties}><Plus size={15} />{clockOf(at)}</span>}
+      {at !== null && <span style={{ "--from": at / 60 - firstHour } as React.CSSProperties}><Plus size={16} />{clockOf(at)}</span>}
     </div>
   );
 }

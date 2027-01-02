@@ -170,7 +170,11 @@ class CampusOpsService:
         self.accounts = accounts
         # Refuses a case that can lead nowhere (Appeals.check); given the open connection, who sends, the kind and the fields.
         self.check_case: Callable[[Any, IdentityContext, str, dict[str, str]], None] | None = None
+        # What the desk is told before it closes a case by hand that others are to answer (Appeals.caution); "" for every other case.
+        self.case_caution: Callable[[dict[str, Any]], str] | None = None
         self.exam_duties: Callable[[IdentityContext, datetime, datetime], list[dict[str, Any]]] | None = None  # the records know who watches which exam room
+        # (classes, from, to): the sessions that are not held when the timetable said (training.reads.changed_lessons).
+        self.changed_lessons: Callable[[list[str], datetime, datetime], tuple[list[dict[str, Any]], dict[tuple[str, datetime], tuple[datetime, bool]]]] | None = None
         self.exams_put_off: Callable[[], set[tuple[str, str, str]]] | None = None  # and who may sit an exam later: (student code, class, start)
         # (transaction, account): ends the sessions an account had before it was locked, so unlocking does not bring them back.
         # Not at the lock: until then its open pages are told that the account is locked, not only that nobody is signed in.
@@ -676,11 +680,29 @@ class CampusOpsService:
         if any(r["kind"] == "EXAM" for r in rows) and (away := self.put_off_exams()):
             rows = [r for r in rows if not (r["kind"] == "EXAM" and (r["owner_key"], r["section_id"], r["starts_at"]) in away)]
         items = [self._event_view(r) for r in rows]
+        off, moved = self._changed(code, start, end)
+        for row, item in zip(rows, items) if moved else ():
+            if row["kind"] == "CLASS" and (planned := moved.get((row["section_id"], _parse(row["starts_at"], "starts_at")))):
+                item["planned_at"], item["made_up"] = _iso(planned[0]), planned[1]
         if self.exam_duties is not None and code.startswith("GV:"):  # the exam rooms a lecturer watches are not rows of the timetable
             items = sorted([*items, *self.exam_duties(identity, start, end)], key=lambda item: item["starts_at"])
         return {"items": items, "page": {"next_cursor": None, "has_more": False, "limit": 2000},
                 "sources": sorted({item["source_system"] for item in items}), "holidays": self._holidays_between(start, end),
-                "view": "TEACHING" if code.startswith("GV:") else "STUDY"}
+                "view": "TEACHING" if code.startswith("GV:") else "STUDY", "not_held": off}
+
+    def _changed(self, code: str, start: datetime, end: datetime) -> tuple[list[dict[str, Any]], dict[tuple[str, datetime], tuple[datetime, bool]]]:
+        """The sessions of this person's own classes that are not held when the timetable said. They are beside `items`, never among them:
+        whoever reads the timetable (reminders, the assistant, the calendar file) reads in `items` what takes place."""
+        if self.changed_lessons is None:
+            return [], {}
+        classes = [r["section_id"] for r in self.store.query("""SELECT DISTINCT section_id FROM ops_schedule WHERE owner_key=? AND kind='CLASS'
+                                                               AND deleted_at IS NULL AND section_id IS NOT NULL""", (code,))]
+        off, moved = self.changed_lessons(classes, start, end)
+        named = (lambda x: f"{x['course_name']} — lớp {x['class_label']}") if code.startswith("GV:") else (lambda x: x["course_name"])  # as the rows of the timetable are named
+        return [{"id": f"off:{x['key']}", "kind": "CLASS", "course_code": x["course_code"], "course_name": named(x), "starts_at": _iso(x["starts_at"]),
+                 "ends_at": _iso(x["ends_at"]), "location_label": x["room"], "instructor_display_name": x["lecturer"], "note": "", "source_system": "",
+                 "editable": False, "not_held": True, "made_up": x["made_up"],
+                 "held": {"starts_at": _iso(x["held"][0]), "ends_at": _iso(x["held"][1]), "location_label": x["held"][2]} if x["held"] else None} for x in off], moved
 
     def _holidays_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         """Days off from the working calendar that fall in the range (Vietnam dates), labelled with whether the calendar
@@ -973,6 +995,7 @@ class CampusOpsService:
         rating = self.store.one("SELECT score, comment, created_at FROM ops_ticket_ratings WHERE ticket_id=?", (ticket_id,))
         return {**self._ticket_view(row), "events": self._events(ticket_id, internal=staff, viewer_subject_id=identity.subject_id),
                 "attachments": attachments, "rating": rating, "units": UNITS if staff else None,
+                "caution": self.case_caution(row) if staff and self.case_caution is not None else "",
                 "allowed_actions": self._allowed(row, identity)}
 
     def _allowed(self, t: dict[str, Any], identity: IdentityContext) -> list[str]:
@@ -1485,7 +1508,8 @@ class CampusOpsService:
                                      WHERE status IN ('RESOLVED','REJECTED') AND due_at IS NOT NULL AND resolved_at IS NOT NULL""")
         on_time = sum(1 for r in closed if r["resolved_at"] <= r["due_at"])
         # The figure above is about closed cases only; a case still open past its due time is said next to it, not hidden by it.
-        late_open = self.store.one("""SELECT COUNT(*) n FROM ops_tickets_live WHERE status NOT IN ('RESOLVED','REJECTED','CANCELLED')
+        # Waiting for the student stops the clock, so it counts here no more than it does among the overdue cases above it.
+        late_open = self.store.one("""SELECT COUNT(*) n FROM ops_tickets_live WHERE status IN ('SUBMITTED','IN_REVIEW')
                                       AND due_at IS NOT NULL AND due_at < ?""", (now_iso(),))["n"]
         # Only ratings of cases that stand closed with a result count (a reopened or cancelled case's old rating does not).
         ratings = self.store.query("""SELECT r.score FROM ops_ticket_ratings r JOIN ops_tickets_live t ON t.id=r.ticket_id

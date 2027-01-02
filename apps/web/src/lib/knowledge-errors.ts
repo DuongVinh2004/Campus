@@ -27,10 +27,14 @@ export function knowledgeErrorText(detail: string | null | undefined, code: stri
   return detail && !/^[A-Z0-9_:]+$/.test(detail.trim()) ? detail : knowledgeErrorLabel(code || detail?.trim());
 }
 
-export function knowledgeErrorLabel(code: string | null | undefined): string {
+/** For a line in a list: the words alone. The code is on the page of the one document, where it can be looked up. */
+export function knowledgeErrorWords(code: string | null | undefined): string {
   if (!code) return "";
-  const words = EXACT[code] ?? FAMILIES.find(([pattern]) => pattern.test(code))?.[1] ?? "Xử lý gặp lỗi";
-  return `${words} (mã ${code})`;
+  return EXACT[code] ?? FAMILIES.find(([pattern]) => pattern.test(code))?.[1] ?? "Xử lý gặp lỗi";
+}
+
+export function knowledgeErrorLabel(code: string | null | undefined): string {
+  return code ? `${knowledgeErrorWords(code)} (mã ${code})` : "";
 }
 
 // One table for every state code the knowledge pages show (the 2026-12-17 audit found bare DRAFT and NEEDS_REVIEW in the

@@ -47,7 +47,7 @@ test("a student books a room, sees it and cancels it", async ({ browser }) => {
   await dialog.getByTestId("booking-confirm-button").click();
   await expect(dialog.getByRole("heading", { name: /Đã đặt|Đã gửi/ })).toBeVisible();
   await page.goto("/rooms");
-  await page.getByRole("button", { name: /^Lượt đặt của tôi/ }).click();
+  await page.getByRole("tab", { name: /^Lượt đặt của tôi/ }).click();
   const mine = page.getByTestId("my-bookings").locator("li").filter({ hasText: "Họp nhóm đồ án" }).first();
   await mine.getByRole("button", { name: /Hủy/ }).click();
   await page.locator("[role=dialog],[role=alertdialog]").getByRole("button", { name: /Hủy/ }).click();

@@ -484,7 +484,7 @@ describe("Registration (sinh viên)", () => {
     cleanup(); vi.restoreAllMocks();
     fakeApi({ "GET /v1/registration/current": () => current({ terms: [] }) });
     wrap(<Registration />);
-    expect(await screen.findByText("Chưa có học kỳ nào công bố thời khóa biểu.")).toBeInTheDocument();
+    expect(await screen.findByText("Chưa có học kỳ nào mở đăng ký")).toBeInTheDocument();
   });
 
   it("tells clashing meetings apart from ones in other weeks", () => {
