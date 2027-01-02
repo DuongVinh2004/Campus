@@ -924,6 +924,7 @@ html [data-campus-ui] .inbox-panel .campus-empty-state h2 { padding: 0; font-siz
 .inbox-new { flex-shrink: 0; width: 10px; height: 10px; margin-top: 8px; border-radius: 50%; background: var(--color-primary); }
 html [data-campus-ui] .inbox-more { margin: 8px auto 4px; }
 html .inbox-panel .inbox-more { display: flex; }
+html [data-campus-ui] .inbox-panel > .inbox-more.campus-text-button { margin-left: 2px; } /* under the words of the rows */
 .inbox-settings { display: grid; gap: 24px; }
 
 .news { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
@@ -1386,6 +1387,8 @@ html [data-campus-ui] .tr-narrow > * { max-width: 860px; } /* the card fills the
 html [data-campus-ui] :is(.tr-office, .kb) .campus-panel > h2, html [data-campus-ui] .campus-panel-head > h2 { margin: 0; font-size: var(--font-size-xl); }
 html [data-campus-ui] :is(.tr-office, .kb) .campus-panel:not([hidden]) { display: grid; gap: 16px; align-content: start; }
 html [data-campus-ui] :is(.tr-office, .kb) .campus-panel > * { min-width: 0; margin: 0; }
+html [data-campus-ui] .tr-office .campus-panel > .campus-text-button { margin-left: -10px; }
+html [data-campus-ui] .tr-office .campus-panel > .campus-text-button:last-child { margin-bottom: -12px; }
 html [data-campus-ui] :is(.tr-office, .kb) .campus-panel > .campus-more { margin: 0; }
 .campus-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; min-height: 27px; }
 .campus-panel-head > :is(.campus-text-button, .campus-icon-btn, .fluent-btn-secondary, .fluent-btn-primary, .tr-row-actions) { margin-block: -8px; } /* a button beside the heading does not push it down: every card starts at the same height */
