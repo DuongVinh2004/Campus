@@ -54,6 +54,8 @@ html [data-campus-ui] .today-side h2 { margin: 0; }
 .today-grid:not(:has(> :first-child > [data-tile]:not(:empty))) { grid-template-columns: minmax(0, 1fr); }
 .today-wait .campus-skeleton { height: 260px; border-radius: var(--radius-card); }
 [data-tile]:has(> [data-hold]) > :not([data-hold]) { display: none; } /* both cards of the place come together, or the second is pushed down by the first */
+.today-grid[hidden] { display: none; }
+.today-side[data-kind=figures] > .campus-skeleton { height: 20px; margin: 12px; border-radius: var(--radius-inner); }
 .today-held { flex: 1; min-height: 168px; border-radius: var(--radius-card); }
 .today-shortcuts.today-wait .campus-skeleton { height: 70px; }
 html [data-campus-ui] .today-panel { padding: var(--card-pad); }
@@ -140,7 +142,8 @@ html [data-campus-ui] .today-common h3 { margin: 0 0 4px; font-size: var(--font-
   /* Someone at work opens this page for what is late: the figures two by two, and the first line of the list still on the screen. */
   .today-hero:has(> [data-kind=figures]) .today-questions { display: none; }
   .today-side[data-kind=figures] { grid-template-columns: 1fr 1fr; gap: 2px; padding: 4px; }
-  .today-side[data-kind=figures] a { gap: 8px; padding: 6px 10px; }
+  .today-side[data-kind=figures] a { gap: 8px; min-height: 50px; padding: 6px 10px; }
+  .today-side[data-kind=figures] > .campus-skeleton { margin: 15px 10px; }
   .today-side[data-kind=figures] span { font-size: var(--font-size-sm); }
   .today-side[data-kind=figures] strong { font-size: var(--font-size-xl); }
   .today-shortcuts { gap: 4px; }
@@ -1121,6 +1124,8 @@ html [data-campus-ui] .campus-narrow { max-width: 860px; margin-left: 0; } /* th
 .privacy .campus-panel > .campus-entries { margin-top: 14px; }
 .privacy .campus-panel > .campus-text-button { margin-top: 10px; }
 .privacy-wait { min-height: 100vh; }
+.privacy-say { height: 73px; border-radius: var(--radius-control); } /* the line about the project, as tall as it will be */
+@media (max-width: 640px) { .privacy-say { height: 119px; } }
 .privacy-columns, .privacy-columns > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); align-items: start; }
 .privacy .campus-panel > :is(form, p:has(> .fluent-btn-secondary)) { margin-top: 16px; }
 .privacy-data { display: grid; margin: 14px 0 0; }
@@ -1150,7 +1155,7 @@ html [data-campus-ui] .campus-narrow { max-width: 860px; margin-left: 0; } /* th
 .desk-search { position: relative; }
 .desk-search > svg { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 html [data-campus-ui] .desk-search input { width: 100%; min-height: 44px; padding: 8px 12px 8px 40px; border: 1px solid var(--color-border-control); border-radius: var(--radius-control); background: var(--surface-card); font-size: var(--font-size-base); }
-.desk-narrow { display: flex; align-items: center; gap: 12px; }
+.desk-narrow { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 html [data-campus-ui] .desk-narrow select { flex: 1; min-width: 0; min-height: 44px; border-radius: var(--radius-control); border-color: var(--color-border-control); font-size: var(--font-size-base); }
 .desk-keys { display: none; margin: 2px 10px 12px; font-size: var(--font-size-sm); color: var(--text-muted); }
 .desk-keys kbd { padding: 1px 7px; border: 1px solid var(--border-color); border-bottom-width: 2px; border-radius: var(--radius-xs); font: inherit; font-weight: 600; color: var(--text-secondary); }

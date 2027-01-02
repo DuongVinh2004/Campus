@@ -17,10 +17,19 @@ import { KeepTyped, LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, us
 const acts = (x: Appeal) => x.can_return || x.can_answer || (!!x.can_assign && x.step === "OPEN");
 
 /** Nothing is drawn while there is none. `sectionId`: only those of one class; `mine`: only the papers this person marks again. */
-export function AppealsPanel({ sectionId, mine }: { sectionId?: string; mine?: boolean }) {
-  const on = useFeature("grades.appeals");
+export function AppealsPanel(only: { sectionId?: string; mine?: boolean }) {
+  const list = useAppeals();
+  return list && <AppealsList list={list} {...only} />;
+}
+
+/** The open requests for a new marking; null while the feature is off. `ask`: this part of the page shows them. */
+export function useAppeals(ask = true) {
+  const on = useFeature("grades.appeals") && ask;
   const list = useLoad(on ? "appeals" : null, gradesApi.appeals);
-  if (!on) return null;
+  return on ? list : null;
+}
+
+export function AppealsList({ list, sectionId, mine }: { list: NonNullable<ReturnType<typeof useAppeals>>; sectionId?: string; mine?: boolean }) {
   if (list.error) return <LoadError message={list.error} onRetry={list.reload} />;
   const items = (list.data?.items ?? []).filter(x => (!sectionId || x.section_id === sectionId) && (!mine || x.examines));
   if (!items.length) return null;

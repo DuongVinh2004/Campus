@@ -8,7 +8,7 @@ import { vnDaysUntil, vnMondayEpoch } from "../../lib/exam-season";
 import { useT, type MessageKey } from "../../lib/i18n";
 import { weekdayName } from "../../lib/vn-date";
 import { vnDayMonth, vnTimeRange } from "../../lib/schedule-time";
-import type { Desk, DeskLoad, Figure } from "./desks";
+import type { Desk, DeskLoad } from "./desks";
 import { Code } from "@/components/shared/Code";
 import type { Loaded } from "./loaded";
 
@@ -66,9 +66,11 @@ export function HeroFigures({ desk, load }: { desk: Desk; load: Loaded<DeskLoad>
   if (load.state === "error") return null; // the panel below says so and offers another try
   return (
     <aside className="today-side" data-kind="figures" aria-label={t(desk.title)} aria-busy={load.state === "loading" || undefined}>
-      {(load.state === "ready" ? load.value.figures : desk.labels.map((label): Partial<Figure> & Pick<Figure, "label"> => ({ label }))).map(figure => (
+      {/* Which figures have something to say is known with the numbers: until then only their places are held. */}
+      {load.state === "loading" && [0, 1, 2, 3].map(n => <i key={n} className="campus-skeleton" aria-hidden="true" />)}
+      {load.state === "ready" && load.value.figures.map(figure => (
         <Link plain key={figure.label} href={figure.href ?? desk.href} data-late={(figure.late && !!figure.n) || undefined}>
-          <strong>{figure.n ?? "…"}</strong><span>{t(figure.label)}</span>
+          <strong>{figure.n}</strong><span>{t(figure.label)}</span>
         </Link>
       ))}
     </aside>

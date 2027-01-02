@@ -79,11 +79,13 @@ it("does not navigate after an in-flight open finishes on an unmounted panel", a
   expect(onOpen).not.toHaveBeenCalled();
 });
 
-it("takes no room on the page while the first request is pending or when there is no update", async () => {
+it("holds its place while the first request is pending, so nothing below it jumps, and takes none when there is no update", async () => {
   let finish!: (rows: unknown[]) => void;
   api.list.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const { container } = render(<LearningNotifications onOpen={() => {}} />);
-  expect(container.innerHTML).toBe("");
+  expect(container.children).toHaveLength(1);
+  expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  expect(container.textContent).toBe("");
   await act(async () => finish([]));
   expect(container.innerHTML).toBe("");
 });

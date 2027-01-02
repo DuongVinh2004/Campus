@@ -180,6 +180,7 @@ export function NotificationsInbox({ settings }: { settings?: React.ReactNode })
               <button type="button" aria-pressed={filter === "unread"} data-testid="notifications-filter-unread" onClick={() => setFilter("unread")}>{unreadCount ? t("inbox.unread", { count: unreadCount }) : t("annc.unread")}</button>
             </div>
             <p aria-live="polite" className="sr-only">{said}</p>
+            {!unreadCount && loading && items.length === 0 && <span className="campus-text-button invisible" aria-hidden="true">{t("inbox.markAll")}</span>}
             {unreadCount > 0 && (
               <button type="button" data-testid="notifications-read-all" disabled={markingAll} onClick={handleMarkAllRead} className="campus-text-button">
                 <CheckCheck size={18} aria-hidden="true" />{t("inbox.markAll")}

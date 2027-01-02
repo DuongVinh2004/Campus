@@ -14,7 +14,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
   const t=useT();
   const api=useMemo(()=>new LearningGateway(undefined,actorId),[actorId]);
   const [items,setItems]=useState<LearningUpdate[]>([]),[error,setError]=useState("");
-  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[all,setAll]=useState(false);
+  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[all,setAll]=useState(false),[read,setRead]=useState(false);
   const latest=useRef(onOpen);latest.current=onOpen; // what is open may have changed while the notice was being marked as read
   const mounted=useRef(false),opening=useRef(false),request=useRef<AbortController|null>(null);
   async function reload(){
@@ -27,7 +27,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
     }catch(e){
       if(mounted.current&&request.current===controller&&!controller.signal.aborted)setError(e instanceof Error?e.message:t("lnx.reloadError"));
     }finally{
-      if(mounted.current&&request.current===controller)setLoading(false);
+      if(mounted.current&&request.current===controller){setLoading(false);setRead(true);}
     }
   }
   useEffect(()=>{
@@ -50,6 +50,8 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
     }
   }
   const unread=items.filter(item=>!item.read_at).length;
+  // The first answer decides whether there is a row at all; its place is held until then.
+  if(!items.length&&!error&&!read)return <i className={`campus-skeleton ${styles.updatesWait}`} aria-hidden="true" />;
   // Nothing new and nothing wrong: no empty row on the page.
   if(!items.length&&!error)return null;
   return <details className={styles.panel} aria-busy={loading||busy}><summary>{t("lnx.title")}{unread>0&&` · ${t("lnx.unread",{n:unread})}`}</summary>

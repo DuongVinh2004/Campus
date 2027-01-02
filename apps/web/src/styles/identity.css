@@ -333,7 +333,8 @@ html[lang=en] .campus-date-chip { flex-basis: 4.875rem; } /* "Wednesday" */
 /* Text buttons side by side keep their own ground: with the outdent of a lone one, the edge of the first opened the second. */
 :is(html [data-campus-ui], html .campus-dialog) .campus-entry-actions > .campus-text-button:not(:only-child) { margin-inline: 0; }
 /* A page whose only tool is one icon keeps it on the line of the title, on a phone too. */
-@media (max-width: 640px) { html [data-campus-ui] .campus-page-heading:has(> .campus-icon-btn) { flex-wrap: nowrap; align-items: flex-start; } .campus-page-heading > .campus-icon-btn { flex-shrink: 0; } }
+/* On a phone a lone icon stands beside the title, so the line below it has the whole width. */
+@media (max-width: 640px) { html [data-campus-ui] .campus-page-heading:has(> .campus-icon-btn) { display: block; } html [data-campus-ui] .campus-page-heading > .campus-icon-btn { position: absolute; top: 0; right: 0; } .campus-page-heading:has(> .campus-icon-btn) h1 { padding-right: 56px; } }
 .campus-entry-form { flex: 1 0 100%; display: grid; gap: 14px; padding: 16px; border-radius: var(--radius-control); background: var(--surface-subtle); }
 .campus-entry[data-muted] .campus-date-chip { background: var(--surface-subtle); color: var(--text-muted); }
 .campus-entry[data-muted] .campus-entry-what > strong { font-weight: 500; color: var(--text-secondary); }

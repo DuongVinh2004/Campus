@@ -82,6 +82,7 @@ function PrivacyNotice() {
   return (
     <div className="privacy">
       {notice?.disclaimer?.statement && <div className="campus-alert" data-tone="info"><ShieldCheck size={18} aria-hidden="true" /><p>{notice.disclaimer.statement}</p></div>}
+      {!notice && !error && <i className="campus-skeleton privacy-say" aria-hidden="true" />}
       <div className="privacy-columns">
         <div>
           {error ? (

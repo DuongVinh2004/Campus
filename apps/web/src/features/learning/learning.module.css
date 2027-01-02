@@ -13,6 +13,11 @@
 .heading > div > p { margin-top:4px; font-size:var(--font-size-md); line-height:1.5; max-width:64ch; color:var(--text-secondary); }
 .headingTools { display:flex; align-items:flex-end; gap:10px; flex:1 1 280px; max-width:440px; justify-content:flex-end; }
 .workspace .offering { flex:1; min-width:0; }
+/* The places of what arrives after the page: the class, the row of updates, the sessions. */
+.offeringWait { flex:1; height:44px; margin-top:32px; border-radius:var(--radius-control); }
+.updatesWait { height:60px; border-radius:var(--radius-card); }
+.sessionsWait { height:320px; border-radius:var(--radius-control); }
+@media (max-width:959px) { .sessionsWait { height:118px; } }
 
 /* ---- Cards and lists */
 .panel,.session > section { min-width:0; padding:var(--card-pad); border:1px solid var(--border-color); border-radius:var(--radius-card); background:var(--surface-card); box-shadow:var(--shadow-sm); }

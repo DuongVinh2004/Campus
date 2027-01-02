@@ -99,6 +99,9 @@ export function TrainingOffice({ initialTab = "overview" }: { initialTab?: Offic
             <option value={NEW_YEAR}>{creating ? "Năm học mới, chưa lưu" : "Tạo năm học mới…"}</option>
           </select>
         </Field>
+        {!creating && !termList.length && (!years.data || (yearList.length > 0 && !terms.data && !terms.error)) && (
+          <Field label="Học kỳ"><select disabled><option>Đang tải…</option></select></Field>
+        )}
         {!creating && termList.length > 0 && (
           <Field label="Học kỳ">
             <select value={termId} onChange={event => { const id = event.target.value; if (tab === "year" || tab === "catalog") setTermId(id); else void leaveBy(() => setTermId(id)); }}>

@@ -259,6 +259,8 @@ function TodayContent() {
     return t("today.other");
   })();
 
+  // A card of an office that has nothing to show goes away: what stands under it waits for that, or it would jump.
+  const gathering = !!desk && !deskUnknown && work.state === "loading";
   const shortcuts = (unknown ? [] : SHORTCUTS[guest ? "guest" : role] ?? []).filter(item => enabled(item.feature)).slice(0, SHORTCUTS_SHOWN);
   const name = actor?.displayName;
   const greeted = !name ? "" : person ? givenName(name) : plainName(name); // a work account is greeted without its unit
@@ -310,12 +312,12 @@ function TodayContent() {
         </section>
       )}
 
-      {(asking || deskUnknown) && (
+      {(asking || deskUnknown || gathering) && (
         <div className="today-grid today-wait" aria-hidden="true">{[0, 1].map(n => <span key={n} className="campus-skeleton" />)}</div>
       )}
       {signedIn && !deskUnknown && (
         // In the order of a phone. Two columns, each as long as its own cards; the widest screens place the four by name (desktop.css).
-        <div className="today-grid">
+        <div className="today-grid" hidden={gathering}>
           <div>
             <div data-tile="first">
               {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}

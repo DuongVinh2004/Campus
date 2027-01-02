@@ -13,7 +13,7 @@ import "@/lib/i18n/records";
 import { gradesApi, type GradeChange, type GradeQueue, type SheetLine, type SheetStatus } from "@/lib/records-api";
 import { roleGate, shellAllows, useShellActor } from "@/lib/shell-actor";
 import { fullDate, whenIn } from "@/lib/vn-date";
-import { AppealsPanel } from "./Appeals";
+import { AppealsList, useAppeals } from "./Appeals";
 import { ChangeWhat, changeSide } from "./GradeChange";
 import { SchemePanel } from "./SchemePanel";
 import { SheetPill } from "./SheetPill";
@@ -48,15 +48,16 @@ function Queue({ tab }: { tab: "todo" | "progress" }) {
   const [termId, setTermId] = useState("");
   const chosen = useRef(false); // the term was just changed: the part is rebuilt while it loads, so its select takes focus again
   const queue = useLoad(`grade-queue:${termId}`, () => gradesApi.queue(termId || undefined));
+  const appeals = useAppeals(tab === "todo");
   if (queue.forbidden) return <Forbidden who={WHO} />;
   if (queue.error) return <LoadError message={queue.error} onRetry={queue.reload} />;
-  if (!queue.data) return <Loading label="Đang tải các bảng điểm…" />;
-  return tab === "todo" ? <Todo data={queue.data} onDone={queue.reload} /> : <TermProgress key={queue.data.term_id} data={queue.data} chosen={chosen} onTerm={id => { chosen.current = true; setTermId(id); }} onDone={queue.reload} />;
+  // The appeals stand above the sheets: shown one after the other they would push the sheets down.
+  if (!queue.data || (appeals?.loading && !appeals.data)) return <Loading label="Đang tải các bảng điểm…" />;
+  return tab === "todo" ? <Todo data={queue.data} appeals={appeals && <AppealsList list={appeals} />} onDone={queue.reload} /> : <TermProgress key={queue.data.term_id} data={queue.data} chosen={chosen} onTerm={id => { chosen.current = true; setTermId(id); }} onDone={queue.reload} />;
 }
 
-function Todo({ data, onDone }: { data: GradeQueue; onDone: () => void }) {
+function Todo({ data, appeals, onDone }: { data: GradeQueue; appeals: React.ReactNode; onDone: () => void }) {
   const { to_approve, to_publish, changes } = data;
-  const appeals = <AppealsPanel />;
   if (!to_approve.length && !to_publish.length && !changes.length) return <>{appeals}<Empty>Không có bảng điểm hay đề nghị sửa điểm nào đang chờ bạn.</Empty></>;
   return (
     <>
