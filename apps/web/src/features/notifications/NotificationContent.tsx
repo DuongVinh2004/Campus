@@ -21,7 +21,7 @@ export function NotificationContent({ item }: { item: AppNotification }) {
       {kind ? <AreaIcon {...kind} /> : <PathIcon href={item.link} fallback={Bell} area="notifications" />}
       <span className="inbox-text">
         <strong><KeepCodes text={item.title} /></strong>
-        <span>{item.body}</span>
+        <span><KeepCodes text={item.body} /></span>
         <time dateTime={item.created_at} title={whenText(item.created_at, t)}>{agoText(item.created_at, t)}</time>
       </span>
       {!item.read && <span className="inbox-new"><span className="sr-only">{t("inbox.new")}</span></span>}

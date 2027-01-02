@@ -497,6 +497,8 @@ html .campus-citation-source h4 { margin: 8px 0 8px; font-size: var(--font-size-
   html [data-campus-ui] .campus-composer form { min-height: 56px; padding: 4px 6px 4px 16px; border-radius: var(--radius-hero); }
   html [data-campus-ui] .campus-composer > div > p { margin-top: 4px; font-size: var(--font-size-xs); line-height: 1.35; }
 }
+/* The narrowest phones: the name of the page needs the room; the button keeps its name for a screen reader. */
+@media (max-width: 359px) { html [data-campus-ui] .campus-chat-header .campus-chat-pill > span { display: none; } }
 
 /* ================================================================ Lịch */
 .week { container: week / inline-size; }

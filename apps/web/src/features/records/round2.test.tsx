@@ -35,7 +35,7 @@ it("tells how far a student is, which conditions are met with whose figures, and
   show(<ProgrammeView data={programme()} own />);
   expect(screen.getByText("30/150")).toBeTruthy();
   expect(screen.getByRole("meter", { name: "Tiến độ" }).getAttribute("aria-valuenow")).toBe("20");
-  const row = (name: string) => screen.getByRole("rowheader", { name }).closest("tr")!.textContent;
+  const row = (name: string) => screen.getByRole("rowheader", { name }).closest("tr")!.textContent.replace(/\u00a0/g, " ");
   expect(row("Tín chỉ không đạt trong học kỳ")).toContain("64,7%");
   expect(row("Trung bình học kỳ")).toMatch(/0,75.*dưới 0,80.*Chạm/);
   expect(row("Tín chỉ nợ đọng")).toMatch(/11 tín chỉ.*trên 24 tín chỉ.*Chưa tới mức/);
