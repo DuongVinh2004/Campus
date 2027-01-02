@@ -39,7 +39,7 @@ export function OverviewTab({ year, term, onOpenTab }: OfficeContext) {
         </ol>
         {skipped.length > 0 && (
           <details className="campus-more">
-            <summary>{skipped.length} bước không cần làm lúc này</summary>
+            <summary>{skipped.length} bước khác, học kỳ này chưa cần đến</summary>
             <ul className="tr-skipped">{skipped.map(step => <li key={step.no}><strong>{step.title}</strong>{step.note && <span>{step.note}</span>}</li>)}</ul>
           </details>
         )}

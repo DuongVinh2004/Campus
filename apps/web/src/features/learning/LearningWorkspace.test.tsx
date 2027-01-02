@@ -172,7 +172,7 @@ describe("learning workspace authorization and publication",()=>{
     });
     api.write.mockResolvedValue({});
     render(<LearningWorkspace />);
-    fireEvent.click(await screen.findByText(/Cập nhật học liệu · 1 chưa xem/));
+    fireEvent.click(await screen.findByText("1 chưa xem"));
     fireEvent.click(await screen.findByRole("button", { name: "Mở phiếu ra lớp" }));
     expect(await screen.findByText("Giải thích kết quả.")).toBeTruthy();
     // The class switcher steps aside while the ticket is open, but it already points at the ticket's class.

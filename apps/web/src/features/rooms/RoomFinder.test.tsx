@@ -383,7 +383,7 @@ describe("RoomFinder", () => {
     fireEvent.click(await screen.findByTestId("room-book-H1-101"));
     fireEvent.change(screen.getByLabelText(/Mục đích sử dụng/), { target: { value: "Họp nhóm đồ án" } });
     fireEvent.click(screen.getByTestId("booking-preview-button"));
-    const choice = await screen.findByRole("button", { name: "Chọn H1-102 · 09:00–11:00" });
+    const choice = await screen.findByRole("button", { name: "Chọn H1-102 · 09:00 – 11:00" });
     fireEvent.click(choice);
     await waitFor(() => expect(screen.queryByTestId("booking-alternatives")).toBeNull());
     // The new slot has not been checked, so there is nothing to confirm yet.

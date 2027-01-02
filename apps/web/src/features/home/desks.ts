@@ -1,10 +1,10 @@
-import { CalendarRange, FileUser, FolderOpen, MessageCircleQuestion, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarRange, CalendarX2, ClipboardCheck, FileCheck2, FileUser, FolderOpen, MessageCircleQuestion, MessageSquareWarning, type LucideIcon } from "lucide-react";
 import { answerQualityApi } from "@/lib/answer-quality-api";
 import { staffApi, type Ticket } from "@/lib/campus-ops-api";
 import type { MessageKey } from "@/lib/i18n";
 import { vnDayMonth } from "@/lib/schedule-time";
-import { classesApi, type WaitingKind } from "@/lib/records-api";
-import { overviewApi } from "@/lib/study-api";
+import { appealWaits, classesApi, gradesApi, type SheetLine, type WaitingItem, type WaitingKind } from "@/lib/records-api";
+import { examsApi, overviewApi, teachingApi } from "@/lib/study-api";
 import { trainingApi } from "@/lib/training-api";
 import type { Translate } from "@/lib/vn-date";
 import { loopNumbers } from "../knowledge/GapLoopSummary";
@@ -12,7 +12,7 @@ import { dueText } from "../staff/due-text";
 
 export interface Figure { label: MessageKey; n: number; late?: boolean; /** Where this number is dealt with, when that is not the page of the desk. */ href?: string }
 /** One thing to do, named, with the address that opens it. */
-export interface DeskItem { id: string; title: string; detail: string; href: string; tag?: string; late?: boolean }
+export interface DeskItem { id: string; title: string; detail: string; href: string; tag?: string; late?: boolean; /** Where the things on a desk are not all of one kind. */ icon?: LucideIcon }
 export interface DeskLoad { figures: Figure[]; items: DeskItem[] }
 
 /** What waits for a person who works on other people's requests: the numbers on "Hôm nay", and the sentence above them. */
@@ -52,6 +52,30 @@ const OFFICE_WORK: { kinds: WaitingKind[]; label: MessageKey; href: string }[] =
   { kinds: ["DEFERRALS"], label: "today.officeDeferrals", href: "/exams?tab=requests" },
   { kinds: ["TEACHING_REQUESTS"], label: "today.officeTeaching", href: "/teaching" },
 ];
+/** At most this many of one kind, so that ten mark sheets do not hide the one student who asks to sit an exam later. */
+const OF_A_KIND = 3;
+/** The things behind those numbers, each by its name. Only a kind that has something waiting is asked for, and one that cannot be read
+ *  leaves the others and the numbers as they are. */
+async function officeItems(waiting: WaitingItem[]): Promise<DeskItem[]> {
+  const read = <T,>(kinds: WaitingKind[], list: () => Promise<T>) => (waiting.some(item => kinds.includes(item.kind) && item.count) ? list().catch(() => null) : null);
+  const [queue, appeals, later, teaching] = await Promise.all([
+    read(["TO_APPROVE", "TO_PUBLISH", "TO_CORRECT"], gradesApi.queue), read(["APPEALS_OFFICE", "APPEALS_ASSIGN"], gradesApi.appeals), read(["DEFERRALS"], examsApi.requests), read(["TEACHING_REQUESTS"], teachingApi.all)]);
+  const on = (day: string | null | undefined, word: string) => (day ? `${word} ${vnDayMonth(day)}` : undefined);
+  const sheet = (what: string) => (row: SheetLine): DeskItem => ({
+    id: row.id, icon: FileCheck2, title: row.course_name, detail: `${what} · ${row.section_code}`, href: `/classes?id=${encodeURIComponent(row.id)}&tab=grades`,
+    tag: row.overdue ? "Quá hạn" : row.due_on ? on(`${row.due_on}T00:00:00+07:00`, "Hạn") : undefined, late: row.overdue });
+  return [
+    (later?.can_decide ? later.items : []).filter(item => item.status === "PENDING").map((item): DeskItem => ({
+      id: item.id, icon: CalendarX2, title: item.display_name ?? item.student_code, detail: `Xin hoãn thi · ${item.course_name}`, href: "/exams?tab=requests", tag: on(item.starts_at, "Thi") })),
+    [...(queue?.to_approve ?? []).map(sheet("Bảng điểm chờ duyệt")), ...(queue?.can_publish ? queue.to_publish : []).map(sheet("Bảng điểm chờ công bố"))],
+    (queue?.changes ?? []).filter(item => item.can_decide || item.can_apply).map((item): DeskItem => ({
+      id: item.id, icon: ClipboardCheck, title: item.display_name ?? item.student_code, detail: `Đề nghị sửa điểm · ${item.course_name}`, href: "/grades/approvals", tag: on(item.created_at, "Gửi") })),
+    (appeals?.items ?? []).filter(item => item.section_id && appealWaits(item)).map((item): DeskItem => ({
+      id: item.ticket_code, icon: MessageSquareWarning, title: item.display_name ?? item.student_code, detail: `Phúc khảo · ${item.course_name}`, href: "/grades/approvals", tag: on(item.created_at, "Gửi") })),
+    (teaching?.can_decide ? teaching.items : []).filter(item => item.status === "PENDING").map((item): DeskItem => ({
+      id: item.id, icon: CalendarClock, title: item.course_name, detail: `Xin nghỉ dạy · ${item.lecturer_name ?? item.section_code}`, href: "/teaching", tag: on(item.planned.starts_at, "Buổi") })),
+  ].flatMap(rows => rows.slice(0, OF_A_KIND));
+}
 // Waiting for the student is not work for the officer, so those cases are not in the list.
 const forOfficer = (item: Ticket) => item.status === "SUBMITTED" || item.status === "IN_REVIEW";
 const bySoonest = (a: Ticket, b: Ticket) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999");
@@ -108,10 +132,10 @@ export const DESKS: Desk[] = [
       const some = all.filter(figure => figure.n > 0);
       return {
         figures: some.length ? some : all.filter(figure => (["today.officeSheets", "today.officeAppeals", "today.officeWithdrawals"] as MessageKey[]).includes(figure.label)),
-        items: withdrawals.map(item => ({
-          id: item.id, title: `${item.course_code}${item.student_code ? ` · ${item.student_code}` : ""}`, detail: item.reason, href: "/training?tab=queues",
+        items: [...await officeItems(waiting), ...withdrawals.map(item => ({
+          id: item.id, title: `${item.course_code}${item.student_code ? ` · ${item.student_code}` : ""}`, detail: `Xin rút bớt học phần: ${item.reason}`, href: "/training?tab=queues",
           tag: item.created_at ? `Gửi ${vnDayMonth(item.created_at)}` : undefined,
-        })),
+        }))],
       };
     },
     sentence: (figures, t) => { const n = figures.reduce((sum, figure) => sum + figure.n, 0); return n ? t("today.officeSome", { n }) : t("today.officeNone"); },
@@ -136,6 +160,10 @@ export const DESKS: Desk[] = [
         })),
       };
     },
-    sentence: one("today.plansSome", "today.plansNone"),
+    // No plan waits but the week has something late: the sentence says that, not that there is nothing.
+    sentence: (figures, t) => {
+      const late = figures.find(figure => figure.label === "today.weekCases")?.n;
+      return !figures[0].n && late ? t("today.plansNoneLate", { n: late }) : one("today.plansSome", "today.plansNone")(figures, t);
+    },
   },
 ];

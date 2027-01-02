@@ -1,6 +1,6 @@
 # Báo cáo kiểm định hệ thống và nâng cấp giao diện, 01–02/01/2027
 
-**Kết luận.** Hai vòng kiểm định tìm ra 191 điểm, trong đó một điểm mức S2, không có điểm S1. 186 điểm đã sửa; năm điểm còn lại nằm ở phần 5, không điểm nào làm sai dữ liệu hay hở quyền. Người kiểm là các tác tử chuyên môn và máy đo; người dùng thật chưa thử, nên mức dễ dùng vẫn là chưa đo.
+**Kết luận.** Hai vòng kiểm định tìm ra 206 điểm, trong đó một điểm mức S2, không có điểm S1. 200 điểm đã sửa; sáu điểm còn lại nằm ở phần 5, không điểm nào làm sai dữ liệu hay hở quyền. Người kiểm là các tác tử chuyên môn và máy đo; người dùng thật chưa thử, nên mức dễ dùng vẫn là chưa đo.
 
 Mức lỗi: S1 mất dữ liệu hoặc hở quyền, S2 chặn việc chính, S3 gây hiểu sai hoặc khó làm, S4 nhỏ.
 
@@ -18,6 +18,7 @@ Chạy trên một bản sao riêng của hệ thống, dùng dịch vụ mô h�
 | 2 | Điện thoại và lúc lỗi | Màn 320 đến 430 điểm ảnh, mạng chậm, máy chủ không trả lời |
 | 2 | Luồng việc | 24 việc thật của sinh viên, giảng viên, trưởng bộ môn, Phòng Đào tạo, cán bộ, quản trị |
 | 2 | Đọc mã độc lập | Toàn bộ thay đổi của nhánh |
+| 2 | Chấm lại sau khi sửa | 51 trang trên máy tính, 17 trang trên điện thoại, người chấm chưa xem các lần trước |
 
 Vòng 2 bắt đầu từ chỗ yếu của vòng 1. Vòng 1 sửa từng điểm một, nên trang nào cũng đúng nhưng các trang chưa giống nhau; xem ảnh thu nhỏ nên bỏ sót lệch vài điểm ảnh; và chỉ thử lúc mọi thứ chạy tốt. Vì vậy vòng 2 đặt một bộ số đo chung cho cả hệ thống, đo trên trang thật thay vì nhìn ảnh, và thử cả lúc hỏng.
 
@@ -34,7 +35,8 @@ Vòng 2 bắt đầu từ chỗ yếu của vòng 1. Vòng 1 sửa từng điể
 | Luồng việc | 0 | 9 | 5 | 14 |
 | Đọc mã độc lập | 0 | 6 | 4 | 10 |
 | Tự đi lại và đo lại | 0 | 4 | 13 | 17 |
-| **Tổng** | **1** | **90** | **100** | **191** |
+| Chấm lại sau khi sửa | 0 | 10 | 5 | 15 |
+| **Tổng** | **1** | **100** | **105** | **206** |
 
 Điểm S2: trên điện thoại, chỉ một lần hỏi tài khoản không được trả lời là người đã đăng nhập bị coi như khách. Nay câu hỏi đó được hỏi lại và trang nói rõ là chưa đọc được.
 
@@ -52,11 +54,13 @@ Vòng 2 bắt đầu từ chỗ yếu của vòng 1. Vòng 1 sửa từng điể
 
 **Bảo mật.** Hạn mức gợi ý do mô hình viết được giữ chỗ trước khi gọi, nên 40 yêu cầu gửi cùng lúc vẫn chỉ nhận đủ 6 gợi ý mỗi câu và 30 lượt gọi mỗi ngày. Trợ giảng che tên và mã của người hỏi như trợ lý học vụ. Không tìm thấy chỗ đọc hay ghi được dữ liệu của người khác.
 
+**Cân trang.** Lần chấm lại thấy nhiều trang hai cột có một cột ngắn hơn cột kia 260 đến 790 điểm ảnh. Các thẻ được xếp lại: trang đầu của sinh viên và của trưởng bộ môn nay lệch 74 và 6, trang Quyền riêng tư 94 đến 173; chỗ lệch nhiều nhất còn lại khoảng 310, ở trang Trợ giúp của Phòng Đào tạo và trang tài khoản của giảng viên. Trang đầu của Phòng Đào tạo nêu tên từng việc đang chờ thay vì chỉ có con số.
+
 Quy ước đầy đủ ở [DESIGN.md](../../apps/web/DESIGN.md).
 
 ## 4. Số đo
 
-**Kiểm thử tự động**, chạy trên GitHub cho bản mã của nhánh, không bài nào thất bại: 11.199 bài máy chủ, 117 bài trên PostgreSQL thật, 2.090 bài giao diện, 51 lượt đi trên trình duyệt thật với bản đóng gói. Hai bài giao diện và một bài máy chủ của nhánh chính tự hỏng từ ngày 01/01/2027 vì viết cứng ngày; đã sửa trên nhánh này.
+**Kiểm thử tự động**, chạy trên GitHub cho bản mã của nhánh, không bài nào thất bại: 11.199 bài máy chủ, 117 bài trên PostgreSQL thật, 2.093 bài giao diện, 51 lượt đi trên trình duyệt thật với bản đóng gói. Hai bài giao diện và một bài máy chủ của nhánh chính tự hỏng từ ngày 01/01/2027 vì viết cứng ngày; đã sửa trên nhánh này.
 
 **Tốc độ**, trung vị ba lần đo trên bản sao riêng ngày 02/01/2027. Điện thoại yếu là bộ xử lý chậm bốn lần, mạng 1,6 Mbit/giây, trễ 150 mili giây. LCP là lúc phần chính hiện ra (mức tốt: dưới 2,5 giây), INP là độ trễ khi bấm (mức tốt: dưới 200 mili giây).
 
@@ -83,4 +87,7 @@ Không so thời gian với vòng 1, vì lúc đó một tiến trình kiểm tr
 - **Trích dẫn Sổ tay sinh viên trang 111** hiện chữ rời dấu. Lỗi nằm ở dữ liệu tri thức, chưa sửa vì đụng tới bộ câu trả lời đã đo.
 - **Dữ liệu mẫu:** điểm Tiếng Anh chuyên ngành đã công bố trước ngày thi của học phần đó.
 - **Bản tiếng Anh:** trang Đăng ký học phần còn tiếng Việt. Tiếng Anh đang tắt trên bản chạy thật.
-- Chưa có người dùng thật, người khiếm thị hay điện thoại thật nào thử. Chưa chấm lại điểm thẩm mỹ sau khi sửa (trước khi sửa: 6,8/10).
+- **Lời ở vài trang nghiệp vụ:** trang Thêm tài liệu báo 27 tài liệu mà danh sách hiện 26, vì máy chủ đếm cả tài liệu không còn nguồn; trang Phòng Đào tạo nhắc căn cứ ở cả tám bước.
+- Chưa có người dùng thật, người khiếm thị hay điện thoại thật nào thử.
+
+**Điểm thẩm mỹ** do một người chấm độc lập cho: 6,8/10 trước vòng 2, 7,4/10 sau khi sửa các điểm của vòng đó. 14 trong 15 điểm của lần chấm lại được sửa sau khi có điểm 7,4, và chưa chấm thêm lần nữa.

@@ -7,9 +7,11 @@ import { ACCOUNT, ASSISTANT, BY_ROLE } from "./help-content";
 import { HelpPage } from "./HelpPage";
 
 let role: string | null = "guest";
+let actor: { loaded: boolean } | null = null, known = true;
+vi.mock("@/lib/features", async original => ({ ...(await original<object>()), useFeaturesLoaded: () => known }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock("@/components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
-vi.mock("@/lib/shell-actor", () => ({ useShellRole: () => role }));
+vi.mock("@/lib/shell-actor", () => ({ useShellRole: () => role, useShellActor: () => actor }));
 
 const show = () => render(<LanguageProvider><HelpPage /></LanguageProvider>);
 
@@ -29,6 +31,21 @@ describe("help", () => {
     show();
     expect(screen.getByRole("heading", { name: "Việc của bạn" })).toBeInTheDocument();
     expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toContain(page);
+  });
+
+  it("holds the place of the reader's own steps until it is known who reads", () => {
+    role = null; actor = { loaded: false };
+    const { container } = show();
+    expect(container.querySelector(".help-held")).toBeInTheDocument();
+    expect(screen.getByText("Quên mật khẩu")).toBeInTheDocument();
+    expect(screen.queryByText("Hỏi thế nào cho đúng")).toBeNull();
+    cleanup(); actor = { loaded: true }; // the account could not be read: the page does not wait for ever
+    expect(show().container.querySelector(".help-held")).toBeNull();
+    expect(screen.getByText("Hỏi thế nào cho đúng")).toBeInTheDocument();
+    actor = null;
+    cleanup(); role = "lecturer"; known = false; // a step whose switch is not known yet would come late and push the others down
+    expect(show().container.querySelector(".help-held")).toBeInTheDocument();
+    known = true;
   });
 
   it("leads only to pages that exist and is written in both languages", () => {

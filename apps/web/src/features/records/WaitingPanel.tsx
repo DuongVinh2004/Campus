@@ -45,12 +45,13 @@ const pill = (item: WaitingItem, t: Translate, share: (tenths: number) => string
 
 /** On "Hôm nay": what waits in one's classes. Nothing is drawn when nothing waits; while it loads its place is held, so the cards
  *  around it do not move twice. `onFound` hears of anything that waits. `own`: one's own classes and rooms only; the blue card
- *  already counts what waits for the office. */
-export function WaitingPanel({ onFound, own = false }: { onFound: () => void; own?: boolean }) {
+ *  already counts what waits for the office. `scheduled`: the timetable stands beside it and already has the rooms one watches, so only
+ *  a change of them is said here. */
+export function WaitingPanel({ onFound, own = false, scheduled = false }: { onFound: () => void; own?: boolean; scheduled?: boolean }) {
   const t = useT();
   const { share } = useNumbers();
   const [load, retry] = useLoaded(useCallback(() => classesApi.waiting(), []), true);
-  const items = load.state === "ready" ? load.value.filter(item => item.kind in ROWS && (!own || item.section_id || item.exam_id)) : []; // a page left open while the server learns a new kind of thing passes over it
+  const items = load.state === "ready" ? load.value.filter(item => item.kind in ROWS && (!own || item.section_id || item.exam_id) && !(scheduled && item.kind === "EXAM_WATCH")) : []; // a page left open while the server learns a new kind of thing passes over it
   const some = items.length > 0;
   useEffect(() => { if (some) onFound(); }, [some, onFound]);
   if (load.state === "loading") return <span className="campus-skeleton today-held" data-hold aria-hidden="true" />;

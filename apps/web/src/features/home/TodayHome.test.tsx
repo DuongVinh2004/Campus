@@ -5,8 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import "@testing-library/jest-dom/vitest";
 import { ShellActorContext, ShellRoleContext } from "@/lib/shell-actor";
 import { scheduleApi, staffApi, ticketsApi, type ScheduleItem, type Ticket } from "@/lib/campus-ops-api";
-import { classesApi } from "@/lib/records-api";
-import { overviewApi } from "@/lib/study-api";
+import { classesApi, gradesApi } from "@/lib/records-api";
+import { examsApi, overviewApi, teachingApi } from "@/lib/study-api";
 import { trainingApi } from "@/lib/training-api";
 import { answerQualityApi } from "@/lib/answer-quality-api";
 import { TodayHome } from "./TodayHome";
@@ -151,6 +151,34 @@ it("counts what waits for the training office on the blue card, each number wher
   expect(screen.queryByRole("heading", { name: "Việc ở lớp học" })).toBeNull(); // not the same things a second time
 });
 
+it("names what waits for the training office, each row opening the thing itself, and asks only for the kinds that wait", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([{ id: "w1", course_code: "IT3090", student_code: "SV01", reason: "Trùng lịch làm", created_at: "2026-12-20T02:00:00Z" }] as never);
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 4 }, { kind: "APPEALS_OFFICE", count: 1 }, { kind: "DEFERRALS", count: 1 }]);
+  const sheet = (n: number) => ({ id: `s${n}`, section_code: `EN2010-0${n}`, course_name: `Tiếng Anh ${n}`, overdue: n === 1, due_on: "2027-01-05" });
+  const queue = vi.spyOn(gradesApi, "queue").mockResolvedValue({ to_approve: [], to_publish: [1, 2, 3, 4].map(sheet), changes: [], can_publish: true } as never);
+  const appeals = vi.spyOn(gradesApi, "appeals").mockResolvedValue({ items: [{ ticket_code: "HS-1", section_id: "k1", student_code: "SV02", display_name: "Lý Hữu Sơn", course_name: "Kinh tế xây dựng", step: "KEEP", can_return: true, created_at: "2026-12-26T02:00:00Z" },
+    { ticket_code: "HS-2", section_id: "k1", student_code: "SV03", display_name: "Chờ bộ môn", course_name: "Kinh tế xây dựng", step: "OPEN", can_assign: false, created_at: "2026-12-26T02:00:00Z" }] } as never);
+  const later = vi.spyOn(examsApi, "requests").mockRejectedValue(new Error("off")), teaching = vi.spyOn(teachingApi, "all");
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  const list = (await screen.findByRole("heading", { name: "Việc chờ xử lý" })).closest("section")!;
+  const rows = within(within(list).getByRole("list")).getAllByRole("link");
+  expect(rows.map(row => row.getAttribute("href"))).toEqual(["/classes?id=s1&tab=grades", "/classes?id=s2&tab=grades", "/classes?id=s3&tab=grades", "/grades/approvals", "/training?tab=queues"]); // three of a kind at most
+  expect(rows[0]).toHaveTextContent(/Tiếng Anh 1.*Bảng điểm chờ công bố · EN2010-01.*Quá hạn/);
+  expect(rows[3]).toHaveTextContent(/Lý Hữu Sơn.*Phúc khảo · Kinh tế xây dựng/); // the one that waits for the department is not work for the office
+  expect(screen.getByText("Có 7 việc đang chờ Phòng Đào tạo.")).toBeVisible(); // a list that could not be read takes nothing from the number
+  expect(queue).toHaveBeenCalledTimes(1); expect(teaching).not.toHaveBeenCalled();
+  for (const spy of [queue, appeals, later, teaching]) spy.mockRestore();
+});
+
+it("does not say a second time, as work of the classes, which exams a lecturer watches", async () => {
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "EXAM_WATCH", exam_id: "e1", section_id: "s1", section_code: "MI-1", course_name: "Hình học họa hình", room_code: "H6-201", starts_at: "2027-01-05T06:30:00Z" }]);
+  shell.role = "lecturer"; shell.actor = { loaded: true, roles: ["LECTURER"], displayName: "ThS. Đỗ Anh Tuấn" };
+  const { container } = render(<TodayHome />);
+  await waitFor(() => expect(container.querySelector("[data-tile=cases] [data-hold]")).toBeNull());
+  expect(screen.queryByRole("heading", { name: "Việc ở lớp học" })).toBeNull();
+});
+
 it("counts every kind of work of the training office, also when more than four wait", async () => {
   vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
   vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 1 }, { kind: "TO_CORRECT", count: 1 }, { kind: "APPEALS_OFFICE", count: 1 }, { kind: "DEFERRALS", count: 1 }, { kind: "TEACHING_REQUESTS", count: 3 }]);
@@ -177,6 +205,7 @@ it("shows the board what is late this week beside the plans, and only the plans 
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Chào Hà Quang Hưng$/);
   const late = await screen.findByRole("link", { name: /61\s*Hồ sơ thủ tục quá hạn/ });
   expect(late).toHaveAttribute("href", "/overview"); expect(late).toHaveAttribute("data-late");
+  expect(screen.getByText("Không có kế hoạch nào chờ duyệt. Có 61 hồ sơ thủ tục đã quá hạn.")).toBeVisible();
   first.unmount(); vi.mocked(overviewApi.week).mockRejectedValue(new Error("off"));
   render(<TodayHome />);
   const side = await screen.findByRole("complementary", { name: "Kế hoạch năm học" });

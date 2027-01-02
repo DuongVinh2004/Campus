@@ -224,7 +224,8 @@ export function LearningWorkspace() {
   const offering = offerings.find(item => item.id === offeringId);
   const activeMembers=catalogScope===JSON.stringify([actorId,offeringId])?catalogs.members:[];
   const timeZone = classTimeZone(offering?.timezone);
-  // The list of a term is long: it opens at the session in use, by scrolling the list alone and never the page.
+  // The list of a term is long: it opens at the session in use, by scrolling the list alone and never the page. That session stands in the
+  // middle of what the screen shows of the list, and the first line under the title is a whole session.
   const sessionList = useRef<HTMLElement>(null);
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(new Set()); // weeks without documents that were unfolded
   useEffect(() => {
@@ -232,7 +233,12 @@ export function LearningWorkspace() {
     if (!row || !nav) return;
     const side = nav.closest("aside");
     const at = row.getBoundingClientRect();
-    if (side && side.scrollHeight > side.clientHeight) { const box = side.getBoundingClientRect(); side.scrollTop += at.top + at.height / 2 - (box.top + box.height / 2); }
+    if (side && side.scrollHeight > side.clientHeight) {
+      const box = side.getBoundingClientRect(), from = box.top + (side.querySelector("h2")?.offsetHeight ?? 0), to = Math.min(box.bottom, window.innerHeight);
+      const most = side.scrollHeight - side.clientHeight - side.scrollTop, by = Math.min(at.top + at.height / 2 - (from + to) / 2, most);
+      const starts = [...nav.children].map(item => item.getBoundingClientRect().top - from).filter(start => start <= most && at.bottom - start <= to);
+      side.scrollTop += starts.find(start => start >= by) ?? starts.at(-1) ?? by;
+    }
     if (nav.scrollWidth > nav.clientWidth) { const box = nav.getBoundingClientRect(); nav.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2); }
   }, [sessions, sessionId]);
   const activeSession = sessions.find(item => item.id === sessionId), called = sessionNames(sessions);

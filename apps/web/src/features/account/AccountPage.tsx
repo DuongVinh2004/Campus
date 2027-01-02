@@ -73,20 +73,22 @@ function Profile() {
   if (!me) return <Loading label={t("me.loading")} />;
   const reload = () => { setSaved(null); setEnded(n => n + 1); mine.reload(); };
   const newer = async () => { const now = await accountApi.profile(); setSaved(now); return now; };
+  const contact = <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />;
   return (
     <div className="tr-office rec acc">
       {me.sample && <p className="campus-data-note"><Info size={16} aria-hidden="true" />{t("me.sample")}</p>}
-      <div className="acc-columns">
+      {/* Three parts in the order of a phone; a wide screen puts the devices under the shorter of the first two (records.css). */}
+      <div className="acc-columns" data-staff={!me.emergency || undefined}>
         <div>
           <Identity me={me} />
-          <Details me={me} title="me.contact" note="me.contactNote" fields={CONTACT} onSaved={setSaved} onStale={newer} />
-          {me.emergency && <Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} />}
+          {me.emergency && <>{contact}<Details me={me} title="me.emergency" note="me.emergencyNote" fields={EMERGENCY} onSaved={setSaved} onStale={newer} /></>}
         </div>
         <div>
+          {!me.emergency && contact}
           <Password me={me} onDone={reload} />
           {me.username && <SecondStep onTurnedOn={() => setEnded(n => n + 1)} />}
-          <Sessions key={ended} />
         </div>
+        <Sessions key={ended} />
       </div>
       <p className="campus-note">{t("me.privacy")} <Link href="/privacy">{t("nav.privacy")}</Link></p>
     </div>

@@ -44,7 +44,7 @@ export function ProgrammeView({ data, own }: { data: Programme; own?: boolean })
         </div>
         {data.percent !== null && <div role="meter" aria-label={t("prg.progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={data.percent} aria-valuetext={t("prg.percent", { n: data.percent })} className="reg-meter"><span style={{ width: `${data.percent}%` }} /></div>}
         {data.since && <p>{t("prg.since", { term: termName({ name: data.since.term_name, year_code: data.since.year_code }) })}</p>}
-        {plan?.simulated && <p className="campus-note">{t("prg.simulated")}</p>}
+        {plan?.simulated && !own && <p className="campus-note">{t("prg.simulated")}</p>}
         {!plan && <p className="campus-note">{t("prg.noPlanNote")}</p>}
         {(data.failed > 0 || data.behind > 0) && <p>{[data.failed > 0 && t("prg.nFailed", { n: data.failed }), data.behind > 0 && t("prg.nBehind", { n: data.behind })].filter(Boolean).join(" ")}</p>}
       </section>

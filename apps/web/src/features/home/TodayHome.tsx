@@ -178,6 +178,8 @@ function OpenCases() {
   );
 }
 
+const Mark = ({ of: Icon }: { of: LucideIcon }) => <Icon size={20} aria-hidden="true" />;
+
 /** What the desk should start with, each row opening the thing itself. */
 function DeskWork({ desk, load, onRetry }: { desk: Desk; load: Loaded<DeskLoad>; onRetry: () => void }) {
   const t = useT();
@@ -193,7 +195,7 @@ function DeskWork({ desk, load, onRetry }: { desk: Desk; load: Loaded<DeskLoad>;
           {load.value.items.map(item => (
             <li key={item.id}>
               <Link href={item.href}>
-                <desk.icon size={20} aria-hidden="true" />
+                <Mark of={item.icon ?? desk.icon} />
                 <span><strong>{item.title}</strong><small>{item.detail}</small></span>
                 {item.tag && <span className="campus-pill" data-tone={item.late ? "danger" : undefined}>{item.tag}</span>}
               </Link>
@@ -227,7 +229,7 @@ function TodayContent() {
   useEffect(() => setNow(Date.now()), []);
   const [classWork, setClassWork] = useState(false); // something waits in the classes, so "nothing to do today" would be wrong
   const foundClassWork = useCallback(() => setClassWork(true), []);
-  const classPanel = (person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} own={role === "training"} />;
+  const classPanel = (person || role === "training") && enabled("classes") && <WaitingPanel onFound={foundClassWork} own={role === "training"} scheduled={timetable} />;
 
   const loadSchedule = useCallback(() => {
     const at = Date.now();
@@ -313,23 +315,20 @@ function TodayContent() {
       )}
 
       {(asking || deskUnknown || gathering) && (
-        <div className="today-grid today-wait" aria-hidden="true">{[0, 1].map(n => <span key={n} className="campus-skeleton" />)}</div>
+        <div key={signedIn && !person ? "one" : "two"} className="today-grid today-wait" data-one={(signedIn && !person) || undefined} aria-hidden="true">{[0, 1].map(n => <span key={n} className="campus-skeleton" />)}</div>
       )}
       {signedIn && !deskUnknown && (
-        // In the order of a phone. Two columns, each as long as its own cards; the widest screens place the four by name (desktop.css).
-        <div className="today-grid" hidden={gathering}>
-          <div>
-            <div data-tile="first">
-              {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
-              {desk && <DeskWork desk={desk} load={work} onRetry={retryDesk} />}
-            </div>
-            {/* A student has cases beside the work of the classes: one in each column, so neither side stands empty. */}
+        // In the order of a phone; a wide screen gives each its place by name (desktop.css).
+        <div className="today-grid" data-for={role} data-one={!person || undefined} hidden={gathering}>
+          <div data-tile="first">
+            {timetable && <NextUp schedule={schedule} onRetry={retrySchedule} now={now} />}
+            {desk && <DeskWork desk={desk} load={work} onRetry={retryDesk} />}
+          </div>
+          <div className="today-pair">
             <div data-tile="cases">{role !== "student" && classPanel}{role === "student" && enabled("tickets") && <OpenCases />}</div>
-          </div>
-          <div>
             <div data-tile="tasks">{role === "student" && classPanel}<FeatureGate feature="proactive.nudges" fallback={person && !settled ? held : null}><TodayTasks quiet={!person || classWork} /></FeatureGate></div>
-            <div data-tile="news"><FeatureGate feature="announcements.inbox" fallback={settled ? null : held}><AnnouncementsHomeCard /></FeatureGate></div>
           </div>
+          <div data-tile="news"><FeatureGate feature="announcements.inbox" fallback={settled ? null : held}><AnnouncementsHomeCard /></FeatureGate></div>
         </div>
       )}
     </div>

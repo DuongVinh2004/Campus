@@ -15,13 +15,13 @@
 .workspace .offering { flex:1; min-width:0; }
 /* The places of what arrives after the page: the class, the row of updates, the sessions. */
 .offeringWait { flex:1; height:44px; margin-top:32px; border-radius:var(--radius-control); }
-.updatesWait { height:60px; border-radius:var(--radius-card); }
+.updatesWait { height:74px; border-radius:var(--radius-card); }
 .sessionsWait { height:320px; border-radius:var(--radius-control); }
 @media (max-width:959px) { .sessionsWait { height:118px; } }
 
 /* ---- Cards and lists */
 .panel,.session > section { min-width:0; padding:var(--card-pad); border:1px solid var(--border-color); border-radius:var(--radius-card); background:var(--surface-card); box-shadow:var(--shadow-sm); }
-.panel h2,.panel h3,.session h3 { margin:0; font-size:var(--font-size-xl); font-weight:700; line-height:1.35; letter-spacing:-.012em; }
+.panel h2,.panel h3,.session h3,.session > section > h2,.session > section > :first-child > h2 { margin:0; font-size:var(--font-size-xl); font-weight:700; line-height:1.35; letter-spacing:-.012em; }
 .workspace h4 { margin:0; font-size:var(--font-size-md); font-weight:600; line-height:1.4; }
 .muted { color:var(--text-secondary); max-width:68ch; }
 .stack { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
@@ -86,7 +86,7 @@
 .workspace details[open] > summary::after { margin-top:4px; transform:rotate(225deg); }
 .workspace details[open] > summary { color:var(--text-primary); }
 .workspace details[open] > :not(summary):last-child { margin-bottom:16px; }
-.workspace details.panel { padding-block:6px; }
+.workspace details.panel { padding-block:12px; }
 .workspace summary:hover { text-decoration:underline; text-underline-offset:3px; }
 .adminTools { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:14px; }
 .adminTools > section { display:grid; gap:14px; align-content:start; padding:18px; border-radius:var(--radius-control); background:var(--surface-subtle); }
@@ -338,7 +338,8 @@
 }
 /* Wide: the list of sessions stays while a session is read, and scrolls by itself. */
 @media (min-width: 960px) {
-  .panel.outline { position:sticky; top:84px; max-height:calc(100dvh - 108px); padding-top:0; overflow-y:auto; scrollbar-width:thin; }
+  /* As tall as what the screen shows of it before the page is scrolled: the end of the list is never below the edge. */
+  .panel.outline { position:sticky; top:84px; max-height:max(360px,calc(100dvh - 312px)); padding-top:0; overflow-y:auto; scrollbar-width:thin; }
   .panel.outline { scroll-snap-type:y proximity; scroll-padding-top:58px; }
   .outline .sessions > button { scroll-snap-align:start; } /* it comes to rest on a whole session, not on the lower half of one */
   .outline > h2 { position:sticky; top:0; z-index:1; margin:0 -12px; padding:20px 24px 12px; background:linear-gradient(var(--surface-card) 80%,transparent); }

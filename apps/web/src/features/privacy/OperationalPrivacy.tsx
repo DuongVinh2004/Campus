@@ -102,6 +102,10 @@ function PrivacyNotice() {
               </dl>
             </section>
           )}
+          {notice && <section className="campus-panel">
+            <h2>{t("privx.7")}</h2>
+            <ul className="privacy-uses">{(notice.purposes ?? []).map(item => <li key={item}><Check size={18} aria-hidden="true" />{label(item, t)}</li>)}</ul>
+          </section>}
           {role && own && <MyDataRequests />}
         </div>
         <div>
@@ -110,10 +114,12 @@ function PrivacyNotice() {
               <h2>{t("privx.outTitle")}</h2>
               <ul className="privacy-out">{OUTSIDE.map(key => <li key={key}>{t(key)}</li>)}</ul>
             </section>
-            <section className="campus-panel">
-              <h2>{t("privx.7")}</h2>
-              <ul className="privacy-uses">{(notice.purposes ?? []).map(item => <li key={item}><Check size={18} aria-hidden="true" />{label(item, t)}</li>)}</ul>
-            </section>
+            {/* The notice speaks of asking for a deletion "on this page": a visitor is told how. */}
+            {role && !own && <section className="campus-panel">
+              <h2>{t("privx.own")}</h2>
+              <p>{t("privx.guest")}</p>
+              <p><Link href="/login" className="fluent-btn-secondary">{t("privx.3")}</Link></p>
+            </section>}
             {consents && <section className="campus-panel">
               <h2>{t("privx.9")}</h2>
               {consents.length === 0 ? <p>{t("privx.10")}</p> : (

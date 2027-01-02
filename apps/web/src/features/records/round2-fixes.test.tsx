@@ -72,7 +72,8 @@ it("puts what the office can answer first and folds requests without a course", 
   const known = { section_id: "s", section_code: "A-01", course_name: "Giải tích", enrolment_id: "e", score_x10: 70, letter: "B" };
   fakeApi({ "GET /v1/grades/appeals": () => ({ items: [item("L1", {}), item("K1", known), item("K2", { ...known, step: "KEEP", can_confirm: true, can_return: true, answer: { id: "a", reason: "Đã chấm lại", status: "PROPOSED", note: "" } })] }) });
   show(<AppealsPanel />);
-  expect(await screen.findByRole("heading", { name: "2 hồ sơ phúc khảo đang chờ" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "2 hồ sơ phúc khảo, 1 hồ sơ chờ bạn" })).toBeTruthy();
+  expect(screen.getByText("Chờ trưởng bộ môn phân công")).toBeTruthy(); // the other one is not for the office to do
   const order = screen.getAllByText(/^Tên [KL]\d · [KL]\d$/).map(node => node.textContent!.slice(-2));
   expect(order).toEqual(["K2", "K1", "L1"]);
   expect(screen.getByText(/^Tên L1/).closest("details")!.open).toBe(false);

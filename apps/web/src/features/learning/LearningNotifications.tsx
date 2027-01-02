@@ -54,7 +54,7 @@ export function LearningNotifications({onOpen,actorId,classNames={}}:{onOpen:(up
   if(!items.length&&!error&&!read)return <i className={`campus-skeleton ${styles.updatesWait}`} aria-hidden="true" />;
   // Nothing new and nothing wrong: no empty row on the page.
   if(!items.length&&!error)return null;
-  return <details className={styles.panel} aria-busy={loading||busy}><summary>{t("lnx.title")}{unread>0&&` · ${t("lnx.unread",{n:unread})}`}</summary>
+  return <details className={styles.panel} aria-busy={loading||busy}><summary><span>{t("lnx.title")}{unread>0&&<> <small className="campus-count">{t("lnx.unread",{n:unread})}</small></>}</span></summary>
     <div className={styles.stack}>
       {error&&<div className={styles.row}><p role="alert">{error}</p><IconButton label={t("lnx.reload")} variant="outline" disabled={busy} onClick={()=>void reload()} icon={<RefreshCw size={18} />} /></div>}
       <ul className="campus-entries">{(all?items:items.slice(0,FIRST)).map(item=><li key={item.id} className="campus-entry" data-muted={item.read_at?true:undefined}>

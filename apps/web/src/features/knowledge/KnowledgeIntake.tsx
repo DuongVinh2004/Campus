@@ -200,7 +200,7 @@ export function KnowledgeIntake({ onResolved, fullForm }: { onResolved: (version
         {notice && <p role="status" className="campus-alert" data-tone="success">{notice}</p>}
       </section>
       <section className="campus-panel" aria-label="Tài liệu đã nhận">
-        <h2>Đã nhận{items.length > 0 && <span className="kb-count"> {items.length}</span>}</h2>
+        <h2>Đã nhận{items.length > 0 && <> <small className="campus-count">{items.length}</small></>}</h2>
         {available === null && !loadError ? <AsyncState status="loading" loadingMessage="Đang tải danh sách…" />
           : loadError && !items.length ? <p role="alert" className="campus-alert" data-tone="danger">{message}</p>
           : items.length === 0 ? <div className="campus-empty-state"><FileText aria-hidden="true" /><h2>Chưa nhận tài liệu nào</h2><p>Tài liệu bạn gửi sẽ hiện ở đây kèm việc cần làm tiếp.</p></div> : (

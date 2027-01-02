@@ -95,7 +95,7 @@ export function WeekStrip({ year, terms, label = "Các tuần của năm học",
   }
   // Weeks before the first term are not a break between two terms.
   const firstTeaching = weeks.find(w => w.term)?.no ?? 1;
-  const gapName = (no: number) => (no < firstTeaching ? "Trước học kỳ" : "Nghỉ giữa kỳ");
+  const gapName = (no: number) => (no < firstTeaching ? "Trước học kỳ" : "Nghỉ giữa hai kỳ");
   const kindOf = (week: StripWeek) => (week.kind === "GAP" ? gapName(week.no).toLowerCase() : KIND[week.kind]);
   const off = daysOffRanges(weeks.flatMap(w => w.daysOff));
   return (

@@ -9,12 +9,11 @@ import { CheckedForm, Field } from "@/components/shared/fields";
 import { useFeature } from "@/lib/features";
 import { useT } from "@/lib/i18n";
 import "@/lib/i18n/records";
-import { gradesApi, type Appeal } from "@/lib/records-api";
+import { appealWaits, gradesApi, type Appeal } from "@/lib/records-api";
 import { whenIn } from "@/lib/vn-date";
 import { Code } from "@/components/shared/Code";
 import { KeepTyped, LoadError, markText, NOTE_MIN, REASON_MAX, RecordOutcome, useLoad, useRecordWrite } from "./shared";
 
-const acts = (x: Appeal) => x.can_return || x.can_answer || (!!x.can_assign && x.step === "OPEN");
 
 /** Nothing is drawn while there is none. `sectionId`: only those of one class; `mine`: only the papers this person marks again. */
 export function AppealsPanel(only: { sectionId?: string; mine?: boolean }) {
@@ -34,11 +33,13 @@ export function AppealsList({ list, sectionId, mine }: { list: NonNullable<Retur
   const items = (list.data?.items ?? []).filter(x => (!sectionId || x.section_id === sectionId) && (!mine || x.examines));
   if (!items.length) return null;
   // What this person can answer comes first; a request whose course nobody can tell is not theirs to answer and stays folded.
-  const known = items.filter(x => x.section_id).sort((a, b) => Number(acts(b)) - Number(acts(a))), lost = items.filter(x => !x.section_id);
+  const known = items.filter(x => x.section_id).sort((a, b) => Number(appealWaits(b)) - Number(appealWaits(a))), lost = items.filter(x => !x.section_id);
+  // The same number as on the first page, beside how many there are.
+  const own = known.filter(appealWaits).length, said = own && own < known.length ? `${known.length} hồ sơ phúc khảo, ${own} hồ sơ chờ bạn` : `${known.length} hồ sơ phúc khảo đang chờ`;
   const lines = (rows: Appeal[]) => <ul className="campus-entries">{rows.map(item => <Case key={`${item.ticket_code}${item.step}${item.answer?.id ?? ""}${item.examiner_name ?? ""}`} item={item} inClass={!!sectionId} mine={!!mine} onDone={list.reload} />)}</ul>;
   return (
     <section className="campus-panel rec-panel" aria-label={mine ? "Bài phúc khảo bạn chấm lại" : "Phúc khảo đang chờ"}>
-      <h2>{mine ? `${known.length} bài phúc khảo bạn chấm lại` : `${known.length} hồ sơ phúc khảo đang chờ`}</h2>
+      <h2>{mine ? `${known.length} bài phúc khảo bạn chấm lại` : said}</h2>
       {known.length > 0 && lines(known)}
       {lost.length > 0 && <div className="campus-folds"><details><summary><span><strong>{lost.length} hồ sơ chưa rõ học phần</strong><small>Cán bộ hỗ trợ hỏi lại sinh viên ở trang xử lý hồ sơ</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
         <div><p className="campus-note">Tên học phần sinh viên ghi không khớp kết quả nào đã công bố của họ, nên chưa biết bài thi của lớp nào.</p>{lines(lost)}</div></details></div>}
@@ -77,7 +78,7 @@ function Case({ item, inClass, mine, onDone }: { item: Appeal; inClass: boolean;
     return form === "keep" ? run(gradesApi.keepMark(item.ticket_code, reason), { title: "Đề nghị giữ nguyên điểm?", confirmLabel: "Gửi đề nghị", details: facts })
       : run(gradesApi.answerKeep(item.answer!.id, false, reason), { title: "Trả lại cho người chấm?", confirmLabel: "Trả lại", details: [{ label: "Lý do", value: reason }] });
   };
-  const step = item.step === "CHANGE" ? "Đang có đề nghị sửa điểm" : item.step === "KEEP" ? "Chờ xác nhận giữ nguyên điểm" : !item.section_id ? "Chưa rõ học phần" : item.step === "OPEN" ? "Chờ phân công người chấm" : item.examines ? "Chờ bạn chấm lại" : "Đang chấm lại";
+  const step = item.step === "CHANGE" ? "Đang có đề nghị sửa điểm" : item.step === "KEEP" ? "Chờ xác nhận giữ nguyên điểm" : !item.section_id ? "Chưa rõ học phần" : item.step === "OPEN" ? (item.can_assign ? "Chờ phân công người chấm" : "Chờ trưởng bộ môn phân công") : item.examines ? "Chờ bạn chấm lại" : "Đang chấm lại";
   const course = `${item.course_name}, lớp ${item.section_code}`;
   const named = <span className="sr-only"> của {item.display_name}</span>;
   const again = item.step === "ASSIGNED";

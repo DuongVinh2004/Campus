@@ -239,7 +239,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
           <WriteOutcome error={write.error} findings={write.findings} />
 
           <section className="campus-panel" aria-label="Lớp đã đăng ký">
-            <h2>Lớp đã đăng ký{active.length > 0 && <small> {active.length} lớp</small>}</h2>
+            <h2>Lớp đã đăng ký{active.length > 0 && <> <small>{active.length} lớp</small></>}</h2>
             {done && <p className="reg-done"><CircleCheck size={18} aria-hidden="true" />Bạn đã đăng ký tất cả học phần đang mở cho ngành và khóa của mình.</p>}
             {active.length === 0 ? <p className="reg-none" data-testid="empty">Bạn chưa đăng ký lớp nào trong {termName(term)}.</p> : (
               <ul className="campus-entries">
@@ -318,7 +318,7 @@ function TermRegistration({ term, limits, onChanged }: { term: RegistrationTerm;
         <div className="reg-main">
           {enrolOpen && !done && (
             <section className="campus-panel" aria-label="Lớp mở cho bạn">
-              <h2>Lớp mở cho ngành và khóa của bạn{mine.length > 0 && <small> {new Set(mine.map(s => s.course_code)).size} học phần</small>}</h2>
+              <h2>Lớp mở cho ngành và khóa của bạn{mine.length > 0 && <> <small>{new Set(mine.map(s => s.course_code)).size} học phần</small></>}</h2>
               {mine.length > 0 && <div className="reg-filter" role="search" aria-label="Lọc lớp">
                 <label className="reg-search"><Search size={18} aria-hidden="true" /><span className="sr-only">Tìm lớp</span>
                   <input type="search" value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} placeholder="Tên học phần, mã hoặc giảng viên" /></label>

@@ -47,11 +47,9 @@ html [data-campus-ui] .today-side h2 { margin: 0; }
 .today-shortcuts a:hover { border-color: var(--color-primary-border); box-shadow: var(--shadow-md); transform: translateY(-1px); }
 .today-shortcuts a > span { flex-shrink: 0; display: grid; place-items: center; width: 42px; height: 42px; border-radius: var(--radius-control); background: var(--color-primary-light); color: var(--color-primary); }
 
-.today-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--card-gap); align-items: start; }
-.today-grid > div, [data-tile] { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0; }
-[data-tile]:empty, .today-grid > div:not(:has(> [data-tile]:not(:empty))) { display: none; }
-/* Nothing on the left: what is on the right takes the whole width. */
-.today-grid:not(:has(> :first-child > [data-tile]:not(:empty))) { grid-template-columns: minmax(0, 1fr); }
+.today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); align-items: start; }
+.today-pair, [data-tile] { display: flex; flex-direction: column; gap: var(--card-gap); min-width: 0; }
+[data-tile]:empty, .today-pair:not(:has(> [data-tile]:not(:empty))) { display: none; }
 .today-wait .campus-skeleton { height: 260px; border-radius: var(--radius-card); }
 [data-tile]:has(> [data-hold]) > :not([data-hold]) { display: none; } /* both cards of the place come together, or the second is pushed down by the first */
 .today-grid[hidden] { display: none; }
@@ -125,9 +123,6 @@ html [data-campus-ui] .today-common h3 { margin: 0 0 4px; font-size: var(--font-
 .today-common li svg { flex-shrink: 0; color: var(--text-muted); }
 .today-common li a:hover, .today-common li a:hover svg { color: var(--color-primary); }
 
-@media (max-width: 959px) {
-  .today-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 640px) {
   .today-hero { padding: 20px; }
   /* Two lines are kept while the sentence loads, so nothing below it moves. */
@@ -663,12 +658,12 @@ html [data-campus-ui] .campus-field.rooms-search > #search-input { padding-left:
 html [data-campus-ui] .rooms-group { padding: var(--card-pad) var(--card-pad) 12px; container: rooms / inline-size; }
 .rooms-group > header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
 html [data-campus-ui] .rooms-group h2 { margin: 0; font-size: var(--font-size-xl); }
-.rooms-group :is(h2, summary) small { margin-left: 4px; font-size: var(--font-size-md); font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .rooms-group > header p { margin: 2px 0 0; font-size: var(--font-size-base); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .rooms-none { margin: 0; padding: 4px 0 14px; font-size: var(--font-size-base); color: var(--text-secondary); }
-.rooms-group > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding-bottom: 10px; cursor: pointer; list-style: none; }
+.rooms-group > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; margin: -12px 0 0; cursor: pointer; list-style: none; }
 .rooms-group > summary::-webkit-details-marker { display: none; }
-.rooms-group > summary > span { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-base); color: var(--text-secondary); }
+.rooms-group[open] > summary { margin-bottom: 12px; }
+.rooms-group > summary > span { display: flex; flex-direction: column; font-size: var(--font-size-base); color: var(--text-secondary); }
 .rooms-group > summary strong { font-size: var(--font-size-xl); font-weight: 700; color: var(--text-primary); }
 .rooms-group > summary > svg { flex-shrink: 0; color: var(--text-muted); transition: transform var(--duration-fast); }
 .rooms-group[open] > summary > svg { transform: rotate(180deg); }
@@ -733,12 +728,12 @@ html [data-campus-ui] .services-page .campus-page-heading { margin-bottom: 0; }
 .services { display: flex; flex-direction: column; gap: var(--card-gap); }
 .services-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr)); gap: var(--card-gap); margin: 0; padding: 0; list-style: none; }
 html [data-campus-ui] .services-list > li { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: var(--card-pad); }
-.services-list > li > div { flex: 1; }
+.services-list > li > div { flex: 1; align-self: stretch; }
 html [data-campus-ui] .services-list h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.35; }
 .services-list p { margin: 6px 0 0; font-size: var(--font-size-base); line-height: 1.55; color: var(--text-secondary); }
 .services-list .services-needs { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color); font-size: var(--font-size-sm); color: var(--text-muted); }
 .services-needs strong { font-weight: 600; color: var(--text-secondary); }
-.services-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.services-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--card-gap); }
 .services-more a { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: var(--radius-card); color: var(--text-primary); text-decoration: none; }
 .services-more a:hover { background: var(--surface-card); }
 .services-more a > svg { flex-shrink: 0; color: var(--color-primary); }
@@ -779,7 +774,8 @@ html [data-campus-ui] .drafts > h2 { margin: 0 0 14px; font-size: var(--font-siz
 .drafts[open] > summary { margin-bottom: 2px; }
 .drafts[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 html [data-campus-ui] .drafts > summary h2 { margin: 0; font-size: var(--font-size-xl); }
-:is(.drafts > h2, .drafts > summary h2) small, .case-list h2 small { margin-left: 4px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--surface-subtle); font-size: var(--font-size-sm); font-weight: 600; color: var(--text-secondary); }
+/* How many there are: beside a title one grey pill everywhere; inside a card that folds, "(n)" at the end of its line. */
+:is(.drafts, .case-list, .adm, .reg, .rooms-group) h2 small, .rooms-group > summary small, .campus-folds summary .campus-count, .campus-count { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--surface-subtle); font-size: var(--font-size-sm); font-weight: 600; line-height: 1.5; letter-spacing: 0; color: var(--text-secondary); vertical-align: 2px; font-variant-numeric: tabular-nums; }
 .proc-blocked { display: grid; gap: 8px; padding-left: 20px; }
 .proc-blocked blockquote { margin: 4px 0 0; padding-left: 12px; border-left: 3px solid currentColor; font-size: var(--font-size-sm); color: var(--text-secondary); }
 .proc-preview-title { margin: 0; font-size: var(--font-size-md); font-weight: 600; }
@@ -839,7 +835,8 @@ html [data-campus-ui] .case-detail h3 { margin: 0 0 12px; font-size: var(--font-
 .case-message[data-internal] { background: var(--color-warning-subtle); }
 .case-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0 0 4px; font-size: var(--font-size-sm); color: var(--text-muted); }
 .case-who strong { font-weight: 700; color: var(--text-primary); }
-.case-who em { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-weight: 600; color: var(--color-warning); }
+.case-who em > svg { align-self: center; }
+.case-who em { display: inline-flex; align-items: baseline; gap: 4px; font-style: normal; font-weight: 600; color: var(--color-warning); }
 .case-text { margin: 0; font-size: var(--font-size-base); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .case-log { position: relative; display: flex; flex-wrap: wrap; gap: 0 8px; padding-left: 20px; font-size: var(--font-size-sm); line-height: 1.5; color: var(--text-secondary); }
 .case-log::before { content: ""; position: absolute; left: 5px; top: .5em; width: 8px; height: 8px; border-radius: 50%; background: var(--color-border-strong); }
@@ -1055,9 +1052,9 @@ html .rule-result .rule-part h3 { margin: 0; font-size: var(--font-size-md); fon
 /* Everything open to this student is taken: their own classes are what the page is about. */
 .reg-done { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; font-size: var(--font-size-base); line-height: 1.5; color: var(--text-secondary); }
 .reg-done > svg { flex-shrink: 0; margin-top: 2px; color: var(--color-success); }
+.reg .campus-entry-actions:has(> .campus-text-button:last-child) { margin-right: -10px; }
 html [data-campus-ui] .reg :is(.campus-entry, .reg-course) .campus-entry-actions:has(> .campus-text-button:first-child):not(:has(> .fluent-btn-secondary)) { margin-left: -10px; }
 .reg .campus-panel > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 14px; font-size: var(--font-size-xl); }
-.reg h2 > small { font-size: var(--font-size-base); font-weight: 400; color: var(--text-muted); letter-spacing: 0; }
 .reg-slot { display: block; }
 .reg-none { margin: 0; font-size: var(--font-size-base); color: var(--text-secondary); }
 .reg-credits-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -1231,7 +1228,6 @@ html [data-campus-ui] .desk-templates select { width: auto; max-width: 230px; mi
 .adm-tabs { margin-bottom: 20px; }
 .adm { display: flex; flex-direction: column; gap: var(--card-gap); }
 html [data-campus-ui] .adm .campus-panel > h2, html [data-campus-ui] .adm-kpis > h2 { margin: 0 0 14px; font-size: var(--font-size-xl); }
-.adm h2 small { margin-left: 4px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--surface-subtle); font-size: var(--font-size-sm); font-weight: 600; color: var(--text-secondary); }
 .adm-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
 .adm-bar > * { margin: 0; }
 .adm-fresh { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--font-size-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -1404,7 +1400,6 @@ html [data-campus-ui] .campus-panel-head > .campus-text-button:not(:first-child)
 .campus-warn, .campus-entry-what > .campus-warn { font-weight: 600; color: var(--color-warning); }
 .campus-quote { margin: 0; padding: 12px 16px; border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--font-size-base); line-height: 1.55; color: var(--text-secondary); }
 .campus-quote strong { color: var(--text-primary); }
-.tr-count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--surface-subtle); font-size: var(--font-size-sm); font-weight: 600; color: var(--text-secondary); vertical-align: 2px; }
 .tr-sub { margin: 4px 0 -6px; font-size: var(--font-size-md); font-weight: 700; }
 .tr-context { display: flex; flex-wrap: wrap; gap: 14px; }
 .tr-context > .campus-field { flex: 0 1 300px; }
@@ -1530,7 +1525,9 @@ html [data-campus-ui] table.campus-rows .tr-form-row > td { padding: 0 0 16px; }
 .campus-folds summary::-webkit-details-marker { display: none; }
 .campus-folds summary:hover { background: var(--surface-subtle); }
 .campus-folds summary strong { display: block; font-size: var(--font-size-md); font-weight: 600; line-height: 1.4; color: var(--text-primary); }
-.campus-panel > .campus-folds:only-child > details:only-child > summary strong { font-size: var(--font-size-xl); font-weight: 700; } /* the card itself folds: its line is the title of a card */
+.campus-panel > .campus-folds:only-child > details:only-child > summary strong { font-size: var(--font-size-xl); font-weight: 700; } /* the card itself folds: its line is the title of a card, as tall as in every such card */
+.campus-panel > .campus-folds:only-child > details:only-child > summary { min-height: 48px; margin-block: -12px; padding-block: 0; }
+.campus-panel > .campus-folds:only-child > details:only-child[open] > :not(summary) { margin: 22px 0 0; }
 .campus-folds summary small { font-size: var(--font-size-sm); line-height: 1.45; color: var(--text-secondary); }
 .campus-folds summary > svg { flex-shrink: 0; color: var(--text-muted); transition: transform var(--duration-fast); }
 .campus-folds details[open] > summary > svg { transform: rotate(180deg); }
@@ -1772,7 +1769,6 @@ html [data-campus-ui] .kb-back { display: none; justify-self: start; }
 .kb-publish { display: grid; gap: 12px; }
 
 /* Received files */
-.kb-count { margin-left: 4px; font-size: var(--font-size-md); font-weight: 600; color: var(--text-muted); }
 .kb-duplicate > div { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-color); }
 .kb-duplicate p { margin: 0; }
 .kb-duplicate p > small { display: block; font-size: var(--font-size-sm); color: var(--text-muted); overflow-wrap: anywhere; }
@@ -1862,7 +1858,7 @@ html [data-campus-ui] .kb-window > .campus-field > select { width: auto; min-wid
 .kb-bars b { display: block; height: 100%; min-width: 8px; border-radius: var(--radius-full); background: var(--color-primary); }
 
 /* Regulation: what changed, rules, graph */
-.kb-pick { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding-block: 10px; text-align: left; cursor: pointer; }
+.kb-pick { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; margin-block: -10px; padding-block: 10px; text-align: left; cursor: pointer; } /* a full row for the finger, its first line level with the other columns */
 .kb-pick > input { flex-shrink: 0; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--color-primary); }
 .kb-draftbar { position: sticky; bottom: 12px; z-index: 2; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius-control); background: var(--surface-card); box-shadow: var(--shadow-md); }
 .kb-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

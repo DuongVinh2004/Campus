@@ -51,7 +51,7 @@ function MyExams() {
   return (
     <>
       <section className="campus-panel rec-panel" aria-label={t("exm.coming")}><h2>{t("exm.coming")}</h2>{coming.length ? <ul className="campus-entries">{coming.map(exam => <Mine key={exam.exam_id} exam={exam} />)}</ul> : <Empty>{t("exm.none")}</Empty>}</section>
-      {past.length > 0 && <section className="campus-panel rec-panel" aria-label={t("exm.past")}><div className="campus-folds"><details><summary><span><strong>{t("exm.past")}</strong><small>{past.length}</small></span><ChevronDown size={20} aria-hidden="true" /></summary><div><ul className="campus-entries">{past.map(exam => <Mine key={exam.exam_id} exam={exam} />)}</ul></div></details></div></section>}
+      {past.length > 0 && <section className="campus-panel rec-panel" aria-label={t("exm.past")}><div className="campus-folds"><details><summary><span><strong>{t("exm.past")} <small className="campus-count">{past.length}</small></strong></span><ChevronDown size={20} aria-hidden="true" /></summary><div><ul className="campus-entries">{past.map(exam => <Mine key={exam.exam_id} exam={exam} />)}</ul></div></details></div></section>}
     </>
   );
 }

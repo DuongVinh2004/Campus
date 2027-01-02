@@ -55,6 +55,8 @@ Shared classes: `.campus-panel`, `.campus-segments`, `.campus-figures`, `.campus
 - Lists/tables: readable row spacing, aligned columns, selected row state; on a phone a table becomes rows or scrolls inside itself, never the page.
 - Dialogs are centred on a desktop and sheets from the bottom on a phone. They trap/restore focus and close with Escape.
 - Chat: quiet canvas, prominent composer, useful prompt cards, accessible history drawer, source references near answers.
+- How many there are stands beside a title as one grey pill (`.campus-count`); in a card that folds inside another, as "(n)" at the end of its line.
+- Two columns end near each other. What makes them uneven is moved, not left as a hole: the cards keep the order of a phone in the page and a wide screen places them by grid (`.today-grid`, `.acc-columns`).
 - Two things fold, each with one look: a card whose own line is its title (20px, grey arrow at the right edge: `.drafts`, `.rooms-group`, `.campus-folds` alone in its card) and a part inside a card (`.campus-more`, blue 15px).
 - Loading: the outline of the rows that are coming (`.campus-skeleton` in a list, `.card-skeleton` for a card), white with grey bones, never a grey slab; one sentence with `role=status` beside it; no jump when the data comes.
 - A list that is empty has a title that says what is missing and, where there is one, the next step (`Empty title action`).

@@ -213,7 +213,7 @@ export function PolicyRulesAdmin() {
       {error && <p role="alert" className="campus-alert" data-tone="danger">{error}</p>}
       {list.drafts.length > 0 && (
         <section aria-label="Bản nháp chờ duyệt" className="campus-panel">
-          <div className="campus-panel-head"><h2>Bản nháp chờ duyệt</h2><span className="campus-pill" data-tone="warning">{list.drafts.length}</span></div>
+          <h2>Bản nháp chờ duyệt <small className="campus-count">{list.drafts.length}</small></h2>
           <ul className="campus-entries kb-drafts">{list.drafts.map(d => {
             const shown = open?.kind === "draft" && open.id === d.id;
             return (

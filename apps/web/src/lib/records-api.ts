@@ -215,6 +215,8 @@ export interface Appeal {
   /** The parts of the exam, for the examiner. */
   exam: { key: string; label: string; score_x10: number | null }[]; /** The examiner's own proposal nobody answered yet. */ change_id: string | null;
 }
+/** Something in it is for this person to do; what the server allows decides. */
+export const appealWaits = (x: Appeal) => x.can_return || x.can_answer || (!!x.can_assign && x.step === "OPEN");
 export type ChangeOrigin = "ERROR" | "APPEAL" | "COMPLETION";
 
 const marks = (id: string) => `/v1/grades/sections/${encodeURIComponent(id)}`;

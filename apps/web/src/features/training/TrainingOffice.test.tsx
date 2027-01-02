@@ -35,7 +35,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     const progress = screen.getByRole("region", { name: "Tiến độ học kỳ" });
     // the steps to do, in order, then the ones this term does not need, folded away: 14 in all
     expect(within(progress).getAllByRole("listitem")).toHaveLength(14);
-    expect(within(progress).getByText(/bước không cần làm lúc này/)).toBeInTheDocument();
+    expect(within(progress).getByText(/bước khác, học kỳ này chưa cần đến/)).toBeInTheDocument();
     expect(within(progress).getByText("Trình và duyệt kế hoạch năm học")).toBeInTheDocument();
     expect(within(progress).getByText(/Ít nhất 6 tuần trước năm học\. Căn cứ: Điều 6\.5\./)).toBeInTheDocument();
     expect(screen.getByTestId("simulated-note")).toHaveTextContent("là mô phỏng, chưa nối với hệ thống của HUCE");
@@ -188,7 +188,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     show("timetable");
     const grid = await screen.findByRole("grid", { name: /Thời khóa biểu tuần 24 theo phòng H3-204/ });
     expect(within(grid).getAllByRole("rowheader")).toHaveLength(15);
-    expect(within(grid).getByText("08:30–09:10")).toBeInTheDocument();
+    expect(within(grid).getByText("08:30 – 09:10")).toBeInTheDocument();
     // the term's day off of this week (from the days-off API) is written in the column header
     expect(await within(grid).findByText("Nghỉ: Ngày nghỉ thử")).toBeInTheDocument();
     const cell = screen.getByTestId("cell-0-1");

@@ -190,7 +190,7 @@ function Holds({ termId, editable }: { termId: string; editable: boolean }) {
   return (
     <section className="campus-panel" aria-label="Dừng đăng ký do học phí">
       <div className="campus-panel-head">
-        <h2>Dừng đăng ký do học phí{rows.length > 0 && <span className="tr-count">{rows.length}</span>}</h2>
+        <h2>Dừng đăng ký do học phí{rows.length > 0 && <> <small className="campus-count">{rows.length}</small></>}</h2>
         {editable && !form && <button type="button" className="campus-text-button" onClick={() => { write.clear(); setForm({ codes: "", note: "" }); }}><Plus size={18} aria-hidden="true" />Nhập danh sách</button>}
       </div>
       <p className="campus-note">Sinh viên nộp học phí muộn so với thời hạn không được đăng ký học tập ở học kỳ tiếp theo (QĐ 1486 Điều 19.4). Danh sách do phòng Tài chính chuyển sang.</p>
