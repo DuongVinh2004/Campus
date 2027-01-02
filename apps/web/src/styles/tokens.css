@@ -122,22 +122,23 @@
   /* Typography */
   --font-sans: "Be Vietnam Pro", var(--font-inter, Inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
-  /* The sizes of the product. Nothing stands between two steps; a phone has its own upper steps (below). */
-  --font-size-xs: 13px;      /* labels, pills, captions */
-  --font-size-sm: 14px;      /* the second line of a row, help */
-  --font-size-base: 15px;    /* running text, buttons, fields */
-  --font-size-md: 16px;      /* the title of a row, a heading inside a panel */
-  --font-size-lg: 18px;      /* the title of a card */
-  --font-size-xl: 20px;      /* the heading of a panel, of a dialog */
-  --font-size-2xl: 24px;     /* an opened record, a second figure */
-  --font-size-3xl: 30px;     /* the title of a page, a main figure */
-  --font-size-display: 36px; /* the greeting, the welcome of the assistant, the sign-in page */
+  /* The sizes of the product, in rem so that a reader who asked the browser for larger letters gets them: 13, 14, 15, 16, 18, 20, 24, 30 and 36px
+     at the usual setting. Nothing stands between two steps; a phone has its own upper steps (below). */
+  --font-size-xs: 0.8125rem;      /* labels, pills, captions */
+  --font-size-sm: 0.875rem;      /* the second line of a row, help */
+  --font-size-base: 0.9375rem;    /* running text, buttons, fields */
+  --font-size-md: 1rem;      /* the title of a row, a heading inside a panel */
+  --font-size-lg: 1.125rem;      /* the title of a card */
+  --font-size-xl: 1.25rem;      /* the heading of a panel, of a dialog */
+  --font-size-2xl: 1.5rem;     /* an opened record, a second figure */
+  --font-size-3xl: 1.875rem;     /* the title of a page, a main figure */
+  --font-size-display: 2.25rem; /* the greeting, the welcome of the assistant, the sign-in page */
 }
 /* One line weight for every icon, whatever its size (14 in a label, 16 beside text, 18 in a button, 20 in the menu, 24 for a page). */
 .lucide[stroke-width="2"] { stroke-width: 1.7px; }
 .lucide[stroke-width="2"] > * { vector-effect: non-scaling-stroke; }
 @media (max-width: 959px) {
-  :root { --font-size-xl: 18px; --font-size-2xl: 20px; --font-size-3xl: 24px; --font-size-display: 28px; --gutter: 24px; }
+  :root { --font-size-xl: 1.125rem; --font-size-2xl: 1.25rem; --font-size-3xl: 1.5rem; --font-size-display: 1.75rem; --gutter: 24px; }
 }
 @media (max-width: 767px) { :root { --gutter: 16px; --card-pad: 16px; --card-gap: 16px; } }
 

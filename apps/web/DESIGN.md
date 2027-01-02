@@ -13,7 +13,7 @@ Values live in `src/styles/tokens.css`; components use the tokens, never a colou
 - Dark: the same tokens with dark values, for every screen.
 - Typography: Be Vietnam Pro, self-hosted, weights 400 to 700. Running text is at least 15px, nothing is smaller than 13px, inputs on a phone are 16px.
 - No uppercase labels above headings. Headings wrap naturally (`text-wrap: pretty`), Vietnamese compound words are not split to balance a line.
-- Nine text sizes and no others: 13 label, 14 secondary, 15 running text, 16 row titles and leads, 18 and 20 panel headings, 24 figures and the heading of an empty page, 30 page title, 36 greeting (`--font-size-xs` to `--font-size-display`). On a phone the last four are 18, 20, 24 and 28.
+- Nine text sizes and no others, written in rem so that they follow the letter size set in the browser: 13 label, 14 secondary, 15 running text, 16 row titles and leads, 18 and 20 panel headings, 24 figures and the heading of an empty page, 30 page title, 36 greeting (`--font-size-xs` to `--font-size-display`). On a phone the last four are 18, 20, 24 and 28.
 - Spacing: 4px base; 4/8/12/16/20/24/32/40/48. Three values hold every page together: `--gutter` (edge of the page: 32, 24 on a tablet, 16 on a phone), `--card-pad` (inside a card: 24, 16 on a phone), `--card-gap` (between cards: 20, 16 on a phone). What is not text (a row that lights up, a quiet button) may stand out of the text edge by its own padding; the text itself always starts on the edge.
 - Corners: 6 marks, 8 small controls, 12 buttons and fields, 18 cards, 24 the first field and dialogs, or fully round (`--radius-*`).
 - Icons: 14, 16, 18, 20, 24 or 28px, one line weight (1.7px) at every size. Empty-state pictures are the exception.
