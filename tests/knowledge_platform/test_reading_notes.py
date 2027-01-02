@@ -85,7 +85,7 @@ def test_the_page_says_when_the_background_worker_is_not_running():
     assert worker_view(status())["running"] and worker_view(status())["label"] == ""
     assert "đủ bộ nhớ" in worker_view(status("RESOURCE_WAIT"))["label"]
     for silent in (status(age=61), status("STOPPED"), status("PROCESSING", age=4000)):
-        assert worker_view(silent)["running"] is False and "không chạy" in worker_view(silent)["label"]
+        assert worker_view(silent)["running"] is False and "tạm ngừng" in worker_view(silent)["label"]
 
 
 def test_progress_has_words_for_every_step():

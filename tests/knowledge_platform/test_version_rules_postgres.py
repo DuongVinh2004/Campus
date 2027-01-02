@@ -269,5 +269,5 @@ def test_a_worker_that_never_started_is_noticed_once_a_document_has_waited(retai
         assert (await service.worker())["running"] is None
         async with pool.acquire() as conn:
             await conn.execute("UPDATE knowledge_ingestion_job SET created_at=created_at-interval '10 minutes' WHERE version_id=$1", UUID(sent["version_id"]))
-        assert (await service.worker())["running"] is False and "không chạy" in (await service.listing(admin))["worker"]["label"]
+        assert (await service.worker())["running"] is False and "tạm ngừng" in (await service.listing(admin))["worker"]["label"]
     run(scenario, retained_directory)

@@ -990,6 +990,7 @@ html [data-campus-ui] .ann-version h4 { margin: 0; font-size: var(--font-size-sm
   html [data-campus-ui] .inbox-panel { padding: 4px; }
   .inbox-list li > :is(a, button) { gap: 12px; padding: 12px 10px; }
   .inbox-bar .campus-text-button { margin-left: -6px; }
+  .inbox-bar > .invisible { flex: 1 0 100%; }
   html [data-campus-ui] .news-detail > article { padding: 20px 18px; }
   html [data-campus-ui] .news-detail header h1 { font-size: var(--font-size-2xl); }
   .news-body { font-size: var(--font-size-md); }
@@ -1155,6 +1156,8 @@ html [data-campus-ui] .campus-narrow { max-width: 860px; margin-left: 0; } /* th
 .desk-search { position: relative; }
 .desk-search > svg { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 html [data-campus-ui] .desk-search input { width: 100%; min-height: 44px; padding: 8px 12px 8px 40px; border: 1px solid var(--color-border-control); border-radius: var(--radius-control); background: var(--surface-card); font-size: var(--font-size-base); }
+/* A page that is still reading fills the screen, so the note at its foot does not come and go. */
+:is(.tr-panel, .rec, .campus-training) > .campus-async-loading { min-height: 70vh; align-content: start; }
 .desk-narrow { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 html [data-campus-ui] .desk-narrow select { flex: 1; min-width: 0; min-height: 44px; border-radius: var(--radius-control); border-color: var(--color-border-control); font-size: var(--font-size-base); }
 .desk-keys { display: none; margin: 2px 10px 12px; font-size: var(--font-size-sm); color: var(--text-muted); }

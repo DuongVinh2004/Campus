@@ -785,7 +785,7 @@ export function LearningWorkspace() {
     <header className={styles.heading} hidden={reading}>
       <div><h1><PageMark />{t("lwx.18")}</h1><p>{t("lwx.19")}</p></div>
       <div className={styles.headingTools}>
-        {loading && !offerings.length && role !== "guest" && <i className={`campus-skeleton ${styles.offeringWait}`} aria-hidden="true" />}
+        {loading && !offerings.length && <i className={`campus-skeleton ${styles.offeringWait}`} aria-hidden="true" />}
         {offerings.length > 0 && <label className={styles.offering}>
           <span>{t("lwx.27")}</span>
           <select aria-label={t("lwx.27")} value={offeringId} onChange={event => {

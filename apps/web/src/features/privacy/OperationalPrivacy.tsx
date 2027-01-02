@@ -128,7 +128,8 @@ function PrivacyNotice() {
               )}
             </section>}
           </>}
-          {own && <section className="campus-panel">
+          {/* What one may do here stands under what the notice says: it waits for the notice, or it would be pushed down. */}
+          {own && (notice || error) && <section className="campus-panel">
             <h2>{t("privx.own")}</h2>
             <p>{t("privx.11")}</p>
             <ul className="campus-choices">
@@ -136,7 +137,7 @@ function PrivacyNotice() {
               <li><Link href="/chat"><span><strong>{t("privx.13")}</strong><small>{t("privx.13s")}</small></span><ChevronRight size={20} aria-hidden="true" /></Link></li>
             </ul>
           </section>}
-          {role && own && <DataCopy />}
+          {role && own && (notice || error) && <DataCopy />}
         </div>
       </div>
       {notice && <p className="campus-data-note">{t("privx.version", { v: notice.version, d: day(notice.effective_at) })}</p>}

@@ -42,7 +42,7 @@ export const en: Record<MessageKey, string> = {
   "auth.headerTitle": "Online Academic Information Portal · HUCE",
   "auth.guide": "User guide",
   "auth.back": "Back to the home page",
-  "auth.footer": "© 2026 Campus 24/7 · Independent project, not an official HUCE service",
+  "auth.footer": "© Campus 24/7",
   "auth.privacyPolicy": "Privacy policy",
   "login.subtitle": "Hanoi University of Civil Engineering",
   "login.title": "Sign in",
