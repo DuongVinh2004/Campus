@@ -331,7 +331,7 @@ describe("TrainingOffice (Phòng Đào tạo)", () => {
     expect(within(panel).getByRole("radio", { name: "Khôi phục buổi đã hủy" })).toBeChecked();
     // Changing the time instead: the last period is offered by when it ends.
     fireEvent.click(within(panel).getByRole("radio", { name: "Đổi phòng hoặc giờ" }));
-    expect(within(within(panel).getByRole("combobox", { name: /^Đến/ })).getAllByRole("option")[0]).toHaveTextContent("hết lúc");
+    expect(within(within(panel).getByRole("combobox", { name: /^Đến/ })).getAllByRole("option")[0]).toHaveTextContent(/, hết \d\d:\d\d/);
   });
 
   it("cancels one session of a finalized term with cancel=true and no room or time", async () => {

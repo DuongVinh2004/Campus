@@ -317,7 +317,7 @@ function MeetingForm({ term, sections, sectionsLoading, editing, weekday: cellDa
           }}>{periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.starts ? ` (${p.starts.slice(0, 5)})` : ""}</option>)}</select></Field>
         </>}
         <Field label={`Đến ${unit}`}><select value={form.period_to} onChange={e => setForm({ ...form, period_to: Number(e.target.value) })}>
-          {periods.filter(p => p.no >= period).map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
+          {periods.filter(p => p.no >= period).map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? `, hết ${p.ends.slice(0, 5)}` : ""}</option>)}</select></Field>
         <Field label="Loại buổi"><select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as MeetingKind })}>
           {(Object.keys(MEETING_KIND_LABEL) as MeetingKind[]).map(k => <option key={k} value={k}>{MEETING_KIND_LABEL[k]}</option>)}</select></Field>
         <fieldset className="campus-field" data-wide>
@@ -417,7 +417,7 @@ function ChangeMeeting({ item, term, shownWeek, periods, plannedWeeks: planned, 
               {WEEKDAY_LABEL.map((label, index) => <option key={label} value={index}>{label}</option>)}</select></Field>
             <Field label={`Từ ${unit}`}><select value={from} onChange={e => setFrom(Number(e.target.value))}>{periodOptions}</select></Field>
             <Field label={`Đến ${unit}`}><select value={to} onChange={e => setTo(Number(e.target.value))}>
-              {periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? ` (hết lúc ${p.ends.slice(0, 5)})` : ""}</option>)}</select></Field>
+              {periods.map(p => <option key={p.no} value={p.no}>{p.no}{p.ends ? `, hết ${p.ends.slice(0, 5)}` : ""}</option>)}</select></Field>
             <Field label="Phòng" wide><input value={room} autoCapitalize="characters" onChange={e => setRoom(e.target.value.toUpperCase())} /></Field>
             <button type="button" className="campus-text-button" data-wide onClick={suggest}>Gợi ý phòng trống</button>
             {rooms && <div data-wide><RoomList rooms={rooms} room={room} name={`room-${item.meetingId}`} empty="Không có phòng trống." onPick={setRoom} /></div>}

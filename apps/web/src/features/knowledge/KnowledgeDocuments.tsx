@@ -136,7 +136,7 @@ export function KnowledgeDocuments() {
     try {
       const metadata = { title: draft.title, owner_unit: draft.owner_unit, canonical_uri: draft.canonical_uri,
         programs: ["PUBLIC"], audiences: ["STUDENT", "KNOWLEDGE_ADMIN", "SYSTEM_ADMIN"],
-        effective_from: draft.effective_from ? new Date(draft.effective_from).toISOString() : null,
+        effective_from: draft.effective_from ? new Date(`${draft.effective_from}T00:00:00+07:00`).toISOString() : null,
         ...(publishDirectly ? { publish_directly: true, attested: true } : {}) };
       key.current ||= crypto.randomUUID();
       const post = async (extra: object = {}) => {
@@ -263,7 +263,7 @@ export function KnowledgeDocuments() {
           <Field label="Tên tài liệu"><input name="title" value={draft.title} onChange={set("title")} required data-min={3} data-need="Tên tài liệu (ít nhất 3 ký tự)" maxLength={300} /></Field>
           <Field label="Đơn vị ban hành"><input name="owner_unit" value={draft.owner_unit} onChange={set("owner_unit")} required data-min={2} maxLength={160} /></Field>
           <Field label="Địa chỉ trang gốc"><input name="canonical_uri" type="url" value={draft.canonical_uri} onChange={set("canonical_uri")} required pattern="https://.*" data-need="Địa chỉ trang gốc (bắt đầu bằng https://)" placeholder="https://…huce.edu.vn/…" /></Field>
-          <Field label="Bắt đầu hiệu lực" hint={publishDirectly ? "Theo điều khoản thi hành của văn bản." : "Chưa rõ thì để trống, người duyệt sẽ ghi ngày theo văn bản."}><DateInput type="datetime-local" name="effective_from" required={publishDirectly} data-need="ngày bắt đầu hiệu lực" value={draft.effective_from} onChange={set("effective_from")} /></Field>
+          <Field label="Bắt đầu hiệu lực" hint={publishDirectly ? "Theo điều khoản thi hành của văn bản." : "Chưa rõ thì để trống, người duyệt sẽ ghi ngày theo văn bản."}><DateInput type="date" name="effective_from" required={publishDirectly} data-need="ngày bắt đầu hiệu lực" value={draft.effective_from} onChange={set("effective_from")} /></Field>
           <FilePick label="Tệp PDF, Word (.docx) hoặc TXT" name="file" accept=".pdf,.docx,.txt" hint="Tối đa 50 MB. Tệp chữ dùng bảng mã UTF-8." required file={file} onFile={setFile} />
           {canDirect && (
             <div className="campus-field" data-wide role="group" aria-label="Cách đưa tài liệu vào hệ thống">

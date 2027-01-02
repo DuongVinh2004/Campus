@@ -2820,6 +2820,7 @@ export const en: Record<MessageKey, string> = {
   "asg.wasLate": "Late",
   "asg.handIn": "Hand in your work",
   "asg.sendAgain": "Hand in again",
+  "asg.used": "Handed in {n} of {max} times.",
   "asg.send": "Hand in",
   "asg.sendAsk": "Hand this in?",
   "asg.text": "Your answer",

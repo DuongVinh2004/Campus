@@ -3,7 +3,7 @@
 // Pieces every training office screen uses: the rule findings, the preview -> confirm write flow, the simulated-data
 // note and the plain loading / empty / error / forbidden states.
 import React, { useCallback, useState, type ReactNode } from "react";
-import { AlertTriangle, Ban, Inbox, Info, LockKeyhole } from "lucide-react";
+import { AlertTriangle, Ban, Inbox, Info, LockKeyhole, SearchX } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
 import { beyondTitle, useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import { keepFocus, placeOf } from "@/components/shared/focus";
@@ -12,6 +12,7 @@ import {
   TrainingApiError, findingLabel, hasBasis, hasBlock, isForbidden, trainingErrorMessage,
   type OutboxResult, type SyncState, type TrainingFinding, type WriteAction,
 } from "@/lib/training-api";
+import { ApiClientError } from "@/lib/api/client";
 
 export function SimulatedNote() {
   return (
@@ -185,17 +186,18 @@ export function Empty({ title, action, children }: { title?: string; action?: Re
 }
 
 /** What could not be read, and a way to ask again; `denied` is what to say when nothing failed but the person may not see it. */
-export function LoadError({ message, denied, onRetry }: { message: string | null | undefined; denied?: string; onRetry?: () => void }) {
+export function LoadError({ message, denied, missing, onRetry }: { message: string | null | undefined; denied?: string; missing?: boolean; onRetry?: () => void }) {
   if (!message && denied) return <div role="alert" className="campus-empty-state" data-tone="warning"><LockKeyhole aria-hidden="true" /><p>{denied}</p></div>;
+  if (missing) return <div role="alert" className="campus-empty-state"><SearchX aria-hidden="true" /><p>{message}</p></div>; // asking again finds it no more than before
   return <AsyncState status="error" errorMessage={message ?? undefined} onRetry={onRetry} />;
 }
 
 export { Forbidden } from "@/components/Forbidden";
 
-/** Loads once per change of `key` (null = wait); `reload()` asks again. 401/403 set `forbidden` instead of an error. */
+/** Loads once per change of `key` (null = wait); `reload()` asks again. 401/403 set `forbidden` instead of an error, 404 sets `missing` beside it. */
 export function useLoad<R>(key: string | null, load: () => Promise<R>) {
-  const [state, setState] = useState<{ data: R | null; error: string | null; forbidden: boolean; loading: boolean }>(
-    { data: null, error: null, forbidden: false, loading: key !== null });
+  const [state, setState] = useState<{ data: R | null; error: string | null; forbidden: boolean; missing: boolean; loading: boolean }>(
+    { data: null, error: null, forbidden: false, missing: false, loading: key !== null });
   const [tick, setTick] = useState(0);
   const loader = React.useRef(load);
   loader.current = load;
@@ -206,13 +208,13 @@ export function useLoad<R>(key: string | null, load: () => Promise<R>) {
     // Rows of the term or year shown before must not stand under the new heading; asking again for the same one keeps them.
     const same = loaded.current === key;
     loaded.current = key;
-    setState(previous => ({ ...previous, data: same ? previous.data : null, loading: true, error: null }));
+    setState(previous => ({ ...previous, data: same ? previous.data : null, loading: true, error: null, missing: false }));
     loader.current()
-      .then(data => { if (active) setState({ data, error: null, forbidden: false, loading: false }); })
+      .then(data => { if (active) setState({ data, error: null, forbidden: false, missing: false, loading: false }); })
       .catch(caught => {
         if (!active) return;
         const forbidden = isForbidden(caught);
-        setState({ data: null, error: forbidden ? null : trainingErrorMessage(caught, "Không tải được dữ liệu."), forbidden, loading: false });
+        setState({ data: null, error: forbidden ? null : trainingErrorMessage(caught, "Không tải được dữ liệu."), forbidden, missing: caught instanceof ApiClientError && caught.status === 404, loading: false });
       });
     return () => { active = false; };
   }, [key, tick]);

@@ -4,7 +4,7 @@
 import React, { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, FileUp, Paperclip, Plus, X } from "lucide-react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { fileSize } from "@/lib/file-size";
 import { tellDone } from "@/lib/mutation-feedback";
@@ -104,7 +104,7 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
   const found = useLoad(`assignment:${id}`, () => assignmentsApi.one(id));
   const [said, setSaid] = useState("");
   const top = <BackToAssignments sectionId={sectionId} />;
-  if (found.error || found.forbidden) return <>{top}<LoadError message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></>;
+  if (found.error || found.forbidden) return <>{top}<LoadError missing={found.missing} message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label={t("asg.loadingOne")} /></>;
   const data = found.data;
   const back = data.mark;
@@ -120,8 +120,8 @@ function Work({ id, sectionId }: { id: string; sectionId: string }) {
         </section>
       )}
       {said && <p role="status" className="campus-alert" data-tone="success">{said}</p>}
-      {data.can.submit ? <HandIn key={data.submissions!.length} data={data} onDone={text => { setSaid(text); found.reload(); }} /> : !back && data.why_not && data.status === "OPEN" && <p className="campus-note">{data.why_not}</p>}
       {data.submissions!.length > 0 && <section className="campus-panel rec-panel" aria-label={t("asg.sent")}><h2>{t("asg.sent")}</h2>{data.submissions!.map(attempt => <HandedIn key={attempt.attempt} attempt={attempt} />)}</section>}
+      {data.can.submit ? <HandIn key={data.submissions!.length} data={data} onDone={text => { setSaid(text); found.reload(); }} /> : !back && data.why_not && data.status === "OPEN" && <p className="campus-note">{data.why_not}</p>}
     </>
   );
 }
@@ -164,10 +164,10 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: (said: string) => 
     const missing = files.filter(file => !now.waiting_files!.some(one => one.id === file.id));
     if (missing.length) { setFiles(left => left.filter(file => !missing.includes(file))); setProblem(t("asg.filesGone", { names: missing.map(file => file.filename).join(", ") })); }
   };
-  const again: MessageKey = data.submissions!.length ? "asg.sendAgain" : "asg.handIn";
-  return (
-    <section className="campus-panel rec-panel" aria-label={t(again)}>
-      <CheckedForm label={t(again)} title={t(again)} submit={t("asg.send")} busy={write.busy || !!sending} onEdit={write.clear} onSubmit={() => void send()}>
+  const again = data.submissions!.length > 0, title = t(again ? "asg.sendAgain" : "asg.handIn");
+  const form = (
+    <>
+      <CheckedForm label={title} title={again ? undefined : title} submit={t("asg.send")} busy={write.busy || !!sending} onEdit={write.clear} onSubmit={() => void send()}>
         {data.accepts_text && <Field wide label={t("asg.text")}><textarea rows={8} maxLength={data.limits.text} value={text} onChange={event => { setText(event.target.value); setProblem(""); }} /></Field>}
         {data.accepts_files && (
           <div className="campus-field" data-wide>
@@ -185,6 +185,15 @@ function HandIn({ data, onDone }: { data: Assignment; onDone: (said: string) => 
       </CheckedForm>
       {problem && <p role="alert" className="campus-field-error">{problem}</p>}
       <RecordOutcome write={write} />
+    </>
+  );
+  // Handed in already: what was sent comes first, and sending once more is there for who wants it.
+  return (
+    <section className="campus-panel rec-panel" aria-label={title}>
+      {again ? <div className="campus-folds"><details open={!!data.waiting_files?.length}>
+        <summary><span><strong>{title}</strong><small>{t("asg.used", { n: data.submissions!.length, max: data.max_attempts })}</small></span><ChevronDown size={20} aria-hidden="true" /></summary>
+        <div>{form}</div>
+      </details></div> : form}
     </section>
   );
 }

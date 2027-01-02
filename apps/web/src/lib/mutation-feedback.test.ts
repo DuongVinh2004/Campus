@@ -158,6 +158,19 @@ describe("training office and registration toasts", () => {
     } finally { stop(); window.fetch = original; }
   });
 
+  it("tells a piece of work that was given out from a draft that was saved", async () => {
+    const original = window.fetch, outcomes: MutationOutcome[] = [];
+    const said = ["Đã lưu bài tập", "Đã giao bài tập"];
+    window.fetch = vi.fn(async () => Response.json({ action: "assignment.save", message: said.shift() })) as typeof fetch;
+    const stop = installMutationObserver(outcome => outcomes.push(outcome));
+    try {
+      await window.fetch("/v1/assignments/previews/pv-1:confirm", { method: "POST" });
+      await window.fetch("/v1/assignments/previews/pv-2:confirm", { method: "POST" });
+      await vi.waitFor(() => expect(outcomes).toHaveLength(2));
+      expect(outcomes.map(one => one.message)).toEqual(["Đã lưu bài tập.", "Đã giao bài tập cho lớp."]);
+    } finally { stop(); window.fetch = original; }
+  });
+
   it.each([["assignments", "assignment.submit", "Đã nộp bài."], ["exam-lists", "exam_list.build", "Đã lập danh sách dự thi."],
     ["exam-lists/requests", "exam_request.create", "Đã gửi đơn hoãn thi."], ["advising", "advising.assign", "Đã phân công cố vấn học tập."]])("names what was confirmed under /v1/%s too", async (scope, action, message) => {
     const original = window.fetch, outcomes: MutationOutcome[] = [];

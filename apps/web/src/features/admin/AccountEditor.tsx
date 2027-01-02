@@ -57,7 +57,7 @@ export function AccountDialog({ work, anyone, onClose, onDone }: { work: Account
 
 function Editor({ subjectId, anyone, onClose, onDone }: { subjectId: string | null; anyone: string; onClose: () => void; onDone: (result: AccountResult, passwords: boolean) => void }) {
   const found = useLoad(`admin-account:${subjectId ?? anyone}`, () => accountsAdminApi.one(subjectId ?? anyone));
-  if (found.error || found.forbidden) return <LoadError message={found.error} denied={"Chỉ quản trị hệ thống làm được việc này."} onRetry={found.reload} />;
+  if (found.error || found.forbidden) return <LoadError missing={found.missing} message={found.error} denied={"Chỉ quản trị hệ thống làm được việc này."} onRetry={found.reload} />;
   if (!found.data) return <Loading label="Đang mở tài khoản…" />;
   const account = subjectId ? found.data : null;
   return (

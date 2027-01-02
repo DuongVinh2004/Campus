@@ -258,7 +258,13 @@ describe("RoomFinder", () => {
     expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
 
     const purposeInput = screen.getByLabelText(/Mục đích sử dụng/);
+    // What is wrong is said under its own field, which gets the focus.
+    fireEvent.click(screen.getByTestId("booking-preview-button"));
+    expect(purposeInput).toHaveAccessibleDescription("Mục đích cần từ 3 đến 200 ký tự.");
+    expect(purposeInput).toBeInvalid();
+    expect(purposeInput).toHaveFocus();
     fireEvent.change(purposeInput, { target: { value: "Họp nhóm đồ án tốt nghiệp" } });
+    expect(purposeInput).not.toHaveAttribute("aria-invalid");
     // A stray tap outside must not throw away what was typed.
     fireEvent.mouseDown(screen.getByRole("dialog").parentElement as HTMLElement);
     expect(screen.getByTestId("booking-dialog")).toBeInTheDocument();

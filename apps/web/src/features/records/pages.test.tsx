@@ -68,6 +68,18 @@ it("offers the lectures only to the people of the class, never to a head who wou
   expect(await open(["TEACHES", "HEADS"])).toBe(true);
 });
 
+it("says that a class is not there without offering to load it again, which is for a failure", async () => {
+  fakeApi({ "GET /v1/classes/s1": () => ({ status: 404, body: { status: 404, code: "NOT_FOUND", detail: "Không tìm thấy lớp học phần." } }) });
+  render(<ConfirmProvider><ClassDetail id="s1" tab="students" session={null} /></ConfirmProvider>);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không tìm thấy lớp học phần.");
+  expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Tất cả các lớp" })).toBeVisible();
+  cleanup();
+  fakeApi({ "GET /v1/classes/s1": () => ({ status: 503, body: { status: 503, code: "DOWN", detail: "Hệ thống đang bận." } }) });
+  render(<ConfirmProvider><ClassDetail id="s1" tab="students" session={null} /></ConfirmProvider>);
+  expect(await screen.findByRole("button", { name: /Thử lại/ })).toBeVisible();
+});
+
 it("asks nothing for a person who may not open records", () => {
   here.roles = ["LECTURER"];
   const api = fakeApi({});

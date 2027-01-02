@@ -112,6 +112,17 @@ it("shows the mark only when the work came back, with what was taken off", async
   expect(screen.queryByRole("region", { name: "Kết quả" })).toBeNull();
 });
 
+it("shows what was handed in before the form that hands it in once more, and keeps that form folded", async () => {
+  const sent = [{ attempt: 1, body: "Lời giải", submitted_at: "2026-12-27T01:00:00+00:00", late: false, files: [] }];
+  fakeApi({ "GET /v1/assignments/a1": () => task({ submissions: sent }) });
+  show(<AssignmentsPanel section={student} open="a1" />);
+  const handed = await screen.findByText("Lời giải"), again = screen.getByText("Nộp lại");
+  expect(handed.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const fold = again.closest("details")!;
+  expect(fold.open).toBe(false);
+  expect(fold).toHaveTextContent("Đã nộp 1/3 lần.");
+});
+
 const submissions = (over: Partial<Submissions> = {}): Submissions => ({ ...head, counts: { students: 2, submitted: 1, marked: 0, returned: 0, to_mark: 1 }, components: [{ key: "qt", label: "Điểm quá trình", weight_pct: 40 }], items: [
   { no: 1, student_code: "SIM-1", display_name: "Sinh viên 1", class_code: "66", attempts: 2, submission: { attempt: 2, body: "Bài làm", submitted_at: "2026-12-20T03:00:00+00:00", late: false, files: [] }, score_x10: null, counted_x10: null, feedback: "", returned_at: null, newer: false },
   { no: 2, student_code: "SIM-2", display_name: "Sinh viên 2", class_code: "66", attempts: 0, submission: null, score_x10: null, counted_x10: null, feedback: "", returned_at: null, newer: false }], ...over });

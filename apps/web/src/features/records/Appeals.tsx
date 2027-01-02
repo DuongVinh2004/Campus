@@ -51,7 +51,7 @@ function Case({ item, inClass, mine, onDone }: { item: Appeal; inClass: boolean;
   const write = useRecordWrite();
   const [form, setForm] = useState<Form | null>(null);
   const who = [item.display_name, item.student_code].filter(Boolean).join(" · "); // people know a name; the code tells two of them apart
-  const facts = [{ label: "Sinh viên", value: who }, { label: "Điểm đang công bố", value: `${markText(item.score_x10)} (${item.letter ?? "–"})` }];
+  const facts = [{ label: "Sinh viên", value: who }, { label: "Điểm đang công bố", value: `${markText(item.score_x10)}\u00a0(${item.letter ?? "–"})` }];
   const run = async (...asked: Parameters<typeof write.run>) => { if (await write.run(...asked)) onDone(); };
   const confirmKept = () => run(gradesApi.answerKeep(item.answer!.id, true, ""), { title: "Xác nhận giữ nguyên điểm?", confirmLabel: "Xác nhận", details: facts });
   const takeBack = () => run(gradesApi.withdrawChange(item.change_id!), { title: "Rút đề nghị sửa điểm?", confirmLabel: "Rút đề nghị", destructive: true, details: facts });
@@ -76,7 +76,7 @@ function Case({ item, inClass, mine, onDone }: { item: Appeal; inClass: boolean;
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
         <strong>{who}</strong>
-        <span>Hồ sơ <Code>{item.ticket_code}</Code>{item.section_id ? <> · {!inClass && <>{mine ? course : <Link plain href={`/classes?id=${encodeURIComponent(item.section_id)}&tab=grades`}>{course}</Link>} · </>}điểm {markText(item.score_x10)} ({item.letter})</> : ` · sinh viên ghi: “${item.written || "không ghi học phần"}”`}</span>
+        <span>Hồ sơ <Code>{item.ticket_code}</Code>{item.section_id ? <> · {!inClass && <>{mine ? course : <Link plain href={`/classes?id=${encodeURIComponent(item.section_id)}&tab=grades`}>{course}</Link>} · </>}điểm {markText(item.score_x10)}&nbsp;({item.letter})</> : ` · sinh viên ghi: “${item.written || "không ghi học phần"}”`}</span>
         {!inClass && !mine && item.lecturer_name && <span>Giảng viên của lớp: {item.lecturer_name}</span>}
         {!mine && item.examiner_name && <span>Người chấm phúc khảo: {item.examiner_name}</span>}
         {inClass && item.section_id && <span>Bài thi do một giảng viên khác chấm lại, trưởng bộ môn phân công.</span>}

@@ -43,7 +43,7 @@ export function ClassDetail({ id, tab: asked, session, assignment }: { id: strin
   const bar = useOpenPart(tab, data);
 
   const back = <Link href="/classes" className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />{t("cls.all")}</Link>;
-  if (found.forbidden || found.error) return <div className="tr-office rec">{back}<LoadError message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></div>;
+  if (found.forbidden || found.error) return <div className="tr-office rec">{back}<LoadError missing={found.missing} message={found.error} denied={t("cls.notYours")} onRetry={found.reload} /></div>;
   if (!data) return <div className="tr-office rec">{back}<Loading label={t("cls.loadingOne")} /></div>;
   const student = data.relation === "STUDIES";
   // Recording is done standing in front of the class: the names come first, without the card and the parts of the class above them.

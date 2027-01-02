@@ -26,7 +26,7 @@ export function ExamRoomSheet({ id }: { id: string }) {
     window.print();
   };
   const top = <Link href="/exams" className="campus-text-button rec-back"><ArrowLeft size={18} aria-hidden="true" />Tất cả kỳ thi</Link>;
-  if (found.error || found.forbidden) return <>{top}<LoadError message={found.error} denied={"Bạn không có quyền xem danh sách này."} onRetry={found.reload} /></>;
+  if (found.error || found.forbidden) return <>{top}<LoadError missing={found.missing} message={found.error} denied={"Bạn không có quyền xem danh sách này."} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label="Đang tải danh sách…" /></>;
   const data = found.data;
   const people = data.rooms.flatMap(room => room.items);

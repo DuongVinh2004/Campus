@@ -132,7 +132,7 @@ function OneClass({ code }: { code: string }) {
   const [words, setWords] = useState("");
   const top = back("/advising", "Tất cả lớp");
   if (found.forbidden) return <>{top}<Forbidden who={WHO} /></>;
-  if (found.error) return <>{top}<LoadError message={found.error} onRetry={found.reload} /></>;
+  if (found.error) return <>{top}<LoadError missing={found.missing} message={found.error} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label="Đang tải lớp…" /></>;
   const { items, advisor, can_edit_contact } = found.data;
   const noted = items.filter(item => item.attention > 0);
@@ -197,7 +197,7 @@ function Student({ code, from }: { code: string; from: string | null }) {
   const found = useLoad(`advised-student:${code}`, () => progressApi.student(code));
   const top = from ? back(classHref(from), `Lớp ${from}`) : back("/advising?tab=warnings", "Danh sách chạm điều kiện");
   if (found.forbidden) return <>{top}<Forbidden who={WHO} /></>;
-  if (found.error) return <>{top}<LoadError message={found.error} onRetry={found.reload} /></>;
+  if (found.error) return <>{top}<LoadError missing={found.missing} message={found.error} onRetry={found.reload} /></>;
   if (!found.data) return <>{top}<Loading label="Đang mở hồ sơ học tập…" /></>;
   const { person, contact, programme, transcript, classes } = found.data;
   return (

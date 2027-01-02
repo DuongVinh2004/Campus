@@ -29,7 +29,7 @@ export function ChangeForm({ sheet, row, onClose, onDone }: { sheet: MarkSheet; 
   return (
     <AccessibleDialog open closeOnBackdrop={false} onClose={onClose} preventClose={write.busy} labelledBy="change-title" className="campus-sheet">
       <div className="campus-sheet-head"><h2 id="change-title">Đề nghị sửa điểm</h2></div>
-      <p className="campus-sheet-lead"><strong>{[row.student_code, row.display_name].filter(Boolean).join(" ")}</strong>, điểm hiện tại {markText(row.score_x10)} ({row.letter}).</p>
+      <p className="campus-sheet-lead"><strong>{[row.student_code, row.display_name].filter(Boolean).join(" ")}</strong>, điểm hiện tại {markText(row.score_x10)}&nbsp;({row.letter}).</p>
       <CheckedForm label="Đề nghị sửa điểm" submit="Gửi đề nghị" busy={write.busy} onEdit={write.clear} onSubmit={data => void send(data)} onClose={onClose}>
         {components.map(c => <Field key={c.key} label={`${c.label} (${c.weight_pct}%)`}><input name={`mark-${c.key}`} inputMode="decimal" maxLength={24} pattern="(10([.,]0+)?|[0-9]([.,][0-9]{1,20})?)" data-hint="từ 0 đến 10" defaultValue={row.marks?.[c.key] == null ? "" : markText(row.marks[c.key])} /></Field>)}
         <Field wide label="Tình trạng"><select name="standing" defaultValue={row.standing}>{(Object.keys(sheet.standings) as Standing[]).filter(key => row.standing === key || (key !== "RECOGNISED" && (key !== "ABSENCE_F" || !row.absence || row.absence.level === 3))).map(key => <option key={key} value={key}>{sheet.standings[key]}</option>)}</select></Field>

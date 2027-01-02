@@ -69,7 +69,7 @@ it("draws nothing below the fields while neither the roles nor the listing are k
 const fillIn = (container: HTMLElement, file = new File(["nội dung"], "a.txt", { type: "text/plain" })) => {
   for (const [name, value] of [["title", "Quy định thử"], ["owner_unit", "Phòng thử"], ["canonical_uri", "https://huce.edu.vn/a"]])
     fireEvent.change(container.querySelector(`input[name="${name}"]`)!, { target: { value } });
-  fireEvent.change(container.querySelector('input[name="effective_from"]')!, { target: { value: "2026-11-01T00:00" } });
+  fireEvent.change(container.querySelector('input[name="effective_from"]')!, { target: { value: "2026-11-01" } });
   fireEvent.change(container.querySelector('input[name="file"]')!, { target: { files: [file] } });
 };
 

@@ -160,7 +160,7 @@ export const TRAINING_ACTION_MESSAGES: Record<string, string> = {
   "round.open": "Đã mở đợt.", "round.close": "Đã đóng đợt.", "department.create": "Đã thêm bộ môn.",
   "course.create": "Đã thêm học phần.", "course.update": "Đã lưu học phần.", "course.delete": "Đã xóa học phần.",
   "curriculum.import": "Đã nhập chương trình đào tạo.", "curriculum.delete": "Đã xóa chương trình đào tạo.", "curriculum.item_update": "Đã lưu quan hệ học phần.",
-  "section.create": "Đã thêm lớp học phần.", "section.update": "Đã lưu lớp học phần.", "section.cancel": "Đã hủy lớp học phần.",
+  "section.create": "Đã mở lớp học phần.", "section.update": "Đã lưu lớp học phần.", "section.cancel": "Đã hủy lớp học phần.",
   "section.enrol_class": "Đã ghi danh lớp hành chính.", "section.assign": "Đã phân công giảng viên.",
   "meeting.create": "Đã xếp buổi học.", "meeting.update": "Đã sửa buổi học.", "meeting.delete": "Đã xóa buổi học.",
   "exam.create": "Đã xếp lịch thi.", "exam.update": "Đã sửa lịch thi.", "exam.delete": "Đã xóa lịch thi.",
@@ -207,7 +207,8 @@ const CONFIRMATION = /\/previews\/[^/]+:confirm$|\/training\/curricula:import$/;
 async function outcomeMessage(method: string, url: string, response: Response): Promise<string> {
   const fallback = successMessage(method, url) as string;
   try {
-    const action = (await response.clone().json())?.action;
+    const { action, message } = await response.clone().json() ?? {};
+    if (action === "assignment.save" && message === "Đã giao bài tập") return "Đã giao bài tập cho lớp."; // the same step saves a draft and gives the work out
     return (typeof action === "string" && TRAINING_ACTION_MESSAGES[action]) || fallback;
   } catch { return fallback; }
 }

@@ -295,6 +295,7 @@ export const recordsVi = {
   "asg.wasLate": "Nộp muộn",
   "asg.handIn": "Nộp bài",
   "asg.sendAgain": "Nộp lại",
+  "asg.used": "Đã nộp {n}/{max} lần.",
   "asg.send": "Nộp bài",
   "asg.sendAsk": "Nộp bài này?",
   "asg.text": "Bài làm",

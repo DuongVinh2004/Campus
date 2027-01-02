@@ -1,7 +1,7 @@
 "use client";
 
 import { DoneMark } from "@/components/brand/DoneMark";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
 import { IconButton } from "@/components/shared/IconButton";
@@ -27,19 +27,25 @@ export function RoomBookingDialog({ room, slot, people, onClose, onPick, onBooke
   const [preview, setPreview] = useState<BookingPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What is wrong with one of the two fields, said under that field.
+  const [wrong, setWrong] = useState<{ at: "purpose" | "people"; text: string } | null>(null);
+  const form = useRef<HTMLFormElement>(null);
   const [networkUncertain, setNetworkUncertain] = useState(false);
   // One key per confirmation attempt, reused when the person retries after a network failure.
   const [idempotencyKey, setIdempotencyKey] = useState(() => roomsApi.newKey());
   const [done, setDone] = useState<{ code: string; pending: boolean } | null>(null);
   const asRequest = room.booking_mode === "REQUEST";
-  const changed = () => { setPreview(null); setError(null); setNetworkUncertain(false); };
+  const changed = () => { setPreview(null); setError(null); setWrong(null); setNetworkUncertain(false); };
+  const refuse = (at: "purpose" | "people", text: string) => { setError(null); setWrong({ at, text }); form.current?.querySelector<HTMLElement>(at === "purpose" ? "textarea" : "input")?.focus(); };
+  const fieldProps = (at: "purpose" | "people") => wrong?.at === at ? { "aria-invalid": true, "aria-describedby": `booking-${at}-wrong` } : {};
+  const fieldWrong = (at: "purpose" | "people") => wrong?.at === at && <p id={`booking-${at}-wrong`} role="alert" className="campus-field-error">{wrong.text}</p>;
 
   const check = async (event: React.FormEvent) => {
     event.preventDefault();
     const text = purpose.trim();
-    if (text.length < 3 || text.length > 200) { setError(t("rooms.28")); return; }
-    if (!(attendees >= 1)) { setError(t("rooms3.few")); return; }
-    if (attendees > room.capacity) { setError(t("rooms3.1", { n: attendees, max: room.capacity })); return; }
+    if (text.length < 3 || text.length > 200) { refuse("purpose", t("rooms.28")); return; }
+    if (!(attendees >= 1)) { refuse("people", t("rooms3.few")); return; }
+    if (attendees > room.capacity) { refuse("people", t("rooms3.1", { n: attendees, max: room.capacity })); return; }
     setBusy(true);
     changed();
     try {
@@ -120,15 +126,17 @@ export function RoomBookingDialog({ room, slot, people, onClose, onPick, onBooke
           </div>
         </>
       ) : (
-        <form className="campus-form" noValidate onSubmit={(event) => void check(event)}>
+        <form ref={form} className="campus-form" noValidate onSubmit={(event) => void check(event)}>
           <p className="room-picked"><strong>{room.display_name}</strong><span>{dayName(slot.date, t)}, {slot.start} – {slot.end}</span></p>
           <div className="campus-field">
             <label htmlFor="purpose-input">{t("rooms2.20")}</label>
-            <textarea id="purpose-input" data-autofocus rows={3} maxLength={200} value={purpose} onChange={(e) => { setPurpose(e.target.value); changed(); }} placeholder={t(asRequest ? "rooms5.requestHint" : "rooms.36")} />
+            <textarea id="purpose-input" {...fieldProps("purpose")} data-autofocus rows={3} maxLength={200} value={purpose} onChange={(e) => { setPurpose(e.target.value); changed(); }} placeholder={t(asRequest ? "rooms5.requestHint" : "rooms.36")} />
+            {fieldWrong("purpose")}
           </div>
           <div className="campus-field">
             <label htmlFor="attendees-input">{t("rooms5.people")} <small>{t("rooms3.8", { max: room.capacity })}</small></label>
-            <input id="attendees-input" type="number" inputMode="numeric" min="1" max={room.capacity} value={attendees || ""} onChange={(e) => { setAttendees(Number(e.target.value)); changed(); }} />
+            <input id="attendees-input" {...fieldProps("people")} type="number" inputMode="numeric" min="1" max={room.capacity} value={attendees || ""} onChange={(e) => { setAttendees(Number(e.target.value)); changed(); }} />
+            {fieldWrong("people")}
           </div>
           {error && <p role="alert" className="campus-field-error">{error}</p>}
           {preview && preview.problems.length > 0 && (

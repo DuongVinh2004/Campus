@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n";
 import { whenIn } from "@/lib/vn-date";
 import { markText, RecordOutcome, useRecordWrite } from "./shared";
 
-export const changeSide = (side: ChangeFacts["before"]) => `${markText(side.score_x10)} (${side.letter})${side.standing !== "NORMAL" ? `, ${side.standing_label.toLowerCase()}` : ""}`;
+export const changeSide = (side: ChangeFacts["before"]) => `${markText(side.score_x10)}\u00a0(${side.letter})${side.standing !== "NORMAL" ? `, ${side.standing_label.toLowerCase()}` : ""}`;
 const TONE: Record<string, string | undefined> = { PROPOSED: "warning", APPROVED: "info", APPLIED: "success", REJECTED: "danger" };
 
 /** What a correction asks for, the same words for the lecturer who sent it and for the ones who decide. */

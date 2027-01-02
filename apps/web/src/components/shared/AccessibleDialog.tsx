@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { createContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { focusBackSoon, focusGone, freeAgain, placeInUse, placeOf, type Place } from "./focus";
+
+/** Whether a form stands in a dialog, where the button that goes on is the last one, at the right. */
+export const InDialog = createContext(false);
 
 interface AccessibleDialogProps {
   open: boolean;
@@ -183,7 +186,7 @@ export function AccessibleDialog({
         data-testid={testId}
         className={`campus-dialog w-full max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${className}`}
       >
-        {children}
+        <InDialog.Provider value={true}>{children}</InDialog.Provider>
       </div>
     </div>
   ), document.body);
