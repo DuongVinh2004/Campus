@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, time
 from types import MappingProxyType
@@ -56,25 +56,27 @@ def timetable_link(day: date | None) -> str:
     return f"/schedule?date={day.isoformat()}" if day else "/schedule"
 
 
-def changed_lessons(store: CampusOpsStorePort, section_ids: Sequence[str], start: datetime, end: datetime) -> tuple[list[dict[str, Any]], dict[tuple[str, datetime], tuple[datetime, bool]]]:
+def changed_lessons(store: CampusOpsStorePort, section_ids: Sequence[str], start: datetime, end: datetime,
+                    snapshot: Callable[[], Snapshot] | None = None) -> tuple[list[dict[str, Any]], dict[tuple[str, datetime], tuple[datetime, bool]]]:
     """What a timetable says about the sessions of these classes that are not held when the term's timetable said.
 
     (the sessions planned between `start` and `end` and not held then, each with where it is held instead or None; (class, start of the
-    session held instead) -> the start it was planned for, and whether it makes up for a session called off). The reason of a change is not here: it may be the lecturer's own affair."""
+    session held instead) -> the start it was planned for, and whether it makes up for a session called off). The reason of a change is not here: it may be the lecturer's own affair.
+    `snapshot`: the timetable of somebody who keeps it between requests (TimetableReader); without it the tables are read."""
     marks = ",".join("?" * len(section_ids))
     if not section_ids or not store.query(f"""SELECT id FROM trn_meetings WHERE deleted_at IS NULL AND section_id IN ({marks})
                                               AND changes IS NOT NULL AND changes NOT IN ('', '{{}}') LIMIT 1""", tuple(section_ids)):
         return [], {}
-    snapshot, wanted = load_snapshot(store, student_code=None), set(section_ids)
-    terms, sections = {t.id: t for t in snapshot.terms}, {s.id: s for s in snapshot.sections if s.id in wanted and s.status != "CANCELLED"}
+    table, wanted = snapshot() if snapshot is not None else load_snapshot(store, student_code=None), set(section_ids)
+    terms, sections = {t.id: t for t in table.terms}, {s.id: s for s in table.sections if s.id in wanted and s.status != "CANCELLED"}
     off: list[dict[str, Any]] = []
     moved: dict[tuple[str, datetime], tuple[datetime, bool]] = {}
-    for meeting in snapshot.meetings:
+    for meeting in table.meetings:
         section = sections.get(meeting.section_id)
         if section is None or not meeting.changes:
             continue
         term = terms[section.term_id]
-        periods = snapshot.period_sets[term.period_set]
+        periods = table.period_sets[term.period_set]
         held = {s.meeting_key: s for s in sessions(term, meeting, periods)}
         for first in sessions(term, replace(meeting, changes=()), periods):
             now = held.get(first.meeting_key)
@@ -85,8 +87,8 @@ def changed_lessons(store: CampusOpsStorePort, section_ids: Sequence[str], start
             if now is not None:
                 moved[(section.id, now.starts_at)] = (first.starts_at, made_up)
             if first.starts_at < end and first.ends_at > start:
-                course = snapshot.courses.get(section.course_code)
-                off.append({"key": first.meeting_key, "course_code": section.course_code, "course_name": course.name if course else section.course_code,
+                course = table.courses.get(section.course_code)
+                off.append({"key": first.meeting_key, "class_label": section.label, "course_code": section.course_code, "course_name": course.name if course else section.course_code,
                             "starts_at": first.starts_at, "ends_at": first.ends_at, "room": first.room_code, "made_up": made_up, "lecturer": section.lecturer_name or "",
                             "held": (now.starts_at, now.ends_at, now.room_code) if now else None})
     return sorted(off, key=lambda x: (x["starts_at"], x["key"])), moved

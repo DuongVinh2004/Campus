@@ -290,6 +290,8 @@ describe("sessions without documents", () => {
     expect(shape(sessionRows(term, "1", new Set()))).toEqual(["1", "2+3+4", "5", "6+7+8+9"]);
     expect(shape(sessionRows(term, "7", new Set()))).toEqual(["1", "2+3+4", "5", "6", "7", "8", "9"]);
     expect(shape(sessionRows(term, "1", new Set(["2"])))).toEqual(["1", "2", "3", "4", "5", "6+7+8+9"]);
+    const unfolded = new Set(["6", "7", "8", "9"]); // what pressing the line keeps in mind
+    expect(shape(sessionRows(term, "6", unfolded))).toEqual(["1", "2+3+4", "5", "6", "7", "8", "9"]); // one of them in use: the rest stay
     expect(shape(sessionRows(term, "1", null))).toEqual(term.map(x => x.id));
     expect(shape(sessionRows([row("1"), row("2"), row("3"), row("4")], "1", new Set()))).toEqual(["1", "2", "3", "4"]); // not known how many documents
   });

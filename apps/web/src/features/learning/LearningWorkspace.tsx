@@ -91,7 +91,8 @@ export function sessionNames(items: LearningSession[]) {
     item.first_material && titles.indexOf(titles[index]) !== titles.lastIndexOf(titles[index]) ? item.first_material : titles[index]]));
 }
 const RUN_MIN = 3;
-/** The sessions in order, where three or more in a row without documents stand as one line until it is opened. Never the one in use,
+/** The sessions in order, where three or more in a row without documents stand as one line until it is opened (`open`: every session of such a
+ *  line, so what is left of it beside the one in use stays open too). Never the one in use,
  *  and never for somebody who adds documents (`open` null): they look for exactly those. */
 export function sessionRows(items: LearningSession[], current: string, open: ReadonlySet<string> | null): ({ item: LearningSession } | { run: LearningSession[] })[] {
   const rows: ({ item: LearningSession } | { run: LearningSession[] })[] = [];
@@ -864,7 +865,7 @@ export function LearningWorkspace() {
       </div></details>}
       {offering && !offering.capabilities.read && <p className={`${styles.panel} ${styles.muted}`}>{t("lwx.35")}</p>}
       {offering?.capabilities.read && <div className={styles.columns}><aside className={`${styles.panel} ${styles.outline}`}><h2>{t("lwx.33")}</h2>{offering.status === "ARCHIVED" && <p className={styles.muted}>{t("lwx.34")}</p>}
-        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessionRows(sessions, sessionId, manageable ? null : openRuns).map(row=>{if("run" in row){const [first,last]=[row.run[0],row.run[row.run.length-1]].map(item=>sessionLabel(item).when);return <button key={row.run[0].id} className={styles.run} onClick={()=>setOpenRuns(old=>new Set(old).add(row.run[0].id))}>
+        {!sessions.length ? <p className={styles.muted}>{t(sessionsRead === offeringId ? "lwx.36" : "stx.5")}</p> : <nav ref={sessionList} aria-label={t("lwx.37")} className={styles.sessions}>{sessionRows(sessions, sessionId, manageable ? null : openRuns).map(row=>{if("run" in row){const [first,last]=[row.run[0],row.run[row.run.length-1]].map(item=>sessionLabel(item).when);return <button key={row.run[0].id} className={styles.run} onClick={()=>setOpenRuns(old=>new Set([...old,...row.run.map(item=>item.id)]))}>
           <small>{first} – {last.replace(/^\D+/u,"")}</small> <span>{t("lwx.noDocs",{n:row.run.length})}<ChevronDown size={16} aria-hidden="true" /></span></button>;}
           const item=row.item,name={...sessionLabel(item),what:called.get(item.id)};return <button key={item.id} aria-pressed={item.id===sessionId} onClick={()=>item.id!==sessionId&&turnTo(async()=>{await flushReaderState();setSessionId(item.id);})}>
           <small>{[name.when, item.starts_at && `${shortWeekday(item.starts_at, t)} ${dayMonth(item.starts_at)}`].filter(Boolean).join(" · ")}</small> <span>{name.what}</span>

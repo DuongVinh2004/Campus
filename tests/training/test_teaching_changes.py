@@ -302,7 +302,8 @@ def test_when_there_is_nothing_to_ask_about(tw):
 def test_the_timetable_says_which_sessions_are_not_held_and_which_stand_for_them(tw):
     from datetime import datetime, timedelta, timezone
 
-    from campus247.application.training.reads import changed_lessons
+    from campus247.application.campus_ops.service import CampusOpsService
+    from campus247.application.training.reads import TimetableReader, changed_lessons
     begin = datetime(2027, 8, 15, 17, tzinfo=timezone.utc)
     week = lambda *ids: changed_lessons(tw.store, list(ids), begin, begin + timedelta(days=7))  # noqa: E731
     assert week(tw.ai, tw.ml) == ([], {}) == week()
@@ -311,8 +312,15 @@ def test_the_timetable_says_which_sessions_are_not_held_and_which_stand_for_them
     assert [(x["course_code"], x["starts_at"].day, x["held"]) for x in off] == [("608825", 16, None)] and moved == {}
     assert WHY not in str(off), "why the lecturer is away is not told by the timetable"
     assert week(tw.ml) == ([], {}), "another class says nothing of it"
+    ops = CampusOpsService(tw.store)
+    kept = TimetableReader()
+    ops.changed_lessons = lambda classes, start, end: changed_lessons(tw.store, classes, start, end, lambda: kept.load(tw.store, None))
+    span = (begin.isoformat(), (begin + timedelta(days=7)).isoformat())
+    (student,), (teacher,) = (ops.list_schedule(tw[who], *span)["not_held"] for who in ("sv001", "gv_khmt"))
+    assert " — lớp " not in student["course_name"] and teacher["course_name"].startswith(student["course_name"] + " — lớp "), "a lecturer may teach two classes of one course"
     tw.do("qldt", "makeup.set", meeting_id=tw.meeting, week=3, reason="Xếp buổi bù cho lớp", makeup=FRIDAY | {"room_code": "H3-202"})
     off, moved = week(tw.ai)
+    assert ops.list_schedule(tw["sv001"], *span)["not_held"][0]["held"]["location_label"] == "H3-202", "what is kept is read again after a change"
     assert off[0]["held"][0].day == 20 and off[0]["held"][2] == "H3-202" and off[0]["made_up"]
     assert {(key[0], key[1].day): (first.day, made_up) for key, (first, made_up) in moved.items()} == {(tw.ai, 20): (16, True)}
     assert {"/schedule?date=2027-08-16", "/schedule?date=2027-08-20"} <= {n["link"] for n in tw.notices("sv001")}, "each opens the week it tells of"

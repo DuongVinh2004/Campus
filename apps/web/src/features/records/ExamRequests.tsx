@@ -1,6 +1,7 @@
 "use client";
 
 // Requests to sit an exam later (QĐ 1486 Điều 9.2). The student asks, the training office answers, the lecturer sees it in the mark sheet.
+import { KeepCodes } from "@/components/shared/Code";
 import React, { useState } from "react";
 import { CheckedForm, Field } from "@/components/shared/fields";
 import { useT, type MessageKey } from "@/lib/i18n";
@@ -39,7 +40,7 @@ function Ask({ exams, onDone, onClose }: { exams: ExamToDefer[]; onDone: () => v
   return (
     <section className="campus-panel rec-panel" aria-label={t("exm.ask")}>
       <CheckedForm label={t("exm.ask")} title={t("exm.ask")} note={t("exm.askNote")} submit={t("lv.send")} busy={write.busy} closeLabel={t("lv.close")} onEdit={write.clear} onClose={onClose} onSubmit={form => void send(form)}>
-        <Field wide label={t("exm.which")}><select name="exam" required>{exams.map(x => <option key={x.exam_id} value={x.exam_id}>{x.course_name}, {momentText(x.starts_at, t)}</option>)}</select></Field>
+        <Field wide label={t("exm.which")}><select name="exam" required>{exams.map(x => <option key={x.exam_id} value={x.exam_id}>{x.course_name}, {x.kind_label.toLowerCase()}, {momentText(x.starts_at, t)}</option>)}</select></Field>
         <Field wide label={t("lv.why", { n: NOTE_MIN })} hint={t("exm.whyHint")}><textarea name="reason" rows={3} required data-min={NOTE_MIN} maxLength={REASON_MAX} data-need={t("lv.reason")} /></Field><KeepTyped />
       </CheckedForm>
       <RecordOutcome write={write} />
@@ -61,7 +62,7 @@ function Request({ item, staff, onDone }: { item: ExamRequest; staff: boolean; o
   return (
     <li className="campus-entry rec-leave">
       <div className="campus-entry-what">
-        <strong>{staff ? who : item.course_name}</strong>
+        <strong>{staff ? <KeepCodes text={who} /> : item.course_name}</strong>
         <span>{staff && `${what} · `}{item.starts_at && momentText(item.starts_at, t)}</span>
         <span>{t("lv.reason")}: {item.reason}</span>{item.note && <span>{t("exm.answer")}: {item.note}</span>}<small>{t("lv.sent", { when: whenIn(item.created_at, t) })}</small>
       </div>

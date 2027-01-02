@@ -5,7 +5,7 @@
 import React, { useCallback, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Inbox, Info, LockKeyhole } from "lucide-react";
 import { AsyncState } from "@/components/AsyncState";
-import { useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
+import { beyondTitle, useConfirm, type ConfirmOptions } from "@/components/shared/ConfirmProvider";
 import { keepFocus, placeOf } from "@/components/shared/focus";
 import { confirmOnce } from "@/lib/one-key";
 import {
@@ -125,7 +125,7 @@ export function useTrainingWrite() {
         return null;
       }
       const warnings = found.filter(f => f.level === "WARN");
-      const effects = Array.isArray(preview.effects) ? preview.effects : [];
+      const effects = beyondTitle(card.title, Array.isArray(preview.effects) ? preview.effects : []);
       const ok = await confirm({
         ...card,
         description: <>

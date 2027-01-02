@@ -65,7 +65,7 @@ function Classes({ tab }: { tab: string | null }) {
     <>
       {items.length > 0 && parts}
       <section className="campus-panel rec-panel" aria-label="Lớp hành chính">
-        <h2>{can_assign ? `${items.length} lớp hành chính` : `Bạn là cố vấn của ${items.length} lớp`}</h2>
+        <h2>{can_assign ? `${items.length} lớp hành chính` : items.length ? `Bạn là cố vấn của ${items.length} lớp` : "Lớp bạn cố vấn"}</h2>
         {can_assign && waiting.length > 0 && <div className="campus-quick" role="group" aria-label="Lọc lớp">
           <button type="button" aria-pressed={!bare} onClick={() => setBare(false)}>Tất cả <small>{items.length}</small></button>
           <button type="button" aria-pressed={bare} onClick={() => setBare(true)}>Cần phân công <small>{waiting.length}</small></button>

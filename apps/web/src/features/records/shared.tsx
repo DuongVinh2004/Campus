@@ -4,7 +4,7 @@
 // numbers as people read them, how much a student was away and the note that the data is simulated.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Download, Info } from "lucide-react";
-import { useConfirm } from "@/components/shared/ConfirmProvider";
+import { beyondTitle, useConfirm } from "@/components/shared/ConfirmProvider";
 import { focusBack, focusLost, keepFocus, placeOf, type Place } from "@/components/shared/focus";
 import { useLanguage, useT, type MessageKey } from "@/lib/i18n";
 import "@/lib/i18n/records";
@@ -62,7 +62,7 @@ export function useRecordWrite(): RecordWrite {
     setBusy(true); setError(null); setProblems([]);
     try {
       const preview = await action.preview();
-      const id = preview.preview_id;
+      const id = preview.preview_id, effects = beyondTitle(card.title, preview.effects);
       if (!preview.can_confirm || !id) {
         setProblems(preview.problems);
         setError(t(preview.problems.length ? "rec.refused" : "rec.refusedPlain"));
@@ -72,7 +72,7 @@ export function useRecordWrite(): RecordWrite {
         cancelLabel: t("rec.back"), ...card,
         description: <>
           {card.description}
-          {preview.effects.length > 0 && <ul className="confirm-effects" data-testid="preview-effects">{preview.effects.map((line, index) => <li key={index}>{serverText(line)}</li>)}</ul>}
+          {effects.length > 0 && <ul className="confirm-effects" data-testid="preview-effects">{effects.map((line, index) => <li key={index}>{serverText(line)}</li>)}</ul>}
           {preview.warnings.length > 0 && (
             <div className="campus-alert" data-tone="warning"><div>
               <strong>{t("rec.look")}</strong>

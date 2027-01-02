@@ -5,6 +5,12 @@ import { AlertTriangle, ShieldQuestion } from "lucide-react";
 import { AccessibleDialog } from "./AccessibleDialog";
 import "@/lib/history-guard"; // read with the root layout, before the router listens
 
+/** What will happen, without the sentence that only says the title once more ("Hủy đăng ký Toán rời rạc?" and "Hủy đăng ký Toán rời rạc."). */
+export function beyondTitle(title: string, effects: string[]): string[] {
+  const plain = (words: string) => words.trim().replace(/[?.!]+$/, "").toLowerCase();
+  return effects.filter(line => plain(line) !== plain(title));
+}
+
 export interface ConfirmOptions {
   title: string;
   /** What will happen, in one or two sentences. */

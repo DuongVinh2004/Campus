@@ -151,6 +151,24 @@ it("counts what waits for the training office on the blue card, each number wher
   expect(screen.queryByRole("heading", { name: "Việc ở lớp học" })).toBeNull(); // not the same things a second time
 });
 
+it("counts every kind of work of the training office, also when more than four wait", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
+  vi.mocked(classesApi.waiting).mockResolvedValue([{ kind: "TO_PUBLISH", count: 1 }, { kind: "TO_CORRECT", count: 1 }, { kind: "APPEALS_OFFICE", count: 1 }, { kind: "DEFERRALS", count: 1 }, { kind: "TEACHING_REQUESTS", count: 3 }]);
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  expect(await screen.findByText("Có 7 việc đang chờ Phòng Đào tạo.")).toBeVisible();
+  expect(within(screen.getByRole("complementary", { name: "Việc của Phòng Đào tạo" })).getAllByRole("link")).toHaveLength(5);
+});
+
+it("does not tell the training office that nothing waits when that could not be read", async () => {
+  vi.mocked(trainingApi.withdrawals).mockResolvedValue([] as never);
+  vi.mocked(classesApi.waiting).mockRejectedValue(new Error("off"));
+  shell.role = "training"; shell.actor = { loaded: true, roles: ["TRAINING_OFFICER"], displayName: "Đặng Thu Trang" };
+  render(<TodayHome />);
+  expect(await screen.findByRole("button", { name: /Thử lại/ })).toBeVisible();
+  expect(screen.queryByText("Không có việc nào đang chờ Phòng Đào tạo.")).toBeNull();
+});
+
 it("shows the board what is late this week beside the plans, and only the plans when the week is not switched on", async () => {
   vi.mocked(trainingApi.approvals).mockResolvedValue([] as never);
   vi.mocked(overviewApi.week).mockResolvedValue({ cases: { open: 90, overdue: 61, new_in_7_days: 3 }, grades: true, totals: { overdue: 4 }, to_make_up: 2 } as never);

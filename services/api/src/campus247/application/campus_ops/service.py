@@ -698,7 +698,8 @@ class CampusOpsService:
         classes = [r["section_id"] for r in self.store.query("""SELECT DISTINCT section_id FROM ops_schedule WHERE owner_key=? AND kind='CLASS'
                                                                AND deleted_at IS NULL AND section_id IS NOT NULL""", (code,))]
         off, moved = self.changed_lessons(classes, start, end)
-        return [{"id": f"off:{x['key']}", "kind": "CLASS", "course_code": x["course_code"], "course_name": x["course_name"], "starts_at": _iso(x["starts_at"]),
+        named = (lambda x: f"{x['course_name']} — lớp {x['class_label']}") if code.startswith("GV:") else (lambda x: x["course_name"])  # as the rows of the timetable are named
+        return [{"id": f"off:{x['key']}", "kind": "CLASS", "course_code": x["course_code"], "course_name": named(x), "starts_at": _iso(x["starts_at"]),
                  "ends_at": _iso(x["ends_at"]), "location_label": x["room"], "instructor_display_name": x["lecturer"], "note": "", "source_system": "",
                  "editable": False, "not_held": True, "made_up": x["made_up"],
                  "held": {"starts_at": _iso(x["held"][0]), "ends_at": _iso(x["held"][1]), "location_label": x["held"][2]} if x["held"] else None} for x in off], moved

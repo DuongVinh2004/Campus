@@ -44,7 +44,6 @@ export const loadDesk = async (desk: Desk, open: OpenPages): Promise<DeskLoad> =
   return { figures: figures ?? desk.labels.map((label, i) => ({ label, n: numbers[i], late: label === "today.queueLate" })), items: items.slice(0, WORK_SHOWN) };
 };
 const WORK_SHOWN = 6;
-const FIGURES_SHOWN = 4;
 /** What waits for the office beside the requests to withdraw, each where it is answered. */
 const OFFICE_WORK: { kinds: WaitingKind[]; label: MessageKey; href: string }[] = [
   { kinds: ["TO_APPROVE", "TO_PUBLISH"], label: "today.officeSheets", href: "/grades/approvals" },
@@ -101,14 +100,14 @@ export const DESKS: Desk[] = [
     labels: ["today.officeSheets", "today.officeAppeals", "today.officeWithdrawals"],
     work: "today.officeWork", quiet: true,
     load: async ({ classes }) => {
-      const [withdrawals, waiting] = await Promise.all([trainingApi.withdrawals({ status: "PENDING" }), classes ? classesApi.waiting().catch(() => []) : []]);
+      const [withdrawals, waiting] = await Promise.all([trainingApi.withdrawals({ status: "PENDING" }), classes ? classesApi.waiting() : []]); // one that fails fails the whole card: it must not say that nothing waits
       const all: Figure[] = [
         ...OFFICE_WORK.map(({ kinds, label, href }) => ({ label, href, n: waiting.reduce((sum, item) => sum + (kinds.includes(item.kind) ? item.count ?? 0 : 0), 0) })),
         { label: "today.officeWithdrawals", href: "/training?tab=queues", n: withdrawals.length },
       ];
       const some = all.filter(figure => figure.n > 0);
       return {
-        figures: some.length ? some.slice(0, FIGURES_SHOWN) : all.filter(figure => (["today.officeSheets", "today.officeAppeals", "today.officeWithdrawals"] as MessageKey[]).includes(figure.label)),
+        figures: some.length ? some : all.filter(figure => (["today.officeSheets", "today.officeAppeals", "today.officeWithdrawals"] as MessageKey[]).includes(figure.label)),
         items: withdrawals.map(item => ({
           id: item.id, title: `${item.course_code}${item.student_code ? ` · ${item.student_code}` : ""}`, detail: item.reason, href: "/training?tab=queues",
           tag: item.created_at ? `Gửi ${vnDayMonth(item.created_at)}` : undefined,

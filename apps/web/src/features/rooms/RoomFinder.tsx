@@ -1,5 +1,6 @@
 "use client";
 
+import { tabKeys } from "@/components/shared/tab-keys";
 import { PageMark } from "@/components/brand/page-mark";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AsyncState } from "@/components/AsyncState";
@@ -203,6 +204,8 @@ function Finder({ approvals }: { approvals?: Approvals }) {
     );
   };
 
+  const tabs: [Tab, string, number][] = [...(mayApprove ? [["approve", t("rooms4.11"), approvals?.count ?? 0] as [Tab, string, number]] : []), ["find", t("rooms5.find"), 0], ["mine", t("rooms.20"), activeBookings.length]];
+
   return (
     <div data-testid="room-finder" className="rooms">
       <header className="campus-page-heading">
@@ -217,20 +220,19 @@ function Finder({ approvals }: { approvals?: Approvals }) {
         </div>
       </header>
 
-      <div className="campus-segments tr-tabs" role="group" aria-label={t("rooms.1")}>
-        {mayApprove && <button type="button" aria-pressed={tab === "approve"} onClick={() => setPicked("approve")}>{t("rooms4.11")} {Boolean(approvals?.count) && <small>{approvals?.count}</small>}</button>}
-        <button type="button" aria-pressed={tab === "find"} onClick={() => setPicked("find")}>{t("rooms5.find")}</button>
-        <button type="button" aria-pressed={tab === "mine"} onClick={() => setPicked("mine")}>{t("rooms.20")} {activeBookings.length > 0 && <small>{activeBookings.length}</small>}</button>
+      <div className="campus-segments tr-tabs" role="tablist" aria-label={t("rooms.1")} onKeyDown={tabKeys(tabs.map(([value]) => value), tab, setPicked)}>
+        {tabs.map(([value, label, count]) => <button key={value} type="button" role="tab" id={`rooms-tab-${value}`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1}
+          aria-controls={tab === value ? `rooms-part-${value}` : undefined} onClick={() => setPicked(value)}>{label} {count > 0 && <small>{count}</small>}</button>)}
       </div>
 
-      {approvals && <div hidden={tab !== "approve"}>{approvals.view}</div>}
+      {approvals && <div id="rooms-part-approve" role="tabpanel" aria-labelledby="rooms-tab-approve" hidden={tab !== "approve"}>{approvals.view}</div>}
 
-      {tab === "mine" && (
+      {tab === "mine" && <div id="rooms-part-mine" role="tabpanel" aria-labelledby="rooms-tab-mine">
         <MyBookings items={mine} loading={mineLoading} error={mineError} onReload={fetchMine} onFind={() => setPicked("find")}
           onCancelled={() => { void fetchMine(); void fetchRooms(); }} />
-      )}
+      </div>}
 
-      {tab === "find" && <div className="rooms-find">
+      {tab === "find" && <div className="rooms-find" id="rooms-part-find" role="tabpanel" aria-labelledby="rooms-tab-find">
         <section className="campus-panel rooms-filters" aria-label={t("rooms.4")}>
           <div className="campus-field" data-field="date">
             <label htmlFor="date-input">{t("rooms2.5")}</label>
@@ -330,7 +332,7 @@ function Finder({ approvals }: { approvals?: Approvals }) {
               // A search shows what it found; otherwise fifty rooms the person cannot book stay folded.
               <details key={extraFilters > 0 ? "found" : "all"} className="campus-panel rooms-group" open={extraFilters > 0 || allowed.length === 0}>
                 <summary>
-                  <span><strong>{t("rooms5.othersTitle")} <small>{others.length}</small></strong><span>{t("rooms4.3")}</span></span>
+                  <span><strong>{t("rooms5.othersTitle")}{"\u00a0"}<small>{others.length}</small></strong><span>{t("rooms4.3")}</span></span>
                   <ChevronDown size={20} aria-hidden="true" />
                 </summary>
                 <RoomDayScale />

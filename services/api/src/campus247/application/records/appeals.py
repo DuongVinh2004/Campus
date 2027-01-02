@@ -115,6 +115,13 @@ class Appeals:
         """Said to the desk before it closes such a case by hand. A new marking answers and closes its own case, so one that is still open has none."""
         if case["service_kind"] != "GRADE_APPEAL" or case["status"] not in TICKET_OPEN or not self.k.enabled("grades.appeals"):
             return ""
+        r, number = self.k.store, case["code"]
+        if r.one("""SELECT 1 AS x FROM rec_grade_changes WHERE ticket_code = ? AND status IN ('PROPOSED','APPROVED')
+                    UNION SELECT 1 FROM rec_appeal_answers WHERE ticket_code = ? AND status = 'PROPOSED'""", (number, number)):
+            return "Bài thi đã được chấm lại, kết quả đang chờ duyệt ở trang Duyệt điểm. Duyệt xong thì hệ thống tự trả lời sinh viên và đóng hồ sơ."
+        if self._match(r, case, {str(p["subject_id"]): code for code, p in self.k.students().items() if p.get("subject_id")})[0] is None:
+            return ("Hồ sơ này chưa khớp với điểm đã công bố của học phần nào nên chưa phân công được người chấm. "
+                    "Hãy hỏi lại sinh viên đúng mã hoặc tên học phần trước khi đóng hồ sơ.")
         return ("Bài thi của hồ sơ này chưa được chấm lại. Bộ môn hoặc Phòng Đào tạo phân công người chấm ở trang Duyệt điểm; "
                 "có kết quả thì hệ thống tự trả lời sinh viên và đóng hồ sơ.")
 

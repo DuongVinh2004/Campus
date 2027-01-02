@@ -146,11 +146,11 @@ describe("RoomFinder", () => {
   it("opens on the person's bookings from the link in a notification, also when the page is already open", async () => {
     window.history.replaceState(null, "", "/rooms#my-bookings");
     render(<RoomFinder />);
-    expect(await screen.findByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Tìm phòng" }));
-    expect(screen.getByRole("button", { name: "Tìm phòng" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("tab", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Tìm phòng" }));
+    expect(screen.getByRole("tab", { name: "Tìm phòng" })).toHaveAttribute("aria-selected", "true");
     fireEvent(window, new HashChangeEvent("hashchange"));
-    expect(screen.getByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-selected", "true");
     window.history.replaceState(null, "", "/rooms");
   });
 
@@ -159,20 +159,20 @@ describe("RoomFinder", () => {
     window.history.replaceState(null, "", "/rooms");
     const page = (mode: "visible" | "hidden") => <React.Activity mode={mode}><RoomFinder /></React.Activity>;
     const { rerender } = render(page("visible"));
-    expect(await screen.findByRole("button", { name: "Tìm phòng" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("tab", { name: "Tìm phòng" })).toHaveAttribute("aria-selected", "true");
     rerender(page("hidden"));
     window.history.pushState(null, "", "/rooms#my-bookings");
     rerender(page("visible"));
-    expect(await screen.findByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("tab", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-selected", "true");
     window.history.replaceState(null, "", "/rooms");
   });
 
   it("opens on the person's bookings when the link is pressed on this very page", async () => {
     window.history.replaceState(null, "", "/rooms");
     render(<><a href="/rooms#my-bookings" onClick={(event) => event.preventDefault()}>Thông báo</a><RoomFinder /></>);
-    expect(await screen.findByRole("button", { name: "Tìm phòng" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("tab", { name: "Tìm phòng" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(screen.getByRole("link", { name: "Thông báo" }));
-    expect(screen.getByRole("button", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: /^Lượt đặt của tôi/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("names every booking button after its room, so a screen reader can tell them apart", async () => {
@@ -305,9 +305,9 @@ describe("RoomFinder", () => {
 
   it("opens on the approval queue for someone who approves, and hides that tab from everyone else", async () => {
     const { rerender } = render(<RoomFinder approvals={{ count: 2, view: <p>hàng chờ</p> }} />);
-    expect(screen.getByRole("button", { name: "Chờ duyệt 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: "Chờ duyệt 2" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("hàng chờ")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Tìm phòng" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Tìm phòng" }));
     expect(screen.getByText("hàng chờ")).not.toBeVisible();
     rerender(<RoomFinder approvals={{ count: null, view: null }} />);
     expect(screen.queryByRole("button", { name: /Chờ duyệt/ })).toBeNull();
@@ -343,7 +343,7 @@ describe("RoomFinder", () => {
 
     render(<ConfirmProvider><RoomFinder /></ConfirmProvider>);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Lượt đặt của tôi" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Lượt đặt của tôi" }));
     const myBookingsSection = await screen.findByTestId("my-bookings");
     await screen.findByTestId("booking-cancel-BK-12345");
     expect(myBookingsSection).toHaveTextContent("BK-12345");

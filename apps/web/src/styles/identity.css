@@ -162,6 +162,8 @@ html .campus-mobile-dialog .campus-account-info strong { font-size: var(--font-s
 
 /* ---------------------------------------------------------------- Page heading and type */
 html [data-campus-ui] :is(h1, h2, h3) { font-family: var(--font-sans); color: var(--text-primary); }
+html [data-campus-ui]:not(.campus-app-chat) { text-wrap: pretty; } /* no line with one word at the end; not in the chat, where words arrive one by one */
+html [data-campus-ui] :is(input, textarea, select) { text-wrap-style: auto; }
 html [data-campus-ui] :is(h1, h2, h3) { text-wrap: pretty; } /* not "balance": it splits Vietnamese compound words ("học / phần") */
 html [data-campus-ui] h1 { font-weight: 700; letter-spacing: -.028em; font-size: var(--font-size-3xl); line-height: 1.18; }
 html [data-campus-ui] h2 { font-weight: 700; letter-spacing: -.014em; line-height: 1.35; }
@@ -413,7 +415,7 @@ html [data-campus-ui] :where(table.campus-table, .campus-knowledge table:not([cl
 /* Choosing one of a few things: each row is a link with a name and one line about it. */
 .campus-choices { display: grid; margin: 6px -10px -8px; padding: 0; list-style: none; }
 .campus-choices li:empty { display: none; }
-.campus-choices li + li { border-top: 1px solid var(--border-color); }
+.campus-choices li + li { padding-top: 1px; background: linear-gradient(var(--border-color), var(--border-color)) 10px 0 / calc(100% - 20px) 1px no-repeat; } /* the line is as wide as the words; the row under the pointer is wider */
 .campus-choices :is(a, li > div) { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 12px 10px; border-radius: var(--radius-control); color: var(--text-primary); text-decoration: none; }
 .campus-choices a:hover { background: var(--surface-subtle); }
 .campus-choices :is(a, li > div) > span { min-width: 0; }
@@ -555,3 +557,4 @@ html [data-campus-ui] .campus-panel > :is(.campus-facts, .campus-entries, .adm-b
 html [data-campus-ui] .campus-panel > :is(.today-rows, .rec-sessions, .week-upcoming ul):last-child > :last-child > :is(a, button) { margin-bottom: -12px; } /* the whole row is pressed, so its tint keeps its height */
 html [data-campus-ui] .campus-panel > .campus-table:last-child { margin-bottom: -10px; }
 html [data-campus-ui] .campus-panel:not(.inbox-panel) > :is(.campus-text-button, .campus-more:not([open])):last-child { margin-bottom: -12px; }
+html [data-campus-ui] .campus-panel > .campus-text-button { margin-left: -10px; } /* its words, not its hidden edge, stand under the words above */

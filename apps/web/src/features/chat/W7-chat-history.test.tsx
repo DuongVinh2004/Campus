@@ -4,7 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import ChatPage from "../../app/chat/page";
 import { OperationalPrivacy } from "../privacy/OperationalPrivacy";
 
-vi.mock("../../components/AppShell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+const signedIn = vi.hoisted(() => ({ id: undefined as string | undefined }));
+vi.mock("../../components/AppShell", async () => {
+  const { ShellActorContext } = await import("@/lib/shell-actor");
+  return { AppShell: ({ children }: { children: React.ReactNode }) => <ShellActorContext.Provider value={signedIn.id ? { loaded: true, id: signedIn.id, roles: ["STUDENT"] } : null}><main>{children}</main></ShellActorContext.Provider> };
+});
 const conv = "019a0000-0024-7000-8000-000000000010";
 const other = "019a0000-0024-7000-8000-000000000011";
 const message = "019a0000-0024-7000-8000-000000000012";
@@ -114,7 +118,31 @@ it.each(["restore", "send"])("offers login with the current redirect after %s re
     fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
   }
   await screen.findByText(/Phiên đăng nhập đã hết hạn/);
-  const redirect = action === "restore" ? `/chat?conversation_id=${conv}` : `/chat?q=${encodeURIComponent("Học phí")}`; // the question comes back after the sign-in
+  const redirect = action === "restore" ? `/chat?conversation_id=${conv}` : "/chat";
   expect(screen.getByRole("link", { name: "Đăng nhập lại" }).getAttribute("href")).toBe(`/login?redirect=${encodeURIComponent(redirect)}`);
   expect(fetcher.mock.calls.some(([url]) => String(url).includes("demo-session"))).toBe(false);
+});
+
+it("keeps the conversation and gives the question back after the sign-in, without writing it into an address", async () => {
+  signedIn.id = "sv-1";
+  try {
+    window.history.replaceState(null, "", `/chat?conversation_id=${conv}`);
+    let ended = true;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => String(url).includes("/assistant/conversations?") ? ok(page())
+      : ended && options?.method === "POST" ? { ok: false, status: 401 } as Response : ok(emptyHistory));
+    render(<ChatPage />);
+    await screen.findByRole("navigation", { name: "Lịch sử hội thoại" });
+    fireEvent.change(screen.getByLabelText("Đặt câu hỏi"), { target: { value: "Thế còn học kỳ phụ?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
+    const signIn = await screen.findByRole("link", { name: "Đăng nhập lại" });
+    expect(signIn.getAttribute("href")).toBe(`/login?redirect=${encodeURIComponent(`/chat?conversation_id=${conv}`)}`);
+    signIn.addEventListener("click", event => event.preventDefault());
+    fireEvent.click(signIn);
+    cleanup(); ended = false; // the page is opened again after the sign-in
+    render(<ChatPage />);
+    await waitFor(() => expect(screen.getByLabelText("Đặt câu hỏi")).toHaveValue("Thế còn học kỳ phụ?"));
+    cleanup(); render(<ChatPage />); // once only
+    await screen.findByRole("navigation", { name: "Lịch sử hội thoại" });
+    expect(screen.getByLabelText("Đặt câu hỏi")).toHaveValue("");
+  } finally { signedIn.id = undefined; }
 });

@@ -403,6 +403,7 @@ def test_what_was_taught_so_far_this_week(rw):
 def test_an_answer_whose_examiner_is_no_longer_appointed_can_only_be_sent_back(ap):
     answer = ap.act("gv_khmt2", "grades.appeal_keep", ticket_code=CODE, reason="Đã chấm lại, không đổi")["id"]
     assert [listed(ap, "qldt")[0][k] for k in ("can_confirm", "can_return")] == [True, True]
+    assert "đang chờ duyệt" in ap.records.appeals.caution(ticket(ap)), "marked again already: the desk is told what it waits for"
     with ap.store.tx() as c:
         c.execute("UPDATE rec_appeal_examiners SET status = 'REPLACED' WHERE ticket_code = ?", (CODE,))
     assert [listed(ap, "qldt")[0][k] for k in ("can_confirm", "can_return")] == [False, True], "the button offers only what the office may do"
@@ -418,6 +419,11 @@ def test_the_student_sees_the_request_that_was_sent_and_the_desk_is_cautioned(se
     desk = CampusOpsService(sent.store)
     desk.case_caution = sent.records.appeals.caution
     assert "chưa được chấm lại" in desk.ticket_detail(sent["desk"], row["id"])["caution"] and desk.ticket_detail(sent["sv001"], row["id"])["caution"] == ""
+    with sent.store.tx() as c:
+        c.execute("UPDATE ops_tickets SET fields = ? WHERE code = ?", (json.dumps({"course": "Học phần không có trong bảng điểm", "reason": "Em xin xem lại"}), CODE))
+    assert "chưa phân công được người chấm" in sent.records.appeals.caution(ticket(sent)), "nobody can be assigned while the course is not known"
+    with sent.store.tx() as c:
+        c.execute("UPDATE ops_tickets SET fields = ? WHERE code = ?", (row["fields"], CODE))
     for status, seen in (("RESOLVED", (False, "RESOLVED")), ("CANCELLED", None)):
         with sent.store.tx() as c:
             c.execute("UPDATE ops_tickets SET status = ? WHERE code = ?", (status, CODE))

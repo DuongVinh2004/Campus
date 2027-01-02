@@ -884,7 +884,7 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
         # Phase 7: prerequisites and prior courses are judged on the marks published here (docs/ACADEMIC_RECORDS_PLAN_20261224.md
         # section 6.7) while the mark sheets are in use, else on a transcript simulated from the finalized earlier terms.
         from campus247.infrastructure.training.recorded_grades import grades_source
-        from campus247.application.training.reads import changed_lessons
+        from campus247.application.training.reads import TimetableReader, changed_lessons
         # Teaching plans (KHGD PDFs) are read from the document catalog; a worktree reads the main checkout's copy, read-only.
         roots = [ROOT] + ([ROOT.parents[2]] if ROOT.parent.name == "worktrees" else [])
         service = build_training_service(
@@ -897,7 +897,8 @@ async def make_app(*, generation=False, frontend_port=None, rehearsal=None, lear
             app.include_router(router)
         register_training_errors(app)
         app.state.training = records_service.training = service
-        ops_service.changed_lessons = lambda classes, start, end: changed_lessons(ops_service.store, classes, start, end)
+        timetable = TimetableReader()  # asked by every page that shows a timetable: the tables are read again only after a change
+        ops_service.changed_lessons = lambda classes, start, end: changed_lessons(ops_service.store, classes, start, end, lambda: timetable.load(ops_service.store, None))
         if learning_service is not None:
             from campus247.application.training.learning_sync import (
                 TRAINING_SYNC_SUBJECT,

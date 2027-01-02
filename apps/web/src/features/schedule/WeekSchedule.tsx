@@ -135,12 +135,23 @@ const DOWNLOAD_DAYS = 182;
 const SCHEDULE_ROLES = ["STUDENT", "LECTURER"];
 
 /** The day the address names (a notice of a changed session): told once, and again when a notice is opened while the timetable is on screen.
- *  A part of its own, so that the page is still drawn before the address is read. */
-function AskedDay({ onDay }: { onDay: (day: string) => void }) {
+ *  It leaves the address once the reader has gone on to another week, so the same notice opens its day again.
+ *  A part of its own, so that the page is still drawn before the address is read. `week`: the Monday on screen. */
+function AskedDay({ week, onDay }: { week: number; onDay: (day: string) => void }) {
   const asked = useSearchParams()?.get("date") ?? "";
   const tell = useRef(onDay);
   useEffect(() => { tell.current = onDay; });
   useEffect(() => { if (asked) tell.current(asked); }, [asked]);
+  const shown = useRef("");
+  useEffect(() => {
+    const day = asked && noonOf(asked);
+    if (day && vnMondayEpoch(day.getTime()) === week) { shown.current = asked; return; }
+    if (!asked || shown.current !== asked) return;
+    shown.current = "";
+    const address = new URL(window.location.href);
+    address.searchParams.delete("date");
+    window.history.replaceState(null, "", address); // without the router's own mark, so that it reads the address again
+  }, [asked, week]);
   return null;
 }
 
@@ -510,7 +521,7 @@ export function WeekSchedule() {
 
   return (
     <div className="campus-page week min-w-0">
-      <Suspense fallback={null}><AskedDay onDay={handleJumpToDate} /></Suspense>
+      <Suspense fallback={null}><AskedDay week={mondayEpoch} onDay={handleJumpToDate} /></Suspense>
       <header className="campus-page-heading">
         <div>
           <h1><PageMark />{t(teaching ? "rooms4.23" : "week.1")}</h1>
@@ -638,7 +649,7 @@ export function WeekSchedule() {
                                 <p className="week-event-time"><b>{formatVnTime(item.starts_at)}</b><i> – </i><span>{formatVnTime(item.ends_at)}</span></p>
                                 <div className="week-event-body">
                                   <p className={item.kind === "CLASS" ? "sr-only" : "week-event-kind"}>{kindLabel(item.kind)}</p>
-                                  <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{lead && <span className="week-event-lead">{lead}</span>}{item.course_name.slice(lead.length)}</span></button></h3>
+                                  <h3><button type="button" onClick={() => setOpenItem(item)}><span className="week-event-name">{lead && <span className="week-event-lead" data-same={lead.startsWith(kindLabel(item.kind)) || undefined}>{lead}</span>}{item.course_name.slice(lead.length)}</span></button></h3>
                                   {changeOf(item) && <p className="week-event-change">{changeOf(item)}</p>}
                                   {item.location_label && !item.not_held && <p className="week-event-place"><MapPin size={14} aria-hidden="true" /><Code>{item.location_label}</Code></p>}
                                   {clashes.length > 0 && (

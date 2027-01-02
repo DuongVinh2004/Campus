@@ -1,5 +1,6 @@
 "use client";
 
+import { KeepCodes } from "@/components/shared/Code";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { AccessibleDialog } from "@/components/shared/AccessibleDialog";
@@ -68,7 +69,7 @@ export function PrivacyDeskPanel() {
             {items.map((row) => (
               <li key={row.id} className="campus-entry">
                 <div className="campus-entry-what">
-                  <strong>{KIND[row.request_type]} · {row.requester_name}{row.requester_code ? ` (${row.requester_code})` : ""}</strong>
+                  <strong><KeepCodes text={`${KIND[row.request_type]} · ${row.requester_name}${row.requester_code ? ` (${row.requester_code})` : ""}`} /></strong>
                   {row.correction_summary && <span>{row.correction_summary}</span>}
                   {row.requester_note && <span>{row.requester_note}</span>}
                   <small>Gửi lúc {clock(row.received_at)}, {fullDate(row.received_at)}{row.handler_name ? ` · Người xử lý: ${row.handler_name}` : ""}</small>

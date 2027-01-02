@@ -560,6 +560,7 @@ html [data-campus-ui] .week-day h2 { display: flex; flex-wrap: wrap; align-items
 .week-event-time i { display: none; }
 .week-event-body { min-width: 0; }
 .week-event-kind { font-size: var(--font-size-xs); font-weight: 600; color: var(--kind); }
+.week-event-lead[data-same] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the line above already says it */
 html [data-campus-ui] .week-event h3 { margin: 0; font-size: var(--font-size-md); font-weight: 600; line-height: 1.4; }
 html [data-campus-ui] .week-event h3 button { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .week-event h3 button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
@@ -1378,7 +1379,7 @@ html [data-campus-ui] :is(.tr-office, .kb) .campus-panel > * { min-width: 0; mar
 html [data-campus-ui] :is(.tr-office, .kb) .campus-panel > .campus-more { margin: 0; }
 .campus-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; min-height: 27px; }
 .campus-panel-head > :is(.campus-text-button, .campus-icon-btn, .fluent-btn-secondary, .fluent-btn-primary, .tr-row-actions) { margin-block: -8px; } /* a button beside the heading does not push it down: every card starts at the same height */
-html [data-campus-ui] .campus-panel-head > .campus-text-button:not(:first-child) { margin-left: auto; }
+html [data-campus-ui] .campus-panel-head > .campus-text-button:not(:first-child), .campus-panel-head > h2 + :is(.fluent-btn-primary, .fluent-btn-secondary) { margin-left: auto; }
 .campus-panel-head > .campus-pill:last-child { margin-left: auto; }
 @media (max-width: 640px) { .campus-panel-head > .campus-pill, .campus-panel-head > .campus-pill:last-child { margin-left: 0; } } /* the heading fills its line, so the pill starts the next one */
 .campus-panel-head > .campus-pill + :is(button, a) { margin-left: auto; } /* the pill belongs to the heading, the button to the edge */

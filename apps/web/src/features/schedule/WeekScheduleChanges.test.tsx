@@ -25,6 +25,16 @@ it("opens the week the address names and follows a notice to another one", async
   await waitFor(() => expect(list.mock.calls.some((call: unknown[]) => call[0] === "2027-03-01T00:00:00+07:00")).toBe(true));
 });
 
+it("leaves the day out of the address once the reader has gone on, so the same notice opens it again", async () => {
+  answer([], []);
+  window.history.replaceState(null, "", "/schedule?date=2027-02-18");
+  render(<WeekSchedule />);
+  await waitFor(() => expect(list.mock.calls.some((call: unknown[]) => call[0] === "2027-02-15T00:00:00+07:00")).toBe(true));
+  expect(window.location.search).toBe("?date=2027-02-18");
+  fireEvent.click(screen.getByRole("button", { name: "Tuần sau" }));
+  await waitFor(() => expect(window.location.search).toBe(""));
+});
+
 it("keeps a session that is off in its place, says when it is made up and leads there", async () => {
   answer([], [item({ id: "off:1", not_held: true, made_up: true, held })]);
   render(<WeekSchedule />);
