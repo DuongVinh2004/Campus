@@ -46,11 +46,13 @@ it("shows server conversation history, native keyboard links and only the curren
 });
 
 it("opens the real chat history destination from the privacy page link", async () => {
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(page()));
+  // The way to the conversations is there even when the notice itself cannot be read.
+  const answers = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 503, json: async () => ({}) } as Response);
   const privacy = render(<OperationalPrivacy />);
-  const target = screen.getByRole("link", { name: /^Lịch sử hội thoại/ }).getAttribute("href");
+  const target = (await screen.findByRole("link", { name: /^Lịch sử hội thoại/ })).getAttribute("href");
   expect(target).toBe("/chat");
   privacy.unmount();
+  answers.mockResolvedValue(ok(page()));
   window.history.replaceState(null, "", target!);
   render(<ChatPage />);
   expect(await screen.findByRole("link", { name: entry().title })).toBeDefined();
