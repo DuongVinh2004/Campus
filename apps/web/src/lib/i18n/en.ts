@@ -64,7 +64,7 @@ export const en: Record<MessageKey, string> = {
   "login.spaceInPassword": "The account or password is not correct. The password you entered starts or ends with a space, often copied by mistake: remove it and try again.",
   "login.rateLimited": "Too many sign-in attempts. Please wait a few minutes and try again.",
   "login.unavailable": "Sign-in is busy right now. Please try again in a few minutes.",
-  "login.openChat": "Open the academic assistant",
+  "login.openHome": "See the public page without an account",
   "inbox.title": "My notifications",
   "inbox.subtitle": "Your cases, rooms, exams and anything else you should know.",
   "inbox.filterLabel": "Notification filter",

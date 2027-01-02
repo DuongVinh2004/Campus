@@ -1380,6 +1380,7 @@ html [data-campus-ui] :is(.tr-office, .kb) .campus-panel > .campus-more { margin
 .campus-panel-head > :is(.campus-text-button, .campus-icon-btn, .fluent-btn-secondary, .fluent-btn-primary, .tr-row-actions) { margin-block: -8px; } /* a button beside the heading does not push it down: every card starts at the same height */
 html [data-campus-ui] .campus-panel-head > .campus-text-button:not(:first-child) { margin-left: auto; }
 .campus-panel-head > .campus-pill:last-child { margin-left: auto; }
+@media (max-width: 640px) { .campus-panel-head > .campus-pill, .campus-panel-head > .campus-pill:last-child { margin-left: 0; } } /* the heading fills its line, so the pill starts the next one */
 .campus-panel-head > .campus-pill + :is(button, a) { margin-left: auto; } /* the pill belongs to the heading, the button to the edge */
 .campus-panel-head > .tr-row-actions { margin-left: auto; margin-right: -10px; }
 .campus-panel-head > h3 { margin: 0; font-size: var(--font-size-md); font-weight: 700; }
@@ -1416,7 +1417,7 @@ html [data-campus-ui] .campus-field-search .desk-search input { min-height: 44px
 /* A table that turns into cards on a phone: each cell then names itself */
 html [data-campus-ui] table.campus-rows :is(td, th) { padding: 12px 18px 12px 0; vertical-align: top; }
 html [data-campus-ui] table.campus-rows :is(td, th):last-child { padding-right: 0; }
-html [data-campus-ui] table.campus-rows [data-num] + :is(td, th):not([data-num]) { padding-left: 24px; }
+@media (min-width: 641px) { html [data-campus-ui] table.campus-rows [data-num] + :is(td, th):not([data-num]) { padding-left: 24px; } } /* on a phone each cell is a line of its own */
 .campus-rows td > .campus-pill:first-child { margin-block: -3px; } /* its words on the line of the row's words */
 html [data-campus-ui] .campus-rows tbody th a { color: inherit; text-decoration: none; }
 html [data-campus-ui] .campus-rows tbody th a:hover { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -1638,7 +1639,7 @@ html [data-campus-ui] .tr-rooms label:has(:checked) { border-color: var(--color-
   html [data-campus-ui] table.campus-rows :is(td, th) { min-width: 0; padding: 0; border: 0; }
   html [data-campus-ui] table.campus-rows tbody th { font-size: var(--font-size-md); }
   .campus-rows :is(td, th) { grid-column: 1 / -1; }
-  .campus-rows td[data-label] { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0 12px; padding-top: 4px !important; }
+  .campus-rows td[data-label] { display: grid; grid-template-columns: minmax(104px, 38%) minmax(0, 1fr); gap: 0 12px; padding-top: 4px !important; }
   .campus-rows td[data-label]::before { content: attr(data-label); grid-row: 1 / span 3; font-size: var(--font-size-sm); color: var(--text-muted); }
   .campus-rows td[data-label] > * { grid-column: 2; }
   .campus-rows td[data-label] > .campus-pill { justify-self: start; }

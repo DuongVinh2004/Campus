@@ -886,7 +886,7 @@ export function LearningWorkspace() {
         <header className={styles.sessionHead}><div>
           <h2>{activeSession ? called.get(activeSession.id) ?? sessionLabel(activeSession).what : t("lwx.39")}</h2>
           {activeSession && <p>{[sessionLabel(activeSession).when, activeSession.starts_at ? classDateTimeText(activeSession.starts_at, timeZone, language) : "", materials.length ? t("lwx.docs", { n: materials.length }) : ""].filter(Boolean).join(" · ")}</p>}
-          {activeSession?.description && <p className={styles.sessionAbout}>{activeSession.description}</p>}
+          {activeSession?.description && <p className={styles.sessionAbout}>{activeSession.description.replaceAll(" · ", "\u00a0· ")}</p>}
         </div>
         {manageable && activeSession && sessions.length > 1 && <div className={styles.order}><IconButton label="Đưa buổi lên" icon={<ArrowUp size={18} />} disabled={busy||sessions[0]?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,-1))} /><IconButton label="Đưa buổi xuống" icon={<ArrowDown size={18} />} disabled={busy||sessions.at(-1)?.id===sessionId} onClick={()=>void run(()=>reorderSession(sessionId,1))} /></div>}
         </header>

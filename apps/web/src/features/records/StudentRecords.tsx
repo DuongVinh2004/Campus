@@ -53,7 +53,7 @@ function Find({ words }: { words: string }) {
   return (
     <section className="campus-panel rec-panel" aria-label="Tìm sinh viên">
       <form className="rec-find" role="search" onSubmit={search} noValidate>
-        <SearchField label="Mã sinh viên hoặc họ tên" value={text} placeholder="Ví dụ: 0212367 hoặc Nguyễn Văn A" onChange={value => { setText(value); setShort(false); }} />
+        <SearchField label="Mã sinh viên hoặc họ tên" value={text} placeholder="Ví dụ: 0212367" onChange={value => { setText(value); setShort(false); }} />
         <button type="submit" className="fluent-btn-primary">Tìm</button>
       </form>
       {short && <p role="alert" className="campus-field-error">Nhập ít nhất {SHORTEST} ký tự.</p>}

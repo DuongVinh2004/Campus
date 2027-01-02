@@ -1,5 +1,6 @@
 "use client";
 
+import { KeepCodes } from "@/components/shared/Code";
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, PencilLine, Users } from "lucide-react";
 import { useConfirm } from "@/components/shared/ConfirmProvider";
@@ -173,7 +174,7 @@ export function AnnouncementCompose({ draft, onNew, sections }: { draft?: Author
         <fieldset className="campus-field">
           <legend>{t("annw.audience")}</legend>
           {sections ? <div className="campus-options">
-            {sections.map(s => <label key={s.id}><input type="checkbox" checked={picked.includes(s.id)} onChange={() => togglePicked(s.id)} /><span>{s.label}<small>{t("annw.sectionNote", { term: s.term, n: s.students })}</small></span></label>)}
+            {sections.map(s => <label key={s.id}><input type="checkbox" checked={picked.includes(s.id)} onChange={() => togglePicked(s.id)} /><span><KeepCodes text={s.label} /><small>{t("annw.sectionNote", { term: s.term, n: s.students })}</small></span></label>)}
           </div> : kept ? <p className="compose-kept">{audienceText(kept, draft?.section_labels)} <button type="button" className="campus-text-button" onClick={() => setKept(null)}>{t("annw.pickAgain")}</button></p> : <div className="campus-options">
             <label><input type="checkbox" checked={everyone} onChange={e => setEveryone(e.target.checked)} />{t("annw.everyone")}</label>
             {!everyone && ROLES.map(([value, label]) => <label key={value}><input type="checkbox" checked={roles.includes(value)} onChange={() => toggleRole(value)} />{t(label)}</label>)}

@@ -248,6 +248,8 @@ html .campus-dialog.adm-account-sheet { max-width: 640px; }
   .rec-marks tr[data-problem] > th { border-left: 0; padding-left: 0 !important; }
   .rec-bar > button { flex: 1 1 auto; }
   html [data-campus-ui] table.campus-rows td[data-num] { text-align: left; }
+  .rec-leave > .campus-entry-what { flex: 1 0 100%; } /* what was asked keeps the whole line, the answer stands below */
+  .rec-find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   html [data-campus-ui] .rec-panel > table.campus-table:not(.campus-rows) { display: table; }
   html [data-campus-ui] .rec-panel > table.campus-table:not(.campus-rows) :is(th, td) { min-width: 0; padding: 12px 0 12px 10px; white-space: normal; }
   html [data-campus-ui] .rec-panel > table.campus-table:not(.campus-rows) :is(th, td):first-child { padding-left: 0; }

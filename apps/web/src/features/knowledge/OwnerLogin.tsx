@@ -104,8 +104,8 @@ export function OwnerLogin() {
             {entered && <button type="button" className="campus-login-alt" onClick={() => { setEntered(null); setError(""); }}>{t("login.otherAccount")}</button>}
             {error && <p role="alert" className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-subtle)] p-3 text-sm font-medium text-[var(--color-danger)]">{error}</p>}
           </form>
-          <Link href="/chat" className="campus-login-alt">
-            <span>{t("login.openChat")}</span>
+          <Link href="/" className="campus-login-alt">
+            <span>{t("login.openHome")}</span>
             <ArrowRight size={18} aria-hidden="true" />
           </Link>
           <p className="campus-login-help">{t("login.forgot")} <a href="/help">{t("nav.help")}</a> · <a href="/privacy">{t("nav.privacy")}</a></p>

@@ -209,7 +209,7 @@ html [data-campus-ui] .campus-empty-state p { text-wrap: balance; font-size: var
 .campus-figure { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border: 1px solid var(--border-color); border-radius: var(--radius-card); background: var(--surface-card); box-shadow: var(--shadow-sm); }
 .campus-figure > span:first-child { font-size: var(--font-size-sm); font-weight: 500; color: var(--text-secondary); }
 .campus-figure > strong { font-size: var(--font-size-3xl); font-weight: 700; line-height: 1.15; letter-spacing: -.03em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.campus-figure > small { font-size: var(--font-size-sm); line-height: 1.45; color: var(--text-muted); }
+.campus-figure > small { font-size: var(--font-size-sm); line-height: 1.45; color: var(--text-muted); text-wrap: pretty; }
 .campus-figure[data-tone=danger] > strong { color: var(--color-danger); }
 @media (max-width: 640px) { /* two beside each other: four short numbers are not a screen of their own */
   .campus-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }

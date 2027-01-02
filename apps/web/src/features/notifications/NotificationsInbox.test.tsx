@@ -62,6 +62,9 @@ const sampleNotifications: AppNotification[] = [
   },
 ];
 
+/** A title whose codes are kept together in elements of their own. */
+const titled = (text: string) => (_: string, element: Element | null) => element?.tagName === "STRONG" && element.textContent === text;
+
 describe("NotificationsInbox", () => {
   it("does not put the late answer of the other filter on screen", async () => {
     let late: (value: { items: AppNotification[]; unread_count: number }) => void = () => {};
@@ -71,7 +74,7 @@ describe("NotificationsInbox", () => {
     fireEvent.click(screen.getByTestId("notifications-filter-unread"));
     expect(await screen.findByText("Cập nhật yêu cầu học vụ")).toBeInTheDocument();
     await act(async () => late({ items: sampleNotifications, unread_count: 1 }));
-    expect(screen.queryByText("Xác nhận đặt phòng H1-301")).toBeNull();
+    expect(screen.queryByText(titled("Xác nhận đặt phòng H1-301"))).toBeNull();
   });
 
   it("renders notifications list and displays unread count", async () => {
@@ -85,7 +88,7 @@ describe("NotificationsInbox", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Đang tải…");
 
     expect(await screen.findByText("Cập nhật yêu cầu học vụ")).toBeInTheDocument();
-    expect(screen.getByText("Xác nhận đặt phòng H1-301")).toBeInTheDocument();
+    expect(screen.getByText(titled("Xác nhận đặt phòng H1-301"))).toBeInTheDocument();
     expect(screen.getByTestId("notifications-filter-unread")).toHaveTextContent("Chưa đọc (1)");
     expect(screen.getByText("Mới")).toBeInTheDocument();
   });
@@ -114,7 +117,7 @@ describe("NotificationsInbox", () => {
       expect(notificationsApi.list).toHaveBeenCalledWith({ unreadOnly: true, limit: 50 });
     });
     expect(screen.getByText("Cập nhật yêu cầu học vụ")).toBeInTheDocument();
-    expect(screen.queryByText("Xác nhận đặt phòng H1-301")).not.toBeInTheDocument();
+    expect(screen.queryByText(titled("Xác nhận đặt phòng H1-301"))).not.toBeInTheDocument();
   });
 
   it("reads on past the first fifty, and says so when the server gives no more", async () => {
